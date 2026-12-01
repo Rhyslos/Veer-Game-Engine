@@ -1,0 +1,21 @@
+[package]
+name = "app"
+description = "The Veer program: the launcher, which keeps Veer up to date"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "veer"
+path = "src/main.rs"
+
+[dependencies]
+eframe.workspace = true
+updater.workspace = true
+
+[lints]
+workspace = true
