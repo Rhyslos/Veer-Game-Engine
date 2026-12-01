@@ -1,9 +1,7 @@
 //! Updates: finds the newest build of the program on GitHub, downloads its
-//! installer, checks it against its published SHA-256, and starts it
-//! ([decision 0043](../../../docs/decisions/0043-installed-and-updated-from-github.md)).
-//!
-//! Layer 3 (app): only the program uses it; games never do. See this
-//! crate's README for its purpose and limits.
+//! installer, checks it against its published SHA-256, and starts it.
+//! Only the program uses it; games never do. See this crate's
+//! `description.md` for its purpose and limits.
 
 mod check;
 mod fetch;

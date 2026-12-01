@@ -1,5 +1,4 @@
-//! Checking for updates and downloading one, each on a thread of its own
-//! ([decision 0045](../../../docs/decisions/0045-a-splash-screen-that-asks-before-updating.md)):
+//! Checking for updates and downloading one, each on a thread of its own:
 //! a check only asks GitHub and says whether a newer build is out; the
 //! download waits until the person says Update now.
 
@@ -75,7 +74,7 @@ impl Copy {
     /// Whether this copy may update itself: only one the installer put
     /// there. A copy run from a build's zip has a build number, so a check
     /// finds newer builds for it, but updating it would install a second
-    /// copy elsewhere and leave this one as old as before (decision 0043).
+    /// copy elsewhere and leave this one as old as before.
     /// [`download`] and [`crate::start_installer`] ask this themselves, so
     /// no caller can leave it out.
     pub fn may_update(&self) -> Result<(), String> {
