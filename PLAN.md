@@ -36,7 +36,7 @@ Games are made possible cheapest first:
 5. **Dialogue, built in full:** the one system worth going all out on.
 6. **The farming game.**
 
-**The first feature:** a window with one sprite on screen.
+**The first feature:** a window with one sprite on screen. The rebuild's full order, feature by feature, is in [docs/rebuild.md](docs/rebuild.md).
 
 ## The Veer language
 
