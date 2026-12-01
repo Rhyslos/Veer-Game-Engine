@@ -24,7 +24,7 @@ Naming is fine only where it's a technical fact Veer needs: the licence of code 
    - a 2D combat game, like a platformer with sword fighting or a side-view shooter.
 
    Work that helps one of them comes first. Anything else waits until a game asks for it, but isn't forbidden. The list is a guide, changed whenever ideas change.
-3. **Tiny first.** Each feature is built in its smallest useful version, and grows later when a game needs more. What game code can do reasonably is a recipe in the manual, not an engine feature.
+3. **Tiny features, solid foundations.** Each feature is built in its smallest useful version, and grows later when a game needs more. What game code can do reasonably is a recipe in the manual, not an engine feature. The ground systems everything stands on (drawing, draw order and depth, coordinates, the camera, the frame loop, entities) are built properly from the start.
 4. **Cheapest game first.** The games are made possible in order of cost, so one can be made as soon as possible instead of all waiting for the most expensive.
 5. **Dialogue is the exception:** when its time comes, it's built in full.
 6. **Games are made *with* Veer, never built into it.** Engine features are general tools any game can use. A particular game is only ever an example.

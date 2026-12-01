@@ -1,0 +1,96 @@
+# Rebuilding the engine
+
+Veer is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request, tried by the project lead before the next starts.
+
+Solis keeps working meanwhile: games are made in it until Veer can do what they need.
+
+## The stages
+
+Each stage lists its features in order. The sizes are rough, about 20 to 40 minutes of building per feature, plus the project lead's try.
+
+### Stage A: foundations (about 10 features)
+
+Built properly from the start: everything stands on them.
+1. The workspace and a window.
+2. A picture loaded and drawn as a sprite.
+3. Many sprites drawn in batches, with layers and depth (Z), and sorting by feet for walking behind things.
+4. The coordinate system: pixels per unit, the game's resolution, and how it scales to fill the window (pixel-perfect or smooth).
+5. The camera: moving and zooming.
+6. The frame loop and the game's time.
+7. Input: keys, mouse, gamepads, and actions named by the game.
+8. Entities with parents and children: a child moves, turns and flips with its parent.
+9. Levels saved and opened as text.
+10. Undo and redo of every change.
+
+### Stage B: the editor (about 12 features)
+
+11. The editor's shell, laid out to the project lead's design.
+12. The shared parts: the button, text box, number box, rename, dropdown with search and the rest, used by every panel from here on.
+13. The viewport: seeing the level, selecting and moving things.
+14. The list of entities in the level, with parents and children.
+15. Properties: an entity's components and their settings.
+16. The Library: the project's files, with stable IDs, seeing changes made outside the editor.
+17. Cutting pictures from a sheet.
+18. Clips and frames: animations, with directions, looks and frame events.
+19. Painting tile maps.
+20. Problems: mistakes in the project, each pointing at its cause.
+21. Play and stop in the editor.
+22. Projects: making a new one and opening one.
+
+### Stage C: what games are made of (about 13 features)
+
+23. Sprite animation while playing: clips, looks and frame events.
+24. Tile maps and tilesets while playing.
+25. 2D colliders: boxes and tiles, solid or one-way.
+26. Moving characters against colliders, with knowing when they're on the ground.
+27. Free-form ground and edges, for hills and slopes.
+28. Rays: "what's along this line".
+29. Sound: playing a sound, and sounds named in the project.
+30. Background layers moving at their own speed (parallax).
+31. The camera following a target, and shaking.
+32. Modules: a set of entities saved as one and placed many times, each copy with its own changes, and links inside it pointing at its own parts.
+33. Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
+34. Pixel settings for high-resolution 2D.
+35. Trigger zones: knowing when something walks in or out.
+
+### Stage D: game code (about 14 features)
+
+The engine's half of the bridge comes first, tested with plain Luau, so it doesn't wait for the Veer language.
+36. The bridge: game code runs each frame and calls the engine through one fixed list of calls.
+37. Components written in code, with their settings in Properties.
+38. Events: game code hears what happened, and sends its own.
+39. States, which know when they start and end.
+40. Timers.
+41. Tags, and asking for things near, within or by kind.
+42. Making things with `new`, with values; checking a thing still exists; removing it.
+43. Reading another entity's components.
+44. Shots: projectiles fired, with what they hit.
+45. Game-wide objects: code that lives for the whole game, such as a match or a director.
+46. Screens: text, pictures and bars drawn over the game, reading game state.
+47. Screens reading data tables.
+48. Saving and loading a game.
+49. The Veer language plugged in, compiling to the same calls.
+
+### Stage E: testing without the editor (about 3 features)
+
+50. `--check-project`: checks a project from the command line.
+51. `--play`, with scripted input and printing what's happening.
+52. `--smoke`: plays the game for a while and fails on errors.
+
+**Firefight can be made here, after about 52 features.** Everything its review used is in place:
+- sprites with clips, looks and attachments that turn with their parent;
+- one-way platforms, rays, parallax, and a following, shaking camera;
+- modules with links to their own parts;
+- data tables with clip columns;
+- game code with states, timers, tags, events, making things with values, and reading other entities;
+- shots, a HUD, and playing it from the command line.
+
+Its 2,000 lines of game code move from Lust to Veer.
+
+### After Firefight
+
+The plan's order continues:
+1. **The platformer's pieces:** being carried by moving platforms, and paths.
+2. **The 2D combat game's:** aiming in the world, particles, and bots on platforms.
+3. **Dialogue, in full.**
+4. **The farming game's:** rooms and moving between them, walking routes, save slots, and the music fade.
