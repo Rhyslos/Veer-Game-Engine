@@ -50,7 +50,7 @@ jobs:
         id: brand
         shell: bash
         run: |
-          read_const() { sed -n "s/^pub const $1: &str = \"\(.*\)\";/\1/p" crates/app/src/branding.rs; }
+          read_const() { sed -nE "s/^pub(\(crate\))? const $1: &str = \"(.*)\";/\2/p" crates/app/src/branding.rs; }
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           {
             echo "name=$(read_const NAME)"
@@ -60,6 +60,8 @@ jobs:
             echo "version=$version"
             echo "build=${{ github.run_number }}"
           } >> "$GITHUB_OUTPUT"
+          # Stop here if a name couldn't be read, rather than build without it.
+          test -n "$(read_const APP_ID)" && test -n "$(read_const NAME)"
 
       # Only builds on main get a build number: a pull request's build is
       # for trying, and never updates itself.
