@@ -7,6 +7,13 @@
 | `CLAUDE.md` | The rules for working on Veer, read before every change. |
 | `description.md` | This file: what's in this folder. Every folder has one, kept up to date. |
 | `LICENSE` | The MIT licence: anyone may use, change and share Veer, keeping the copyright line. |
+| `Cargo.toml`, `Cargo.lock` | The workspace: its crates, the libraries they use (one version of each, written in the lock file), and the rules every crate's code is checked against. |
+| `.gitignore` | What Git leaves out: the build output in `target/`. |
+| `rust-toolchain.toml` | The version of Rust everyone builds with. |
+| `clippy.toml` | Lets tests stop loudly on a failure, which the code itself may not. |
+| `about.toml` | Which licences Veer's libraries may have, for the notices the build writes. |
+| `crates/` | Veer's code, one crate for each job. |
+| `installer/` | The Windows installer's script. |
+| `licenses/` | Licences of what Veer ships besides its own code. |
+| `.github/` | GitHub's automatic checks and builds. |
 | `docs/` | Notes about building Veer: the rebuild order, and where each part comes from in the earlier engine. |
-
-No code yet.
