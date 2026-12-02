@@ -300,3 +300,56 @@ fn pieces_with_no_size_in_a_sidecar_are_left_out() {
     assert_eq!(sidecar.pieces.len(), 1);
     assert_eq!(sidecar.pieces[0].name, "b");
 }
+
+#[test]
+fn a_look_that_found_nothing_new_changes_nothing() {
+    let folder = Folder::new("same-walk");
+    folder.write("hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    let revision = library.revision();
+    let changes = library.take_in(Library::walk_folder(&folder.0));
+    assert!(changes.is_empty());
+    assert_eq!(library.revision(), revision);
+}
+
+#[test]
+fn a_look_from_another_thread_takes_in_what_changed() {
+    let folder = Folder::new("thread-walk");
+    folder.write("hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    folder.write("tree.png", b"tree");
+    let root = folder.0.clone();
+    let walk = std::thread::spawn(move || Library::walk_folder(&root)).join().unwrap();
+    let changes = library.take_in(walk);
+    assert_eq!(changes.added, ["tree.png"]);
+    assert!(library.at("tree.png").and_then(|e| e.id.as_ref()).is_some());
+}
+
+#[test]
+fn a_look_over_another_folder_is_ignored() {
+    let first = Folder::new("walk-first");
+    let second = Folder::new("walk-second");
+    second.write("stray.png", b"stray");
+    let mut library = Library::open(&first.0);
+    let changes = library.take_in(Library::walk_folder(&second.0));
+    assert!(changes.is_empty());
+    assert!(library.at("stray.png").is_none());
+}
+
+#[test]
+fn a_sidecar_changed_outside_is_read_again() {
+    let folder = Folder::new("sidecar-again");
+    folder.write("sheet.png", b"sheet");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "sheet.png");
+    // Another copy of the project cuts the picture: its sidecar changes.
+    let sidecar = folder.0.join("sheet.png.vmeta");
+    let text = std::fs::read_to_string(&sidecar).unwrap();
+    std::fs::write(
+        &sidecar,
+        format!("{text}\n[[piece]]\nname = \"sheet 1\"\nx = 0\ny = 0\nw = 1\nh = 1\n"),
+    )
+    .unwrap();
+    library.rescan();
+    assert_eq!(library.pieces_of(&id).len(), 1);
+}

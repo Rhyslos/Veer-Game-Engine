@@ -48,6 +48,8 @@ pub(super) struct LibraryPanel {
     renaming: Option<(String, String, bool)>,
     /// When the folder was last looked at.
     looked: Option<Instant>,
+    /// The look over the folder running on a thread of its own, if one is.
+    looking: Option<std::sync::mpsc::Receiver<crate::library::Walk>>,
     /// Pictures' thumbnails, by ID, with when their file last changed.
     thumbnails: HashMap<AssetId, (egui::TextureHandle, Option<SystemTime>)>,
     /// Pictures whole, for drawing their pieces: by ID, with their size
@@ -72,8 +74,33 @@ impl Editor {
         if !due {
             return;
         }
+        // The folder is looked over on a thread of its own, so a big one
+        // never makes the editor stutter; what it found is taken in on a
+        // later frame, and only when something changed.
+        let changes = match self.library_panel.looking.as_ref().map(|r| r.try_recv()) {
+            Some(Ok(walk)) => {
+                self.library_panel.looking = None;
+                library.take_in(walk)
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Empty)) => {
+                ctx.request_repaint_after(Duration::from_millis(50));
+                return;
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                self.library_panel.looking = None;
+                return;
+            }
+            None => {
+                let (send, receive) = std::sync::mpsc::channel();
+                let root = library.root().to_path_buf();
+                std::thread::spawn(move || {
+                    let _ = send.send(Library::walk_folder(&root));
+                });
+                self.library_panel.looking = Some(receive);
+                return;
+            }
+        };
         self.library_panel.looked = Some(Instant::now());
-        let changes = library.rescan();
         let touched = !changes.is_empty();
         for id in &changes.changed {
             self.pictures.remove(id.as_str());
