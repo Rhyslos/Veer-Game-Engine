@@ -1,12 +1,16 @@
 use super::*;
-use game::bridge::Bridge;
 use game::input::{Actions, Devices};
+
+/// The game's ready-made actions, by name.
+fn action_names() -> Vec<String> {
+    Actions::default().0.keys().cloned().collect()
+}
 
 /// The test level after `ticks` ticks of its game code, with `keys` held
 /// for the first `held` of them.
 fn played(ticks: u64, keys: &[&str], held: u64) -> World {
     let mut world = test_level();
-    let mut bridge = Bridge::new(GAME_CODE, "test scene", SEED).unwrap();
+    let mut bridge = game_code(&world, &action_names()).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=ticks {
         for key in keys {
@@ -157,4 +161,40 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     let places: Vec<[f32; 2]> = shown.iter().map(|(_, s)| s.position).collect();
     assert!(places.contains(&[10.5, 5.0]));
     assert!(places.contains(&[8.5, 6.0]));
+}
+
+/// The player's place, turn and facing after each of 240 ticks of walking,
+/// turning back, going up and jumping (some presses in the air), as the
+/// hand-written Luau game code it replaces gave them: tick, across, up,
+/// turn (radians), mirrored.
+const AS_BEFORE: &[(u64, f32, f32, f32, bool)] = &[
+    (1, 0.0, -0.5, 0.0, false),
+    (20, 0.733_333_35, -0.391_111_1, -0.182_820_11, false),
+    (100, 3.218_949_8, 2.827_840_6, -0.000_140_047_85, false),
+    (240, 1.218_950_3, 2.718_951_7, 0.000_000_037_969_4, true),
+];
+
+#[test]
+fn the_player_moves_exactly_as_the_luau_game_code_did() {
+    let mut world = test_level();
+    let mut bridge = game_code(&world, &action_names()).unwrap();
+    let mut devices = Devices::default();
+    let mut seen = Vec::new();
+    for tick in 1..=240u64 {
+        devices.set("D", (10..70).contains(&tick));
+        devices.set("A", (120..150).contains(&tick));
+        devices.set("W", (30..90).contains(&tick));
+        devices.set("Space", [20, 25, 100, 160].contains(&tick));
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        seen.push(player(&world).local);
+    }
+    for &(tick, x, y, turn, mirrored) in AS_BEFORE {
+        let p = seen[tick as usize - 1];
+        assert!((p.position[0] - x).abs() < 1e-5, "tick {tick}: {p:?}");
+        assert!((p.position[1] - y).abs() < 1e-5, "tick {tick}: {p:?}");
+        assert!((p.rotation - turn).abs() < 1e-5, "tick {tick}: {p:?}");
+        assert_eq!(p.flip_x, mirrored, "tick {tick}");
+    }
+    assert!(bridge.take_printed().is_empty(), "no problems shown");
 }

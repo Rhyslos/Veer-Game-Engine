@@ -131,13 +131,77 @@ impl Context {
     }
 }
 
+/// The name of game code's library from the engine, as Veer code imports it:
+/// `import Input, Action from "game";`.
+pub const LIBRARY: &str = "game";
+
+/// The engine's side of game code's library, in Luau (see `host.luau`).
+const HOST: &str = include_str!("host.luau");
+
+/// Game code's library, `game.vr`, for a game with these `actions`: an
+/// entity's parts, the game's actions as a state, and `Input`. Its
+/// methods are stand-ins for running outside the engine; the engine's own
+/// take their place (`host.luau`). Actions whose names aren't names in
+/// Veer are left out.
+pub fn library(actions: &[String]) -> String {
+    let names: Vec<&str> = actions
+        .iter()
+        .map(String::as_str)
+        .filter(|a| {
+            let mut letters = a.chars();
+            letters.next().is_some_and(|c| c.is_ascii_alphabetic())
+                && letters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+        .collect();
+    let mut text = String::from(
+        "-- Game code's library, made by the engine (docs/game-code.md).\n\
+         \n\
+         -- The entity a module is put on: every module's `entity`.\n\
+         export module Entity {\n\
+         \x20   has {\n\
+         \x20       Vector2 position: [0, 0];\n\
+         \x20       float turn: 0;\n\
+         \x20       float size: 1;\n\
+         \x20       bool mirrored: false;\n\
+         \x20   }\n\
+         }\n",
+    );
+    if !names.is_empty() {
+        text.push_str(&format!(
+            "\n-- The game's actions, as named in the editor.\n\
+             export state Action = [{}];\n\
+             \n\
+             export module Input {{\n\
+             \x20   method bool isPressed(Action action) {{ return false; }}\n\
+             \x20   method bool isHeld(Action action) {{ return false; }}\n\
+             \x20   method bool isReleased(Action action) {{ return false; }}\n\
+             \x20   method Vector2 axis(Action action) {{ return [0, 0]; }}\n\
+             }}\n",
+            names.join(", ")
+        ));
+    }
+    text.push_str("end\n");
+    text
+}
+
+/// Veer's side of the bridge, for game code written in Veer.
+struct Veer {
+    /// Veer's frame and status.
+    frame: Function,
+    status: Function,
+    /// Puts a module on an entity (`host.luau`).
+    put_on: Function,
+    /// Modules waiting to be put on entities, at the next tick.
+    waiting: Vec<(EntityId, String)>,
+}
+
 /// Game code, read and ready to run.
 pub struct Bridge {
     lua: Lua,
     started: bool,
     deadline: Rc<Cell<Option<Instant>>>,
-    /// Veer's frame and status, for game code written in Veer.
-    veer: Option<(Function, Function)>,
+    /// Veer's side, for game code written in Veer.
+    veer: Option<Veer>,
     /// What game code printed, and the problems it carried on past, not
     /// yet taken.
     printed: Rc<RefCell<String>>,
@@ -162,15 +226,37 @@ impl Bridge {
     }
 
     /// Reads game code written in Veer, from `source`, named `name` in its
-    /// errors (`player.vr`), its random numbers starting from `seed`. Its
-    /// mistakes are found before anything runs, all of them; then its top
-    /// of the file runs.
-    pub fn veer(source: &str, name: &str, seed: u64) -> Result<Self, ScriptError> {
-        let luau = veer::translate(source).map_err(|mistakes| {
+    /// errors (`player.vr`), its random numbers starting from `seed`, with
+    /// the game's `actions` (by name) in its library. Its mistakes are found
+    /// before anything runs, all of them; then its top of the file runs.
+    ///
+    /// The Veer language stays apart from the engine: the engine gives it a
+    /// library, `game.vr` ([`library`]), and every module `entity`, filled
+    /// in when a module is put on an entity ([`Bridge::put_on`]); see
+    /// docs/game-code.md.
+    pub fn veer(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+    ) -> Result<Self, ScriptError> {
+        let mut files = veer::project::InMemory::default();
+        files.files.insert(LIBRARY.to_string(), library(actions));
+        let host = veer::project::Host {
+            library: LIBRARY.to_string(),
+            fields: vec![("entity".to_string(), "Entity".to_string())],
+        };
+        let module_name = name.strip_suffix(".vr").unwrap_or(name);
+        let built =
+            veer::project::translate_hosted(name, module_name, source, &mut files, false, &host);
+        let translated = built.result.map_err(|mistakes| {
             ScriptError(
                 mistakes
                     .iter()
-                    .map(|m| format!("{name}, line {}: {}", m.pos.line, m.message))
+                    .map(|m| {
+                        let file = built.names.get(m.pos.file).map_or(name, |n| n.as_str());
+                        format!("{file}, line {}: {}", m.pos.line, m.message)
+                    })
                     .collect::<Vec<_>>()
                     .join("\n"),
             )
@@ -220,13 +306,54 @@ impl Bridge {
                 .set_name("=Veer")
                 .call((write, store, problem, chance))
         })?;
-        bridge.timed(|lua| {
-            lua.load(&luau)
-                .set_name(format!("={name}"))
-                .call::<()>(&helpers)
+        let put_on: Function = bridge.timed(|lua| {
+            lua.load(HOST)
+                .set_name("=engine")
+                .call::<Function>(&helpers)
         })?;
-        bridge.veer = Some((helpers.get("frame")?, helpers.get("status")?));
+        // The pieces of a program of several files (the library and the
+        // game's), run in turn as Veer's translator says.
+        bridge.timed(|lua| {
+            if !translated.several {
+                return lua
+                    .load(&translated.chunks[0])
+                    .set_name(format!("={name}"))
+                    .call::<()>(&helpers);
+            }
+            let shared: mlua::Table = lua
+                .load(&translated.chunks[0])
+                .set_name("=Veer")
+                .call(&helpers)?;
+            for (piece, file) in translated.chunks[1..translated.chunks.len() - 1]
+                .iter()
+                .zip(&translated.order)
+            {
+                let shown = built.names.get(*file).map_or(name, |n| n.as_str());
+                lua.load(piece)
+                    .set_name(format!("={shown}"))
+                    .call::<()>((&helpers, &shared))?;
+            }
+            let last = translated.chunks.last().map_or("", |c| c.as_str());
+            lua.load(last)
+                .set_name("=Veer")
+                .call::<()>((&helpers, &shared))
+        })?;
+        bridge.veer = Some(Veer {
+            frame: helpers.get("frame")?,
+            status: helpers.get("status")?,
+            put_on,
+            waiting: Vec::new(),
+        });
         Ok(bridge)
+    }
+
+    /// Puts a new module of the template `module` on `entity`, with
+    /// `entity` filled in: game code written in Veer only. It's made at the
+    /// start of the next tick, before game code runs.
+    pub fn put_on(&mut self, entity: EntityId, module: &str) {
+        if let Some(veer) = &mut self.veer {
+            veer.waiting.push((entity, module.to_string()));
+        }
     }
 
     /// Luau with only what game code may use, its time limit, and the
@@ -332,7 +459,22 @@ impl Bridge {
     }
 
     fn run_tick(&mut self) -> Result<(), ScriptError> {
-        if let Some((frame, status)) = &self.veer {
+        if let Some(veer) = &mut self.veer {
+            let waiting = std::mem::take(&mut veer.waiting);
+            for (entity, module) in waiting {
+                let put_on = &veer.put_on;
+                self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+                let put = put_on.call::<()>((module.as_str(), to_number(entity)));
+                self.deadline.set(None);
+                put.map_err(|e| {
+                    ScriptError(format!(
+                        "putting {module} on an entity: {}",
+                        ScriptError::from(e)
+                    ))
+                })?;
+            }
+        }
+        if let Some(Veer { frame, status, .. }) = &self.veer {
             let delta = self
                 .lua
                 .app_data_ref::<Context>()

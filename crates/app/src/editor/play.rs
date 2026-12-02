@@ -10,7 +10,7 @@
 
 use super::Editor;
 use crate::scene;
-use game::bridge::{Bridge, ScriptError};
+use game::bridge::ScriptError;
 use game::world::World;
 
 /// The level as it was when Play was pressed, while the game runs.
@@ -60,7 +60,8 @@ impl Editor {
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
-        match Bridge::new(scene::GAME_CODE, "test scene", scene::SEED) {
+        let actions: Vec<String> = self.actions.0.keys().cloned().collect();
+        match scene::game_code(&self.world, &actions) {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 self.game = Some(bridge);

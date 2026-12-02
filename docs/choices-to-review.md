@@ -191,3 +191,14 @@ The parts of step 24 that need no language decisions. The rest (Veer code reachi
 1. **Ticks a second is a whole number from 10 to 240,** 60 unless the game's settings say otherwise, in Properties' "The game" card (nothing picked) under Scaling, kept in the project file (`ticks_per_second`; a file from before has none and gets 60). The reset button in the card's header puts it back to 60 with the rest. *Alternatives:* any number, or a few fixed choices (30, 60, 120). *Why:* below 10 a game moves in visible jumps; above 240 the clock may need more than its five ticks a drawing on a slow screen.
 2. **A change counts from the next Play:** the running game keeps the ticks it started with. *Alternatives:* changing a running game's clock at once. *Why:* the game's time, its timers and `delta` would jump mid-play.
 3. **The test scene always runs at 60,** since it has no project to keep a setting in.
+
+## Step 24: game code in Veer, through the engine's library
+
+The language's decision 144 keeps Veer apart from the engine: the engine is Veer's host, and gives it a library (docs/game-code.md). Built with Veer 0.11's host support.
+
+1. **Game code's library is a Veer file the engine makes, `game.vr`:** an `Entity` (position, turn, size, mirrored), the game's actions as the state `Action` (the actions' names, in the order the project keeps them, alphabetical; a name that isn't a Veer name is left out), and `Input` with `isPressed`, `isHeld`, `isReleased` and `axis`. Its methods are stand-ins; the engine's own (`crates/game/src/host.luau`) take their place. *Alternatives:* the engine's calls built into the language (Veer 0.11's first try, turned down by decision 144).
+2. **Every module has `entity`,** filled in when the engine puts it on an entity, `nothing` otherwise. A module whose code uses `entity` is a template, so the engine can make one for each entity; putting a one-of-a-kind module on an entity stops the game with a plain message.
+3. **Which module goes on which entity is the scene's for now:** the test scene puts its `Player` module on the top-level entity named Player. Components written in code, chosen in Properties, come with step 38. *Alternatives:* putting a module on every entity of the same name (surprising once a game has two of a name).
+4. **Modules are put on their entities at the start of the first tick,** before game code runs, so `init` can already use `entity`.
+5. **An entity's parts are read from the engine each time they're used,** and written back at once, so a player moved by hand while playing keeps where it was put. Turns are degrees in Veer and radians in the engine, turned at the bridge; the Veer scene moves the player exactly as the Luau one did, tick by tick.
+6. **Mistakes in game code name the file they're in** (`scene.vr, line 12: …`, or `game.vr` for the library).
