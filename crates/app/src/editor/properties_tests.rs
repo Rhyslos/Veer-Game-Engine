@@ -3,6 +3,11 @@ use crate::ui::test_window::{Window, click, key, press, release};
 use eframe::egui::{Event, vec2};
 use game::world::Transform;
 
+/// The pictures to choose from: the slime alone.
+fn pictures() -> Vec<(String, String)> {
+    vec![(scene::SLIME.to_string(), scene::SLIME.to_string())]
+}
+
 /// A level of one slime, its history, and nothing pending.
 fn level() -> (World, History, Pending, EntityId) {
     let mut world = World::default();
@@ -20,7 +25,9 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = entity_cards(ui, &mut world, &mut history, &mut pending, id) {
+        if let Some(step) =
+            entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures())
+        {
             kept.push(step);
         }
     };
@@ -51,7 +58,9 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = entity_cards(ui, &mut world, &mut history, &mut pending, id) {
+        if let Some(step) =
+            entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures())
+        {
             kept.push(step);
         }
     };
@@ -81,7 +90,7 @@ fn removing_a_look_and_adding_one_back_are_steps() {
     let (mut world, mut history, mut pending, id) = level();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
-        entity_cards(ui, &mut world, &mut history, &mut pending, id);
+        entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures());
     };
     window.frame(vec![], &mut draw);
     // The Look card's button is the last thing in it: find it under the
@@ -100,6 +109,28 @@ fn nothing_is_kept_for_an_entity_that_isn_t_there() {
     world.despawn(id);
     let mut window = Window::new();
     window.frame(vec![], |ui| {
-        assert!(entity_cards(ui, &mut world, &mut history, &mut pending, id).is_none());
+        assert!(
+            entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures()).is_none()
+        );
     });
+}
+
+#[test]
+fn a_missing_picture_is_named_and_can_t_be_chosen_again() {
+    let pictures = vec![
+        ("slime".to_string(), "slime".to_string()),
+        ("0123456789abcdef".to_string(), "hero".to_string()),
+    ];
+    let (names, known) = picture_names(&pictures, "0123456789abcdef");
+    assert_eq!((names, known), (vec!["slime", "hero"], Some(1)));
+    assert_eq!(picture_key(&pictures, Some(1), 0).as_deref(), Some("slime"));
+    let (names, known) = picture_names(&pictures, "ffffffffffffffff");
+    assert_eq!(names, vec!["A missing picture", "slime", "hero"]);
+    assert_eq!(known, None);
+    assert_eq!(picture_key(&pictures, None, 0), None);
+    assert_eq!(
+        picture_key(&pictures, None, 2).as_deref(),
+        Some("0123456789abcdef")
+    );
+    assert_eq!(picture_key(&pictures, None, 9), None);
 }

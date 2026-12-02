@@ -8,6 +8,7 @@
 //! every change can be undone and redone.
 
 mod level_panel;
+mod library_panel;
 mod properties;
 mod selection;
 mod viewport;
@@ -26,6 +27,7 @@ use game::history::History;
 use game::input::{Actions, Devices};
 use game::world::{EntityId, Transform, World};
 use render::{Camera, PictureId, PixelSettings, Renderer, Target};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// The test sprite: a 16 by 16 pixel character.
@@ -96,6 +98,13 @@ pub(crate) struct Editor {
     level: level_panel::LevelPanel,
     /// A change made in Properties, not yet an undo step.
     pending: properties::Pending,
+    /// The files in the level's folder, once there is one.
+    library: Option<crate::library::Library>,
+    /// What the Library panel remembers.
+    library_panel: library_panel::LibraryPanel,
+    /// The project's pictures uploaded for drawing, by ID, with when
+    /// their file last changed; none for a picture that can't be read.
+    pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
 }
 
 /// A drag with the left button in the view.
@@ -155,6 +164,9 @@ impl Editor {
             dragging: None,
             level: level_panel::LevelPanel::default(),
             pending: properties::Pending::default(),
+            library: None,
+            library_panel: library_panel::LibraryPanel::default(),
+            pictures: HashMap::new(),
         };
         editor.show_level(scene::test_level());
         Ok(editor)
@@ -239,11 +251,20 @@ impl Editor {
         self.message = Some(match level_file::save(&path, &self.world) {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
+                if let Some(folder) = path.parent() {
+                    self.show_folder(folder);
+                }
                 self.path = Some(path);
                 said
             }
             Err(why) => format!("Couldn't save {}: {why}", file_name(&path)),
         });
+    }
+
+    /// Opens the level at `path` (named when Veer was started), saying how
+    /// it went.
+    pub(crate) fn open_level(&mut self, path: PathBuf) {
+        self.open(path);
     }
 
     /// Opens the level at `path`, saying how it went.
@@ -252,6 +273,9 @@ impl Editor {
             Ok(world) => {
                 self.show_level(world);
                 let said = format!("Opened {}", file_name(&path));
+                if let Some(folder) = path.parent() {
+                    self.show_folder(folder);
+                }
                 self.path = Some(path);
                 said
             }
@@ -339,6 +363,7 @@ impl Editor {
         let mut command = ui.input_mut(|input| keys(input, typing));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
+        self.keep_library_current();
         let places = frame::place(room, &self.sizes);
         self.tab_bar(ui, places.tab_bar, logo, &mut asked, &mut command);
         self.ribbon(ui, places.ribbon, &mut command);
@@ -357,6 +382,7 @@ impl Editor {
         match self.file_window.chosen() {
             Some((Purpose::Open, Some(path))) => self.open(path),
             Some((Purpose::Save, Some(path))) => self.save(path),
+            Some((Purpose::Folder, Some(path))) => self.show_folder(&path),
             _ => {}
         }
         asked
@@ -484,15 +510,14 @@ impl Editor {
             egui::Stroke::new(size::LINE, colour::LINE),
         );
         let under = Rect::from_min_max(pos2(bar.left(), bar.bottom()), places.bottom.max);
-        let note = match self.bottom_tab {
-            BottomTab::Library => {
-                "The project's files will be here: pictures, levels and the rest."
-            }
-            BottomTab::Problems => {
-                "Mistakes in the project will be listed here, each pointing at its cause."
-            }
-        };
-        frame::empty_note(ui, under, note);
+        match self.bottom_tab {
+            BottomTab::Library => self.library_panel(ui, under),
+            BottomTab::Problems => frame::empty_note(
+                ui,
+                under,
+                "Mistakes in the project will be listed here, each pointing at its cause.",
+            ),
+        }
     }
 
     /// The centre's strip of document tabs: the level open now. What's
@@ -577,6 +602,57 @@ impl Editor {
             [] => None,
             [one] => self.world.get(*one).map(|e| format!("{} selected", e.name)),
             many => Some(format!("{} selected", many.len())),
+        }
+    }
+}
+
+impl Editor {
+    /// The pictures an entity's look can show, as the key its look keeps
+    /// and the name people see: the test slime, then the Library's.
+    fn picture_choices(&self) -> Vec<(String, String)> {
+        let mut choices = vec![(scene::SLIME.to_string(), "The test slime".to_string())];
+        if let Some(library) = &self.library {
+            choices.extend(
+                library.pictures().filter_map(|e| {
+                    Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string()))
+                }),
+            );
+        }
+        choices
+    }
+
+    /// Uploads the project's pictures that the level's looks show and
+    /// that aren't uploaded yet, or changed since. One that can't be read
+    /// is said once in the status bar.
+    fn load_pictures(&mut self, gpu: &egui_wgpu::RenderState) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let wanted: std::collections::HashSet<String> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| e.look.as_ref().map(|l| l.picture.clone()))
+            .filter(|key| key != scene::SLIME && !self.pictures.contains_key(key))
+            .collect();
+        for key in wanted {
+            let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
+            else {
+                continue;
+            };
+            let full = library.full_path(entry);
+            let uploaded = match library_panel::read_picture(&full) {
+                Ok(picture) => self.renderer.add_picture(
+                    &gpu.device,
+                    &gpu.queue,
+                    [picture.width(), picture.height()],
+                    picture.as_raw(),
+                ),
+                Err(why) => {
+                    self.message = Some(format!("Couldn't show {}: {why}", entry.name()));
+                    None
+                }
+            };
+            self.pictures.insert(key, (uploaded, entry.modified));
         }
     }
 }

@@ -49,3 +49,16 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 5. **The name isn't edited here**: it's shown over the cards with its parent ("in Boss"), and renamed in the Level list. *Alternatives:* a name box in Properties too.
 6. **The tint's picker is egui's own colour picker**, opened from a box drawn in the design's look; the picker itself isn't restyled yet. *Alternatives:* Solis's swatches, or a picker in the design's look (a later step).
 7. **The picture is chosen from a dropdown of the pictures Veer knows**: only the slime until the Library brings the project's own (step 16).
+
+## Step 16: the Library
+
+1. **The Library shows the open level's folder** (or one chosen with **Choose a folder…**) until projects arrive (step 22), when it becomes the project's folder. Before a level is saved or opened it says so and offers the button.
+2. **IDs live in a sidecar beside each picture and level, `<file>.meta`**, as Solis's `.solmeta`: TOML with the ID and a hash of the content. A file renamed or moved outside the editor is found by its content and its sidecar moves after it; a copy that brought its sidecar gets a new ID; sidecars are never deleted. *Alternatives:* one list of IDs for the whole folder. *Why:* Solis's way, proven, and a file and its sidecar travel together in version control.
+3. **The folder is looked at again once a second** instead of being watched by the system. *Alternatives:* Solis's watching through the system's notifications. *Why:* no new library, and a game's folder is small; watching can replace it when folders get big.
+4. **Only PNG pictures for now**, up to 8,192 pixels a side; at most 20,000 files and folders are listed.
+5. **What the Library does now:** a click picks a tile, a double-click opens a folder or a level, a right-click offers Open and Rename. **Left for later:** deleting (Solis sends files to the Recycle Bin), new folders, moving files by dragging, search and the kinds filter. *Why:* renaming is what proves the IDs; the rest when asked.
+6. **A level's look keeps its picture's ID**, so renaming or moving a picture never breaks a level. The test slime stays built in, named "The test slime" in the Picture dropdown; a look whose picture is gone shows "A missing picture".
+7. **A picture dragged from the Library into the view is placed there** as a new entity named after it (the next free number if taken), picked, on a whole pixel when pixel-perfect; one undo step. *Alternatives:* Solis's placing with a ghost and a label while dragging.
+8. **`veer meadow.vge` opens the editor straight on a level.** Added so levels can be opened without the system's file window (which also made this step's screenshots possible), and a step towards opening a level from the system.
+9. **Opening a level from the Library doesn't ask about unsaved changes**, as File › Open… doesn't: Veer doesn't track unsaved changes yet. *Worth deciding soon.*
+10. **A picture changed on disk is shown anew; the old copy stays in the graphics card's memory until Veer closes.** Small, and only while editing; freeing it can come with the renderer's next change.

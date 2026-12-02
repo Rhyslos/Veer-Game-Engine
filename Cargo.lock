@@ -204,6 +204,9 @@ dependencies = [
  "proptest",
  "render",
  "rfd",
+ "serde",
+ "sha2",
+ "toml",
  "updater",
  "winresource",
 ]

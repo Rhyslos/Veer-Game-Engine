@@ -1,0 +1,564 @@
+//! The Library, in the bottom panel: the files of the level's folder. Its
+//! folders down the left, and the folder in front as tiles, each a
+//! picture's thumbnail or a kind's icon over its name and kind. A
+//! double-click opens a folder or a level; a right-click renames; a picture
+//! dragged into the view is placed there, picked, as one undo step. Changes
+//! made outside the editor show within a second.
+
+use super::Editor;
+use super::selection;
+use crate::library::{AssetId, Entry, Kind, Library};
+use crate::ui::fields::{self, Renamed};
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Align2, Id, Rect, Sense, pos2, vec2};
+use game::world::{Look, Transform};
+use std::collections::HashMap;
+use std::time::{Duration, Instant, SystemTime};
+
+/// How often the folder is looked at again.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// The most pixels a picture's side may have to be shown.
+pub(super) const PICTURE_MOST: u32 = 8192;
+/// A thumbnail's side, in pixels.
+const THUMBNAIL: u32 = 96;
+
+/// A picture tile being dragged towards the view.
+#[derive(Debug, Clone)]
+pub(super) struct Dragged {
+    pub(super) id: AssetId,
+    pub(super) name: String,
+}
+
+/// What the Library remembers between frames.
+#[derive(Default)]
+pub(super) struct LibraryPanel {
+    /// The folder looked into, with `/` between folders; empty for the
+    /// top.
+    folder: String,
+    /// The tile picked.
+    picked: Option<String>,
+    /// The tile being renamed, what's typed, and whether it started this
+    /// frame.
+    renaming: Option<(String, String, bool)>,
+    /// When the folder was last looked at.
+    looked: Option<Instant>,
+    /// Pictures' thumbnails, by ID, with when their file last changed.
+    thumbnails: HashMap<AssetId, (egui::TextureHandle, Option<SystemTime>)>,
+}
+
+impl Editor {
+    /// Looks at the Library's folder again once a second; pictures that
+    /// changed are shown anew.
+    pub(super) fn keep_library_current(&mut self) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let due = self
+            .library_panel
+            .looked
+            .is_none_or(|at| at.elapsed() >= LOOK_EVERY);
+        if !due {
+            return;
+        }
+        self.library_panel.looked = Some(Instant::now());
+        let changes = library.rescan();
+        for id in &changes.changed {
+            self.pictures.remove(id.as_str());
+            self.library_panel.thumbnails.remove(id);
+        }
+        for (from, to) in &changes.moved {
+            if self.library_panel.folder == *from {
+                self.library_panel.folder = to.clone();
+            }
+        }
+        if !library
+            .at(&self.library_panel.folder)
+            .is_some_and(|e| e.kind == Kind::Folder)
+        {
+            self.library_panel.folder.clear();
+        }
+    }
+
+    /// Shows the folder at `root` in the Library, if it isn't already.
+    pub(super) fn show_folder(&mut self, root: &std::path::Path) {
+        if self.library.as_ref().is_some_and(|l| l.root() == root) {
+            return;
+        }
+        self.library = Some(Library::open(root));
+        self.library_panel = LibraryPanel::default();
+        self.library_panel.looked = Some(Instant::now());
+        self.pictures.clear();
+    }
+
+    /// Draws the Library over `area`, under the bottom panel's bar.
+    pub(super) fn library_panel(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let Some(library) = &self.library else {
+            let mut room =
+                ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(size::ROW_PAD)));
+            widgets::sentence(
+                &mut room,
+                "The Library shows the files in the level's folder. Save the level or open one, or choose a folder.",
+            );
+            room.add_space(size::GAP);
+            if widgets::plain(&mut room, "Choose a folder…").clicked() {
+                self.file_window.ask(crate::level_file::Purpose::Folder, "");
+            }
+            return;
+        };
+        let folders = Rect::from_min_max(
+            area.min,
+            pos2(area.left() + size::LIBRARY_FOLDERS_W, area.bottom()),
+        );
+        let tiles = Rect::from_min_max(pos2(folders.right() + size::LINE, area.top()), area.max);
+        ui.painter().vline(
+            folders.right() + 0.5,
+            area.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let mut open_folder: Option<String> = None;
+        let root_name = library.root().file_name().map_or_else(
+            || library.root().display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(folders));
+        left.set_clip_rect(folders);
+        egui::ScrollArea::vertical()
+            .id_salt("library folders")
+            .auto_shrink([false, false])
+            .show(&mut left, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let mut rows: Vec<(String, String, usize)> =
+                    vec![(String::new(), root_name.clone(), 0)];
+                rows.extend(
+                    library
+                        .entries()
+                        .iter()
+                        .filter(|e| e.kind == Kind::Folder)
+                        .map(|e| {
+                            (
+                                e.path.clone(),
+                                e.name().to_string(),
+                                e.path.matches('/').count() + 1,
+                            )
+                        }),
+                );
+                for (path, name, depth) in rows {
+                    let front = path == self.library_panel.folder;
+                    if folder_row(ui, &name, depth, front).clicked() {
+                        open_folder = Some(path);
+                    }
+                }
+            });
+        let inside: Vec<Entry> = library
+            .inside(&self.library_panel.folder)
+            .cloned()
+            .collect();
+        let head = Rect::from_min_size(tiles.min, vec2(tiles.width(), size::LIBRARY_HEAD_H));
+        let trail = if self.library_panel.folder.is_empty() {
+            root_name.clone()
+        } else {
+            format!(
+                "{root_name} › {}",
+                self.library_panel.folder.replace('/', " › ")
+            )
+        };
+        let head_room = head.shrink2(vec2(size::ROW_PAD, 0.0));
+        widgets::words(
+            ui,
+            head_room,
+            Align2::LEFT_CENTER,
+            &trail,
+            text::row(),
+            colour::TEXT_PRIMARY,
+        );
+        let count = match inside.len() {
+            1 => "1 item".to_string(),
+            n => format!("{n} items"),
+        };
+        widgets::words(
+            ui,
+            head_room,
+            Align2::RIGHT_CENTER,
+            &count,
+            text::row(),
+            colour::TEXT_META,
+        );
+        let grid = Rect::from_min_max(pos2(tiles.left(), head.bottom()), tiles.max);
+        let mut right =
+            ui.new_child(egui::UiBuilder::new().max_rect(grid.shrink2(vec2(size::ROW_PAD, 0.0))));
+        right.set_clip_rect(grid);
+        let mut opened: Option<Entry> = None;
+        let mut renamed: Option<(String, String)> = None;
+        egui::ScrollArea::vertical()
+            .id_salt("library tiles")
+            .auto_shrink([false, false])
+            .show(&mut right, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing =
+                        vec2(size::LIBRARY_TILE_GAP, size::LIBRARY_TILE_GAP);
+                    if inside.is_empty() {
+                        widgets::sentence(ui, "Nothing in this folder yet.");
+                    }
+                    for entry in &inside {
+                        let outcome = self.tile(ui, entry);
+                        match outcome {
+                            TileOutcome::Open => opened = Some(entry.clone()),
+                            TileOutcome::Renamed(name) => {
+                                renamed = Some((entry.path.clone(), name))
+                            }
+                            TileOutcome::Nothing => {}
+                        }
+                    }
+                });
+            });
+        if let Some(path) = open_folder {
+            self.library_panel.folder = path;
+        }
+        if let Some((path, name)) = renamed
+            && let Some(library) = &mut self.library
+        {
+            self.message = Some(match library.rename(&path, &name) {
+                Ok(to) => {
+                    if self.library_panel.picked.as_deref() == Some(path.as_str()) {
+                        self.library_panel.picked = Some(to);
+                    }
+                    format!("Renamed to {name}")
+                }
+                Err(why) => format!("Couldn't rename it: {why}"),
+            });
+        }
+        if let Some(entry) = opened {
+            match entry.kind {
+                Kind::Folder => self.library_panel.folder = entry.path.clone(),
+                Kind::Level => {
+                    if let Some(library) = &self.library {
+                        let full = library.full_path(&entry);
+                        self.open(full);
+                    }
+                }
+                Kind::Picture | Kind::Other => {}
+            }
+        }
+    }
+
+    /// One tile: picked by a click, opened by a double-click, renamed
+    /// from its right-click menu, dragged if it's a picture.
+    fn tile(&mut self, ui: &mut egui::Ui, entry: &Entry) -> TileOutcome {
+        let tile = vec2(
+            size::LIBRARY_TILE,
+            size::LIBRARY_TILE + size::LIBRARY_TILE_WORDS,
+        );
+        let (rect, response) = ui.allocate_exact_size(tile, Sense::click_and_drag());
+        let picked = self.library_panel.picked.as_deref() == Some(entry.path.as_str());
+        let square = Rect::from_min_size(rect.min, vec2(size::LIBRARY_TILE, size::LIBRARY_TILE));
+        let radius = egui::CornerRadius::same(size::radius::TAB);
+        let fill = if picked {
+            colour::SELECT_ROW
+        } else if response.hovered() {
+            colour::PRESSED
+        } else {
+            colour::HOVER
+        };
+        ui.painter().rect_filled(square, radius, fill);
+        if picked {
+            ui.painter().rect_stroke(
+                square,
+                radius,
+                egui::Stroke::new(2.0, colour::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let thumbnail = (entry.kind == Kind::Picture)
+            .then(|| self.thumbnail(ui.ctx(), entry))
+            .flatten();
+        match thumbnail {
+            Some((texture, [w, h])) => {
+                let room = square.shrink(size::GAP);
+                let fit = (room.width() / w as f32).min(room.height() / h as f32);
+                let shown = Rect::from_center_size(room.center(), vec2(w as f32, h as f32) * fit);
+                egui::Image::new((texture, shown.size()))
+                    .texture_options(egui::TextureOptions::NEAREST)
+                    .paint_at(ui, shown);
+            }
+            None => {
+                let icon = match entry.kind {
+                    Kind::Folder => Icon::Library,
+                    Kind::Level => Icon::LevelFile,
+                    Kind::Picture | Kind::Other => Icon::TextFile,
+                };
+                let spot = Rect::from_center_size(
+                    square.center(),
+                    vec2(size::LIBRARY_ICON, size::LIBRARY_ICON),
+                );
+                icons::icon(ui.painter(), spot, icon, kind_colour(entry.kind));
+            }
+        }
+        let name_row = Rect::from_min_size(
+            pos2(rect.left(), square.bottom() + 2.0),
+            vec2(rect.width(), 16.0),
+        );
+        let kind_row = Rect::from_min_size(
+            pos2(rect.left(), name_row.bottom()),
+            vec2(rect.width(), 14.0),
+        );
+        let renaming =
+            matches!(&self.library_panel.renaming, Some((path, ..)) if *path == entry.path);
+        let mut outcome = TileOutcome::Nothing;
+        if renaming {
+            if let Some((_, typed, first)) = &mut self.library_panel.renaming {
+                let field = name_row.expand2(vec2(2.0, 2.0));
+                let answer = fields::rename_in(
+                    ui,
+                    field,
+                    Id::new(("rename file", &entry.path)),
+                    entry.name(),
+                    typed,
+                    *first,
+                );
+                *first = false;
+                match answer {
+                    Renamed::Typing => {}
+                    Renamed::Leave => self.library_panel.renaming = None,
+                    Renamed::Keep(name) => {
+                        self.library_panel.renaming = None;
+                        outcome = TileOutcome::Renamed(name);
+                    }
+                }
+            }
+        } else {
+            let shown = shortened(ui, entry.name(), rect.width());
+            let ink = if picked {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_BODY
+            };
+            widgets::words(
+                ui,
+                name_row,
+                Align2::LEFT_CENTER,
+                &shown,
+                text::tile_name(),
+                ink,
+            );
+        }
+        let dot = Rect::from_center_size(
+            pos2(kind_row.left() + 3.5, kind_row.center().y),
+            vec2(7.0, 7.0),
+        );
+        ui.painter().rect_filled(dot, 2.0, kind_colour(entry.kind));
+        let kind_words = Rect::from_min_max(pos2(dot.right() + 4.0, kind_row.top()), kind_row.max);
+        widgets::words(
+            ui,
+            kind_words,
+            Align2::LEFT_CENTER,
+            entry.kind.word(),
+            text::tile_name(),
+            colour::TEXT_META,
+        );
+        if response.clicked() {
+            self.library_panel.picked = Some(entry.path.clone());
+        }
+        if response.double_clicked() {
+            outcome = TileOutcome::Open;
+        }
+        if entry.kind == Kind::Picture
+            && response.drag_started_by(egui::PointerButton::Primary)
+            && let Some(id) = &entry.id
+        {
+            egui::DragAndDrop::set_payload(
+                ui.ctx(),
+                Dragged {
+                    id: id.clone(),
+                    name: entry.stem().to_string(),
+                },
+            );
+        }
+        response.on_hover_text(&entry.path).context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            self.library_panel.picked = Some(entry.path.clone());
+            let open = match entry.kind {
+                Kind::Folder => Some("Open the folder"),
+                Kind::Level => Some("Open the level"),
+                Kind::Picture | Kind::Other => None,
+            };
+            if let Some(open) = open
+                && widgets::menu_row(ui, open, "").clicked()
+            {
+                outcome = TileOutcome::Open;
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Rename", "").clicked() {
+                self.library_panel.renaming =
+                    Some((entry.path.clone(), entry.name().to_string(), true));
+                ui.close();
+            }
+        });
+        outcome
+    }
+
+    /// A picture's thumbnail and its size, made the first time it's shown
+    /// and again when its file changes.
+    fn thumbnail(
+        &mut self,
+        ctx: &egui::Context,
+        entry: &Entry,
+    ) -> Option<(egui::TextureId, [u32; 2])> {
+        let id = entry.id.as_ref()?;
+        if let Some((texture, when)) = self.library_panel.thumbnails.get(id)
+            && *when == entry.modified
+        {
+            let [w, h] = texture.size();
+            return Some((texture.id(), [w as u32, h as u32]));
+        }
+        let full = self.library.as_ref()?.full_path(entry);
+        let picture = read_picture(&full).ok()?;
+        let small = if picture.width().max(picture.height()) > THUMBNAIL {
+            image::imageops::thumbnail(
+                &picture,
+                THUMBNAIL,
+                THUMBNAIL * picture.height() / picture.width().max(1),
+            )
+        } else {
+            picture
+        };
+        let size = [small.width() as usize, small.height() as usize];
+        let image = egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
+        let texture = ctx.load_texture(
+            format!("thumbnail {}", id.as_str()),
+            image,
+            egui::TextureOptions::NEAREST,
+        );
+        let shown = (texture.id(), [size[0] as u32, size[1] as u32]);
+        self.library_panel
+            .thumbnails
+            .insert(id.clone(), (texture, entry.modified));
+        Some(shown)
+    }
+
+    /// Places the picture `dragged` was dragged from at `place` in the
+    /// world, as a new entity named after it, picked: one undo step.
+    pub(super) fn place_picture(&mut self, dragged: &Dragged, place: [f32; 2]) {
+        let name = selection::next_free_name(&self.world, &dragged.name);
+        let name = if self.world.iter().any(|(_, e)| e.name == dragged.name) {
+            name
+        } else {
+            dragged.name.clone()
+        };
+        let id = self.world.spawn(&name, Transform::at(place));
+        if let Some(entity) = self.world.get_mut(id) {
+            entity.look = Some(Look::new(dragged.id.as_str()));
+        }
+        let step = format!("Add {name}");
+        self.history.commit(&self.world, &step);
+        self.selection.only(id);
+        self.message = Some(step);
+    }
+}
+
+/// A kind's colour: its dot under a tile, and its icon.
+fn kind_colour(kind: Kind) -> egui::Color32 {
+    match kind {
+        Kind::Folder => colour::KIND_FOLDER,
+        Kind::Picture => colour::KIND_PICTURE,
+        Kind::Level => colour::KIND_LEVEL,
+        Kind::Other => colour::TEXT_META,
+    }
+}
+
+/// What a tile asked for.
+enum TileOutcome {
+    Nothing,
+    Open,
+    Renamed(String),
+}
+
+/// A row of the folder column, `depth` folders in, lit while `front`.
+fn folder_row(ui: &mut egui::Ui, name: &str, depth: usize, front: bool) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
+    if front {
+        ui.painter().rect_filled(rect, 0.0, colour::SELECT_ROW);
+    } else if response.hovered() {
+        ui.painter().rect_filled(rect, 0.0, colour::ROW_HOVER);
+    }
+    let left = rect.left() + size::ROW_PAD + depth as f32 * size::TREE_LEVEL;
+    let spot = Rect::from_center_size(
+        pos2(left + size::ROW_ICON / 2.0, rect.center().y),
+        vec2(size::ROW_ICON, size::ROW_ICON),
+    );
+    let ink = if front {
+        colour::TEXT_EMPHASIS
+    } else {
+        colour::TEXT_BODY
+    };
+    icons::icon(
+        ui.painter(),
+        spot,
+        Icon::Library,
+        if front { ink } else { colour::TEXT_META },
+    );
+    let room = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
+    widgets::words(ui, room, Align2::LEFT_CENTER, name, text::row(), ink);
+    response
+}
+
+/// `name` cut to fit `width` in a tile's words, ending with "…".
+fn shortened(ui: &egui::Ui, name: &str, width: f32) -> String {
+    if widgets::width_of(ui, name, text::tile_name()) <= width {
+        return name.to_string();
+    }
+    let mut chars: Vec<char> = name.chars().collect();
+    while !chars.is_empty() {
+        chars.pop();
+        let tried: String = chars.iter().collect::<String>() + "…";
+        if widgets::width_of(ui, &tried, text::tile_name()) <= width {
+            return tried;
+        }
+    }
+    "…".to_string()
+}
+
+/// The PNG at `path`, read whole as red, green, blue and see-through
+/// bytes, or why it can't be: not a picture, damaged, or bigger than
+/// [`PICTURE_MOST`] pixels a side.
+pub(super) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, String> {
+    let bytes = read_limited(path, 64 << 20)?;
+    read_picture_bytes(&bytes)
+}
+
+/// [`read_picture`] on bytes already read.
+pub(super) fn read_picture_bytes(bytes: &[u8]) -> Result<image::RgbaImage, String> {
+    let reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+    let (w, h) = reader
+        .into_dimensions()
+        .map_err(|_| "it isn't a PNG picture".to_string())?;
+    if w == 0 || h == 0 || w > PICTURE_MOST || h > PICTURE_MOST {
+        return Err(format!(
+            "it's {w} by {h} pixels; the most is {PICTURE_MOST} a side"
+        ));
+    }
+    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .map(|p| p.to_rgba8())
+        .map_err(|e| format!("it's damaged ({e})"))
+}
+
+/// A file's bytes, refusing one longer than `most`.
+fn read_limited(path: &std::path::Path, most: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(most + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > most {
+        return Err(format!("it's bigger than {} MB", most >> 20));
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+#[path = "library_panel_tests.rs"]
+mod tests;

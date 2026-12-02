@@ -28,10 +28,6 @@ const SCALINGS: [(Scaling, &str); 2] = [
     (Scaling::Smooth, "Smooth"),
 ];
 
-/// The pictures an entity can show: only the test sprite until the
-/// Library brings the project's own.
-const PICTURES: [&str; 1] = [scene::SLIME];
-
 /// A change made in Properties and not yet an undo step: its name, kept
 /// until the field that made it lets go.
 #[derive(Debug, Default)]
@@ -72,12 +68,14 @@ impl Editor {
                     .id_salt("properties")
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
+                        let pictures = self.picture_choices();
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
                             &mut self.history,
                             &mut self.pending,
                             id,
+                            &pictures,
                         );
                         if self.pending.step.is_some() || kept.is_some() {
                             self.follow_player();
@@ -160,6 +158,7 @@ pub(super) fn entity_cards(
     history: &mut History,
     pending: &mut Pending,
     id: EntityId,
+    pictures: &[(String, String)],
 ) -> Option<String> {
     let entity = world.get(id)?;
     let name = entity.name.clone();
@@ -222,14 +221,12 @@ pub(super) fn entity_cards(
             let mut removed = false;
             fields::card(ui, "Look", |ui| {
                 fields::row(ui, "Picture", |ui| {
-                    let mut chosen = PICTURES
-                        .iter()
-                        .position(|p| *p == shown.picture)
-                        .unwrap_or(0);
-                    if fields::dropdown(ui, "Picture", &mut chosen, &PICTURES, f32::INFINITY)
-                        && let Some(picture) = PICTURES.get(chosen)
+                    let (names, known) = picture_names(pictures, &shown.picture);
+                    let mut chosen = known.unwrap_or(0);
+                    if fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                        && let Some(key) = picture_key(pictures, known, chosen)
                     {
-                        shown.picture = (*picture).to_string();
+                        shown.picture = key;
                         pending.step = Some(whose("picture"));
                     }
                 });
@@ -267,6 +264,38 @@ pub(super) fn entity_cards(
     let step = pending.step.take()?;
     history.commit(world, &step);
     Some(step)
+}
+
+/// The names a look's picture dropdown shows, and which is chosen now:
+/// the pictures' names, after "A missing picture" when the look's key is
+/// none of theirs.
+pub(super) fn picture_names<'a>(
+    pictures: &'a [(String, String)],
+    key: &str,
+) -> (Vec<&'a str>, Option<usize>) {
+    let mut names: Vec<&str> = pictures.iter().map(|(_, name)| name.as_str()).collect();
+    match pictures.iter().position(|(k, _)| k == key) {
+        Some(n) => (names, Some(n)),
+        None => {
+            names.insert(0, "A missing picture");
+            (names, None)
+        }
+    }
+}
+
+/// The key of the picture chosen as row `chosen` of [`picture_names`]'s
+/// list; none for the missing one.
+pub(super) fn picture_key(
+    pictures: &[(String, String)],
+    known: Option<usize>,
+    chosen: usize,
+) -> Option<String> {
+    let n = if known.is_some() {
+        chosen
+    } else {
+        chosen.checked_sub(1)?
+    };
+    pictures.get(n).map(|(key, _)| key.clone())
 }
 
 /// An axis's name, for screen readers and tests.

@@ -35,6 +35,9 @@ pub(crate) struct Launcher {
     in_editor: bool,
     /// Why the editor couldn't open, if it couldn't.
     problem: Option<String>,
+    /// A level named when Veer was started, opened in the editor on the
+    /// first frame.
+    level_to_open: Option<std::path::PathBuf>,
 }
 
 impl Launcher {
@@ -42,6 +45,7 @@ impl Launcher {
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         pending: crate::updates::PendingSlot,
+        level_to_open: Option<std::path::PathBuf>,
     ) -> Self {
         theme::apply(&cc.egui_ctx);
         let skipped = cc
@@ -57,6 +61,7 @@ impl Launcher {
             editor: None,
             in_editor: false,
             problem: None,
+            level_to_open,
         }
     }
 }
@@ -77,6 +82,12 @@ impl eframe::App for Launcher {
         {
             eframe::set_value(storage, SKIPPED_BUILD_KEY, &skipped);
             storage.flush();
+        }
+        if let Some(level) = self.level_to_open.take() {
+            self.open_editor(frame);
+            if let Some(editor) = &mut self.editor {
+                editor.open_level(level);
+            }
         }
         if self.in_editor
             && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
