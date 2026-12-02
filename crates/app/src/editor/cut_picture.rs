@@ -1,9 +1,10 @@
 //! Cutting a picture into pieces: a pop-up over the editor showing the
-//! picture with a grid over it, and the grid's settings (each cell's size,
-//! where the first starts, the gap between cells). Cut keeps the pieces in
-//! the picture's sidecar, named after the picture in reading order
-//! ("knight 1", "knight 2"…), leaving out empty cells; a look can then
-//! show one piece instead of the whole picture.
+//! picture, cut either by a grid (each cell's size, where the first
+//! starts, the gap between cells), named after the picture in reading
+//! order ("knight 1", "knight 2"…) and leaving out empty cells, or by hand:
+//! a box drawn round each piece, for pieces of different sizes. Keep puts
+//! the pieces in the picture's sidecar; a look can then show one piece
+//! instead of the whole picture.
 
 use super::Editor;
 use super::library_panel::read_picture;
@@ -26,6 +27,21 @@ pub(super) struct Cutting {
     grid: Grid,
     /// Whether cells with nothing in them are left out.
     skip_empty: bool,
+    /// Whether the pieces are drawn by hand rather than cut by the grid.
+    by_hand: bool,
+    /// The pieces drawn by hand so far.
+    boxes: Vec<Piece>,
+    /// The box picked, to remove.
+    picked: Option<usize>,
+    /// Where in the picture a box being drawn started, in pixels.
+    drawing: Option<[u32; 2]>,
+}
+
+/// How the pieces are marked out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Grid,
+    Hand,
 }
 
 /// What the pop-up asked for this frame.
@@ -58,6 +74,14 @@ impl Editor {
         let grid = entry
             .grid
             .unwrap_or_else(|| first_grid([picture.width(), picture.height()]));
+        // Pieces kept without a grid were drawn by hand: they open as
+        // boxes to change.
+        let by_hand = entry.grid.is_none() && !entry.pieces.is_empty();
+        let boxes = if by_hand {
+            entry.pieces.clone()
+        } else {
+            Vec::new()
+        };
         self.cutting = Some(Cutting {
             path: entry.path.clone(),
             stem: entry.stem().to_string(),
@@ -65,6 +89,10 @@ impl Editor {
             texture,
             grid,
             skip_empty: true,
+            by_hand,
+            boxes,
+            picked: None,
+            drawing: None,
         });
     }
 
@@ -86,12 +114,29 @@ impl Editor {
                 ui.set_width(size::DIALOG_W);
                 ui.spacing_mut().item_spacing.y = size::GAP;
                 widgets::label(ui, &format!("Atlas: {}", cutting.stem), text::card_name(), colour::TEXT_EMPHASIS);
+                let mut way = if cutting.by_hand { Way::Hand } else { Way::Grid };
+                if widgets::segmented(ui, "How", &mut way, &[(Way::Grid, "By grid"), (Way::Hand, "By hand")]) {
+                    cutting.by_hand = way == Way::Hand;
+                    // Starting by hand from the grid's pieces, to change.
+                    if cutting.by_hand && cutting.boxes.is_empty() {
+                        cutting.boxes = grid_pieces_of(cutting);
+                    }
+                }
                 widgets::sentence(
                     ui,
-                    "Mark out the picture's pieces with a grid: each cell is a piece, named after the picture in reading order. A look can then show one piece. The picture itself is never changed.",
+                    if cutting.by_hand {
+                        "Draw a box round each piece. Click a box to pick it; Delete or Remove the box takes it away. A look can then show one piece. The picture itself is never changed."
+                    } else {
+                        "Mark out the picture's pieces with a grid: each cell is a piece, named after the picture in reading order. A look can then show one piece. The picture itself is never changed."
+                    },
                 );
-                let (board, _) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), egui::Sense::hover());
-                draw_board(ui, board, cutting, &pieces);
+                let sense = if cutting.by_hand { egui::Sense::click_and_drag() } else { egui::Sense::hover() };
+                let (board, response) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), sense);
+                let (shown, zoom) = draw_board(ui, board, cutting, &pieces);
+                if cutting.by_hand {
+                    draw_by_hand(ui, &response, shown, zoom, cutting);
+                }
+                if !cutting.by_hand {
                 fields::row(ui, "Cell size", |ui| {
                     let width = fields::share_of(ui, 2);
                     let number = Number::whole(1.0, 8192.0).unit(" px");
@@ -114,6 +159,20 @@ impl Editor {
                     fields::checkbox(ui, "Leave out empty cells", &mut cutting.skip_empty);
                     widgets::label(ui, "Leave them out", text::row(), colour::TEXT_LABEL);
                 });
+                } else {
+                    ui.horizontal(|ui| {
+                        let can = cutting.picked.is_some();
+                        if ui.add_enabled_ui(can, |ui| widgets::plain(ui, "Remove the box")).inner.clicked() {
+                            remove_picked(cutting);
+                        }
+                        let said = match cutting.boxes.len() {
+                            0 => "No boxes yet".to_string(),
+                            1 => "1 box".to_string(),
+                            n => format!("{n} boxes"),
+                        };
+                        widgets::label(ui, &said, text::row(), colour::TEXT_META);
+                    });
+                }
                 ui.add_space(size::GAP);
                 ui.horizontal(|ui| {
                     if widgets::plain(ui, "No atlas").on_hover_text("Forget the pieces: the picture is shown whole again").clicked() {
@@ -140,14 +199,15 @@ impl Editor {
             asked = Asked::Close;
         }
         let (path, stem) = (cutting.path.clone(), cutting.stem.clone());
-        let grid = cutting.grid;
+        // Pieces drawn by hand are kept with no grid.
+        let grid = (!cutting.by_hand).then_some(cutting.grid);
         match asked {
             Asked::Nothing => {}
             Asked::Close => self.cutting = None,
             Asked::Cut | Asked::Uncut => {
                 let cut = matches!(asked, Asked::Cut);
                 let (grid, pieces) = if cut {
-                    (Some(grid), pieces)
+                    (grid, pieces)
                 } else {
                     (None, Vec::new())
                 };
@@ -166,8 +226,9 @@ impl Editor {
 }
 
 /// The picture, as large as fits on the board in whole steps, with the
-/// grid's pieces outlined over it.
-fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) {
+/// pieces outlined over it (the picked box brighter). Where the picture
+/// is drawn, and how many points a pixel takes.
+fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) -> (Rect, f32) {
     let painter = ui.painter().with_clip_rect(board);
     painter.rect_filled(
         board,
@@ -183,12 +244,22 @@ fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) {
     let shown = Rect::from_center_size(board.center(), vec2(w, h) * zoom);
     egui::Image::new((cutting.texture.id(), shown.size())).paint_at(ui, shown);
     let line = Stroke::new(size::LINE, colour::ACCENT);
-    for piece in pieces {
-        let rect = Rect::from_min_size(
-            shown.min + vec2(piece.x as f32, piece.y as f32) * zoom,
-            vec2(piece.w as f32, piece.h as f32) * zoom,
-        );
-        painter.rect_stroke(rect, 0.0, line, egui::StrokeKind::Inside);
+    for (n, piece) in pieces.iter().enumerate() {
+        let rect = piece_rect(shown, zoom, piece);
+        let picked = cutting.by_hand && cutting.picked == Some(n);
+        if picked {
+            painter.rect_filled(
+                rect,
+                0.0,
+                crate::ui::theme::mix(colour::ACCENT, colour::VIEWPORT, 0.25).gamma_multiply(0.6),
+            );
+        }
+        let stroke = if picked {
+            Stroke::new(2.0, colour::TEXT_EMPHASIS)
+        } else {
+            line
+        };
+        painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
     }
     let count = format!(
         "{} × {} px",
@@ -204,10 +275,132 @@ fn draw_board(ui: &egui::Ui, board: Rect, cutting: &Cutting, pieces: &[Piece]) {
         text::small(),
         colour::TEXT_META,
     );
+    (shown, zoom)
+}
+
+/// Where `piece` is drawn on the board.
+fn piece_rect(shown: Rect, zoom: f32, piece: &Piece) -> Rect {
+    Rect::from_min_size(
+        shown.min + vec2(piece.x as f32, piece.y as f32) * zoom,
+        vec2(piece.w as f32, piece.h as f32) * zoom,
+    )
+}
+
+/// The picture's pixel under board point `at`, kept inside the picture;
+/// `corner` rounds to the nearest pixel edge instead (for a box's far
+/// corner).
+fn pixel_at(shown: Rect, zoom: f32, size: [u32; 2], at: egui::Pos2, corner: bool) -> [u32; 2] {
+    let along = (at - shown.min) / zoom.max(f32::EPSILON);
+    let round = |v: f32, most: u32| {
+        let v = if corner { v.round() } else { v.floor() };
+        (v.max(0.0) as u32).min(most)
+    };
+    [round(along.x, size[0]), round(along.y, size[1])]
+}
+
+/// The box from pixel `a` to pixel `b`, both inside it: left, top, width,
+/// height.
+pub(super) fn box_between(a: [u32; 2], b: [u32; 2]) -> [u32; 4] {
+    let (x0, x1) = (a[0].min(b[0]), a[0].max(b[0]));
+    let (y0, y1) = (a[1].min(b[1]), a[1].max(b[1]));
+    [x0, y0, x1 - x0 + 1, y1 - y0 + 1]
+}
+
+/// The next piece name not taken: `stem 1`, `stem 2`…
+pub(super) fn next_name(boxes: &[Piece], stem: &str) -> String {
+    let mut n = boxes.len() + 1;
+    loop {
+        let name = format!("{stem} {n}");
+        if !boxes.iter().any(|b| b.name == name) {
+            return name;
+        }
+        n += 1;
+    }
+}
+
+/// Drawing boxes by hand on the board: a drag draws one, a click picks
+/// one, Delete removes the picked.
+fn draw_by_hand(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    shown: Rect,
+    zoom: f32,
+    cutting: &mut Cutting,
+) {
+    let size = [cutting.picture.width(), cutting.picture.height()];
+    if size[0] == 0 || size[1] == 0 {
+        return;
+    }
+    let last = [size[0] - 1, size[1] - 1];
+    if response.clicked()
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        cutting.picked = cutting
+            .boxes
+            .iter()
+            .rposition(|piece| piece_rect(shown, zoom, piece).contains(at));
+    }
+    if response.drag_started()
+        && let Some(at) = ui.input(|i| i.pointer.press_origin())
+    {
+        cutting.drawing = Some(pixel_at(shown, zoom, last, at, false));
+    }
+    if let (Some(from), Some(now)) = (cutting.drawing, ui.input(|i| i.pointer.latest_pos())) {
+        let to = pixel_at(shown, zoom, last, now, false);
+        let [x, y, w, h] = box_between(from, to);
+        let ghost = piece_rect(
+            shown,
+            zoom,
+            &Piece {
+                name: String::new(),
+                x,
+                y,
+                w,
+                h,
+            },
+        );
+        ui.painter().rect_stroke(
+            ghost,
+            0.0,
+            Stroke::new(1.5, colour::TEXT_EMPHASIS),
+            egui::StrokeKind::Inside,
+        );
+        if response.drag_stopped() {
+            if cutting.boxes.len() < MOST_PIECES {
+                let name = next_name(&cutting.boxes, &cutting.stem);
+                cutting.boxes.push(Piece { name, x, y, w, h });
+                cutting.picked = Some(cutting.boxes.len() - 1);
+            }
+            cutting.drawing = None;
+        }
+    }
+    if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
+        && !ui.ctx().text_edit_focused()
+    {
+        remove_picked(cutting);
+    }
+}
+
+/// Takes the picked box away.
+fn remove_picked(cutting: &mut Cutting) {
+    if let Some(n) = cutting.picked.take()
+        && n < cutting.boxes.len()
+    {
+        cutting.boxes.remove(n);
+    }
+}
+
+/// The pieces the picture is marked out into now: the boxes drawn by
+/// hand, or the grid's.
+fn pieces_of(cutting: &Cutting) -> Vec<Piece> {
+    if cutting.by_hand {
+        return cutting.boxes.clone();
+    }
+    grid_pieces_of(cutting)
 }
 
 /// The pieces the grid cuts the picture into now.
-fn pieces_of(cutting: &Cutting) -> Vec<Piece> {
+fn grid_pieces_of(cutting: &Cutting) -> Vec<Piece> {
     let picture = &cutting.picture;
     let size = [picture.width(), picture.height()];
     grid_pieces(size, &cutting.grid, &cutting.stem, |rect| {

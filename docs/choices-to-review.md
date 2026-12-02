@@ -81,7 +81,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 ## Step 17: cutting pictures from a sheet
 
 1. **A picture's pieces are kept in its sidecar** (`<picture>.vmeta`), as Solis keeps a file's import settings in its sidecar, rather than in a file of their own (Solis's atlas files). *Why:* they travel with the picture whatever it's renamed to, and there's one less kind of file. *Alternatives:* a `.cuts` file beside the picture, shown in the Library.
-2. **Cutting is on a grid only**: each cell's size, where the first starts, the gap between cells, and whether empty cells (wholly see-through) are left out. **Free cropping** (drawing a box for each piece, Solis's second way) is left for when a game needs pieces of different sizes.
+2. **Pieces are marked out by a grid or by hand** (by hand added after the review of stage B): the grid has each cell's size, where the first starts, the gap between cells, and whether empty cells (wholly see-through) are left out; by hand, a box is drawn round each piece, for pieces of different sizes, starting from the grid's pieces to change. Pieces drawn by hand are kept with no grid, and open as boxes again.
 3. **Pieces are named after the picture in reading order** ("knight_walk 1", "knight_walk 2"…), and aren't renamed one by one yet.
 4. **A look names its piece by its name**, kept in the level file (`piece = "knight_walk 3"`). Cutting again keeps looks working while their names still exist; a look whose piece is gone shows the whole picture, and Properties says "A missing piece" (Problems will list it, step 20).
 5. **Cutting isn't an undo step**: it changes the picture's sidecar, not the level. The pop-up has Cancel, and **Not cut** makes a picture whole again.
