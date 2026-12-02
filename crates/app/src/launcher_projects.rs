@@ -33,6 +33,28 @@ pub(super) struct ProjectsPage {
     choosing_folder: bool,
     /// Whether what's remembered changed and should be saved.
     pub(super) changed: bool,
+    /// A project being renamed or deleted from its card, while its pop-up
+    /// is open.
+    card: Option<CardAsk>,
+}
+
+/// What a project card's right-click asked for.
+#[derive(Debug, Clone, PartialEq)]
+enum CardAsk {
+    /// Renaming the project in `root`: the name typed, and why the last
+    /// try failed.
+    Rename {
+        root: PathBuf,
+        name: String,
+        problem: Option<String>,
+        /// Whether its box has been given the keyboard yet.
+        focused: bool,
+    },
+    /// Deleting it, once agreed, and why the last try failed.
+    Delete {
+        root: PathBuf,
+        problem: Option<String>,
+    },
 }
 
 impl ProjectsPage {
@@ -45,6 +67,7 @@ impl ProjectsPage {
             window: FileWindow::default(),
             choosing_folder: false,
             changed: false,
+            card: None,
         }
     }
 }
@@ -85,6 +108,7 @@ impl Launcher {
             );
         }
         let mut forget = None;
+        let mut ask = None;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing =
                 vec2(size::launcher::CARD_GAP, size::launcher::CARD_GAP);
@@ -95,8 +119,26 @@ impl Launcher {
                 }
                 card.context_menu(|ui| {
                     ui.set_width(size::FILE_MENU_W);
+                    if widgets::menu_row(ui, "Rename…", "").clicked() {
+                        let name = project::open(root).map(|p| p.file.name).unwrap_or_default();
+                        ask = Some(CardAsk::Rename {
+                            root: root.clone(),
+                            name,
+                            problem: None,
+                            focused: false,
+                        });
+                        ui.close();
+                    }
                     if widgets::menu_row(ui, "Forget it here", "").clicked() {
                         forget = Some(root.clone());
+                        ui.close();
+                    }
+                    widgets::menu_line(ui);
+                    if widgets::menu_row(ui, "Delete…", "").clicked() {
+                        ask = Some(CardAsk::Delete {
+                            root: root.clone(),
+                            problem: None,
+                        });
                         ui.close();
                     }
                 });
@@ -106,6 +148,10 @@ impl Launcher {
             self.projects.recent.forget(&root);
             self.projects.changed = true;
         }
+        if ask.is_some() {
+            self.projects.card = ask;
+        }
+        self.card_pop_up(ui.ctx());
         match self.projects.window.chosen() {
             Some((Purpose::Folder, Some(path))) if self.projects.choosing_folder => {
                 self.projects.folder = path;
@@ -125,11 +171,7 @@ impl Launcher {
     fn new_project(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
         let (mut name, mut problem) = self.projects.making.clone()?;
         let mut asked = None;
-        let frame = egui::Frame::new()
-            .fill(colour::RIBBON)
-            .stroke(egui::Stroke::new(size::LINE, colour::STRONG_LINE))
-            .corner_radius(egui::CornerRadius::same(size::radius::CARD))
-            .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8));
+        let frame = widgets::dialog_frame();
         let folder = self.projects.folder.display().to_string();
         let modal = egui::Modal::new(egui::Id::new("new project"))
             .frame(frame)
@@ -217,6 +259,141 @@ impl Launcher {
                 None
             }
         }
+    }
+}
+
+impl Launcher {
+    /// The pop-up a project card's Rename… or Delete… opened, while open.
+    /// The project open in the editor can't be renamed or deleted: its
+    /// files are in use.
+    fn card_pop_up(&mut self, ctx: &egui::Context) {
+        let Some(ask) = self.projects.card.clone() else {
+            return;
+        };
+        let open_here = |root: &std::path::Path| {
+            self.editor
+                .as_ref()
+                .and_then(|e| e.project_root())
+                .is_some_and(|open| open == root)
+        };
+        let mut done: Option<Result<Option<PathBuf>, String>> = None;
+        let mut closed = false;
+        let mut next = ask.clone();
+        let modal = egui::Modal::new(egui::Id::new("project card"))
+            .frame(widgets::dialog_frame())
+            .show(ctx, |ui| {
+                ui.set_width(size::NEW_PROJECT_W);
+                ui.spacing_mut().item_spacing.y = size::GAP;
+                let problem = match &mut next {
+                    CardAsk::Rename {
+                        name,
+                        problem,
+                        focused,
+                        ..
+                    } => {
+                        widgets::label(ui, "Rename the project", text::card_name(), colour::TEXT_EMPHASIS);
+                        widgets::sentence(ui, "Its name, its project file and its folder all take the new name.");
+                        ui.add_space(size::GAP);
+                        fields::row(ui, "Name", |ui| {
+                            let field = fields::text_box(ui, "New name", name, "My game", f32::INFINITY);
+                            // Ready to type into, its old name picked.
+                            if !*focused {
+                                field.request_focus();
+                                if let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), field.id) {
+                                    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                                        egui::text::CCursor::new(0),
+                                        egui::text::CCursor::new(name.chars().count()),
+                                    )));
+                                    state.store(ui.ctx(), field.id);
+                                }
+                                *focused = true;
+                            }
+                            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                                done = Some(Ok(None));
+                            }
+                        });
+                        problem.clone()
+                    }
+                    CardAsk::Delete { root, problem } => {
+                        let name = project::open(root).map_or_else(
+                            |_| root.display().to_string(),
+                            |p| p.file.name,
+                        );
+                        widgets::label(ui, &format!("Delete {name}?"), text::card_name(), colour::TEXT_EMPHASIS);
+                        widgets::sentence(
+                            ui,
+                            &format!(
+                                "Its whole folder, {}, goes to the Recycle Bin, with every level and picture in it. It can be brought back from there.",
+                                root.display()
+                            ),
+                        );
+                        problem.clone()
+                    }
+                };
+                if let Some(problem) = &problem {
+                    widgets::label(ui, problem, text::row(), colour::ERROR_TEXT);
+                }
+                ui.add_space(size::GAP);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
+                    let word = match next {
+                        CardAsk::Rename { .. } => "Rename",
+                        CardAsk::Delete { .. } => "Delete",
+                    };
+                    if widgets::primary(ui, word).clicked() {
+                        done = Some(Ok(None));
+                    }
+                    if widgets::plain(ui, "Cancel").clicked() {
+                        closed = true;
+                    }
+                });
+            });
+        if modal.should_close() && done.is_none() {
+            closed = true;
+        }
+        if closed {
+            self.projects.card = None;
+            return;
+        }
+        if done.is_some() {
+            let result = match &next {
+                CardAsk::Rename { root, .. } | CardAsk::Delete { root, .. } if open_here(root) => {
+                    Err("it's open in the editor: open another project first".to_string())
+                }
+                CardAsk::Rename { root, name, .. } => project::rename(root, name).map(Some),
+                CardAsk::Delete { root, .. } => project::delete(root).map(|()| None),
+            };
+            match result {
+                Ok(renamed) => {
+                    let root = match &next {
+                        CardAsk::Rename { root, .. } | CardAsk::Delete { root, .. } => root.clone(),
+                    };
+                    match renamed {
+                        // A renamed project keeps its place in the list.
+                        Some(to) => {
+                            for kept in &mut self.projects.recent.projects {
+                                if *kept == root {
+                                    kept.clone_from(&to);
+                                }
+                            }
+                        }
+                        None => self.projects.recent.forget(&root),
+                    }
+                    self.projects.changed = true;
+                    self.projects.card = None;
+                }
+                Err(why) => {
+                    match &mut next {
+                        CardAsk::Rename { problem, .. } | CardAsk::Delete { problem, .. } => {
+                            *problem = Some(why);
+                        }
+                    }
+                    self.projects.card = Some(next);
+                }
+            }
+            return;
+        }
+        self.projects.card = Some(next);
     }
 }
 

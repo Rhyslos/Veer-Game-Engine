@@ -102,11 +102,7 @@ impl Editor {
             return;
         };
         let pieces = pieces_of(cutting);
-        let frame = egui::Frame::new()
-            .fill(colour::RIBBON)
-            .stroke(Stroke::new(size::LINE, colour::STRONG_LINE))
-            .corner_radius(egui::CornerRadius::same(size::radius::CARD))
-            .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8));
+        let frame = widgets::dialog_frame();
         let mut asked = Asked::Nothing;
         let modal = egui::Modal::new(egui::Id::new("cut picture"))
             .frame(frame)

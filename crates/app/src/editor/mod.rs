@@ -544,6 +544,11 @@ impl Editor {
         }
     }
 
+    /// The folder of the project open, if one is.
+    pub(crate) fn project_root(&self) -> Option<&std::path::Path> {
+        self.project.as_ref().map(|p| p.root.as_path())
+    }
+
     /// The frame's slot sizes, as dragged.
     pub(crate) fn sizes(&self) -> Sizes {
         self.sizes

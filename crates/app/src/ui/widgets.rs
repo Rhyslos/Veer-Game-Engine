@@ -345,3 +345,13 @@ pub(crate) fn words(ui: &Ui, room: Rect, align: Align2, words: &str, font: FontI
     let at = align.pos_in_rect(&room);
     ui.painter().text(at, align, words, font, ink);
 }
+
+/// A pop-up's card: the ribbon's grey, a strong line round it, rounded as
+/// a card, with the dialog's room inside. Every pop-up uses it.
+pub(crate) fn dialog_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(colour::RIBBON)
+        .stroke(egui::Stroke::new(size::LINE, colour::STRONG_LINE))
+        .corner_radius(egui::CornerRadius::same(size::radius::CARD))
+        .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8))
+}

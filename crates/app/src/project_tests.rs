@@ -177,3 +177,41 @@ fn renaming_the_game_renames_its_file_unless_the_name_is_taken() {
         "a name no file can have keeps it too"
     );
 }
+
+#[test]
+fn renaming_a_project_renames_its_name_its_file_and_its_folder() {
+    let folder = Folder::new("rename-project");
+    let made = create(&folder.0, "Meadow").unwrap();
+    let to = rename(&made.root, "Orchard").unwrap();
+    assert_eq!(to, folder.0.join("Orchard"));
+    assert!(!made.root.exists());
+    let opened = open(&to).unwrap();
+    assert_eq!(opened.file.name, "Orchard");
+    assert_eq!(opened.file_name, "Orchard.vge");
+    assert!(opened.main_level().exists(), "its level came along");
+}
+
+#[test]
+fn renaming_is_refused_onto_a_folder_there_or_a_name_that_won_t_work() {
+    let folder = Folder::new("rename-refused");
+    let made = create(&folder.0, "Meadow").unwrap();
+    std::fs::create_dir_all(folder.0.join("Taken")).unwrap();
+    assert!(
+        rename(&made.root, "Taken")
+            .unwrap_err()
+            .contains("there already")
+    );
+    assert!(rename(&made.root, "a/b").is_err());
+    assert!(rename(&made.root, "  ").is_err());
+    assert!(rename(&folder.0.join("Missing"), "Other").is_err());
+    // The same name again is fine: nothing moves.
+    assert_eq!(rename(&made.root, "Meadow").unwrap(), made.root);
+}
+
+#[test]
+fn only_a_project_s_folder_can_be_deleted() {
+    let folder = Folder::new("delete-project");
+    std::fs::create_dir_all(folder.0.join("Not a project")).unwrap();
+    assert!(delete(&folder.0.join("Not a project")).is_err());
+    assert!(folder.0.join("Not a project").exists(), "left alone");
+}

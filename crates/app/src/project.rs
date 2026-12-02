@@ -256,6 +256,36 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
     Ok(project)
 }
 
+/// Renames the project in the folder `root` to `name`: its name in its
+/// file, the file itself, and its folder. Its new folder, or why it can't
+/// be renamed (a name that won't work, or a folder of that name there
+/// already).
+pub(crate) fn rename(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let name = name.trim();
+    if !crate::library::valid_name(name) {
+        return Err(format!("\"{name}\" can't be a folder's name"));
+    }
+    let mut project = open(root)?;
+    let to = root.with_file_name(name);
+    if to != root && to.exists() {
+        return Err(format!("{} is there already", to.display()));
+    }
+    project.file.name = name.to_string();
+    project.save()?;
+    if to != root {
+        std::fs::rename(root, &to).map_err(|e| format!("its folder couldn't be renamed: {e}"))?;
+    }
+    Ok(to)
+}
+
+/// Sends the project in the folder `root` to the Recycle Bin, folder and
+/// all, so it can be brought back from there. Refuses a folder that isn't
+/// a project, so nothing else is ever sent by mistake.
+pub(crate) fn delete(root: &Path) -> Result<(), String> {
+    open(root)?;
+    trash::delete(root).map_err(|e| format!("it couldn't go to the Recycle Bin: {e}"))
+}
+
 /// Writes `text` to `path`: beside it first, then swapped in.
 fn write_file(path: &Path, text: &str) -> Result<(), String> {
     let mut temporary = path.as_os_str().to_owned();
