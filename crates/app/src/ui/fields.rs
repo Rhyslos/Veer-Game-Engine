@@ -444,10 +444,6 @@ pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
 
 /// What became of a name being renamed in place.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-    dead_code,
-    reason = "a shared part made before its panels: the Level list and Properties use it next"
-)]
 pub(crate) enum Renamed {
     /// Still being typed.
     Typing,
@@ -463,10 +459,6 @@ pub(crate) enum Renamed {
 /// keeps it; Esc leaves it as it was. The same in every list. `typed` is
 /// kept by the caller between frames; `first` is true on the frame the
 /// renaming starts.
-#[allow(
-    dead_code,
-    reason = "a shared part made before its panels: the Level list and Properties use it next"
-)]
 pub(crate) fn rename_in(
     ui: &mut Ui,
     rect: Rect,
@@ -522,10 +514,6 @@ pub(crate) fn rename_in(
 
 /// What a finished rename keeps: the typed name trimmed, unless it's
 /// empty or what it was.
-#[allow(
-    dead_code,
-    reason = "a shared part made before its panels: the Level list and Properties use it next"
-)]
 pub(crate) fn kept_name(was: &str, typed: &str) -> Renamed {
     let typed = typed.trim();
     if typed.is_empty() || typed == was {
