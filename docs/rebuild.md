@@ -39,39 +39,44 @@ Built properly from the start: everything stands on them.
 21. ⬜ Play and stop in the editor.
 22. ⬜ Projects: making a new one and opening one.
 
+### Stage B½: Veer, plugged in early (2 features)
+
+So games are written in Veer from here on, and each feature after this gets its Veer calls as it's built, rather than all at once in stage D.
+
+23. ⬜ The bridge: game code runs each frame and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock).
+24. ⬜ The Veer language plugged in: `.vr` files compiled to the same calls, with the lime slime's walk and jump moved from the engine into a Veer script.
+
 ### Stage C: what games are made of (about 13 features)
 
-23. ⬜ Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
-24. ⬜ Tile maps and tilesets while playing.
-25. ⬜ 2D colliders: boxes and tiles, solid or one-way.
-26. ⬜ Moving characters against colliders, with knowing when they're on the ground.
-27. ⬜ Free-form ground and edges, for hills and slopes.
-28. ⬜ Rays: "what's along this line".
-29. ⬜ Sound: playing a sound, and sounds named in the project.
-30. ⬜ Background layers moving at their own speed (parallax).
-31. ⬜ The camera following a target, and shaking.
-32. ⬜ Modules: a set of entities saved as one and placed many times, each copy with its own changes, and links inside it pointing at its own parts.
-33. ⬜ Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
-34. ⬜ Pixel settings for high-resolution 2D.
-35. ⬜ Trigger zones: knowing when something walks in or out.
+25. ⬜ Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
+26. ⬜ Tile maps and tilesets while playing.
+27. ⬜ 2D colliders: boxes and tiles, solid or one-way.
+28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
+29. ⬜ Free-form ground and edges, for hills and slopes.
+30. ⬜ Rays: "what's along this line".
+31. ⬜ Sound: playing a sound, and sounds named in the project.
+32. ⬜ Background layers moving at their own speed (parallax).
+33. ⬜ The camera following a target, and shaking.
+34. ⬜ Modules: a set of entities saved as one and placed many times, each copy with its own changes, and links inside it pointing at its own parts.
+35. ⬜ Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
+36. ⬜ Pixel settings for high-resolution 2D.
+37. ⬜ Trigger zones: knowing when something walks in or out.
 
-### Stage D: game code (about 14 features)
+### Stage D: game code (about 12 features)
 
-The engine's half of the bridge comes first, tested with plain Luau, so it doesn't wait for the Veer language.
-36. ⬜ The bridge: game code runs each frame and calls the engine through one fixed list of calls.
-37. ⬜ Components written in code, with their settings in Properties.
-38. ⬜ Events: game code hears what happened, and sends its own.
-39. ⬜ States, which know when they start and end.
-40. ⬜ Timers.
-41. ⬜ Tags, and asking for things near, within or by kind.
-42. ⬜ Making things with `new`, with values; checking a thing still exists; removing it.
-43. ⬜ Reading another entity's components.
-44. ⬜ Shots: projectiles fired, with what they hit.
-45. ⬜ Game-wide objects: code that lives for the whole game, such as a match or a director.
-46. ⬜ Screens: text, pictures and bars drawn over the game, reading game state.
-47. ⬜ Screens reading data tables.
-48. ⬜ Saving and loading a game.
-49. ⬜ The Veer language plugged in, compiling to the same calls.
+The bridge and the Veer language are already in (stage B½); each feature here adds its calls to them.
+38. ⬜ Components written in code, with their settings in Properties.
+39. ⬜ Events: game code hears what happened, and sends its own.
+40. ⬜ States, which know when they start and end.
+41. ⬜ Timers.
+42. ⬜ Tags, and asking for things near, within or by kind.
+43. ⬜ Making things with `new`, with values; checking a thing still exists; removing it.
+44. ⬜ Reading another entity's components.
+45. ⬜ Shots: projectiles fired, with what they hit.
+46. ⬜ Game-wide objects: code that lives for the whole game, such as a match or a director.
+47. ⬜ Screens: text, pictures and bars drawn over the game, reading game state.
+48. ⬜ Screens reading data tables.
+49. ⬜ Saving and loading a game.
 
 ### Stage E: testing without the editor (about 3 features)
 
