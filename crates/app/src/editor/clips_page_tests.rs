@@ -4,7 +4,7 @@ fn page() -> OpenClips {
     let mut clips = Clips::new("0123456789abcdef");
     clips.clips.push(Clip::new("Walk", vec!["k 1".to_string()]));
     OpenClips::new(
-        "art/k.clips",
+        "art/k.vclips",
         AssetId::parse("fedcba9876543210").unwrap(),
         clips,
         String::new(),
@@ -64,5 +64,5 @@ fn at_most_so_many_steps_are_kept() {
         page.before_change(was);
     }
     assert_eq!(page.undo.len(), MOST_UNDO);
-    assert_eq!(page.name(), "k.clips");
+    assert_eq!(page.name(), "k.vclips");
 }

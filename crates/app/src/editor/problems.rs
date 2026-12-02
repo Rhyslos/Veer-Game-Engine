@@ -186,7 +186,7 @@ pub(crate) fn in_files(
                     }
                 }
             },
-            Kind::Folder | Kind::Picture | Kind::Other => {}
+            Kind::Folder | Kind::Picture | Kind::Project | Kind::Other => {}
         }
     }
     found

@@ -1,17 +1,18 @@
 //! Projects: a game's folder, holding its pictures, levels and clips, and
-//! a project file at its top, `project.toml`: the game's name, its first
-//! level, and its pixels (resolution, pixels a unit, scaling). Making one
-//! (`create`) makes the folder, the file and an empty first level;
-//! opening one reads the file (`open`). The launcher remembers the
-//! projects opened last (`Recent`).
+//! a project file at its top named after the game, `Farm Days.vge`: the
+//! game's name, its first level, and its pixels (resolution, pixels a
+//! unit, scaling). It's the file to open a game with. Making one (`create`)
+//! makes the folder, the file and an empty first level; opening one reads
+//! the file (`open`), given the file or its folder. The launcher remembers
+//! the projects opened last (`Recent`).
 
 use render::{PixelSettings, Scaling};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// The project file's name, at the top of its folder.
-pub(crate) const FILE: &str = "project.toml";
+/// The project file's extension: for Veer Game Engine.
+pub(crate) const EXTENSION: &str = "vge";
 /// The format it's written in: a newer one is refused.
 pub(crate) const FORMAT: u32 = 1;
 /// A project file's most bytes.
@@ -99,10 +100,13 @@ impl Game {
     }
 }
 
-/// An open project: its folder and what its file says.
+/// An open project: its folder, its project file's name, and what the file
+/// says.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Project {
     pub(crate) root: PathBuf,
+    /// The project file's name in its folder: the game's, ending `.vge`.
+    pub(crate) file_name: String,
     pub(crate) file: ProjectFile,
 }
 
@@ -117,9 +121,20 @@ impl Project {
     }
 
     /// Writes its file again (after its pixels changed, say): beside it
-    /// first, then swapped in.
-    pub(crate) fn save(&self) -> Result<(), String> {
-        write_file(&self.root.join(FILE), &write(&self.file))
+    /// first, then swapped in. The file is named after the game, so a
+    /// renamed game's file is renamed too, unless the new name won't work
+    /// as a file's or another file has it already.
+    pub(crate) fn save(&mut self) -> Result<(), String> {
+        let wanted = format!("{}.{EXTENSION}", self.file.name.trim());
+        let free = crate::library::valid_name(&wanted) && !self.root.join(&wanted).exists();
+        if wanted == self.file_name || !free {
+            return write_file(&self.root.join(&self.file_name), &write(&self.file));
+        }
+        write_file(&self.root.join(&wanted), &write(&self.file))?;
+        let old = std::mem::replace(&mut self.file_name, wanted);
+        // The new file is written: the old one going is tidying only.
+        let _ = std::fs::remove_file(self.root.join(old));
+        Ok(())
     }
 }
 
@@ -151,17 +166,59 @@ pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
     Ok(file)
 }
 
-/// The project at `path`: its folder, or its project file.
-pub(crate) fn open(path: &Path) -> Result<Project, String> {
-    let root = if path.file_name().is_some_and(|n| n == FILE) {
+/// Whether `path` names a project file, by its extension.
+pub(crate) fn is_project_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+}
+
+/// The name of the project file in the folder `root`: there must be just
+/// one.
+fn file_in(root: &Path) -> Result<String, String> {
+    let list = std::fs::read_dir(root).map_err(|_| format!("{} isn't a folder", root.display()))?;
+    let mut found: Vec<String> = list
+        .flatten()
+        .filter(|item| item.file_type().is_ok_and(|t| t.is_file()))
+        .map(|item| item.file_name().to_string_lossy().into_owned())
+        .filter(|name| is_project_file(Path::new(name)))
+        .collect();
+    match found.len() {
+        0 => Err(format!(
+            "{} has no .{EXTENSION} file: it isn't a project",
+            root.display()
+        )),
+        1 => Ok(found.remove(0)),
+        _ => Err(format!(
+            "{} has more than one .{EXTENSION} file",
+            root.display()
+        )),
+    }
+}
+
+/// The folder a project's path stands for: the folder itself, or the
+/// folder its project file is in.
+pub(crate) fn folder_of(path: &Path) -> PathBuf {
+    if is_project_file(path) {
         path.parent()
             .map(Path::to_path_buf)
-            .ok_or("it has no folder")?
+            .unwrap_or_else(|| path.to_path_buf())
     } else {
         path.to_path_buf()
+    }
+}
+
+/// The project at `path`: its project file, or its folder.
+pub(crate) fn open(path: &Path) -> Result<Project, String> {
+    let root = folder_of(path);
+    let file_name = if is_project_file(path) {
+        path.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or("it has no name")?
+    } else {
+        file_in(&root)?
     };
-    let file = std::fs::File::open(root.join(FILE))
-        .map_err(|_| format!("{} has no {FILE}: it isn't a project", root.display()))?;
+    let file = std::fs::File::open(root.join(&file_name))
+        .map_err(|_| format!("{file_name} can't be opened"))?;
     let mut text = String::new();
     file.take(MAX_BYTES + 1)
         .read_to_string(&mut text)
@@ -171,12 +228,13 @@ pub(crate) fn open(path: &Path) -> Result<Project, String> {
     }
     Ok(Project {
         root,
+        file_name,
         file: read(&text)?,
     })
 }
 
 /// Makes a project called `name` in a new folder of that name inside
-/// `inside`: its project file and an empty first level. Refuses a name
+/// `inside`: its project file, named after it, and an empty first level. Refuses a name
 /// that won't work as a folder's, or a folder that's there already.
 pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
     let name = name.trim();
@@ -191,8 +249,9 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
         return Err(format!("{} is there already", root.display()));
     }
     std::fs::create_dir(&root).map_err(|e| format!("its folder couldn't be made: {e}"))?;
-    let project = Project {
+    let mut project = Project {
         root,
+        file_name: format!("{name}.{EXTENSION}"),
         file: ProjectFile {
             format: FORMAT,
             name: name.to_string(),

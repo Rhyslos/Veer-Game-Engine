@@ -20,8 +20,8 @@ use eframe::egui;
 
 fn main() -> eframe::Result {
     let pending = updates::PendingSlot::default();
-    // `veer <level.vge>` opens the editor straight on that level, and
-    // `veer <project folder>` (or its project file) on that project.
+    // `veer <level.vlevel>` opens the editor straight on that level, and
+    // `veer <game.vge>` (or its folder) on that project.
     let opening = std::env::args_os()
         .nth(1)
         .map(std::path::PathBuf::from)
@@ -31,7 +31,7 @@ fn main() -> eframe::Result {
                 .is_some_and(|e| e.eq_ignore_ascii_case(level_file::EXTENSION));
             if level {
                 Some(launcher::Opening::Level(path))
-            } else if path.is_dir() || path.file_name().is_some_and(|n| n == project::FILE) {
+            } else if path.is_dir() || project::is_project_file(&path) {
                 Some(launcher::Opening::Project(path))
             } else {
                 None

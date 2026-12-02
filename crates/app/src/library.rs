@@ -3,7 +3,7 @@
 //! (and clips files) that stays the same however the file is renamed or moved, so a level
 //! can point at a picture and still find it after.
 //!
-//! Each such file has a small sidecar beside it, `<file>.meta` (TOML: its
+//! Each such file has a small sidecar beside it, `<file>.vmeta` (TOML: its
 //! ID, a hash of its content, and for a picture cut into pieces, how it
 //! was cut and its pieces). A file renamed or moved outside the
 //! editor leaves its sidecar behind; the next look finds the file again by
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// The extension of a sidecar.
-pub(crate) const SIDECAR: &str = "meta";
+pub(crate) const SIDECAR: &str = "vmeta";
 /// The most files and folders looked at: a folder bigger than this is
 /// listed in part.
 pub(crate) const MOST_ENTRIES: usize = 20_000;
@@ -84,10 +84,12 @@ pub(crate) enum Kind {
     Folder,
     /// A PNG picture.
     Picture,
-    /// A level (`.vge`).
+    /// A level (`.vlevel`).
     Level,
-    /// A sprite's clips (`.clips`).
+    /// A sprite's clips (`.vclips`).
     Clips,
+    /// The project's own file (`.vge`).
+    Project,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -101,7 +103,8 @@ impl Kind {
             .unwrap_or_default();
         match extension.as_str() {
             "png" => Self::Picture,
-            "clips" => Self::Clips,
+            e if e == game::clips::EXTENSION => Self::Clips,
+            e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             _ => Self::Other,
         }
@@ -119,6 +122,7 @@ impl Kind {
             Self::Picture => "Picture",
             Self::Level => "Level",
             Self::Clips => "Clips",
+            Self::Project => "Project",
             Self::Other => "File",
         }
     }
