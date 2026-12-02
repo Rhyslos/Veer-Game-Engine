@@ -39,3 +39,13 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 4. **No `Shift` + click to pick a run of rows, and no search box yet.** *Why:* smallest version; both come when lists get long in real levels.
 5. **A row's icon** is the sprite mark for an entity with a picture and a plain point for one without.
 6. **Folded families aren't saved, and picking in the view doesn't scroll the list to the row.** *Alternatives:* scroll to it, as Solis does. *Why:* kept small; worth adding once levels are long.
+
+## Step 15: Properties
+
+1. **Two cards for an entity, as Veer's entities have two parts**: Transform (position across and up, rotation, scale, mirrored) and Look (picture, tint, Remove the look). An entity without a look gets an **Add a look** button, which gives it the slime. *Why:* these are the only settings an entity has yet; more cards come as components arrive (stage D).
+2. **Rotation is shown in degrees**, one place after the point; the level keeps radians. **Scale is one number**, from 0.01 to 100, as the engine has it.
+3. **With several picked, Properties shows the first** ("the first of 3 picked") and a change goes to it alone. *Alternatives:* Solis's editing of several at once, a dash where they differ. *Why:* the smallest useful version; worth doing once levels are built in earnest.
+4. **A change is one undo step, kept when its field lets go**: a whole drag across a number, a typed number on Enter, the tint when its picker closes, a checkbox or a dropdown at once.
+5. **The name isn't edited here**: it's shown over the cards with its parent ("in Boss"), and renamed in the Level list. *Alternatives:* a name box in Properties too.
+6. **The tint's picker is egui's own colour picker**, opened from a box drawn in the design's look; the picker itself isn't restyled yet. *Alternatives:* Solis's swatches, or a picker in the design's look (a later step).
+7. **The picture is chosen from a dropdown of the pictures Veer knows**: only the slime until the Library brings the project's own (step 16).

@@ -8,3 +8,6 @@ pub(crate) mod icons;
 pub(crate) mod ribbon;
 pub(crate) mod theme;
 pub(crate) mod widgets;
+
+#[cfg(test)]
+pub(crate) mod test_window;

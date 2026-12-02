@@ -30,8 +30,8 @@ Built properly from the start: everything stands on them.
 12. ✅ The shared parts: the button, text box, number box, rename, dropdown with search and the rest, used by every panel from here on.
 13. ✅ The viewport: seeing the level, selecting and moving things.
 14. ✅ The list of entities in the level, with parents and children.
-15. 🔨 Properties: an entity's components and their settings.
-16. ⬜ The Library: the project's files, with stable IDs, seeing changes made outside the editor.
+15. ✅ Properties: an entity's components and their settings.
+16. 🔨 The Library: the project's files, with stable IDs, seeing changes made outside the editor.
 17. ⬜ Cutting pictures from a sheet.
 18. ⬜ Clips and frames: animations, with directions, looks and frame events.
 19. ⬜ Painting tile maps.

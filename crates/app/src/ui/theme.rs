@@ -59,7 +59,6 @@ pub(crate) mod colour {
     /// A plain button's border.
     pub(crate) const STRONG_LINE: Color32 = grey(0x33);
     /// A checkbox that's off.
-    #[allow(dead_code, reason = "the checkbox's, used by Properties next")]
     pub(crate) const STRONGER_LINE: Color32 = grey(0x3a);
     /// A field's border; the chosen part of a segmented switch.
     pub(crate) const FIELD_BORDER: Color32 = grey(0x2c);
@@ -166,12 +165,15 @@ pub(crate) mod size {
     pub(crate) const FIELD_PAD: f32 = 7.0;
     pub(crate) const FIELD_LABEL_W: f32 = 84.0;
     /// A checkbox's side, and an icon button's.
-    #[allow(dead_code, reason = "the checkbox's, used by Properties next")]
     pub(crate) const CHECKBOX: f32 = 12.0;
     pub(crate) const ICON_BUTTON: f32 = 26.0;
     /// Inside a card in Properties, and between its rows.
     pub(crate) const PANEL_CARD_PAD: f32 = 10.0;
     pub(crate) const ROW_GAP: f32 = 4.0;
+    /// Between Properties' cards.
+    pub(crate) const CARD_GAP: f32 = 10.0;
+    /// A colour's swatch in its box.
+    pub(crate) const SWATCH: f32 = 14.0;
     /// A tree's row: its height, how far in each level of children
     /// goes, the fold arrow's room and size, and a row's icon.
     pub(crate) const TREE_ROW_H: f32 = 24.0;
