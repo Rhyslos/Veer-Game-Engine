@@ -15,6 +15,20 @@ Veer is judged by the games it makes well:
 
 Once those can be made, Veer has most of what any 2D game needs.
 
+## Where it's headed
+
+Veer starts small, but it's built towards bigger games. They aren't built now, but nothing built now may stand in their way:
+- **big open worlds,** in 2D now and in 3D later: larger than fits on screen or in one file, loaded in pieces around the player;
+- **strategy games with up to 1,000 units** moving and fighting at once, in 2D and later 3D, at a steady 60 frames a second;
+- **co-op games for two to four players,** in 2D and 3D, with networking built into the engine.
+
+So every part is built to these rules, even in its smallest version:
+1. **A frame costs what's on screen and what changed,** never the whole world. Off-screen things aren't drawn; what didn't change isn't rebuilt or checked again.
+2. **Slow work leaves the editor's and the game's thread:** reading folders, loading files, checking the project.
+3. **Same inputs, same game.** The game moves in fixed ticks, players act through named input actions, things are known by IDs that stay stable, and game code gets its random numbers from the engine, seeded. Nothing the game does depends on an order that can change between runs or machines. This is what lets two machines play the same game over a network.
+4. **Worlds are kept in pieces** (chunks), so a big world is drawn, saved, loaded and sent a piece at a time.
+5. **Each stage ends with a scale check:** timed tests at these sizes, run on the same kind of machine each time. The numbers and what's being done about the slow ones are kept in [docs/scale.md](docs/scale.md).
+
 ## How work is done
 
 1. **The project lead asks for one small feature,** such as "cut pictures from a sheet".
@@ -51,9 +65,8 @@ Games are made possible cheapest first:
 
 ## Not now
 
-- **3D.**
-- **Multiplayer.**
-- **Games that play the same on several cores or machines:** game code runs on one core.
+- **3D** and **networking** are built later (see "Where it's headed"); only their ground is laid now.
+- **Game code on several cores:** game code runs on one core, which also keeps it the same on every machine. The engine's own heavy work (drawing, loading, finding paths) may use more cores later.
 - **Game code in Rust or Lua:** Veer is the only game language.
 
 Each can come back when a game needs it.

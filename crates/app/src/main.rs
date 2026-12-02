@@ -13,6 +13,8 @@ mod launcher;
 mod level_file;
 mod library;
 mod project;
+#[cfg(test)]
+mod scale_tests;
 mod scene;
 mod ui;
 mod updates;

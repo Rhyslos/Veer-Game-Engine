@@ -1,0 +1,125 @@
+//! The scale check: how long the per-frame work takes at the sizes Veer is
+//! built towards (PLAN.md, "Where it's headed"). Run at each stage's end,
+//! in release, and kept in docs/scale.md:
+//! `cargo test --release -p app scale -- --ignored --nocapture --test-threads 1`.
+
+use crate::scene;
+use game::history::History;
+use game::tiles::TileMap;
+use game::world::{Look, Transform, World};
+use render::{PictureId, Sprite};
+use std::hint::black_box;
+use std::time::Instant;
+
+/// The median of `runs` timings of `work`, in milliseconds.
+fn time<T>(runs: usize, mut work: impl FnMut() -> T) -> f64 {
+    let mut took: Vec<f64> = (0..runs)
+        .map(|_| {
+            let start = Instant::now();
+            black_box(work());
+            start.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    took.sort_by(f64::total_cmp);
+    took[runs / 2]
+}
+
+/// A world of `units` slimes spread over a square, with a tile map of
+/// `side` × `side` cells under them.
+fn world(units: usize, side: i32) -> World {
+    let mut world = World::default();
+    for n in 0..units {
+        let at = [(n % 40) as f32 * 2.0, (n / 40) as f32 * 2.0];
+        let id = world.spawn(&format!("Slime {n}"), Transform::at(at));
+        world.get_mut(id).unwrap().look = Some(Look::new("slime"));
+    }
+    if side > 0 {
+        let ground = world.spawn("Ground", Transform::default());
+        let mut map = TileMap::new("tiles", [16, 16]);
+        for x in 0..side {
+            for y in 0..side {
+                map.set((x, y), Some("grass"));
+            }
+        }
+        world.get_mut(ground).unwrap().tiles = Some(map);
+    }
+    world
+}
+
+/// One frame's drawing work: the sprites built, then sorted as the
+/// renderer sorts them before uploading.
+fn frame(world: &World) -> usize {
+    let mut sprites: Vec<Sprite> = scene::sprites(world, None, 1.0, 16.0, |_, _| {
+        Some((PictureId::nth(0), None))
+    })
+    .into_iter()
+    .map(|(_, s)| s)
+    .collect();
+    sprites.sort_by(|a, b| a.order(b));
+    sprites.len()
+}
+
+fn report(case: &str, ms: f64) {
+    println!("scale | {case} | {ms:.2} ms");
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_drawing_1000_units() {
+    let world = world(1_000, 0);
+    report(
+        "drawing 1,000 units, a frame",
+        time(30, || black_box(frame(&world))),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_drawing_a_big_tile_map() {
+    let world = world(0, 300);
+    report(
+        "drawing a 300 × 300 tile map (90,000 cells), a frame",
+        time(10, || black_box(frame(&world))),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_an_undo_step_in_a_big_world() {
+    let mut world = world(10_000, 0);
+    let mut history = History::new(&world);
+    let first = world.iter().next().unwrap().0;
+    report(
+        "an undo step in a world of 10,000 entities (the whole world compared)",
+        time(30, || {
+            world.get_mut(first).unwrap().local.position[0] += 1.0;
+            history.commit(&world, "Move");
+        }),
+    );
+    report(
+        "the same step, naming what changed",
+        time(30, || {
+            world.get_mut(first).unwrap().local.position[0] += 1.0;
+            history.commit_slots(&world, "Move", &[first.slot()]);
+        }),
+    );
+    report(
+        "copying the world, as Play does",
+        time(30, || black_box(world.clone())),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_saving_and_opening_a_big_level() {
+    let world = world(10_000, 300);
+    let mut text = String::new();
+    report(
+        "saving a level of 10,000 entities and 90,000 tiles",
+        time(5, || text = black_box(game::level::write(&world))),
+    );
+    report(
+        "opening it",
+        time(5, || black_box(game::level::read(&text).unwrap())),
+    );
+}
