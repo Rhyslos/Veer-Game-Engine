@@ -72,22 +72,26 @@ impl Transform {
     }
 }
 
-/// What an entity looks like: a picture, by its name, and a colour it's
-/// tinted.
+/// What an entity looks like: a picture, by its name, perhaps one piece of
+/// it, and a colour it's tinted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
     /// The picture's name.
     pub picture: String,
     /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
     pub tint: [f32; 4],
+    /// The piece of the picture it shows, by the piece's name, if the
+    /// picture is cut into pieces; the whole picture if none.
+    pub piece: Option<String>,
 }
 
 impl Look {
-    /// `picture`, untinted.
+    /// `picture`, whole and untinted.
     pub fn new(picture: &str) -> Self {
         Self {
             picture: picture.to_string(),
             tint: [1.0; 4],
+            piece: None,
         }
     }
 }

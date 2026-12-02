@@ -69,13 +69,27 @@ impl Editor {
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
                         let pictures = self.picture_choices();
+                        let key = self
+                            .world
+                            .get(id)
+                            .and_then(|e| e.look.as_ref())
+                            .map(|l| l.picture.clone())
+                            .unwrap_or_default();
+                        let pieces: Vec<String> = self
+                            .pieces_of(&key)
+                            .iter()
+                            .map(|p| p.name.clone())
+                            .collect();
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
                             &mut self.history,
                             &mut self.pending,
                             id,
-                            &pictures,
+                            &Choices {
+                                pictures: &pictures,
+                                pieces: &pieces,
+                            },
                         );
                         if self.pending.step.is_some() || kept.is_some() {
                             self.follow_player();
@@ -158,8 +172,9 @@ pub(super) fn entity_cards(
     history: &mut History,
     pending: &mut Pending,
     id: EntityId,
-    pictures: &[(String, String)],
+    choices: &Choices<'_>,
 ) -> Option<String> {
+    let pictures = choices.pictures;
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let parent = entity
@@ -227,9 +242,23 @@ pub(super) fn entity_cards(
                         && let Some(key) = picture_key(pictures, known, chosen)
                     {
                         shown.picture = key;
+                        shown.piece = None;
                         pending.step = Some(whose("picture"));
                     }
                 });
+                if !choices.pieces.is_empty() {
+                    fields::row(ui, "Piece", |ui| {
+                        let (names, now) = piece_names(choices.pieces, shown.piece.as_deref());
+                        let mut chosen = now;
+                        if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
+                            && let Some(piece) =
+                                chosen_piece(choices.pieces, shown.piece.as_deref(), chosen)
+                        {
+                            shown.piece = piece;
+                            pending.step = Some(whose("piece"));
+                        }
+                    });
+                }
                 fields::row(ui, "Tint", |ui| {
                     let (changed, open) = fields::colour_box(ui, "Tint", &mut shown.tint);
                     if changed {
@@ -264,6 +293,51 @@ pub(super) fn entity_cards(
     let step = pending.step.take()?;
     history.commit(world, &step);
     Some(step)
+}
+
+/// What a look's dropdowns offer: the pictures, as their key and name, and
+/// the pieces the look's picture is cut into, by name.
+pub(super) struct Choices<'a> {
+    pub(super) pictures: &'a [(String, String)],
+    pub(super) pieces: &'a [String],
+}
+
+/// The names a look's piece dropdown shows, and which is chosen now:
+/// "Whole picture", then the pieces, after "A missing piece" when the look
+/// names a piece that's gone.
+pub(super) fn piece_names<'a>(pieces: &'a [String], now: Option<&str>) -> (Vec<&'a str>, usize) {
+    let mut names: Vec<&str> = vec!["Whole picture"];
+    names.extend(pieces.iter().map(String::as_str));
+    match now {
+        None => (names, 0),
+        Some(name) => match pieces.iter().position(|p| p == name) {
+            Some(n) => (names, n + 1),
+            None => {
+                names.insert(0, "A missing piece");
+                (names, 0)
+            }
+        },
+    }
+}
+
+/// The piece chosen as row `chosen` of [`piece_names`]'s list: `Some(None)`
+/// for the whole picture, `Some(Some(name))` for a piece, and `None` for
+/// the missing one (nothing to change to).
+pub(super) fn chosen_piece(
+    pieces: &[String],
+    now: Option<&str>,
+    chosen: usize,
+) -> Option<Option<String>> {
+    let missing = now.is_some_and(|name| !pieces.iter().any(|p| p == name));
+    let row = if missing {
+        chosen.checked_sub(1)?
+    } else {
+        chosen
+    };
+    match row {
+        0 => Some(None),
+        n => pieces.get(n - 1).map(|p| Some(p.clone())),
+    }
 }
 
 /// The names a look's picture dropdown shows, and which is chosen now:

@@ -25,9 +25,17 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) =
-            entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures())
-        {
+        if let Some(step) = entity_cards(
+            ui,
+            &mut world,
+            &mut history,
+            &mut pending,
+            id,
+            &Choices {
+                pictures: &pictures(),
+                pieces: &[],
+            },
+        ) {
             kept.push(step);
         }
     };
@@ -58,9 +66,17 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) =
-            entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures())
-        {
+        if let Some(step) = entity_cards(
+            ui,
+            &mut world,
+            &mut history,
+            &mut pending,
+            id,
+            &Choices {
+                pictures: &pictures(),
+                pieces: &[],
+            },
+        ) {
             kept.push(step);
         }
     };
@@ -90,7 +106,17 @@ fn removing_a_look_and_adding_one_back_are_steps() {
     let (mut world, mut history, mut pending, id) = level();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
-        entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures());
+        entity_cards(
+            ui,
+            &mut world,
+            &mut history,
+            &mut pending,
+            id,
+            &Choices {
+                pictures: &pictures(),
+                pieces: &[],
+            },
+        );
     };
     window.frame(vec![], &mut draw);
     // The Look card's button is the last thing in it: find it under the
@@ -110,7 +136,18 @@ fn nothing_is_kept_for_an_entity_that_isn_t_there() {
     let mut window = Window::new();
     window.frame(vec![], |ui| {
         assert!(
-            entity_cards(ui, &mut world, &mut history, &mut pending, id, &pictures()).is_none()
+            entity_cards(
+                ui,
+                &mut world,
+                &mut history,
+                &mut pending,
+                id,
+                &Choices {
+                    pictures: &pictures(),
+                    pieces: &[]
+                }
+            )
+            .is_none()
         );
     });
 }
@@ -133,4 +170,28 @@ fn a_missing_picture_is_named_and_can_t_be_chosen_again() {
         Some("0123456789abcdef")
     );
     assert_eq!(picture_key(&pictures, None, 9), None);
+}
+
+#[test]
+fn a_look_s_piece_is_whole_a_piece_or_missing() {
+    let pieces = vec!["knight 1".to_string(), "knight 2".to_string()];
+    assert_eq!(
+        piece_names(&pieces, None),
+        (vec!["Whole picture", "knight 1", "knight 2"], 0)
+    );
+    assert_eq!(piece_names(&pieces, Some("knight 2")).1, 2);
+    assert_eq!(
+        chosen_piece(&pieces, None, 2),
+        Some(Some("knight 2".to_string()))
+    );
+    assert_eq!(chosen_piece(&pieces, Some("knight 2"), 0), Some(None));
+    let (names, now) = piece_names(&pieces, Some("knight 9"));
+    assert_eq!((names[0], now), ("A missing piece", 0));
+    assert_eq!(chosen_piece(&pieces, Some("knight 9"), 0), None);
+    assert_eq!(chosen_piece(&pieces, Some("knight 9"), 1), Some(None));
+    assert_eq!(
+        chosen_piece(&pieces, Some("knight 9"), 2),
+        Some(Some("knight 1".to_string()))
+    );
+    assert_eq!(chosen_piece(&pieces, None, 7), None);
 }

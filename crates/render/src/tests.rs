@@ -343,3 +343,72 @@ fn a_snapped_camera_sits_on_a_whole_pixel() {
     // 32 pixels a unit: 0.51 is 16.32 pixels, so 16; -0.27 is -8.64, so -9.
     assert_eq!(camera.snapped().centre, [0.5, -9.0 / 32.0]);
 }
+
+#[test]
+fn a_part_is_kept_inside_its_picture() {
+    assert_eq!(shown_part(None, [32, 16]), [0, 0, 32, 16]);
+    assert_eq!(shown_part(Some([16, 0, 16, 16]), [32, 16]), [16, 0, 16, 16]);
+    assert_eq!(
+        shown_part(Some([24, 8, 16, 16]), [32, 16]),
+        [24, 8, 8, 8],
+        "cut at the edges"
+    );
+    assert_eq!(
+        shown_part(Some([40, 0, 8, 8]), [32, 16]),
+        [0, 0, 32, 16],
+        "outside: the whole"
+    );
+    assert_eq!(
+        shown_part(Some([0, 0, 0, 5]), [32, 16]),
+        [0, 0, 32, 16],
+        "nothing: the whole"
+    );
+    assert_eq!(
+        shown_part(Some([u32::MAX, u32::MAX, u32::MAX, u32::MAX]), [4, 4]),
+        [0, 0, 4, 4]
+    );
+}
+
+#[test]
+fn a_sprite_showing_a_part_draws_only_that_part_at_its_size() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // A 4 by 2 picture: its left half red, its right half blue.
+    let mut bytes = Vec::new();
+    for _ in 0..2 {
+        bytes.extend([255, 0, 0, 255].repeat(2));
+        bytes.extend([0, 0, 255, 255].repeat(2));
+    }
+    let picture = renderer
+        .add_picture(&device, &queue, [4, 2], &bytes)
+        .unwrap();
+    let target = Target::new(&device, [8, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    // Its right half alone: 2 by 2, blue, standing on the middle.
+    let sprite = Sprite {
+        part: Some([2, 0, 2, 2]),
+        ..Sprite::new(picture, [0.0, 0.0])
+    };
+    renderer.draw(
+        &device,
+        &queue,
+        &target,
+        &camera,
+        &[sprite],
+        [0.0, 0.0, 0.0, 1.0],
+    );
+    let pixels = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &pixels[((y * 8 + x) * 4) as usize..((y * 8 + x) * 4 + 3) as usize];
+    for (x, y) in [(3, 2), (4, 2), (3, 3), (4, 3)] {
+        assert_eq!(at(x, y), [0, 0, 255], "the part, at {x}, {y}");
+    }
+    for (x, y) in [(2, 3), (5, 3), (3, 4)] {
+        assert_eq!(at(x, y), [0, 0, 0], "nothing beyond it, at {x}, {y}");
+    }
+}

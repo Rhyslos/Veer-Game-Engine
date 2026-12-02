@@ -102,7 +102,7 @@ fn the_player_stands_where_its_level_put_it_and_saves_where_it_went() {
 #[test]
 fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
     let world = test_level();
-    let picture = |name: &str| (name == SLIME).then(render_picture);
+    let picture = |look: &Look| (look.picture == SLIME).then(|| (render_picture(), None));
     let shown = sprites(&world, None, 0.0, picture);
     assert_eq!(shown.len(), world.len());
     let player_id = find_player(&world).unwrap();
@@ -125,11 +125,12 @@ fn the_player_is_drawn_as_high_as_it_jumped_with_its_rider() {
         height: 1.0,
         ..Player::default()
     };
-    let sprites: Vec<Sprite> =
-        sprites(&world, Some((id, &player)), 0.0, |_| Some(render_picture()))
-            .into_iter()
-            .map(|(_, s)| s)
-            .collect();
+    let sprites: Vec<Sprite> = sprites(&world, Some((id, &player)), 0.0, |_| {
+        Some((render_picture(), None))
+    })
+    .into_iter()
+    .map(|(_, s)| s)
+    .collect();
     let drawn = &sprites[sprites.len() - 2];
     assert_eq!(drawn.position, [0.0, 0.5]);
     assert!((sprites.last().unwrap().position[1] - 1.25).abs() < 1e-5);

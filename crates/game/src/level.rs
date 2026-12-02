@@ -77,6 +77,8 @@ struct SavedLook {
     picture: String,
     #[serde(default = "white", skip_serializing_if = "is_white")]
     tint: [f64; 4],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    piece: Option<String>,
 }
 
 fn one() -> f64 {
@@ -146,6 +148,7 @@ pub fn write(world: &World) -> String {
             look: entity.look.as_ref().map(|look| SavedLook {
                 picture: look.picture.clone(),
                 tint: look.tint.map(written),
+                piece: look.piece.clone(),
             }),
         })
         .collect();
@@ -197,6 +200,7 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             entity.look = Some(Look {
                 picture: look.picture.clone(),
                 tint,
+                piece: look.piece.clone(),
             });
         }
         ids.push(id);

@@ -62,3 +62,14 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 8. **`veer meadow.vge` opens the editor straight on a level.** Added so levels can be opened without the system's file window (which also made this step's screenshots possible), and a step towards opening a level from the system.
 9. **Opening a level from the Library doesn't ask about unsaved changes**, as File › Open… doesn't: Veer doesn't track unsaved changes yet. *Worth deciding soon.*
 10. **A picture changed on disk is shown anew; the old copy stays in the graphics card's memory until Veer closes.** Small, and only while editing; freeing it can come with the renderer's next change.
+
+## Step 17: cutting pictures from a sheet
+
+1. **A picture's pieces are kept in its sidecar** (`<picture>.meta`), as Solis keeps a file's import settings in its sidecar, rather than in a file of their own (Solis's atlas files). *Why:* they travel with the picture whatever it's renamed to, and there's one less kind of file. *Alternatives:* a `.cuts` file beside the picture, shown in the Library.
+2. **Cutting is on a grid only**: each cell's size, where the first starts, the gap between cells, and whether empty cells (wholly see-through) are left out. **Free cropping** (drawing a box for each piece, Solis's second way) is left for when a game needs pieces of different sizes.
+3. **Pieces are named after the picture in reading order** ("knight_walk 1", "knight_walk 2"…), and aren't renamed one by one yet.
+4. **A look names its piece by its name**, kept in the level file (`piece = "knight_walk 3"`). Cutting again keeps looks working while their names still exist; a look whose piece is gone shows the whole picture, and Properties says "A missing piece" (Problems will list it, step 20).
+5. **Cutting isn't an undo step**: it changes the picture's sidecar, not the level. The pop-up has Cancel, and **Not cut** makes a picture whole again.
+6. **Opened from the Library**: double-click a picture, or right-click › Cut into pieces…; a pop-up in the design's dialog card, as Solis's Cut picture….
+7. **The pop-up's picture is shown as large as fits, in whole steps when it can be**; it can't be zoomed or moved yet (Solis's picture board can).
+8. **The first grid is 16-pixel cells** when the picture is a whole number of them, otherwise the whole picture as one cell; once cut, the picture's own grid is offered again.

@@ -6,8 +6,8 @@ fn sample() -> World {
     let mut world = World::default();
     let knight = world.spawn("Knight", Transform::at([2.0, -0.5]));
     world.get_mut(knight).unwrap().look = Some(Look {
-        picture: "knight".to_string(),
         tint: [1.0, 0.5, 0.25, 1.0],
+        ..Look::new("knight")
     });
     world.spawn_child(
         knight,
@@ -147,4 +147,25 @@ proptest! {
         b.sort();
         prop_assert_eq!(a, b);
     }
+}
+
+#[test]
+fn a_look_s_piece_is_saved_and_read_back_and_left_out_when_whole() {
+    let mut world = World::default();
+    let a = world.spawn("Knight", Transform::default());
+    let b = world.spawn("Tree", Transform::default());
+    world.get_mut(a).unwrap().look = Some(Look {
+        piece: Some("knight 3".to_string()),
+        ..Look::new("0123456789abcdef")
+    });
+    world.get_mut(b).unwrap().look = Some(Look::new("tree"));
+    let text = write(&world);
+    assert!(text.contains("piece = \"knight 3\""), "{text}");
+    assert_eq!(text.matches("piece").count(), 1);
+    let read_back = read(&text).unwrap();
+    let looks: Vec<Option<String>> = read_back
+        .iter()
+        .map(|(_, e)| e.look.as_ref().and_then(|l| l.piece.clone()))
+        .collect();
+    assert_eq!(looks, vec![Some("knight 3".to_string()), None]);
 }

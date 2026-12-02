@@ -194,6 +194,10 @@ pub(crate) mod size {
     pub(crate) const LIBRARY_TILE_WORDS: f32 = 34.0;
     pub(crate) const LIBRARY_TILE_GAP: f32 = 10.0;
     pub(crate) const LIBRARY_ICON: f32 = 24.0;
+    /// A pop-up's width and the room inside it; Cut picture's board.
+    pub(crate) const DIALOG_W: f32 = 560.0;
+    pub(crate) const DIALOG_PAD: f32 = 20.0;
+    pub(crate) const CUT_BOARD_H: f32 = 300.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.

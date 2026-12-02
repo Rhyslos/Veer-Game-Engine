@@ -221,3 +221,82 @@ proptest! {
         let _ = valid_name(&name);
     }
 }
+
+fn knight_cut() -> (Option<Grid>, Vec<Piece>) {
+    let grid = Grid {
+        cell: [16, 16],
+        offset: [0, 0],
+        gap: [0, 0],
+    };
+    let pieces = (0..3)
+        .map(|n| Piece {
+            name: format!("knight {}", n + 1),
+            x: n * 16,
+            y: 0,
+            w: 16,
+            h: 16,
+        })
+        .collect();
+    (Some(grid), pieces)
+}
+
+#[test]
+fn a_cut_is_kept_in_the_sidecar_and_read_back() {
+    let folder = Folder::new("cut");
+    folder.write("knight.png", b"sheet");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "knight.png");
+    let (grid, pieces) = knight_cut();
+    library.set_cut("knight.png", grid, pieces.clone()).unwrap();
+    assert_eq!(library.pieces_of(&id), pieces.as_slice());
+    let again = Library::open(&folder.0);
+    assert_eq!(again.pieces_of(&id), pieces.as_slice());
+    assert_eq!(again.get(&id).unwrap().grid, grid);
+    assert!(library.set_cut("knight.png", None, Vec::new()).is_ok());
+    assert!(Library::open(&folder.0).pieces_of(&id).is_empty());
+}
+
+#[test]
+fn a_cut_lasts_through_a_change_and_a_rename_outside() {
+    let folder = Folder::new("cut-lasts");
+    folder.write("knight.png", b"sheet one");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "knight.png");
+    let (grid, pieces) = knight_cut();
+    library.set_cut("knight.png", grid, pieces.clone()).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    folder.write("knight.png", b"sheet two, redrawn");
+    library.rescan();
+    assert_eq!(
+        library.pieces_of(&id),
+        pieces.as_slice(),
+        "the hash is refreshed, the cut kept"
+    );
+    std::fs::rename(folder.0.join("knight.png"), folder.0.join("hero.png")).unwrap();
+    library.rescan();
+    assert_eq!(id_at(&library, "hero.png"), id);
+    assert_eq!(library.pieces_of(&id), pieces.as_slice());
+}
+
+#[test]
+fn a_cut_with_two_pieces_of_one_name_or_none_at_all_is_refused() {
+    let folder = Folder::new("cut-refused");
+    folder.write("knight.png", b"sheet");
+    folder.write("notes.txt", b"words");
+    let mut library = Library::open(&folder.0);
+    let (grid, mut pieces) = knight_cut();
+    pieces[1].name = "knight 1".to_string();
+    assert!(library.set_cut("knight.png", grid, pieces.clone()).is_err());
+    pieces[1].name = "  ".to_string();
+    assert!(library.set_cut("knight.png", grid, pieces).is_err());
+    assert!(library.set_cut("notes.txt", None, Vec::new()).is_err());
+    assert!(library.set_cut("gone.png", None, Vec::new()).is_err());
+}
+
+#[test]
+fn pieces_with_no_size_in_a_sidecar_are_left_out() {
+    let text = "id = \"0123456789abcdef\"\n[[piece]]\nname = \"a\"\nx = 0\ny = 0\nw = 0\nh = 4\n[[piece]]\nname = \"b\"\nx = 0\ny = 0\nw = 4\nh = 4\n";
+    let sidecar = read_sidecar_text(text).unwrap();
+    assert_eq!(sidecar.pieces.len(), 1);
+    assert_eq!(sidecar.pieces[0].name, "b");
+}

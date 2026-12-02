@@ -60,6 +60,9 @@ pub struct Sprite {
     pub flip_x: bool,
     /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
     pub tint: [f32; 4],
+    /// The part of its picture it shows, in the picture's pixels: left,
+    /// top, width, height. The whole picture if none.
+    pub part: Option<[u32; 4]>,
 }
 
 impl Sprite {
@@ -74,6 +77,7 @@ impl Sprite {
             rotation: 0.0,
             flip_x: false,
             tint: [1.0; 4],
+            part: None,
         }
     }
 
@@ -435,13 +439,18 @@ impl Renderer {
     /// pixels to a world unit.
     fn instance(&self, sprite: &Sprite, pixels_per_unit: f32) -> Instance {
         let size = self.pictures[sprite.picture.0].size;
+        let [left, top, wide, high] = shown_part(sprite.part, size);
         let units = sprite.scale / pixels_per_unit.max(f32::EPSILON);
-        let width = size[0] as f32 * units;
-        let height = size[1] as f32 * units;
+        let width = wide as f32 * units;
+        let height = high as f32 * units;
+        let across = size[0].max(1) as f32;
+        let down = size[1].max(1) as f32;
+        let (u0, u1) = (left as f32 / across, (left + wide) as f32 / across);
+        let (v0, v1) = (top as f32 / down, (top + high) as f32 / down);
         let part = if sprite.flip_x {
-            [1.0, 0.0, 0.0, 1.0]
+            [u1, v0, u0, v1]
         } else {
-            [0.0, 0.0, 1.0, 1.0]
+            [u0, v0, u1, v1]
         };
         Instance {
             feet: sprite.position,
@@ -454,6 +463,25 @@ impl Renderer {
             part,
             tint: sprite.tint,
         }
+    }
+}
+
+/// The part of a picture `size` pixels that `part` asks for, kept inside
+/// the picture: the whole picture if none, or if it asks for nothing
+/// inside it.
+pub fn shown_part(part: Option<[u32; 4]>, size: [u32; 2]) -> [u32; 4] {
+    let whole = [0, 0, size[0], size[1]];
+    let Some([left, top, wide, high]) = part else {
+        return whole;
+    };
+    let left = left.min(size[0]);
+    let top = top.min(size[1]);
+    let wide = wide.min(size[0] - left);
+    let high = high.min(size[1] - top);
+    if wide == 0 || high == 0 {
+        whole
+    } else {
+        [left, top, wide, high]
     }
 }
 
