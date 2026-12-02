@@ -115,6 +115,63 @@ pub(crate) fn menu_item(ui: &mut Ui, icon: Icon, label: &str, front: bool) -> Re
     response
 }
 
+/// A dropdown menu's row: `label`, and quiet `after` words at its right
+/// (its key) if any. Greyed out while the menu's `ui` is disabled.
+pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
+    let widest = width_of(ui, label, text::menu_item())
+        + 2.0 * size::MENU_ROW_PAD
+        + size::MENU_AFTER_W
+        + width_of(ui, after, text::menu_item());
+    let width = ui.available_width().max(widest);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::MENU_ROW_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let lit = ui.is_enabled() && response.hovered();
+        if lit {
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(size::radius::SMALL), colour::HOVER);
+        }
+        let ink = if !ui.is_enabled() {
+            colour::TEXT_FAINT
+        } else if lit {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_PRIMARY
+        };
+        let room = rect.shrink2(vec2(size::MENU_ROW_PAD, 0.0));
+        words(ui, room, Align2::LEFT_CENTER, label, text::menu_item(), ink);
+        if !after.is_empty() {
+            let quiet = if ui.is_enabled() {
+                colour::TEXT_META
+            } else {
+                colour::TEXT_FAINT
+            };
+            words(
+                ui,
+                room,
+                Align2::RIGHT_CENTER,
+                after,
+                text::menu_item(),
+                quiet,
+            );
+        }
+    }
+    response
+}
+
+/// A line between a dropdown menu's groups of rows.
+pub(crate) fn menu_line(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), 2.0 * size::MENU_PAD + size::LINE),
+        Sense::hover(),
+    );
+    ui.painter().hline(
+        rect.shrink2(vec2(size::MENU_ROW_PAD, 0.0)).x_range(),
+        rect.center().y,
+        Stroke::new(size::LINE, colour::LINE),
+    );
+}
+
 /// A page's heading: its title, the line under it, and `tools` (its
 /// buttons) at the right.
 pub(crate) fn page_head(ui: &mut Ui, title: &str, subtitle: &str, tools: impl FnOnce(&mut Ui)) {

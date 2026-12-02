@@ -20,8 +20,11 @@ pub(crate) mod colour {
     pub(crate) const RIBBON: Color32 = grey(0x18);
     /// The viewport's background.
     pub(crate) const VIEWPORT: Color32 = grey(0x1c);
-    /// A menu row under the pointer, or the page in front.
+    /// A row of the launcher's column under the pointer, or the page in
+    /// front.
     pub(crate) const GROUP_GAP: Color32 = grey(0x1e);
+    /// A dropdown menu's row under the pointer.
+    pub(crate) const HOVER: Color32 = grey(0x24);
     /// A card.
     pub(crate) const CARD: Color32 = grey(0x1f);
     /// A plain button's fill; lines between parts.
@@ -75,26 +78,32 @@ pub(crate) mod size {
     pub(crate) const MENU_ITEM_PAD: f32 = 14.0;
     pub(crate) const MENU_ITEM_GAP: f32 = 10.0;
     pub(crate) const MENU_GAP: f32 = 2.0;
+    /// A dropdown menu: its row's height, the room round its rows, and
+    /// the room each side of a row's words.
+    pub(crate) const MENU_ROW_H: f32 = 24.0;
+    pub(crate) const MENU_PAD: f32 = 4.0;
+    pub(crate) const MENU_ROW_PAD: f32 = 7.0;
+    /// The File menu's width.
+    pub(crate) const FILE_MENU_W: f32 = 220.0;
+    /// Room kept at a menu row's right for its key.
+    pub(crate) const MENU_AFTER_W: f32 = 24.0;
     /// Inside a card.
     pub(crate) const CARD_PAD: f32 = 16.0;
-    /// The editor's tab bar: its height, its room at each end, and the gap
-    /// between its parts.
+    /// The editor's tab bar: its height, and its room at each end.
     pub(crate) const TAB_BAR_H: f32 = 34.0;
     pub(crate) const TAB_BAR_PAD: f32 = 10.0;
-    pub(crate) const TAB_BAR_GAP: f32 = 4.0;
     /// A tab in the tab bar: its height, its room each side, and the
     /// accent line under the one in front.
     pub(crate) const TAB_H: f32 = 30.0;
     pub(crate) const TAB_PAD: f32 = 12.0;
     pub(crate) const TAB_UNDERLINE: f32 = 2.0;
-    /// The logo's tile in the tab bar, the gap after it, and how far the
-    /// logo sits inside its tile.
-    pub(crate) const LOGO_TILE: f32 = 20.0;
-    pub(crate) const LOGO_GAP: f32 = 8.0;
+    /// How far the logo sits inside its light tile.
     pub(crate) const LOGO_INSET: f32 = 2.0;
 
     /// Rounded corners.
     pub(crate) mod radius {
+        /// A dropdown menu's row.
+        pub(crate) const SMALL: u8 = 4;
         /// A small control: the logo's tile.
         pub(crate) const CONTROL: u8 = 5;
         /// A button; a tab's top.
@@ -245,5 +254,14 @@ pub(crate) fn apply(ctx: &egui::Context) {
     let mut visuals = Visuals::dark();
     visuals.panel_fill = colour::APP;
     visuals.override_text_color = Some(colour::TEXT_BODY);
+    // Dropdown menus: the column's grey with a strong line round it, its
+    // corners rounded as a menu row's, and no shadow.
+    visuals.window_fill = colour::RIBBON;
+    visuals.window_stroke = egui::Stroke::new(size::LINE, colour::STRONG_LINE);
+    visuals.menu_corner_radius = egui::CornerRadius::same(size::radius::MENU);
+    visuals.popup_shadow = egui::Shadow::NONE;
     ctx.set_visuals(visuals);
+    ctx.global_style_mut(|style| {
+        style.spacing.menu_margin = egui::Margin::same(size::MENU_PAD as i8);
+    });
 }
