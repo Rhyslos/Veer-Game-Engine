@@ -30,7 +30,7 @@ fn cards(
     id: EntityId,
     choices: &Choices<'_>,
 ) -> Option<String> {
-    let step = entity_cards(ui, world, pending, id, choices)?;
+    let step = entity_cards(ui, world, pending, &[id], choices)?;
     history.commit(world, &step);
     Some(step)
 }
@@ -210,4 +210,170 @@ fn a_look_s_piece_is_whole_a_piece_or_missing() {
         Some(Some("knight 1".to_string()))
     );
     assert_eq!(chosen_piece(&pieces, None, 7), None);
+}
+
+/// Three slimes in a row, picked together, with their history.
+fn crowd() -> (World, History, Vec<EntityId>) {
+    let mut world = World::default();
+    let ids: Vec<EntityId> = (0..3)
+        .map(|n| {
+            let id = world.spawn(&format!("Slime {}", n + 1), Transform::at([n as f32, 5.0]));
+            if let Some(e) = world.get_mut(id) {
+                e.look = Some(Look::new(scene::SLIME));
+            }
+            id
+        })
+        .collect();
+    let history = History::new(&world);
+    (world, history, ids)
+}
+
+#[test]
+fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
+    let (mut world, mut history, ids) = crowd();
+    let mut pending = Pending::default();
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        let choices = Choices {
+            pictures: &pictures(),
+            pieces: &[],
+        };
+        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices) {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    // Their places across differ (a dash); up is the same for all.
+    let across = window.find("Across").center();
+    click(&mut window, across, &mut draw);
+    window.frame(vec![Event::Text("7".into())], &mut draw);
+    window.frame(key(egui::Key::Enter), &mut draw);
+    window.frame(vec![], &mut draw);
+    let mirrored = window.find("Mirrored").center();
+    click(&mut window, mirrored, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        kept,
+        vec![
+            "Change 3 entities' position".to_string(),
+            "Change 3 entities' mirroring".to_string()
+        ]
+    );
+    for id in &ids {
+        let local = world.get(*id).unwrap().local;
+        assert_eq!(local.position, [7.0, 5.0]);
+        assert!(local.flip_x);
+    }
+    history.undo(&mut world);
+    history.undo(&mut world);
+    for (n, id) in ids.iter().enumerate() {
+        assert_eq!(world.get(*id).unwrap().local.position, [n as f32, 5.0]);
+    }
+}
+
+#[test]
+fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
+    let (mut world, mut history, ids) = crowd();
+    let mut pending = Pending::default();
+    let mut window = Window::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        let choices = Choices {
+            pictures: &pictures(),
+            pieces: &[],
+        };
+        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices) {
+            history.commit(&world, &step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let up = window.find("Up").center();
+    window.frame(press(up), &mut draw);
+    for n in 1..=10 {
+        window.frame(
+            vec![Event::PointerMoved(up + vec2(n as f32 * 4.0, 0.0))],
+            &mut draw,
+        );
+    }
+    window.frame(release(up + vec2(40.0, 0.0)), &mut draw);
+    window.frame(vec![], &mut draw);
+    let ups: Vec<f32> = ids
+        .iter()
+        .map(|id| world.get(*id).unwrap().local.position[1])
+        .collect();
+    assert!(ups[0] > 5.0, "moved up: {ups:?}");
+    assert!(ups.iter().all(|u| *u == ups[0]), "all by the same: {ups:?}");
+    for (n, id) in ids.iter().enumerate() {
+        assert_eq!(
+            world.get(*id).unwrap().local.position[0],
+            n as f32,
+            "across untouched"
+        );
+    }
+    assert_eq!(history.next_undo(), Some("Change 3 entities' position"));
+}
+
+#[test]
+fn a_transform_carried_to_others_sets_what_was_typed_and_moves_what_was_dragged() {
+    let before = Transform {
+        scale: 2.0,
+        ..Transform::at([1.0, 1.0])
+    };
+    let own = Transform {
+        scale: 3.0,
+        rotation: 0.5,
+        ..Transform::at([4.0, -2.0])
+    };
+    let typed = Transform {
+        position: [9.0, 1.0],
+        ..before
+    };
+    let set = carried(&own, &before, &typed, false);
+    assert_eq!(set.position, [9.0, -2.0], "only the field changed is set");
+    assert_eq!((set.rotation, set.scale), (0.5, 3.0));
+    let dragged = Transform {
+        position: [1.5, 1.0],
+        scale: 4.0,
+        ..before
+    };
+    let moved = carried(&own, &before, &dragged, true);
+    assert_eq!(moved.position, [4.5, -2.0]);
+    assert_eq!(moved.scale, 6.0, "grown by the same share");
+    let huge = Transform {
+        scale: 100.0,
+        ..before
+    };
+    assert_eq!(
+        carried(&own, &before, &huge, true).scale,
+        100.0,
+        "kept within its range"
+    );
+}
+
+#[test]
+fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
+    let (mut world, mut history, ids) = crowd();
+    world.get_mut(ids[2]).unwrap().look = Some(Look::new("0123456789abcdef"));
+    let mut pending = Pending::default();
+    let mut window = Window::new();
+    let pieces = vec!["slime 1".to_string()];
+    let mut draw = |ui: &mut egui::Ui| {
+        let choices = Choices {
+            pictures: &pictures(),
+            pieces: &pieces,
+        };
+        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids[..2], &choices) {
+            history.commit(&world, &step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let tint = window.find("Tint");
+    let button = tint.center_bottom() + vec2(-tint.width() / 2.0, 22.0);
+    click(&mut window, button, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(world.get(ids[0]).unwrap().look.is_none());
+    assert!(world.get(ids[1]).unwrap().look.is_none());
+    assert!(world.get(ids[2]).unwrap().look.is_some(), "not picked");
+    assert_eq!(history.next_undo(), Some("Remove 2 entities' looks"));
 }
