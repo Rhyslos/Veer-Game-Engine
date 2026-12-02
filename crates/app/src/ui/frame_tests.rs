@@ -1,0 +1,102 @@
+use super::*;
+use proptest::prelude::*;
+
+fn window(w: f32, h: f32) -> Rect {
+    Rect::from_min_size(pos2(0.0, 0.0), vec2(w, h))
+}
+
+#[test]
+fn the_design_s_window_is_laid_out_as_drawn() {
+    let places = place(window(1440.0, 900.0), &Sizes::default());
+    assert_eq!(places.tab_bar.height(), size::TAB_BAR_H);
+    assert_eq!(places.ribbon.top(), 34.0);
+    assert_eq!(places.ribbon.bottom(), 100.0);
+    assert_eq!(places.status.top(), 876.0);
+    assert_eq!(places.left.width(), LEFT);
+    assert_eq!(places.right.width(), RIGHT);
+    assert_eq!(places.bottom.height(), BOTTOM);
+    // The centre sits between the slots, a line from each.
+    assert_eq!(places.centre.left(), LEFT + 1.0);
+    assert_eq!(places.centre.right(), 1440.0 - RIGHT - 1.0);
+    assert_eq!(places.centre.bottom() + 1.0, places.bottom.top());
+    assert_eq!(places.bottom.bottom(), places.status.top());
+    assert_eq!(places.sizes, Sizes::default());
+}
+
+#[test]
+fn slots_keep_within_their_limits() {
+    let room = window(1440.0, 900.0);
+    let tiny = place(
+        room,
+        &Sizes {
+            left: 10.0,
+            right: -50.0,
+            bottom: 1.0,
+        },
+    );
+    assert_eq!(tiny.sizes.left, SIDE_MIN);
+    assert_eq!(tiny.sizes.right, SIDE_MIN);
+    assert_eq!(tiny.sizes.bottom, BOTTOM_MIN);
+    let huge = place(
+        room,
+        &Sizes {
+            left: 5000.0,
+            right: 5000.0,
+            bottom: 5000.0,
+        },
+    );
+    assert!(huge.centre.width() >= CENTRE_MIN_W - 0.01);
+    assert!(huge.centre.height() >= size::DOC_TAB_H + VIEW_MIN_H - 0.01);
+}
+
+#[test]
+fn a_size_that_isn_t_a_number_is_the_standard() {
+    let places = place(
+        window(1440.0, 900.0),
+        &Sizes {
+            left: f32::NAN,
+            right: f32::INFINITY,
+            bottom: f32::NEG_INFINITY,
+        },
+    );
+    assert_eq!(places.sizes, Sizes::default());
+}
+
+#[test]
+fn a_narrow_window_narrows_the_sides_alike_and_keeps_the_centre() {
+    let places = place(window(560.0, 520.0), &Sizes::default());
+    assert!(places.centre.width() >= CENTRE_MIN_W - 0.01);
+    let share = places.sizes.left / places.sizes.right;
+    assert!((share - SIDE_MIN / SIDE_MIN).abs() < 0.01, "{share}");
+}
+
+#[test]
+fn the_launcher_s_smallest_window_still_fits_everything() {
+    let places = place(window(760.0, 520.0), &Sizes::default());
+    assert!(places.centre.width() >= CENTRE_MIN_W - 0.01);
+    assert!(places.left.width() > 0.0 && places.right.width() > 0.0);
+    assert!(places.bottom.height() >= BOTTOM_MIN);
+}
+
+proptest! {
+    #[test]
+    fn nothing_is_ever_drawn_inside_out_or_outside_the_window(
+        w in 0.0f32..4000.0,
+        h in 0.0f32..3000.0,
+        left in -10_000.0f32..10_000.0,
+        right in -10_000.0f32..10_000.0,
+        bottom in -10_000.0f32..10_000.0,
+    ) {
+        let room = window(w, h);
+        let places = place(room, &Sizes { left, right, bottom });
+        for part in [
+            places.tab_bar, places.ribbon, places.left, places.right,
+            places.centre, places.bottom, places.status,
+        ] {
+            prop_assert!(part.width() >= 0.0 && part.height() >= 0.0, "{part:?}");
+            prop_assert!(part.left() >= room.left() - 0.01 && part.right() <= room.right() + 0.01, "{part:?} in {room:?}");
+        }
+        prop_assert!(places.left.right() <= places.centre.left());
+        prop_assert!(places.centre.right() <= places.right.left() + 0.01);
+    }
+}
