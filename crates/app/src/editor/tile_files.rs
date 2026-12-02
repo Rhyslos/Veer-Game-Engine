@@ -122,7 +122,104 @@ pub(super) fn share(world: &mut World, id: EntityId) {
     }
 }
 
+/// Each tile map file shown in `world`, as the world has it: by file ID.
+pub(super) fn by_file(world: &World) -> std::collections::HashMap<String, TileMap> {
+    world
+        .iter()
+        .filter_map(|(_, e)| e.tiles.as_ref())
+        .filter(|map| !map.file.is_empty())
+        .map(|map| (map.file.clone(), map.clone()))
+        .collect()
+}
+
+/// What to do about a tile map file changed outside Veer.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Outside {
+    /// The level shows it as the file now says: nothing to do.
+    Same,
+    /// Take the file's map in: the level hadn't changed it since it was
+    /// last read or saved.
+    TakeIn(TileMap),
+    /// Both changed: the level's painting is kept, and saving will write
+    /// it over the file.
+    Both,
+}
+
+/// What to do when the file a level shows as `ours` now holds `theirs`,
+/// having held `known` when last read or saved.
+pub(super) fn outside(ours: &TileMap, known: Option<&TileMap>, theirs: TileMap) -> Outside {
+    let mut theirs = theirs;
+    theirs.file.clone_from(&ours.file);
+    if *ours == theirs {
+        Outside::Same
+    } else if known.is_none_or(|known| known == ours) {
+        Outside::TakeIn(theirs)
+    } else {
+        Outside::Both
+    }
+}
+
 impl Editor {
+    /// Takes in tile map files changed outside Veer, the files `changed`
+    /// among them, while their level is open: as one undo step each,
+    /// unless the level has painted the map since it was last saved, when
+    /// its painting is kept and saving writes it over the file. While the
+    /// game runs, they wait for Stop.
+    pub(super) fn follow_tile_files(&mut self, changed: &[crate::library::AssetId]) {
+        self.tile_files_waiting
+            .extend(changed.iter().map(|id| id.as_str().to_string()));
+        if self.running() || self.tile_files_waiting.is_empty() {
+            return;
+        }
+        let Some(library) = &self.library else {
+            self.tile_files_waiting.clear();
+            return;
+        };
+        let waiting = std::mem::take(&mut self.tile_files_waiting);
+        let shown = by_file(&self.world);
+        let mut taken = Vec::new();
+        for file in waiting {
+            let (Some(ours), Some(theirs)) = (shown.get(&file), read_file(library, &file)) else {
+                continue;
+            };
+            let name = AssetId::parse(&file)
+                .and_then(|id| library.get(&id))
+                .map_or_else(|| "A tile map".to_string(), |e| e.name().to_string());
+            match outside(ours, self.tile_files_on_disk.get(&file), theirs.clone()) {
+                Outside::Same => {}
+                Outside::TakeIn(map) => taken.push((file.clone(), map, name)),
+                Outside::Both => {
+                    self.message = Some(format!(
+                        "{name} changed outside Veer as well: your painting is kept, and saving writes it over the file"
+                    ));
+                }
+            }
+            self.tile_files_on_disk.insert(file, theirs);
+        }
+        for (file, map, name) in taken {
+            let ids: Vec<EntityId> = self
+                .world
+                .iter()
+                .filter(|(_, e)| e.tiles.as_ref().is_some_and(|m| m.file == file))
+                .map(|(id, _)| id)
+                .collect();
+            for id in ids {
+                if let Some(entity) = self.world.get_mut(id) {
+                    entity.tiles = Some(map.clone());
+                }
+            }
+            let step = format!("Take in {name}, changed outside");
+            self.commit(&step);
+            self.message = Some(step);
+        }
+    }
+
+    /// Notes each tile map file as the level now shows it, as just read
+    /// or written.
+    pub(super) fn note_tile_files(&mut self) {
+        self.tile_files_on_disk = by_file(&self.world);
+    }
+
     /// Makes a tile map file for `map`, named after `name`, in the folder
     /// the Library is showing. Its ID, or why it couldn't be made.
     pub(super) fn new_tile_map_file(
@@ -132,7 +229,11 @@ impl Editor {
     ) -> Result<String, String> {
         let folder = self.library_folder().to_string();
         let library = self.library.as_mut().ok_or("there's no Library")?;
-        new_file(library, &folder, map, name)
+        let file = new_file(library, &folder, map, name)?;
+        let mut kept = map.clone();
+        kept.file.clone_from(&file);
+        self.tile_files_on_disk.insert(file.clone(), kept);
+        Ok(file)
     }
 
     /// Fills in `world`'s tile maps from their files.

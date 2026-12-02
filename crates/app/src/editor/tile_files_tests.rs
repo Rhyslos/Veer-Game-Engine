@@ -187,3 +187,38 @@ fn painting_one_entity_shows_on_every_other_showing_its_file_but_no_other() {
         None
     );
 }
+
+fn map_with(file: &str, cells: &[(i32, i32)]) -> TileMap {
+    let mut map = TileMap::new("0123456789abcdef", [16, 16]);
+    map.file = file.to_string();
+    for at in cells {
+        map.set(*at, Some("grass"));
+    }
+    map
+}
+
+#[test]
+fn a_file_changed_outside_is_taken_in_when_the_level_hadn_t_changed_it() {
+    let ours = map_with("f1", &[(0, 0)]);
+    let known = ours.clone();
+    // The file read back doesn't know its own ID: it's given the level's.
+    let mut theirs = map_with("", &[(0, 0), (1, 0)]);
+    match outside(&ours, Some(&known), theirs.clone()) {
+        Outside::TakeIn(map) => {
+            assert_eq!(map.file, "f1");
+            assert_eq!(map.len(), 2);
+        }
+        other => panic!("{other:?}"),
+    }
+    // As saved by Veer itself: the same, nothing to do.
+    theirs = map_with("", &[(0, 0)]);
+    assert_eq!(outside(&ours, Some(&known), theirs), Outside::Same);
+}
+
+#[test]
+fn painting_not_yet_saved_is_kept_when_the_file_changes_outside_too() {
+    let known = map_with("f1", &[(0, 0)]);
+    let ours = map_with("f1", &[(0, 0), (5, 5)]);
+    let theirs = map_with("", &[(0, 0), (1, 0)]);
+    assert_eq!(outside(&ours, Some(&known), theirs), Outside::Both);
+}

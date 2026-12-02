@@ -147,7 +147,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 2. **Placing a map again is dragging its `.vmap` from the Library into the view**, as pictures are placed. The new entity shows the same cells; painting either changes both, and the file, when the level is saved. *Alternatives:* a list of the project's maps under Create › Tile map.
 3. **A map's cells are written to its file when its level is saved**, not as they're painted, so Undo, the unsaved-changes question and Don't save cover maps too. *Alternatives:* write the file at once (then Don't save can't take paint back).
 4. **A map whose file has gone is kept inside the level when saved**, so nothing painted is lost, and Problems says the file is missing. A level whose map file is missing or damaged still opens, with the map empty. *Alternatives:* refuse to save; make the file again.
-5. **A map file changed outside Veer is read when a level using it opens**, not while it's open. *Alternatives:* follow it live, as the open clips file is.
+5. **A map file changed outside Veer is taken in while its level is open** (changed after the review of stage B; before, only when the level opened): as one undo step, unless the level has painted the map since it was last saved, when its painting is kept and Veer says that saving writes it over the file. While the game runs, the change waits for Stop.
 6. **A map without a file is still read and written inside its level**, for levels that have no Library around them. Veer itself always makes the file.
 
 ## Changes made while playing (after stage B)

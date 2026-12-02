@@ -110,6 +110,11 @@ pub(crate) struct Editor {
     hovered: Option<EntityId>,
     /// The tool in hand for what's picked.
     tool: transform_tools::Tool,
+    /// Each tile map file as last read or saved, to tell a change made
+    /// outside from painting not yet saved.
+    tile_files_on_disk: std::collections::HashMap<String, game::tiles::TileMap>,
+    /// Tile map files changed outside while the game ran, taken in at Stop.
+    tile_files_waiting: Vec<String>,
     /// Every sprite's outline in the world as last drawn, for framing.
     shapes: Vec<(EntityId, selection::Quad)>,
     /// A drag with the left button in the view, while one is going on.
@@ -225,6 +230,8 @@ impl Editor {
             selection: selection::Selection::default(),
             hovered: None,
             tool: transform_tools::Tool::default(),
+            tile_files_on_disk: std::collections::HashMap::new(),
+            tile_files_waiting: Vec::new(),
             shapes: Vec::new(),
             dragging: None,
             level: level_panel::LevelPanel::default(),
@@ -383,6 +390,7 @@ impl Editor {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
                 self.history.mark_saved();
+                self.note_tile_files();
                 self.follow_folder(&path);
                 self.path = Some(path);
                 said
@@ -399,6 +407,7 @@ impl Editor {
                 self.follow_folder(&path);
                 self.read_tile_maps(&mut world);
                 self.show_level(world);
+                self.note_tile_files();
                 let said = format!("Opened {}", file_name(&path));
                 self.path = Some(path);
                 said
@@ -562,6 +571,9 @@ impl Editor {
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
         self.keep_library_current(ui.ctx());
+        if !self.tile_files_waiting.is_empty() && !self.running() {
+            self.follow_tile_files(&[]);
+        }
         self.find_problems();
         let places = frame::place(room, &self.sizes);
         self.tab_bar(ui, places.tab_bar, &mut asked, &mut command);
