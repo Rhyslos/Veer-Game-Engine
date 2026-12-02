@@ -172,7 +172,7 @@ pub(crate) fn tops(world: &World, ids: &[EntityId]) -> Vec<EntityId> {
 
 /// `by`, a move in the world, as its parent sees it: turned back, shrunk
 /// and mirrored as the parent is.
-fn into_parent(world: &World, id: EntityId, by: [f32; 2]) -> [f32; 2] {
+pub(crate) fn into_parent(world: &World, id: EntityId, by: [f32; 2]) -> [f32; 2] {
     let Some(parent) = world.get(id).and_then(|e| e.parent()) else {
         return by;
     };

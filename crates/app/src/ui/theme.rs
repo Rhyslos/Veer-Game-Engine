@@ -87,6 +87,11 @@ pub(crate) mod colour {
     /// The small letters before numbers along an axis: across (red), up
     /// (green).
     pub(crate) const AXIS_X_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);
+    /// The axes' arrows in the view: across red, up green.
+    pub(crate) const AXIS_X: Color32 = Color32::from_rgb(0xe5, 0x53, 0x4b);
+    pub(crate) const AXIS_Y: Color32 = Color32::from_rgb(0x6c, 0xc2, 0x4a);
+    /// The tools' bar floating in the view: #121212 at 85%.
+    pub(crate) const TOOL_BAR: Color32 = Color32::from_rgba_premultiplied(0x0f, 0x0f, 0x0f, 0xd9);
     pub(crate) const AXIS_Y_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0x7a);
     /// The kinds of file, as dots and icons in the Library.
     pub(crate) const KIND_FOLDER: Color32 = Color32::from_rgb(0xc9, 0xa3, 0x5a);
@@ -117,8 +122,14 @@ pub(crate) mod size {
     pub(crate) const GAP: f32 = 6.0;
     /// A line's width.
     pub(crate) const LINE: f32 = 1.0;
-    /// A menu row's icon.
+    /// A menu row's icon, and a tool's in the view's tool bar.
     pub(crate) const TOOL_ICON: f32 = 15.0;
+    /// The view's tool bar: a button's side, the gap between buttons, the
+    /// room round them, and how far above the view's foot it floats.
+    pub(crate) const TOOL_BUTTON: f32 = 30.0;
+    pub(crate) const TOOL_GAP: f32 = 2.0;
+    pub(crate) const TOOL_PAD: f32 = 4.0;
+    pub(crate) const TOOL_BAR_GAP: f32 = 12.0;
     /// A page's button: its height, and the room each side of its word.
     pub(crate) const PAGE_BUTTON_H: f32 = 30.0;
     pub(crate) const PAGE_BUTTON_PAD: f32 = 14.0;
@@ -403,6 +414,11 @@ pub(crate) mod text {
     /// Numbers, keys, times and versions: mono, 11.
     pub(crate) fn mono() -> FontId {
         FontId::monospace(11.0)
+    }
+
+    /// A tool's key in the corner of its button: mono, 8.
+    pub(crate) fn tool_key() -> FontId {
+        FontId::monospace(8.0)
     }
 }
 
