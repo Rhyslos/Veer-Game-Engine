@@ -8,8 +8,9 @@
 //! - [`Sprite`] is one picture placed in the world, standing on its
 //!   bottom middle (its feet), so it sits where it's placed.
 //!
-//! Sprites are drawn in [`Sprite::order`]: by layer, then by depth, so
-//! what's drawn later is in front.
+//! Sprites are drawn in [`Sprite::order`]: by layer, then by depth, then
+//! by their feet, so within a layer whoever stands lower on screen is in
+//! front, and a character walks behind a tree and in front of it again.
 
 mod camera;
 
@@ -36,7 +37,9 @@ pub struct Sprite {
     pub scale: f32,
     /// Its layer: a higher layer is always in front of a lower one.
     pub layer: i32,
-    /// Within a layer, a higher depth is in front.
+    /// Within a layer, a higher depth is in front, whatever its feet say:
+    /// for something that must be in front of what stands beside it, such
+    /// as a hat on a head.
     pub depth: f32,
     /// Mirrored left to right.
     pub flip_x: bool,
@@ -58,11 +61,14 @@ impl Sprite {
         }
     }
 
-    /// Whether this sprite is drawn before `other`: by layer, then depth.
+    /// Whether this sprite is drawn before `other`: by layer, then depth,
+    /// then by its feet, the higher up drawn first so the lower one is in
+    /// front. Sprites equal in all three keep the order they were given.
     pub fn order(&self, other: &Self) -> std::cmp::Ordering {
         self.layer
             .cmp(&other.layer)
             .then(self.depth.total_cmp(&other.depth))
+            .then(other.position[1].total_cmp(&self.position[1]))
     }
 }
 

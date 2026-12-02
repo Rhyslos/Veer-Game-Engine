@@ -53,6 +53,21 @@ fn layers_come_before_depth() {
     assert_eq!(sprites, [shallow, deep, front_layer]);
 }
 
+#[test]
+fn within_a_layer_the_lower_feet_are_in_front() {
+    let picture = PictureId(0);
+    let near = Sprite::new(picture, [0.0, -1.0]);
+    let far = Sprite::new(picture, [0.0, 2.0]);
+    let mut sprites = [near, far];
+    sprites.sort_by(Sprite::order);
+    assert_eq!(sprites, [far, near], "the one further up is drawn first");
+    // Depth wins over feet.
+    let lifted = Sprite { depth: 1.0, ..far };
+    let mut sprites = [lifted, near];
+    sprites.sort_by(Sprite::order);
+    assert_eq!(sprites, [near, lifted]);
+}
+
 /// A GPU, or none on a machine without one (the test then passes,
 /// saying so).
 fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
@@ -136,6 +151,50 @@ fn a_sprite_stands_on_its_feet_where_it_is_placed() {
     for (x, y) in [(2, 3), (5, 3), (3, 4), (4, 1)] {
         assert_eq!(at(x, y), [0, 0, 0], "outside, at {x}, {y}");
     }
+}
+
+#[test]
+fn where_two_sprites_overlap_the_lower_one_shows() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let red = renderer
+        .add_picture(&device, &queue, [4, 4], &[255, 0, 0, 255].repeat(16))
+        .unwrap();
+    let blue = renderer
+        .add_picture(&device, &queue, [4, 4], &[0, 0, 255, 255].repeat(16))
+        .unwrap();
+    let target = Target::new(&device, [8, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    // Blue stands one unit lower and one to the right; given first, but it
+    // must still come out in front.
+    let sprites = [Sprite::new(blue, [1.0, -1.0]), Sprite::new(red, [0.0, 0.0])];
+    renderer.draw(&device, &queue, &target, &camera, &sprites, [0.0; 4]);
+    let pixels = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &pixels[((y * 8 + x) * 4) as usize..((y * 8 + x) * 4 + 3) as usize];
+    assert_eq!(
+        at(3, 3),
+        [0, 0, 255],
+        "where they overlap, blue is in front"
+    );
+    assert_eq!(at(2, 1), [255, 0, 0], "red's own corner is still red");
+    // Put red on a higher layer and it wins instead.
+    let sprites = [
+        Sprite::new(blue, [1.0, -1.0]),
+        Sprite {
+            layer: 1,
+            ..Sprite::new(red, [0.0, 0.0])
+        },
+    ];
+    renderer.draw(&device, &queue, &target, &camera, &sprites, [0.0; 4]);
+    let pixels = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &pixels[((y * 8 + x) * 4) as usize..((y * 8 + x) * 4 + 3) as usize];
+    assert_eq!(at(3, 3), [255, 0, 0], "a higher layer is always in front");
 }
 
 #[test]

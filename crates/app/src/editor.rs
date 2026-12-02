@@ -1,7 +1,8 @@
 //! The editor: the tab bar along the top, as the earlier engine's (the logo
 //! in its light tile, then the tabs), and the viewport under it: the world
-//! drawn by the `render` crate into a picture the window shows, with the
-//! test sprite standing in the middle. File goes back to the launcher.
+//! drawn by the `render` crate into a picture the window shows, with a
+//! crowd of test sprites, the lower ones standing in front. File goes back
+//! to the launcher.
 
 use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
@@ -50,11 +51,11 @@ impl Editor {
         let picture = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
         Ok(Self {
             renderer,
-            sprites: vec![Sprite::new(picture, [0.0, -0.5])],
+            sprites: crowd(picture),
             camera: Camera {
                 centre: [0.0, 0.0],
                 pixels_per_unit: 16.0,
-                zoom: 6.0,
+                zoom: 3.0,
             },
             shown: None,
         })
@@ -155,6 +156,39 @@ impl Editor {
             self.shown = Some(Shown { target, texture });
         }
     }
+}
+
+/// How many slimes stand in the test crowd.
+const CROWD: u32 = 150;
+
+/// A crowd of slimes scattered over the viewport, some facing left, some a
+/// shade darker, all overlapping, so the ones lower down stand in front.
+/// The same crowd every time: each slime's place comes from its number.
+fn crowd(picture: PictureId) -> Vec<Sprite> {
+    (0..CROWD)
+        .map(|n| {
+            let a = scatter(n, 1);
+            let b = scatter(n, 2);
+            let shade = 0.75 + 0.25 * scatter(n, 3);
+            Sprite {
+                flip_x: n % 3 == 0,
+                tint: [shade, shade, shade, 1.0],
+                ..Sprite::new(picture, [(a - 0.5) * 20.0, (b - 0.5) * 11.0])
+            }
+        })
+        .collect()
+}
+
+/// A number from 0 to 1 that looks random but is always the same for the
+/// same `n` and `salt`.
+fn scatter(n: u32, salt: u32) -> f32 {
+    let mut x = n
+        .wrapping_mul(0x9e37_79b9)
+        .wrapping_add(salt.wrapping_mul(0x85eb_ca6b));
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2c1b_3c6d);
+    x ^= x >> 12;
+    (x % 10_000) as f32 / 10_000.0
 }
 
 /// Reads a PNG and uploads it.

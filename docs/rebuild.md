@@ -11,9 +11,9 @@ Each stage lists its features in order. The sizes are rough, about 20 to 40 minu
 ### Stage A: foundations (about 10 features)
 
 Built properly from the start: everything stands on them.
-1. The workspace and a window.
+1. The workspace and a window. *Done,* with the launcher and its updates.
 2. A picture loaded and drawn as a sprite. *Done:* the test sprite is the little green slime, Veer's first mascot.
-3. Many sprites drawn in batches, with layers and depth (Z), and sorting by feet for walking behind things.
+3. Many sprites drawn in batches, with layers and depth (Z), and sorting by feet for walking behind things. *Done.*
 4. The coordinate system: pixels per unit, the game's resolution, and how it scales to fill the window (pixel-perfect or smooth).
 5. The camera: moving and zooming.
 6. The frame loop and the game's time.
