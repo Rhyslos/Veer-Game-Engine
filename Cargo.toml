@@ -14,6 +14,7 @@ publish = false
 [workspace.dependencies]
 updater = { path = "crates/updater" }
 render = { path = "crates/render" }
+game = { path = "crates/game" }
 
 # The window and frame loop, drawing with wgpu.
 eframe = { version = "0.36", features = ["persistence", "wgpu"] }

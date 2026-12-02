@@ -2,11 +2,13 @@
 //! whose menu holds what's done with the project and the program, then
 //! the tabs), and the viewport under it: the world
 //! drawn by the `render` crate into a picture the window shows, with a
-//! crowd of test sprites, the lower ones standing in front.
+//! crowd of test sprites, the lower ones standing in front, hopping on
+//! the game's clock while it plays.
 
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
+use game::Clock;
 use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Sprite, Target};
 
 /// The test sprite: a 16 by 16 pixel character.
@@ -34,6 +36,10 @@ pub(crate) enum Asked {
 pub(crate) struct Editor {
     renderer: Renderer,
     sprites: Vec<Sprite>,
+    /// Where each test slime stands when it isn't hopping.
+    homes: Vec<[f32; 2]>,
+    /// The game's clock: it runs while playing, and the slimes hop on it.
+    clock: Clock,
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
@@ -56,9 +62,12 @@ impl Editor {
     pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
         let mut renderer = Renderer::new(&gpu.device);
         let picture = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
+        let sprites = crowd(picture);
         Ok(Self {
             renderer,
-            sprites: crowd(picture),
+            homes: sprites.iter().map(|sprite| sprite.position).collect(),
+            sprites,
+            clock: Clock::default(),
             camera: Camera::default(),
             pixels: PixelSettings::default(),
             scrolled: 0.0,
@@ -116,6 +125,7 @@ impl Editor {
             egui::vec2(fit.size[0], fit.size[1]) / per_point,
         );
         self.camera.pixels_per_unit = self.pixels.per_unit;
+        self.run(ui);
         self.steer(ui, area, picture, fit.scale / per_point);
         let filter = match self.pixels.scaling {
             Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
@@ -139,6 +149,42 @@ impl Editor {
         );
         egui::Image::new((shown.texture, picture.size())).paint_at(ui, picture);
         self.scaling_switch(ui, area);
+        self.play_switch(ui, area);
+    }
+
+    /// Moves the game's clock on by the time since the last frame, and
+    /// runs the ticks it gives. Each tick, every slime hops a little.
+    fn run(&mut self, ui: &egui::Ui) {
+        let real = ui.input(|i| i.unstable_dt);
+        let ticks = self.clock.advance(f64::from(real));
+        if ticks > 0 {
+            let time = self.clock.time();
+            for (n, (sprite, home)) in self.sprites.iter_mut().zip(&self.homes).enumerate() {
+                sprite.position = [home[0], home[1] + hop(time, n as u32)];
+            }
+        }
+        if !self.clock.paused {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Playing or Paused in the viewport's top-left corner, and the game's
+    /// time beside it.
+    fn play_switch(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
+        let mut place = corner_row(ui, area, egui::Layout::left_to_right(egui::Align::Center));
+        widgets::segmented(
+            &mut place,
+            "playing",
+            &mut self.clock.paused,
+            &[(false, "Playing"), (true, "Paused")],
+        );
+        place.add_space(2.0 * size::GAP);
+        widgets::label(
+            &mut place,
+            &game_time(self.clock.time()),
+            text::segment(),
+            colour::TEXT_META,
+        );
     }
 
     /// Moves and zooms the camera from the mouse over `area`. `picture` is
@@ -177,15 +223,7 @@ impl Editor {
     /// Pixel-perfect or Smooth in the viewport's top-right corner, and the
     /// camera's zoom beside it.
     fn scaling_switch(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
-        let corner = egui::Rect::from_min_max(
-            area.min + egui::vec2(8.0, 8.0),
-            area.max - egui::vec2(8.0, 8.0),
-        );
-        let mut place = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(corner)
-                .layout(egui::Layout::right_to_left(egui::Align::Min)),
-        );
+        let mut place = corner_row(ui, area, egui::Layout::right_to_left(egui::Align::Center));
         widgets::segmented(
             &mut place,
             "scaling",
@@ -280,6 +318,36 @@ fn wheel_notches(ui: &egui::Ui) -> f32 {
     })
 }
 
+/// A row along the top of the viewport's `area`, as tall as a switch, for
+/// the controls in its corners: `layout` says which corner, and centres
+/// words against the switches.
+fn corner_row(ui: &mut egui::Ui, area: egui::Rect, layout: egui::Layout) -> egui::Ui {
+    let inner = area.shrink(8.0);
+    let height = size::SEGMENT_H + 2.0 * size::SEGMENT_WELL_PAD;
+    let row = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), height));
+    ui.new_child(egui::UiBuilder::new().max_rect(row).layout(layout))
+}
+
+/// The game's time as minutes, seconds and tenths: `1:05.3`.
+fn game_time(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0) as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
+}
+
+/// How high slime `n` is off the ground, in units, at game time `time`:
+/// a hop every second or so, each slime at its own moment.
+fn hop(time: f64, n: u32) -> f32 {
+    let phase = f64::from(scatter(n, 4));
+    let rate = 0.8 + 0.4 * f64::from(scatter(n, 5));
+    let along = (time * rate + phase).fract();
+    // In the air for the first third of each hop, resting the rest.
+    let air = along * 3.0;
+    if air >= 1.0 {
+        return 0.0;
+    }
+    (0.4 * (air * std::f64::consts::PI).sin()) as f32
+}
+
 /// How many slimes stand in the test crowd.
 const CROWD: u32 = 150;
 
@@ -295,6 +363,9 @@ fn crowd(picture: PictureId) -> Vec<Sprite> {
             let shade = 0.75 + 0.25 * scatter(n, 3);
             Sprite {
                 flip_x: n % 3 == 0,
+                // Sorted by where it stands, so it stays put in the crowd
+                // while it hops.
+                depth: (b - 0.5) * -10.0,
                 tint: [shade, shade, shade, 1.0],
                 ..Sprite::new(picture, [(a - 0.5) * 18.0, (b - 0.5) * 10.0 - 0.5])
             }
@@ -328,3 +399,7 @@ fn load_picture(
         .add_picture(&gpu.device, &gpu.queue, size, picture.as_raw())
         .ok_or_else(|| "the picture couldn't be uploaded".to_string())
 }
+
+#[cfg(test)]
+#[path = "editor_tests.rs"]
+mod tests;
