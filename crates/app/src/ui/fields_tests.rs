@@ -1,76 +1,8 @@
+use super::super::test_window::{Window, click, key, press, release};
 use super::*;
-use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput};
+use eframe::egui::Event;
 use proptest::prelude::*;
 use std::cell::Cell;
-
-/// A window with no screen: frames are run with made-up input, and what
-/// a field drew is found by its rectangle.
-struct Window {
-    ctx: Context,
-    time: f64,
-}
-
-impl Window {
-    fn new() -> Self {
-        let ctx = Context::default();
-        super::super::theme::apply(&ctx);
-        let mut window = Self { ctx, time: 0.0 };
-        // The fonts are taken in on the first frame.
-        window.frame(vec![], |_| {});
-        window
-    }
-
-    /// Runs one frame of `draw` with `events`.
-    fn frame(&mut self, events: Vec<Event>, mut draw: impl FnMut(&mut Ui)) {
-        self.time += 0.1;
-        let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
-            time: Some(self.time),
-            focused: true,
-            events,
-            ..RawInput::default()
-        };
-        let mut output = self.ctx.run_ui(input, |ui| draw(ui));
-        output.textures_delta.clear();
-    }
-}
-
-fn press(at: Pos2) -> Vec<Event> {
-    vec![
-        Event::PointerMoved(at),
-        Event::PointerButton {
-            pos: at,
-            button: PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        },
-    ]
-}
-
-fn release(at: Pos2) -> Vec<Event> {
-    vec![Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::NONE,
-    }]
-}
-
-fn key(key: egui::Key) -> Vec<Event> {
-    vec![Event::Key {
-        key,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::NONE,
-    }]
-}
-
-/// Clicks at `at`: a press, then a release, a frame each.
-fn click(window: &mut Window, at: Pos2, draw: &mut impl FnMut(&mut Ui)) {
-    window.frame(press(at), &mut *draw);
-    window.frame(release(at), &mut *draw);
-}
 
 #[test]
 fn typed_numbers_are_read_leniently() {

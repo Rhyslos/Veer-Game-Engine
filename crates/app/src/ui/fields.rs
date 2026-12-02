@@ -21,10 +21,6 @@ pub(crate) const HANDFUL: usize = 6;
 
 /// An axis, for the small coloured letter before a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(
-    dead_code,
-    reason = "a shared part made before its panels: the Level list and Properties use it next"
-)]
 pub(crate) enum Axis {
     /// Across: red.
     X,
@@ -133,6 +129,8 @@ fn plain_editing(ui: &mut Ui) {
 
 /// Says what a field holds, for screen readers and tests.
 fn named(response: &Response, kind: WidgetType, name: &str, value: &str) {
+    #[cfg(test)]
+    super::test_window::note(response, name);
     let enabled = response.enabled();
     response.widget_info(|| {
         let mut info = WidgetInfo::labeled(kind, enabled, name);
@@ -374,10 +372,6 @@ pub(crate) fn dropdown(
 
 /// A checkbox: a small rounded square, filled with the accent and ticked
 /// while on. `name` is what it sets. Whether it was changed.
-#[allow(
-    dead_code,
-    reason = "a shared part made before its panels: the Level list and Properties use it next"
-)]
 pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
     let side = size::CHECKBOX;
     let (rect, mut response) = ui.allocate_exact_size(vec2(side, size::FIELD_H), Sense::click());
@@ -387,6 +381,8 @@ pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
         response.mark_changed();
     }
     let checked = *on;
+    #[cfg(test)]
+    super::test_window::note(&response, name);
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, checked, name));
     if ui.is_rect_visible(rect) {
@@ -414,6 +410,57 @@ pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
         }
     }
     response
+}
+
+/// A colour's box: a swatch of `rgba` (each 0 to 1) and its hex, which
+/// opens a colour picker under it. Whether it changed, and whether its
+/// picker is still open (a change isn't finished while it is).
+pub(crate) fn colour_box(ui: &mut Ui, name: &str, rgba: &mut [f32; 4]) -> (bool, bool) {
+    let width = ui.available_width();
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::click());
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let mut shown =
+        Color32::from_rgba_unmultiplied(byte(rgba[0]), byte(rgba[1]), byte(rgba[2]), byte(rgba[3]));
+    let hex = format!("#{:02X}{:02X}{:02X}", shown.r(), shown.g(), shown.b());
+    named(&response, WidgetType::ColorButton, name, &hex);
+    let popup_id = response.id.with("picker");
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    if ui.is_rect_visible(rect) {
+        paint_box(ui, rect, open);
+        let room = rect.shrink2(vec2(size::FIELD_PAD, 0.0));
+        let swatch = Rect::from_min_size(
+            pos2(room.left(), rect.center().y - size::SWATCH / 2.0),
+            vec2(size::SWATCH, size::SWATCH),
+        );
+        ui.painter()
+            .rect_filled(swatch, CornerRadius::same(size::radius::SMALL - 1), shown);
+        let words_at = Rect::from_min_max(pos2(swatch.right() + size::GAP, rect.top()), room.max);
+        words(
+            ui,
+            words_at,
+            Align2::LEFT_CENTER,
+            &hex,
+            text::row(),
+            colour::TEXT_PRIMARY,
+        );
+    }
+    let mut changed = false;
+    egui::Popup::menu(&response)
+        .id(popup_id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            changed = egui::color_picker::color_picker_color32(
+                ui,
+                &mut shown,
+                egui::color_picker::Alpha::OnlyBlend,
+            );
+        });
+    if changed {
+        let [r, g, b, a] = shown.to_srgba_unmultiplied();
+        *rgba = [r, g, b, a].map(|v| f32::from(v) / 255.0);
+    }
+    (changed, egui::Popup::is_id_open(ui.ctx(), popup_id))
 }
 
 /// A small square button with `icon` alone, lit under the pointer. `name`

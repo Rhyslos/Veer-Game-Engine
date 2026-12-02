@@ -1,13 +1,21 @@
-//! The Properties slot: what's picked in the level, and its settings.
-//! With nothing picked, it shows the game's own settings: its resolution,
-//! how many of its pixels make a unit, and how its picture fills the view.
+//! The Properties slot: the settings of what's picked, as cards. For an
+//! entity: its name and parent in the header, then Transform (place, turn,
+//! size, mirrored) and Look (its picture and tint, or a button to give it
+//! one). A change is one undo step, kept when the field lets go: a drag
+//! across a number is one step, not one a frame. With nothing picked, it
+//! shows the game's own settings: its resolution, how many of its pixels
+//! make a unit, and how its picture fills the view.
 
 use super::Editor;
+use crate::scene;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
-use crate::ui::theme::size;
-use eframe::egui::{self, Rect, vec2};
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Rect, Response, vec2};
+use game::history::History;
+use game::world::{EntityId, Look, World};
 use render::{PixelSettings, Scaling};
 
 /// The game's least and most resolution, each way, and pixels a unit.
@@ -20,23 +28,80 @@ const SCALINGS: [(Scaling, &str); 2] = [
     (Scaling::Smooth, "Smooth"),
 ];
 
+/// The pictures an entity can show: only the test sprite until the
+/// Library brings the project's own.
+const PICTURES: [&str; 1] = [scene::SLIME];
+
+/// A change made in Properties and not yet an undo step: its name, kept
+/// until the field that made it lets go.
+#[derive(Debug, Default)]
+pub(super) struct Pending {
+    pub(super) step: Option<String>,
+}
+
+impl Pending {
+    /// Notes `response`'s change, named `step`; whether its field still
+    /// holds on (being dragged or typed in).
+    fn note(&mut self, response: &Response, step: impl FnOnce() -> String) -> bool {
+        if response.changed() {
+            self.step = Some(step());
+        }
+        response.dragged() || response.has_focus()
+    }
+}
+
 impl Editor {
     /// Draws the Properties slot over `slot`.
     pub(super) fn properties(&mut self, ui: &mut egui::Ui, slot: Rect) {
-        let under = frame::column_head(ui, slot, "Properties", "The game", "");
-        let head = Rect::from_min_max(slot.min, egui::pos2(slot.right(), under.top()));
-        let mut tools = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(head.shrink2(vec2(size::GAP, 2.0)))
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        if fields::icon_button(&mut tools, Icon::Reset, "Put the game's settings back").clicked() {
-            self.pixels = PixelSettings::default();
-        }
+        let picked = self.selection.ids().first().copied();
+        let name = picked
+            .and_then(|id| self.world.get(id))
+            .map(|e| e.name.clone());
+        let quiet = match (&name, self.selection.ids().len()) {
+            (Some(_), 1) => String::new(),
+            (Some(_), n) => format!("the first of {n} picked"),
+            (None, _) => "The game".to_string(),
+        };
+        let under = frame::column_head(ui, slot, "Properties", &quiet, "");
         let room = under.shrink2(vec2(size::GAP + 2.0, size::GAP + 2.0));
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
         inside.set_clip_rect(under);
-        self.game_card(&mut inside);
+        match picked {
+            Some(id) if self.world.get(id).is_some() => {
+                egui::ScrollArea::vertical()
+                    .id_salt("properties")
+                    .auto_shrink([false, false])
+                    .show(&mut inside, |ui| {
+                        let kept = entity_cards(
+                            ui,
+                            &mut self.world,
+                            &mut self.history,
+                            &mut self.pending,
+                            id,
+                        );
+                        if self.pending.step.is_some() || kept.is_some() {
+                            self.follow_player();
+                        }
+                        if kept.is_some() {
+                            self.message = kept;
+                        }
+                    });
+            }
+            _ => {
+                let head = Rect::from_min_max(slot.min, egui::pos2(slot.right(), under.top()));
+                let mut tools = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(head.shrink2(vec2(size::GAP, 2.0)))
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                if fields::icon_button(&mut tools, Icon::Reset, "Put the game's settings back")
+                    .clicked()
+                {
+                    self.pixels = PixelSettings::default();
+                }
+                self.game_card(&mut inside);
+            }
+        }
     }
 
     /// The game's settings, as a card.
@@ -86,3 +151,132 @@ impl Editor {
         });
     }
 }
+
+/// An entity's cards: Transform and Look. Keeps a change as an undo step
+/// once its field lets go; the step's name, when one is kept.
+pub(super) fn entity_cards(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    history: &mut History,
+    pending: &mut Pending,
+    id: EntityId,
+) -> Option<String> {
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let parent = entity
+        .parent()
+        .and_then(|p| world.get(p))
+        .map(|p| p.name.clone());
+    let mut local = entity.local;
+    let mut look = entity.look.clone();
+    let mut holding = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+
+    ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+    ui.horizontal(|ui| {
+        widgets::label(ui, &name, text::card_name(), colour::TEXT_EMPHASIS);
+        if let Some(parent) = &parent {
+            widgets::label(ui, &format!("in {parent}"), text::row(), colour::TEXT_META);
+        }
+    });
+    fields::card(ui, "Transform", |ui| {
+        fields::row(ui, "Position", |ui| {
+            let width = fields::share_of(ui, 2);
+            for (n, axis) in [(0, Axis::X), (1, Axis::Y)] {
+                let number = Number::default().on(axis);
+                let r =
+                    fields::number_box(ui, axis_name(axis), &mut local.position[n], &number, width);
+                holding |= pending.note(&r, || whose("position"));
+            }
+        });
+        fields::row(ui, "Rotation", |ui| {
+            let mut degrees = local.rotation.to_degrees();
+            let number = Number {
+                speed: 1.0,
+                decimals: 1,
+                ..Number::default()
+            }
+            .unit("°");
+            let r = fields::number_box(ui, "Rotation", &mut degrees, &number, f32::INFINITY);
+            if r.changed() {
+                local.rotation = degrees.to_radians();
+            }
+            holding |= pending.note(&r, || whose("rotation"));
+        });
+        fields::row(ui, "Scale", |ui| {
+            let number = Number {
+                speed: 0.01,
+                range: 0.01..=100.0,
+                ..Number::default()
+            };
+            let r = fields::number_box(ui, "Scale", &mut local.scale, &number, f32::INFINITY);
+            holding |= pending.note(&r, || whose("scale"));
+        });
+        fields::row(ui, "Mirrored", |ui| {
+            let r = fields::checkbox(ui, "Mirrored", &mut local.flip_x);
+            pending.note(&r, || whose("mirroring"));
+        });
+    });
+    match &mut look {
+        Some(shown) => {
+            let mut removed = false;
+            fields::card(ui, "Look", |ui| {
+                fields::row(ui, "Picture", |ui| {
+                    let mut chosen = PICTURES
+                        .iter()
+                        .position(|p| *p == shown.picture)
+                        .unwrap_or(0);
+                    if fields::dropdown(ui, "Picture", &mut chosen, &PICTURES, f32::INFINITY)
+                        && let Some(picture) = PICTURES.get(chosen)
+                    {
+                        shown.picture = (*picture).to_string();
+                        pending.step = Some(whose("picture"));
+                    }
+                });
+                fields::row(ui, "Tint", |ui| {
+                    let (changed, open) = fields::colour_box(ui, "Tint", &mut shown.tint);
+                    if changed {
+                        pending.step = Some(whose("tint"));
+                    }
+                    holding |= open;
+                });
+                ui.add_space(size::ROW_GAP);
+                if widgets::plain(ui, "Remove the look").clicked() {
+                    removed = true;
+                }
+            });
+            if removed {
+                look = None;
+                pending.step = Some(format!("Remove {name}'s look"));
+            }
+        }
+        None => {
+            if widgets::plain(ui, "Add a look").clicked() {
+                look = Some(Look::new(scene::SLIME));
+                pending.step = Some(format!("Give {name} a look"));
+            }
+        }
+    }
+    if let Some(entity) = world.get_mut(id) {
+        entity.local = local;
+        entity.look = look;
+    }
+    if holding {
+        return None;
+    }
+    let step = pending.step.take()?;
+    history.commit(world, &step);
+    Some(step)
+}
+
+/// An axis's name, for screen readers and tests.
+fn axis_name(axis: Axis) -> &'static str {
+    match axis {
+        Axis::X | Axis::W => "Across",
+        Axis::Y | Axis::H => "Up",
+    }
+}
+
+#[cfg(test)]
+#[path = "properties_tests.rs"]
+mod tests;

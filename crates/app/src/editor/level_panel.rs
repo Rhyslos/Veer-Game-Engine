@@ -142,6 +142,7 @@ impl Editor {
         let row_h = size::TREE_ROW_H;
         let mut dropped_on: Option<Option<EntityId>> = None;
         egui::ScrollArea::vertical()
+            .id_salt("level rows")
             .auto_shrink([false, false])
             .show_rows(&mut inside, row_h, rows.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;

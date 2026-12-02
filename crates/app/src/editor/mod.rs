@@ -94,6 +94,8 @@ pub(crate) struct Editor {
     dragging: Option<Drag>,
     /// What the Level slot remembers: folded families, a rename.
     level: level_panel::LevelPanel,
+    /// A change made in Properties, not yet an undo step.
+    pending: properties::Pending,
 }
 
 /// A drag with the left button in the view.
@@ -152,6 +154,7 @@ impl Editor {
             selection: selection::Selection::default(),
             dragging: None,
             level: level_panel::LevelPanel::default(),
+            pending: properties::Pending::default(),
         };
         editor.show_level(scene::test_level());
         Ok(editor)
