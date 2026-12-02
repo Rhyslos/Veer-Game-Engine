@@ -265,7 +265,10 @@ impl Renderer {
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("sprite sampler"),
             mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
+            // Shrunk below one screen pixel a texel (an editor zoomed far
+            // out), neighbours are blended rather than rows dropped. Drawn
+            // at its size or bigger, as a game is, every pixel stays sharp.
+            min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
         let camera = device.create_buffer(&wgpu::BufferDescriptor {
