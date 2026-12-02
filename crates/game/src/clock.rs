@@ -3,8 +3,11 @@
 //! ticks; a slow one runs several ticks before drawing. So the game plays
 //! at the same speed on every computer, and the same way every time.
 
-/// Ticks a second.
+/// Ticks a second, unless the game's settings say otherwise.
 pub const TICKS_PER_SECOND: u32 = 60;
+
+/// The fewest and most ticks a second a game's settings can ask for.
+pub const TICKS_A_SECOND_RANGE: (u32, u32) = (10, 240);
 
 /// The most ticks run before one drawing. After a long stall (the window
 /// dragged, the computer asleep) the game drops the rest rather than
@@ -22,6 +25,8 @@ pub struct Clock {
     pub speed: f64,
     /// Whether the game is paused: no ticks run.
     pub paused: bool,
+    /// Ticks a second, from the game's settings.
+    ticks_per_second: u32,
 }
 
 impl Default for Clock {
@@ -31,14 +36,29 @@ impl Default for Clock {
             waiting: 0.0,
             speed: 1.0,
             paused: false,
+            ticks_per_second: TICKS_PER_SECOND,
         }
     }
 }
 
 impl Clock {
+    /// A clock of `ticks_per_second` ticks a second, kept within
+    /// [`TICKS_A_SECOND_RANGE`].
+    pub fn new(ticks_per_second: u32) -> Self {
+        Self {
+            ticks_per_second: ticks_a_second(ticks_per_second),
+            ..Self::default()
+        }
+    }
+
+    /// Ticks a second.
+    pub fn ticks_per_second(&self) -> u32 {
+        self.ticks_per_second
+    }
+
     /// One tick's length, in seconds of game time.
     pub fn delta(&self) -> f64 {
-        1.0 / f64::from(TICKS_PER_SECOND)
+        1.0 / f64::from(self.ticks_per_second)
     }
 
     /// Game time since the start, in seconds: ticks run times a tick's
@@ -86,4 +106,9 @@ impl Clock {
         self.ticks += u64::from(due);
         due
     }
+}
+
+/// `wanted` ticks a second, kept within [`TICKS_A_SECOND_RANGE`].
+pub fn ticks_a_second(wanted: u32) -> u32 {
+    wanted.clamp(TICKS_A_SECOND_RANGE.0, TICKS_A_SECOND_RANGE.1)
 }

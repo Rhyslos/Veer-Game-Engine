@@ -120,6 +120,15 @@ struct Context {
     tick: u64,
     random: Random,
     changed: BTreeSet<EntityId>,
+    /// Ticks a second, from the game's settings.
+    ticks_per_second: u32,
+}
+
+impl Context {
+    /// One tick's length, in seconds.
+    fn delta(&self) -> f64 {
+        1.0 / f64::from(self.ticks_per_second)
+    }
 }
 
 /// Game code, read and ready to run.
@@ -252,6 +261,7 @@ impl Bridge {
             tick: 0,
             random: Random::new(seed),
             changed: BTreeSet::new(),
+            ticks_per_second: TICKS_PER_SECOND,
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);
@@ -270,6 +280,16 @@ impl Bridge {
             veer: None,
             printed: Rc::default(),
         })
+    }
+
+    /// Runs the game at `ticks_per_second` ticks a second (60 unless the
+    /// game's settings say otherwise, kept within
+    /// [`crate::TICKS_A_SECOND_RANGE`]): one tick's length, `delta`, and
+    /// the game's time follow it.
+    pub fn set_ticks_per_second(&mut self, ticks_per_second: u32) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.ticks_per_second = crate::ticks_a_second(ticks_per_second);
+        }
     }
 
     /// The lines game code finished printing since this was last asked; a
@@ -313,7 +333,11 @@ impl Bridge {
 
     fn run_tick(&mut self) -> Result<(), ScriptError> {
         if let Some((frame, status)) = &self.veer {
-            self.timed(|_| frame.call::<()>(1.0 / f64::from(TICKS_PER_SECOND)))?;
+            let delta = self
+                .lua
+                .app_data_ref::<Context>()
+                .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
+            self.timed(|_| frame.call::<()>(delta))?;
             let (state, message): (String, Option<String>) = status.call(())?;
             return match state.as_str() {
                 "stuck" => Err(ScriptError(message.unwrap_or_else(|| {
@@ -557,10 +581,9 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     });
 
     // The game's clock.
-    call!("time", |lua, ()| {
-        context(lua, |c| c.tick as f64 / f64::from(TICKS_PER_SECOND))
-    });
-    call!("delta", |_, ()| Ok(1.0 / f64::from(TICKS_PER_SECOND)));
+    call!("time", |lua, ()| context(lua, |c| c.tick as f64
+        * c.delta()));
+    call!("delta", |lua, ()| context(lua, |c| c.delta()));
     call!("tick", |lua, ()| context(lua, |c| c.tick as f64));
 
     // Random numbers.

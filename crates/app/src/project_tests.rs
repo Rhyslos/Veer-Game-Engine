@@ -88,10 +88,27 @@ fn the_game_s_pixels_are_kept_and_read_back_within_limits() {
         resolution: [1, 99_999],
         per_unit: f32::NAN,
         scaling: SavedScaling::PixelPerfect,
+        ticks_per_second: 100_000,
     };
     let kept = wild.pixels();
     assert_eq!(kept.resolution, [16, 3840]);
     assert_eq!(kept.per_unit, 16.0);
+    assert_eq!(wild.ticks(), game::TICKS_A_SECOND_RANGE.1);
+}
+
+#[test]
+fn the_game_s_ticks_a_second_are_kept_and_60_when_not_written() {
+    let folder = Folder::new("ticks");
+    let mut made = create(&folder.0, "Farm").unwrap();
+    assert_eq!(made.file.game.ticks(), 60);
+    made.file.game.ticks_per_second = 30;
+    made.save().unwrap();
+    assert_eq!(open(&made.root).unwrap().file.game.ticks(), 30);
+    let older = read(
+        "name = \"A\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"smooth\"",
+    )
+    .unwrap();
+    assert_eq!(older.game.ticks(), 60);
 }
 
 #[test]
