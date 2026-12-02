@@ -1,6 +1,6 @@
 # app
 
-The Veer program, `veer.exe`. For now it opens the launcher, which shows which build this is and keeps Veer up to date.
+The Veer program, `veer.exe`. It opens the launcher, which keeps Veer up to date and opens the editor; for now the editor is only a viewport.
 
 | File or folder | What it's for |
 | --- | --- |
