@@ -115,3 +115,13 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 5. **No keys for Play, Stop, Pause or Step**, as Solis has none. *Alternatives:* a key for Play and Stop. *Worth deciding.*
 6. **The clips page's undo still works while the game runs**: clips aren't the level.
 7. **Opening another level stops the game first.**
+
+## Step 22: projects
+
+1. **A project is a folder with a project file at its top, `project.toml`**: its name, its first level, and the game's pixels (resolution, pixels a unit, scaling), as Solis keeps a project file. The game's pixels, which step 12 put in Properties without saving, are now kept in it whenever they change.
+2. **New project asks only a name and where**: the name makes its folder, holding the project file and an empty first level, `main.vge`. New projects go in a "Veer projects" folder in the home folder until another is chosen; the choice is remembered. **No templates or kinds** (Solis asks 2D, 3D or both): Veer is 2D.
+3. **Open… picks a project's folder** with the system's window; `veer <folder>` opens one too. A folder without `project.toml` says it isn't a project.
+4. **The projects opened last are cards on the launcher's Projects page**, newest first, at most twelve, remembered; a right-click forgets one; one that can't be opened says why on its card. **No search, sorting, pictures on cards, renaming or deleting projects yet.**
+5. **The Library shows the whole project's folder.** Levels saved or opened inside it keep the project; a level opened from outside leaves it, and the Library shows that level's folder.
+6. **Test scene stays on the launcher**, opening the editor on the test scene without a project, for trying things.
+7. **File › Back to the launcher is now File › Projects…** (it goes to the launcher's Projects page).

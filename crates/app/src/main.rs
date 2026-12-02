@@ -1,5 +1,6 @@
-//! Veer: opens the launcher (or, given a level's file, the editor on that
-//! level), and installs a downloaded update once the window has closed.
+//! Veer: opens the launcher (or, given a level's file or a project, the
+//! editor on it), and installs a downloaded update once the window has
+//! closed.
 
 // Windows shows no console behind the window in a finished build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -10,6 +11,7 @@ mod gamepad;
 mod launcher;
 mod level_file;
 mod library;
+mod project;
 mod scene;
 mod ui;
 mod updates;
@@ -18,13 +20,22 @@ use eframe::egui;
 
 fn main() -> eframe::Result {
     let pending = updates::PendingSlot::default();
-    // `veer <level.vge>` opens the editor straight on that level.
-    let level = std::env::args_os()
+    // `veer <level.vge>` opens the editor straight on that level, and
+    // `veer <project folder>` (or its project file) on that project.
+    let opening = std::env::args_os()
         .nth(1)
         .map(std::path::PathBuf::from)
-        .filter(|p| {
-            p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case(level_file::EXTENSION))
+        .and_then(|path| {
+            let level = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(level_file::EXTENSION));
+            if level {
+                Some(launcher::Opening::Level(path))
+            } else if path.is_dir() || path.file_name().is_some_and(|n| n == project::FILE) {
+                Some(launcher::Opening::Project(path))
+            } else {
+                None
+            }
         });
     let slot = pending.clone();
     let options = eframe::NativeOptions {
@@ -39,7 +50,7 @@ fn main() -> eframe::Result {
     let result = eframe::run_native(
         branding::APP_ID,
         options,
-        Box::new(move |cc| Ok(Box::new(launcher::Launcher::new(cc, slot, level)))),
+        Box::new(move |cc| Ok(Box::new(launcher::Launcher::new(cc, slot, opening)))),
     );
     // The window is gone: a downloaded update installs now.
     updates::install_pending(&pending);

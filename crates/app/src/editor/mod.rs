@@ -117,6 +117,8 @@ pub(crate) struct Editor {
     painting: tile_paint::Painting,
     /// The level as it was when Play was pressed, while the game runs.
     play: play::PlayState,
+    /// The project open, if one is: its folder is the Library's.
+    project: Option<crate::project::Project>,
     /// The problems found last, when, and the files' texts read for them.
     problems: Vec<problems::Problem>,
     problems_found: Option<std::time::Instant>,
@@ -190,6 +192,7 @@ impl Editor {
             front_clips: false,
             painting: tile_paint::Painting::default(),
             play: play::PlayState::default(),
+            project: None,
             problems: Vec::new(),
             problems_found: None,
             read_files: problems::ReadFiles::default(),
@@ -319,9 +322,7 @@ impl Editor {
         self.message = Some(match level_file::save(&path, &self.world) {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
-                if let Some(folder) = path.parent() {
-                    self.show_folder(folder);
-                }
+                self.follow_folder(&path);
                 self.path = Some(path);
                 said
             }
@@ -341,14 +342,80 @@ impl Editor {
             Ok(world) => {
                 self.show_level(world);
                 let said = format!("Opened {}", file_name(&path));
-                if let Some(folder) = path.parent() {
-                    self.show_folder(folder);
-                }
+                self.follow_folder(&path);
                 self.path = Some(path);
                 said
             }
             Err(why) => format!("Couldn't open {}: {why}", file_name(&path)),
         });
+    }
+
+    /// After a level at `path` is saved or opened: the Library keeps the
+    /// project's folder while the level is inside it; a level outside
+    /// leaves the project, and the Library shows its own folder.
+    fn follow_folder(&mut self, path: &std::path::Path) {
+        if self
+            .project
+            .as_ref()
+            .is_some_and(|p| path.starts_with(&p.root))
+        {
+            return;
+        }
+        self.project = None;
+        if let Some(folder) = path.parent() {
+            self.show_folder(folder);
+        }
+    }
+
+    /// Opens the project at `path` (its folder or its project file): the
+    /// Library shows its folder, its pixels are the game's, and its first
+    /// level opens (an empty one if it's gone). Its name, or why it can't
+    /// be opened.
+    pub(crate) fn open_project(&mut self, path: &std::path::Path) -> Result<String, String> {
+        let project = crate::project::open(path)?;
+        self.stop();
+        self.show_folder(&project.root);
+        self.pixels = project.file.game.pixels();
+        let main = project.main_level();
+        let name = project.file.name.clone();
+        self.project = Some(project);
+        if main.is_file() {
+            self.open(main);
+        } else {
+            self.show_level(World::default());
+            self.message = Some(format!(
+                "{name}'s first level is missing: a new one will be saved there"
+            ));
+            self.path = Some(main);
+        }
+        Ok(name)
+    }
+
+    /// Opens the test scene, with no project and no Library.
+    pub(crate) fn open_test_scene(&mut self) {
+        self.show_level(scene::test_level());
+        self.project = None;
+        self.library = None;
+        self.clips_page = None;
+        self.front_clips = false;
+        self.path = None;
+        self.pixels = PixelSettings::default();
+        self.message = Some("Opened the test scene".to_string());
+    }
+
+    /// Keeps the game's pixels in the project's file when they change.
+    fn keep_project_pixels(&mut self) {
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        let now = crate::project::Game::from(&self.pixels);
+        if now == project.file.game {
+            return;
+        }
+        project.file.game = now;
+        if let Err(why) = project.save() {
+            self.message = Some(format!("Couldn't keep the game's settings: {why}"));
+        }
     }
 
     /// Adds a slime to the level with its feet at `place`.
@@ -451,6 +518,7 @@ impl Editor {
         self.status_bar(ui, places.status);
         frame::lines(ui, &places);
         frame::drag_edges(ui, &places, &mut self.sizes);
+        self.keep_project_pixels();
         self.cut_picture(ui.ctx());
         if let Some(command) = command {
             self.carry_out(command);
@@ -492,14 +560,26 @@ impl Editor {
         let file = widgets::tab(&mut strip, "File", false);
         file_menu(&file, asked, command);
         widgets::tab(&mut strip, "Home", true);
+        let level = self.level_name();
         widgets::words(
             ui,
             inner,
             Align2::RIGHT_CENTER,
-            &self.level_name(),
+            &level,
             text::tab(),
             colour::TEXT_PRIMARY,
         );
+        if let Some(project) = &self.project {
+            let mut right = inner.right() - widgets::width_of(ui, &level, text::tab()) - 4.0;
+            for (words, ink) in [
+                (" / ", colour::TEXT_SEPARATOR),
+                (project.file.name.as_str(), colour::TEXT_LABEL),
+            ] {
+                let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
+                widgets::words(ui, room, Align2::RIGHT_CENTER, words, text::tab(), ink);
+                right -= widgets::width_of(ui, words, text::tab());
+            }
+        }
     }
 
     /// Home's ribbon: Edit (Undo, Redo) and Create (a slime), and the Play
@@ -956,7 +1036,7 @@ fn file_menu(tab: &egui::Response, asked: &mut Asked, command: &mut Option<Comma
             }
         }
         widgets::menu_line(ui);
-        if widgets::menu_row(ui, "Back to the launcher", "").clicked() {
+        if widgets::menu_row(ui, "Projects…", "").clicked() {
             *asked = Asked::Launcher;
             ui.close();
         }
