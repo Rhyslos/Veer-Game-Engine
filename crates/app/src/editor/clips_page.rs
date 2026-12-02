@@ -636,7 +636,7 @@ fn playing(
                     if pieces.is_empty() {
                         widgets::label(
                             ui,
-                            "Cut the picture into pieces first",
+                            "Make the picture an atlas first",
                             text::row(),
                             colour::TEXT_META,
                         );
@@ -804,7 +804,7 @@ fn clip_settings(
             fields::card(ui, "Looks", |ui| {
                 widgets::sentence(
                     ui,
-                    "Other pictures cut the same way, any of which these clips can be shown in.",
+                    "Other pictures with the same atlas pieces, any of which these clips can be shown in.",
                 );
                 let mut remove = None;
                 let names: Vec<&str> = pictures.iter().map(|(_, n)| n.as_str()).collect();

@@ -8,6 +8,7 @@
 - **Step 19, tile maps inside levels:** change: tile maps become files of their own, so several levels can use one. Done; the choices it took are under "Tile map files" below.
 - **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`. Done.
 - **Step 16, unsaved changes:** Veer always warns before changes are lost. Done.
+- **Step 17, the name:** the window that marks out a picture's pieces is the **Atlas** window (right-click › Atlas…), and such a picture is an atlas. Done.
 - **Step 21, while playing:** changes made while playing are kept in a review list, each kept or thrown away on its own; throwing one away can be undone; picking one in the list lights it up in the game.
 
 The rest below were the builder's choices, and stand unless the project lead says otherwise.

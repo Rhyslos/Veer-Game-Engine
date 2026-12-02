@@ -515,9 +515,7 @@ impl Library {
         pieces: Vec<Piece>,
     ) -> Result<(), String> {
         if pieces.len() > MOST_PIECES {
-            return Err(format!(
-                "a picture can be cut into at most {MOST_PIECES} pieces"
-            ));
+            return Err(format!("an atlas can have at most {MOST_PIECES} pieces"));
         }
         let mut names = HashSet::new();
         for piece in &pieces {

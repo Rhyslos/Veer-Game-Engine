@@ -337,7 +337,7 @@ impl Editor {
         });
         let Some((Some(id), cell, tile)) = first else {
             self.message =
-                Some("Cut a picture into tiles first: double-click it in the Library".to_string());
+                Some("Make a picture an atlas first: double-click it in the Library".to_string());
             return;
         };
         let name = if self.world.iter().any(|(_, e)| e.name == "Tile map") {
@@ -434,7 +434,7 @@ impl Editor {
             if pieces.is_empty() {
                 widgets::sentence(
                     ui,
-                    "Its picture isn't cut into pieces: cut it in the Library to paint with it.",
+                    "Its picture isn't an atlas: make it one in the Library to paint with it.",
                 );
                 return;
             }
