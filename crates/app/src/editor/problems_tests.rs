@@ -147,6 +147,32 @@ fn a_tile_map_s_missing_uncut_picture_or_lost_tiles_are_problems() {
 }
 
 #[test]
+fn a_tile_map_whose_file_is_missing_is_a_problem_but_one_whose_file_is_there_isn_t() {
+    let folder = Folder::new("map-files");
+    let (library, knight, _) = library(&folder);
+    let mut world = World::default();
+    let lost = world.spawn("Lost file", Transform::default());
+    let mut map = TileMap::new(&knight, [16, 16]);
+    map.file = "0123456789abcdef".into();
+    world.get_mut(lost).unwrap().tiles = Some(map);
+    let found = in_level(&world, Some(&library), &HashSet::new());
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].cause, Cause::Entity(lost));
+    assert!(
+        found[0]
+            .words
+            .starts_with("Lost file's tile map file is missing")
+    );
+    let mut kept = TileMap::new(&knight, [16, 16]);
+    kept.file = knight.clone();
+    world.get_mut(lost).unwrap().tiles = Some(kept);
+    assert!(
+        in_level(&world, Some(&library), &HashSet::new()).is_empty(),
+        "an ID the Library knows"
+    );
+}
+
+#[test]
 fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     let folder = Folder::new("files");
     let (_, knight, whole) = library(&folder);

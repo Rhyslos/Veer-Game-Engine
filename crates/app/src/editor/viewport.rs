@@ -325,7 +325,11 @@ impl Editor {
                 let pixel = 1.0 / self.pixels.per_unit.max(f32::EPSILON);
                 place = place.map(|v| (v / pixel).round() * pixel);
             }
-            self.place_picture(&dragged, place);
+            if dragged.kind == crate::library::Kind::TileMap {
+                self.place_tile_map(&dragged, place);
+            } else {
+                self.place_picture(&dragged, place);
+            }
         }
     }
 

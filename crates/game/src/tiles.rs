@@ -3,8 +3,20 @@
 //! the entity's place, across to the right and up, and may go either way
 //! from it. The names of the tiles used are kept once, in a palette, and
 //! each cell holds its tile's place in it.
+//!
+//! A map is kept in a tile map file of its own (`.vmap`, TOML), so several
+//! levels can show the same one; a level names the file by the Library's
+//! ID. A map without a file is kept in its level.
 
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// A tile map file's extension.
+pub const EXTENSION: &str = "vmap";
+/// The file's format: a file newer than this is refused.
+pub const FORMAT: u32 = 1;
+/// The biggest tile map file read: a million cells, written plainly, fit.
+pub const MAX_BYTES: usize = 48 << 20;
 
 /// The most cells a map may have painted.
 pub const MOST_CELLS: usize = 1_000_000;
@@ -16,6 +28,9 @@ pub const MOST_FILLED: usize = 100_000;
 /// A tile map.
 #[derive(Debug, Clone, Default)]
 pub struct TileMap {
+    /// Its tile map file, by the Library's ID: empty for a map kept in its
+    /// level.
+    pub file: String,
     /// The picture its tiles are pieces of, by the Library's ID.
     pub picture: String,
     /// Each cell's size, in the picture's pixels.
@@ -24,11 +39,14 @@ pub struct TileMap {
     cells: BTreeMap<(i32, i32), u32>,
 }
 
-/// Two maps are the same when they show the same tiles in the same cells,
-/// however their palettes are ordered.
+/// Two maps are the same when they're kept in the same file and show the
+/// same tiles in the same cells, however their palettes are ordered.
 impl PartialEq for TileMap {
     fn eq(&self, other: &Self) -> bool {
-        self.picture == other.picture && self.cell == other.cell && self.cells().eq(other.cells())
+        self.file == other.file
+            && self.picture == other.picture
+            && self.cell == other.cell
+            && self.cells().eq(other.cells())
     }
 }
 
@@ -36,6 +54,7 @@ impl TileMap {
     /// An empty map of `picture`'s tiles, `cell` pixels each.
     pub fn new(picture: &str, cell: [u32; 2]) -> Self {
         Self {
+            file: String::new(),
             picture: picture.to_string(),
             cell: [cell[0].max(1), cell[1].max(1)],
             palette: Vec::new(),
@@ -192,6 +211,48 @@ impl TileMap {
         }
         Ok(map)
     }
+}
+
+/// A tile map file as written.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved {
+    format: u32,
+    picture: String,
+    cell: [u32; 2],
+    #[serde(default)]
+    names: Vec<String>,
+    /// Each painted cell: across, up, and its tile's place in `names`.
+    #[serde(default)]
+    cells: Vec<[i32; 3]>,
+}
+
+/// A tile map file's text for `map` (its file's ID isn't written: the
+/// Library knows it).
+pub fn write(map: &TileMap) -> String {
+    let (names, cells) = map.packed();
+    let saved = Saved {
+        format: FORMAT,
+        picture: map.picture.clone(),
+        cell: map.cell,
+        names,
+        cells,
+    };
+    // Plain strings and numbers always make TOML.
+    toml::to_string(&saved).unwrap_or_default()
+}
+
+/// The map a tile map file's text holds, or why it can't be read. Its
+/// `file` is left empty, for the caller to give.
+pub fn read(text: &str) -> Result<TileMap, String> {
+    if text.len() > MAX_BYTES {
+        return Err("it's too big".to_string());
+    }
+    let saved: Saved = toml::from_str(text).map_err(|e| e.message().to_string())?;
+    if saved.format > FORMAT {
+        return Err("it was made by a newer Veer".to_string());
+    }
+    TileMap::unpacked(&saved.picture, saved.cell, saved.names, &saved.cells)
 }
 
 #[cfg(test)]

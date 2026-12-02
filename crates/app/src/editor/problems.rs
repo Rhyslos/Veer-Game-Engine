@@ -98,7 +98,23 @@ pub(crate) fn in_level(
                 }
             }
         }
-        if let Some(map) = &entity.tiles {
+        let lost_file = entity.tiles.as_ref().is_some_and(|map| {
+            !map.file.is_empty()
+                && library.is_some_and(|l| {
+                    AssetId::parse(&map.file)
+                        .and_then(|id| l.get(&id))
+                        .is_none()
+                })
+        });
+        if lost_file {
+            problem(
+                Weight::Error,
+                format!(
+                    "{}'s tile map file is missing: saving keeps its tiles in the level",
+                    entity.name
+                ),
+            );
+        } else if let Some(map) = &entity.tiles {
             match picture_in(library, &map.picture) {
                 None => problem(
                     Weight::Error,
@@ -186,7 +202,7 @@ pub(crate) fn in_files(
                     }
                 }
             },
-            Kind::Folder | Kind::Picture | Kind::Project | Kind::Other => {}
+            Kind::Folder | Kind::Picture | Kind::TileMap | Kind::Project | Kind::Other => {}
         }
     }
     found

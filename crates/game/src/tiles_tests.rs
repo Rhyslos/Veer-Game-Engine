@@ -85,7 +85,83 @@ fn a_damaged_map_is_refused_saying_why() {
     assert!(TileMap::unpacked("p", [16, 16], vec!["a".into()], &[[1, 2, 0]]).is_ok());
 }
 
+#[test]
+fn a_tile_map_file_is_written_and_read_back_whole() {
+    let mut map = map();
+    map.set((0, 0), Some("grass 1"));
+    map.set((-3, 7), Some("stone 2"));
+    let text = write(&map);
+    assert!(text.starts_with("format = 1"), "{text}");
+    assert_eq!(read(&text).unwrap(), map);
+    map.file = "0123456789abcdef".into();
+    let back = read(&write(&map)).unwrap();
+    assert_eq!(
+        back.file, "",
+        "the file's ID isn't written: the Library knows it"
+    );
+    assert!(back.cells().eq(map.cells()));
+    assert_eq!(
+        read(&write(&TileMap::new("p", [8, 8]))).unwrap(),
+        TileMap::new("p", [8, 8])
+    );
+}
+
+#[test]
+fn a_damaged_tile_map_file_is_refused_saying_why() {
+    let good = write(&map());
+    assert!(
+        read(&good.replace("format = 1", "format = 2"))
+            .unwrap_err()
+            .contains("newer")
+    );
+    assert!(read("format = 1\npicture = \"p\"").is_err(), "no cell size");
+    assert!(read(&format!("{good}\nmore = 1")).is_err(), "unknown keys");
+    assert!(read("format = 1\npicture = \"p\"\ncell = [0, 16]").is_err());
+    assert!(
+        read(&"#".repeat(MAX_BYTES + 1))
+            .unwrap_err()
+            .contains("too big")
+    );
+    assert!(
+        read("format = 1\npicture = \"p\"\ncell = [16, 16]\nnames = [\"a\"]\ncells = [[0, 0, 1]]")
+            .is_err()
+    );
+}
+
 proptest! {
+    #[test]
+    fn any_text_is_read_or_refused_as_a_tile_map_never_a_crash(text in ".{0,400}") {
+        let _ = read(&text);
+    }
+
+    #[test]
+    fn a_damaged_real_tile_map_file_is_read_or_refused(
+        cut in 0usize..400, junk in "[\\[\\]=\"a-z0-9., \n-]{0,20}"
+    ) {
+        let mut map = map();
+        for n in 0..12 {
+            map.set((n - 6, n % 3), Some(&format!("tile {}", n % 4)));
+        }
+        let text = write(&map);
+        let at = text.char_indices().map(|(n, _)| n).nth(cut % text.len().max(1)).unwrap_or(0);
+        let damaged = format!("{}{junk}{}", &text[..at], &text[at..]);
+        if let Ok(back) = read(&damaged) {
+            prop_assert!(back.len() <= MOST_CELLS);
+        }
+    }
+
+    #[test]
+    fn any_painting_written_to_a_file_reads_back_the_same(
+        strokes in proptest::collection::vec((-50i32..50, -50i32..50, proptest::option::of(0u8..9)), 0..200)
+    ) {
+        let mut map = map();
+        for (x, y, tile) in strokes {
+            let name = tile.map(|t| format!("tile {t}"));
+            map.set((x, y), name.as_deref());
+        }
+        prop_assert_eq!(read(&write(&map)).unwrap(), map);
+    }
+
     #[test]
     fn any_painting_packs_and_unpacks_to_the_same_map(
         strokes in proptest::collection::vec((-20i32..20, -20i32..20, proptest::option::of(0u8..5)), 0..200)

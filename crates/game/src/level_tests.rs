@@ -186,3 +186,23 @@ fn a_tile_map_is_saved_and_read_back() {
     let damaged = text.replace("cells = [[", "cells = [[9, 9, 7], [");
     assert!(read(&damaged).unwrap_err().to_string().contains("tile map"));
 }
+
+#[test]
+fn a_tile_map_with_a_file_is_saved_as_its_file_alone() {
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::default());
+    let mut map = crate::tiles::TileMap::new("0123456789abcdef", [16, 16]);
+    map.set((0, 0), Some("grass 1"));
+    map.file = "fedcba9876543210".into();
+    world.get_mut(id).unwrap().tiles = Some(map);
+    let text = write(&world);
+    assert!(text.contains("fedcba9876543210"), "{text}");
+    assert!(!text.contains("cells") && !text.contains("grass"), "{text}");
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    let map = entity.tiles.as_ref().unwrap();
+    assert_eq!(map.file, "fedcba9876543210");
+    assert!(map.is_empty(), "the cells come from its file");
+    let neither = text.replace("file = \"fedcba9876543210\"", "");
+    assert!(read(&neither).unwrap_err().to_string().contains("neither"));
+}

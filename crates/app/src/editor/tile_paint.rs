@@ -247,6 +247,7 @@ impl Editor {
                 .map(|e| e.name.clone())
                 .unwrap_or_default();
             let step = format!("Paint {name}");
+            self.share_tile_map(id);
             self.history.commit(&self.world, &step);
             self.message = Some(step);
         }
@@ -346,9 +347,17 @@ impl Editor {
         };
         let pixel = 1.0 / self.pixels.per_unit.max(f32::EPSILON);
         let place = self.camera.centre.map(|v| (v / pixel).round() * pixel);
+        let mut map = TileMap::new(id.as_str(), cell.unwrap_or([16, 16]));
+        match self.new_tile_map_file(&map, &name) {
+            Ok(file) => map.file = file,
+            Err(why) => {
+                self.message = Some(format!("Couldn't make {name}'s file: {why}"));
+                return;
+            }
+        }
         let entity = self.world.spawn(&name, Transform::at(place));
         if let Some(made) = self.world.get_mut(entity) {
-            made.tiles = Some(TileMap::new(id.as_str(), cell.unwrap_or([16, 16])));
+            made.tiles = Some(map);
         }
         let step = format!("Add {name}");
         self.history.commit(&self.world, &step);
@@ -475,6 +484,7 @@ impl Editor {
         {
             map.picture = picture;
             map.cell = cell;
+            self.share_tile_map(id);
             let step = format!("Change {name}'s tiles");
             self.history.commit(&self.world, &step);
             self.message = Some(step);
