@@ -76,10 +76,12 @@ fn slimes_hop_off_the_ground_and_land() {
 fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
     let world = test_level();
     let at = |time| {
-        sprites(&world, time, 16.0, |_, _| Some((render_picture(), None)))
-            .into_iter()
-            .map(|(_, s)| s.position)
-            .collect::<Vec<_>>()
+        sprites(&world, time, 16.0, render_picture(), |_, _| {
+            Some((render_picture(), None))
+        })
+        .into_iter()
+        .map(|(_, s)| s.position)
+        .collect::<Vec<_>>()
     };
     let (rest, later) = (at(0.0), at(0.25));
     assert_ne!(rest, later, "the crowd hops");
@@ -103,10 +105,9 @@ fn the_test_level_has_a_crowd_a_player_and_its_rider() {
 }
 
 #[test]
-fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
+fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
     let world = test_level();
-    let picture = |name: &str, _: Option<&str>| (name == SLIME).then(|| (render_picture(), None));
-    let shown = sprites(&world, 0.0, 16.0, picture);
+    let shown = sprites(&world, 0.0, 16.0, render_picture(), |_, _| None);
     assert_eq!(shown.len(), world.len());
     let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
@@ -115,8 +116,6 @@ fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
     let player = &sprites[sprites.len() - 2];
     assert!(rider.depth > player.depth);
     assert_eq!(rider.scale, 0.5);
-    let unknown = sprites_of_unknown(&world);
-    assert!(unknown.is_empty());
 }
 
 #[test]
@@ -124,20 +123,18 @@ fn a_child_is_drawn_with_its_parent() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     world.get_mut(id).unwrap().local.position = [0.0, 0.5];
-    let sprites: Vec<Sprite> = sprites(&world, 0.0, 16.0, |_, _| Some((render_picture(), None)))
-        .into_iter()
-        .map(|(_, s)| s)
-        .collect();
+    let sprites: Vec<Sprite> = sprites(&world, 0.0, 16.0, render_picture(), |_, _| {
+        Some((render_picture(), None))
+    })
+    .into_iter()
+    .map(|(_, s)| s)
+    .collect();
     assert_eq!(sprites[sprites.len() - 2].position, [0.0, 0.5]);
     assert!((sprites.last().unwrap().position[1] - 1.25).abs() < 1e-5);
 }
 
 fn render_picture() -> PictureId {
     PictureId::nth(0)
-}
-
-fn sprites_of_unknown(world: &World) -> Vec<(EntityId, Sprite)> {
-    sprites(world, 0.0, 16.0, |_, _| None)
 }
 
 #[test]
@@ -149,7 +146,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     map.set((-2, 1), Some("stone"));
     map.set((3, 3), Some("lost"));
     world.get_mut(id).unwrap().tiles = Some(map);
-    let shown = sprites(&world, 0.0, 16.0, |name, piece| {
+    let shown = sprites(&world, 0.0, 16.0, render_picture(), |name, piece| {
         (name == "tiles" && piece != Some("lost")).then(|| (render_picture(), Some([0, 0, 16, 16])))
     });
     assert_eq!(shown.len(), 2, "a tile whose piece isn't known isn't drawn");
@@ -197,4 +194,44 @@ fn the_player_moves_exactly_as_the_luau_game_code_did() {
         assert_eq!(p.flip_x, mirrored, "tick {tick}");
     }
     assert!(bridge.take_printed().is_empty(), "no problems shown");
+}
+
+#[test]
+fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() {
+    let mut world = World::default();
+    let slime = PictureId::nth(7);
+    let hero = PictureId::nth(1);
+    let looks = [
+        Look::new(NO_PICTURE),
+        Look::new("gone"),
+        Look {
+            piece: Some("lost".to_string()),
+            ..Look::new("hero")
+        },
+        Look {
+            piece: Some("arm".to_string()),
+            ..Look::new("hero")
+        },
+    ];
+    for (n, look) in looks.into_iter().enumerate() {
+        let id = world.spawn(&format!("Thing {n}"), Transform::at([n as f32, 0.0]));
+        world.get_mut(id).unwrap().look = Some(look);
+    }
+    let shown = sprites(&world, 0.0, 16.0, slime, |name, piece| {
+        match (name, piece) {
+            ("hero", Some("arm")) => Some((hero, Some([0, 0, 8, 8]))),
+            _ => None,
+        }
+    });
+    let seen: Vec<(PictureId, Option<[u32; 4]>)> =
+        shown.iter().map(|(_, s)| (s.picture, s.part)).collect();
+    assert_eq!(
+        seen,
+        vec![
+            (slime, None),
+            (slime, None),
+            (slime, None),
+            (hero, Some([0, 0, 8, 8]))
+        ]
+    );
 }

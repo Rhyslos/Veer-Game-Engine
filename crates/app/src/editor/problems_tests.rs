@@ -78,7 +78,7 @@ fn a_level_with_nothing_wrong_has_no_problems() {
         ..Look::new(&knight)
     });
     let slime = world.spawn("Slime", Transform::default());
-    world.get_mut(slime).unwrap().look = Some(Look::new(scene::SLIME));
+    world.get_mut(slime).unwrap().look = Some(Look::new(game::world::NO_PICTURE));
     assert!(in_level(&world, Some(&library), &HashSet::new()).is_empty());
 }
 

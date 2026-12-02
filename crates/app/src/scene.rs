@@ -5,12 +5,9 @@
 //! lean and jump with the game's Move and Jump actions; the crowd hops on
 //! the game's clock as it's drawn.
 
-use game::world::{EntityId, Look, Transform, World};
+use game::world::{EntityId, Look, NO_PICTURE, Transform, World};
 use render::{PictureId, Sprite};
 use std::collections::HashMap;
-
-/// The test sprite's picture name.
-pub(crate) const SLIME: &str = "slime";
 
 /// The name of the entity the game's actions steer.
 pub(crate) const PLAYER: &str = "Player";
@@ -56,19 +53,20 @@ pub(crate) fn test_level() -> World {
         if let Some(entity) = world.get_mut(id) {
             entity.look = Some(Look {
                 tint: LIME,
-                ..Look::new(SLIME)
+                ..Look::new(NO_PICTURE)
             });
         }
     }
     world
 }
 
-/// Slime `n`'s look: the test sprite, a shade darker or lighter.
+/// Slime `n`'s look: no picture, so the placeholder slime, a shade darker
+/// or lighter.
 pub(crate) fn slime_look(n: u32) -> Look {
     let shade = 0.75 + 0.25 * scatter(n, 3);
     Look {
         tint: [shade, shade, shade, 1.0],
-        ..Look::new(SLIME)
+        ..Look::new(NO_PICTURE)
     }
 }
 
@@ -101,9 +99,10 @@ pub(crate) fn game_code(
 /// Play runs the same.
 pub(crate) const SEED: u64 = 1;
 
-/// The sprites showing every entity with a look whose picture is known
-/// (`picture_of` says which, and which part of it), each with its entity,
-/// at game time `time`. Every top-level entity but the player hops, its
+/// The sprites showing every entity with a look, each with its entity, at
+/// game time `time`: its picture, or the part of it its piece names, as
+/// `picture_of` finds them, or the `placeholder` (the green slime, whole)
+/// when it has no picture, or its picture or piece is missing. Every top-level entity but the player hops, its
 /// children with it (the test scene's crowd; drawn only, not part of the
 /// level). Each is sorted by where the entity at the top of its family
 /// stands, a child just in front of its parent.
@@ -111,6 +110,7 @@ pub(crate) fn sprites(
     world: &World,
     time: f64,
     per_unit: f32,
+    placeholder: PictureId,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
 ) -> Vec<(EntityId, Sprite)> {
     let numbers: HashMap<EntityId, u32> = world
@@ -126,9 +126,8 @@ pub(crate) fn sprites(
         let Some(look) = &entity.look else {
             continue;
         };
-        let Some((picture, part)) = picture_of(&look.picture, look.piece.as_deref()) else {
-            continue;
-        };
+        let (picture, part) =
+            picture_of(&look.picture, look.piece.as_deref()).unwrap_or((placeholder, None));
         let Some(mut seen) = world.world_transform(id) else {
             continue;
         };

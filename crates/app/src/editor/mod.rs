@@ -37,7 +37,7 @@ use eframe::{egui_wgpu, wgpu};
 use game::Clock;
 use game::history::History;
 use game::input::{Actions, Devices};
-use game::world::{EntityId, Transform, World};
+use game::world::{EntityId, NO_PICTURE, Transform, World};
 use render::{Camera, PictureId, PixelSettings, Renderer, Target};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -948,9 +948,10 @@ impl Editor {
 
 impl Editor {
     /// The pictures an entity's look can show, as the key its look keeps
-    /// and the name people see: the test slime, then the Library's.
+    /// and the name people see: none (the placeholder slime shows), then
+    /// the Library's.
     fn picture_choices(&self) -> Vec<(String, String)> {
-        let mut choices = vec![(scene::SLIME.to_string(), "The test slime".to_string())];
+        let mut choices = vec![(NO_PICTURE.to_string(), "No picture".to_string())];
         if let Some(library) = &self.library {
             choices.extend(
                 library.pictures().filter_map(|e| {
@@ -962,7 +963,7 @@ impl Editor {
     }
 
     /// The pieces the picture with look key `key` is cut into, by name and
-    /// place; none for the test slime or a picture that isn't cut.
+    /// place; none for no picture or a picture that isn't cut.
     fn pieces_of(&self, key: &str) -> &[crate::library::Piece] {
         match (&self.library, crate::library::AssetId::parse(key)) {
             (Some(library), Some(id)) => library.pieces_of(&id),
@@ -985,7 +986,7 @@ impl Editor {
                 let tiles = e.tiles.as_ref().map(|t| t.picture.clone());
                 look.into_iter().chain(tiles)
             })
-            .filter(|key| key != scene::SLIME && !self.pictures.contains_key(key))
+            .filter(|key| key != NO_PICTURE && !self.pictures.contains_key(key))
             .collect();
         for key in wanted {
             let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))

@@ -209,3 +209,10 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 2. **The note is kept with what game code prints,** which the editor doesn't show yet; today's actions are the engine's own (Move, Jump), so it can't happen until actions can be named. When they can, Problems should flag such a name.
 3. **A game with no usable actions still has `Action` and `Input`,** with one stand-in option, `NoActionsYet`, so `import Input, Action from "game";` always works.
 
+## Step 25: the placeholder picture
+
+1. **A look with no picture has an empty picture name** (`NO_PICTURE`), and shows the green slime. Properties' picture list starts with **No picture** where it said "The test slime", and Add a look gives no picture. *Alternatives:* a look with no picture at all isn't a look (but then a new look has nothing to show).
+2. **Levels from before name the test slime `slime`:** they're read as no picture, so they look the same and Problems doesn't call it missing. They're written back with no picture. *Alternatives:* keep `slime` as a picture name of its own.
+3. **The slime shows for a missing picture, one that can't be read, and a missing piece,** always whole, tinted as the look is. Problems still lists each of them, as before. *Alternatives:* show nothing (as before), or a "missing" mark.
+4. **Tile maps don't show the slime** for a missing picture or tile: a missing cell is left empty, as before. A tile whose piece is gone is now left empty too, where before the whole picture was drawn in its cell. *Why:* a map of slimes would hide the map's shape; Problems points at it.
+

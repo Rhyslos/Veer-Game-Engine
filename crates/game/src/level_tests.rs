@@ -206,3 +206,11 @@ fn a_tile_map_with_a_file_is_saved_as_its_file_alone() {
     let neither = text.replace("file = \"fedcba9876543210\"", "");
     assert!(read(&neither).unwrap_err().to_string().contains("neither"));
 }
+
+#[test]
+fn the_old_test_slime_is_read_as_no_picture() {
+    let text = "format = 1\n\n[[entity]]\nname = \"Slime\"\nposition = [0.0, 0.0]\nlook = { picture = \"slime\", tint = [1.0, 1.0, 1.0, 1.0] }\n";
+    let world = read(text).unwrap();
+    let (_, slime) = world.iter().next().unwrap();
+    assert_eq!(slime.look.as_ref().unwrap().picture, NO_PICTURE);
+}

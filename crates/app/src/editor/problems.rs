@@ -5,7 +5,6 @@
 //! counts them.
 
 use crate::library::{AssetId, Kind, Library, Piece};
-use crate::scene;
 use game::clips::Clips;
 use game::world::{EntityId, World};
 use std::collections::{HashMap, HashSet};
@@ -65,7 +64,7 @@ pub(crate) fn in_level(
             });
         };
         if let Some(look) = &entity.look
-            && look.picture != scene::SLIME
+            && look.picture != game::world::NO_PICTURE
         {
             match picture_in(library, &look.picture) {
                 None => problem(
