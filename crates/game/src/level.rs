@@ -17,9 +17,14 @@
 //! rotation = 0.5
 //! ```
 //!
+//! A look playing clips names them: `clips = { file = "<its ID>", clip =
+//! "Walk", look = "Red", facing = "Down" }`, the last two left out as
+//! made (its own picture, facing right).
+//!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
 
+use crate::clips::{Facing, Playing};
 use crate::world::{EntityId, Look, Transform, World};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -102,6 +107,28 @@ struct SavedLook {
     tint: [f64; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     piece: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clips: Option<SavedPlaying>,
+}
+
+/// The clips a look plays, as written: when it started isn't kept, since
+/// a level always starts at the game's start.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedPlaying {
+    file: String,
+    clip: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look: Option<String>,
+    #[serde(default = "right", skip_serializing_if = "is_right")]
+    facing: Facing,
+}
+
+fn right() -> Facing {
+    Facing::Right
+}
+fn is_right(facing: &Facing) -> bool {
+    *facing == Facing::Right
 }
 
 fn one() -> f64 {
@@ -172,6 +199,12 @@ pub fn write(world: &World) -> String {
                 picture: look.picture.clone(),
                 tint: look.tint.map(written),
                 piece: look.piece.clone(),
+                clips: look.clips.as_ref().map(|playing| SavedPlaying {
+                    file: playing.file.clone(),
+                    clip: playing.clip.clone(),
+                    look: playing.look.clone(),
+                    facing: playing.facing,
+                }),
             }),
             tiles: entity.tiles.as_ref().map(|map| {
                 if !map.file.is_empty() {
@@ -250,6 +283,11 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                 picture,
                 tint,
                 piece: look.piece.clone(),
+                clips: look.clips.as_ref().map(|saved| Playing {
+                    look: saved.look.clone(),
+                    facing: saved.facing,
+                    ..Playing::new(&saved.file, &saved.clip)
+                }),
             });
         }
         if let (Some(tiles), Some(entity)) = (&saved.tiles, world.get_mut(id)) {

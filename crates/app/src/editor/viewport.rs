@@ -96,6 +96,7 @@ impl Editor {
                 };
                 Some((picture, part))
             },
+            |key: &str| self.clips_of(key),
         );
         let per_unit = self.pixels.per_unit;
         let shapes = selection::in_drawing_order(

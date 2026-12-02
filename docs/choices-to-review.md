@@ -216,3 +216,11 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 3. **The slime shows for a missing picture, one that can't be read, and a missing piece,** always whole, tinted as the look is. Problems still lists each of them, as before. *Alternatives:* show nothing (as before), or a "missing" mark.
 4. **Tile maps don't show the slime** for a missing picture or tile: a missing cell is left empty, as before. A tile whose piece is gone is now left empty too, where before the whole picture was drawn in its cell. *Why:* a map of slimes would hide the map's shape; Problems points at it.
 
+## Step 25: looks playing clips
+
+1. **A look plays clips by naming a clips file** in Properties' new **Clips** row (None, or one of the project's clips files). Its Picture and Piece rows then give way to **Clip**, **Shown in** (Its own picture, or one of the file's looks) and, for a clip of four or eight ways, **Facing**. A look keeps its picture underneath, so choosing None brings it back. *Alternatives:* a component of its own beside the look.
+2. **A look given a clips file starts on the file's first clip.**
+3. **Clips play from Play,** from the game's start, as the game's time goes on (pausing holds them, Step moves them a tick). Stopped, a look shows its clip's first frame. *Alternatives:* clips playing in the editor while stopped.
+4. **The level keeps the clips file, the clip, the look and the facing,** not when the clip started: a level always starts at the game's start. The level file's format stays 1; an older Veer refuses a level with clips.
+5. **A clips file, clip, look or frame that's missing shows the placeholder slime,** and Problems lists a missing file, clip or look against the entity.
+

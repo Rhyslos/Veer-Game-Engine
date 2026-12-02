@@ -76,9 +76,14 @@ fn slimes_hop_off_the_ground_and_land() {
 fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
     let world = test_level();
     let at = |time| {
-        sprites(&world, time, 16.0, render_picture(), |_, _| {
-            Some((render_picture(), None))
-        })
+        sprites(
+            &world,
+            time,
+            16.0,
+            render_picture(),
+            |_, _| Some((render_picture(), None)),
+            |_| None,
+        )
         .into_iter()
         .map(|(_, s)| s.position)
         .collect::<Vec<_>>()
@@ -107,7 +112,7 @@ fn the_test_level_has_a_crowd_a_player_and_its_rider() {
 #[test]
 fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
     let world = test_level();
-    let shown = sprites(&world, 0.0, 16.0, render_picture(), |_, _| None);
+    let shown = sprites(&world, 0.0, 16.0, render_picture(), |_, _| None, |_| None);
     assert_eq!(shown.len(), world.len());
     let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
@@ -123,9 +128,14 @@ fn a_child_is_drawn_with_its_parent() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     world.get_mut(id).unwrap().local.position = [0.0, 0.5];
-    let sprites: Vec<Sprite> = sprites(&world, 0.0, 16.0, render_picture(), |_, _| {
-        Some((render_picture(), None))
-    })
+    let sprites: Vec<Sprite> = sprites(
+        &world,
+        0.0,
+        16.0,
+        render_picture(),
+        |_, _| Some((render_picture(), None)),
+        |_| None,
+    )
     .into_iter()
     .map(|(_, s)| s)
     .collect();
@@ -146,9 +156,17 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     map.set((-2, 1), Some("stone"));
     map.set((3, 3), Some("lost"));
     world.get_mut(id).unwrap().tiles = Some(map);
-    let shown = sprites(&world, 0.0, 16.0, render_picture(), |name, piece| {
-        (name == "tiles" && piece != Some("lost")).then(|| (render_picture(), Some([0, 0, 16, 16])))
-    });
+    let shown = sprites(
+        &world,
+        0.0,
+        16.0,
+        render_picture(),
+        |name, piece| {
+            (name == "tiles" && piece != Some("lost"))
+                .then(|| (render_picture(), Some([0, 0, 16, 16])))
+        },
+        |_| None,
+    );
     assert_eq!(shown.len(), 2, "a tile whose piece isn't known isn't drawn");
     assert!(
         shown
@@ -217,12 +235,17 @@ fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() 
         let id = world.spawn(&format!("Thing {n}"), Transform::at([n as f32, 0.0]));
         world.get_mut(id).unwrap().look = Some(look);
     }
-    let shown = sprites(&world, 0.0, 16.0, slime, |name, piece| {
-        match (name, piece) {
+    let shown = sprites(
+        &world,
+        0.0,
+        16.0,
+        slime,
+        |name, piece| match (name, piece) {
             ("hero", Some("arm")) => Some((hero, Some([0, 0, 8, 8]))),
             _ => None,
-        }
-    });
+        },
+        |_| None,
+    );
     let seen: Vec<(PictureId, Option<[u32; 4]>)> =
         shown.iter().map(|(_, s)| (s.picture, s.part)).collect();
     assert_eq!(
@@ -234,4 +257,83 @@ fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() 
             (hero, Some([0, 0, 8, 8]))
         ]
     );
+}
+
+#[test]
+fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
+    use game::clips::{ClipLook, Clips, Playing};
+    let mut clips = Clips::new("hero");
+    let mut walk = game::clips::Clip::new("Walk", vec!["w1".to_string(), "w2".to_string()]);
+    walk.fps = 2.0;
+    clips.clips.push(walk);
+    clips.looks.push(ClipLook {
+        name: "Red".to_string(),
+        picture: "red".to_string(),
+    });
+    let mut world = World::default();
+    let plays = |clip: &str, look: Option<&str>| Look {
+        clips: Some(Playing {
+            look: look.map(str::to_string),
+            ..Playing::new("walker", clip)
+        }),
+        ..Look::new(NO_PICTURE)
+    };
+    for (n, look) in [
+        plays("Walk", None),
+        plays("Walk", Some("Red")),
+        plays("Run", None),
+        Look {
+            clips: Some(Playing::new("gone", "Walk")),
+            ..Look::new(NO_PICTURE)
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = world.spawn(&format!("Thing {n}"), Transform::at([n as f32, 0.0]));
+        world.get_mut(id).unwrap().look = Some(look);
+    }
+    let slime = PictureId::nth(9);
+    let at = |time: f64| -> Vec<(PictureId, Option<[u32; 4]>)> {
+        sprites(
+            &world,
+            time,
+            16.0,
+            slime,
+            |picture, piece| {
+                let n = match picture {
+                    "hero" => 1,
+                    "red" => 2,
+                    _ => return None,
+                };
+                let x = match piece? {
+                    "w1" => 0,
+                    "w2" => 8,
+                    _ => return None,
+                };
+                Some((PictureId::nth(n), Some([x, 0, 8, 8])))
+            },
+            |file| (file == "walker").then_some(&clips),
+        )
+        .into_iter()
+        .map(|(_, s)| (s.picture, s.part))
+        .collect()
+    };
+    let hero = PictureId::nth(1);
+    let red = PictureId::nth(2);
+    assert_eq!(
+        at(0.0),
+        vec![
+            (hero, Some([0, 0, 8, 8])),
+            (red, Some([0, 0, 8, 8])),
+            (slime, None),
+            (slime, None)
+        ],
+        "a clip or clips file that isn't there shows the placeholder"
+    );
+    assert_eq!(
+        at(0.6)[..2],
+        [(hero, Some([8, 0, 8, 8])), (red, Some([8, 0, 8, 8]))]
+    );
+    assert_eq!(at(1.1)[0], (hero, Some([0, 0, 8, 8])), "it goes round");
 }

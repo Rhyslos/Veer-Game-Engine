@@ -47,11 +47,14 @@ fn picture_in<'a>(library: Option<&'a Library>, key: &str) -> Option<&'a crate::
 }
 
 /// The level's problems: looks and tile maps whose pictures are missing,
-/// can't be read (`unreadable`, by look key), or whose pieces are gone.
-pub(crate) fn in_level(
+/// can't be read (`unreadable`, by look key), or whose pieces are gone,
+/// and looks whose clips file is missing, or whose clip or look isn't in
+/// it (as `clips_of` reads it, by ID; not checked when it gives none).
+pub(crate) fn in_level<'c>(
     world: &World,
     library: Option<&Library>,
     unreadable: &HashSet<String>,
+    clips_of: &dyn Fn(&str) -> Option<&'c game::clips::Clips>,
 ) -> Vec<Problem> {
     let mut found = Vec::new();
     for (id, entity) in world.iter() {
@@ -63,7 +66,41 @@ pub(crate) fn in_level(
                 cause: Cause::Entity(id),
             });
         };
-        if let Some(look) = &entity.look
+        if let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) {
+            let file = library.and_then(|l| l.get(&AssetId::parse(&playing.file)?));
+            match (file, clips_of(&playing.file)) {
+                (None, _) => problem(
+                    Weight::Error,
+                    format!("{}'s clips are missing", entity.name),
+                ),
+                (Some(file), Some(clips)) if clips.clip(&playing.clip).is_none() => problem(
+                    Weight::Error,
+                    format!(
+                        "{}'s clip, {}, isn't in {}",
+                        entity.name,
+                        playing.clip,
+                        file.name()
+                    ),
+                ),
+                (Some(file), Some(clips))
+                    if playing
+                        .look
+                        .as_ref()
+                        .is_some_and(|name| !clips.looks.iter().any(|l| l.name == *name)) =>
+                {
+                    problem(
+                        Weight::Error,
+                        format!(
+                            "{}'s look, {}, isn't in {}",
+                            entity.name,
+                            playing.look.as_deref().unwrap_or_default(),
+                            file.name()
+                        ),
+                    );
+                }
+                _ => {}
+            }
+        } else if let Some(look) = &entity.look
             && look.picture != game::world::NO_PICTURE
         {
             match picture_in(library, &look.picture) {
@@ -190,7 +227,7 @@ pub(crate) fn file_problems(
                     // Another level's mistakes, found as the open level's
                     // are, each pointing at the level's file.
                     Ok(world) if open_level != Some(entry.path.as_str()) => {
-                        for found in in_level(&world, Some(library), &HashSet::new()) {
+                        for found in in_level(&world, Some(library), &HashSet::new(), &|_| None) {
                             problem(
                                 found.weight,
                                 format!("{}, in {}", found.words, entry.name()),
@@ -383,7 +420,10 @@ impl super::Editor {
             .filter(|(_, (picture, _))| picture.is_none())
             .map(|(key, _)| key.clone())
             .collect();
-        let mut found = in_level(&self.world, self.library.as_ref(), &unreadable);
+        let clips = &self.clips_files;
+        let mut found = in_level(&self.world, self.library.as_ref(), &unreadable, &|key| {
+            clips.get(key)?.0.as_ref()
+        });
         if let Some(library) = &self.library {
             let open_level = self
                 .path

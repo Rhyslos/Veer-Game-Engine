@@ -340,6 +340,13 @@ impl Library {
             .filter(|e| e.kind == Kind::Picture && e.id.is_some())
     }
 
+    /// The clips files, by name, each with its ID.
+    pub(crate) fn clips_files(&self) -> impl Iterator<Item = &Entry> {
+        self.entries
+            .iter()
+            .filter(|e| e.kind == Kind::Clips && e.id.is_some())
+    }
+
     /// Looks at the folder again: what's new, gone, changed or moved since
     /// the last look. Sidecars are made for new files of the kinds with
     /// IDs, and follow files renamed outside.

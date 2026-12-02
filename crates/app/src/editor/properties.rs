@@ -81,6 +81,14 @@ impl Editor {
                             .map(|p| p.name.clone())
                             .collect();
                         let ids = self.selection.ids().to_vec();
+                        let clips_files = self.clips_choices();
+                        let playing = self
+                            .world
+                            .get(id)
+                            .and_then(|e| e.look.as_ref()?.clips.as_ref())
+                            .map(|c| c.file.clone())
+                            .unwrap_or_default();
+                        let clips = self.clips_of(&playing).cloned();
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
@@ -89,9 +97,12 @@ impl Editor {
                             &Choices {
                                 pictures: &pictures,
                                 pieces: &pieces,
+                                clips_files: &clips_files,
+                                clips: clips.as_ref(),
                             },
                         );
                         if let Some(step) = kept {
+                            self.first_clips(&ids);
                             self.commit(&step);
                             self.message = Some(step);
                         }
@@ -228,6 +239,11 @@ pub(super) fn entity_cards(
         .iter()
         .flatten()
         .any(|l| before_look.as_ref().is_some_and(|f| f.piece != l.piece));
+    let mixed_clips = looks.iter().flatten().any(|l| {
+        before_look
+            .as_ref()
+            .is_some_and(|f| f.clips.as_ref().map(|c| &c.file) != l.clips.as_ref().map(|c| &c.file))
+    });
     let mixed_tint = looks
         .iter()
         .flatten()
@@ -301,55 +317,81 @@ pub(super) fn entity_cards(
     match &mut look {
         Some(shown) => {
             fields::card(ui, "Look", |ui| {
-                fields::row(ui, "Picture", |ui| {
-                    let pictures = choices.pictures;
-                    let chosen_key = if mixed_picture {
-                        // Several pictures: the first row says so, and
-                        // the rest are every picture.
-                        let mut names: Vec<&str> = vec!["Several pictures"];
-                        names.extend(pictures.iter().map(|(_, name)| name.as_str()));
-                        let mut chosen = 0;
-                        fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                            .then(|| chosen.checked_sub(1))
-                            .flatten()
-                            .and_then(|n| pictures.get(n))
-                            .map(|(key, _)| key.clone())
-                    } else {
-                        let (names, known) = picture_names(pictures, &shown.picture);
-                        let mut chosen = known.unwrap_or(0);
-                        fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                            .then(|| picture_key(pictures, known, chosen))
-                            .flatten()
-                    };
-                    if let Some(key) = chosen_key {
-                        shown.picture.clone_from(&key);
-                        shown.piece = None;
-                        look_change = LookChange::Picture(key);
-                        pending.step = Some(whose("picture"));
+                fields::row(ui, "Clips", |ui| {
+                    let files = choices.clips_files;
+                    let now = shown.clips.as_ref().map(|c| c.file.as_str());
+                    let (names, at) = clips_names(files, now, mixed_clips);
+                    let mut chosen = at;
+                    if fields::dropdown(ui, "Clips", &mut chosen, &names, f32::INFINITY)
+                        && chosen != at
+                        && let Some(file) = chosen_clips(files, now, mixed_clips, chosen)
+                    {
+                        shown.clips = file
+                            .as_deref()
+                            .map(|key| game::clips::Playing::new(key, ""));
+                        look_change = LookChange::ClipsFile(file);
+                        pending.step = Some(whose("clips"));
                     }
                 });
-                if !mixed_picture && (!choices.pieces.is_empty() || shown.piece.is_some()) {
-                    fields::row(ui, "Piece", |ui| {
-                        let (mut names, now) = piece_names(choices.pieces, shown.piece.as_deref());
-                        let now = if mixed_piece {
-                            names.insert(0, "Several pieces");
-                            0
+                if let (Some(playing), false, Some(clips)) =
+                    (shown.clips.as_mut(), mixed_clips, choices.clips)
+                {
+                    clip_rows(ui, playing, clips, &mut look_change, &mut |what| {
+                        pending.step = Some(whose(what));
+                    });
+                }
+                if shown.clips.is_none() {
+                    fields::row(ui, "Picture", |ui| {
+                        let pictures = choices.pictures;
+                        let chosen_key = if mixed_picture {
+                            // Several pictures: the first row says so, and
+                            // the rest are every picture.
+                            let mut names: Vec<&str> = vec!["Several pictures"];
+                            names.extend(pictures.iter().map(|(_, name)| name.as_str()));
+                            let mut chosen = 0;
+                            fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                                .then(|| chosen.checked_sub(1))
+                                .flatten()
+                                .and_then(|n| pictures.get(n))
+                                .map(|(key, _)| key.clone())
                         } else {
-                            now
+                            let (names, known) = picture_names(pictures, &shown.picture);
+                            let mut chosen = known.unwrap_or(0);
+                            fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                                .then(|| picture_key(pictures, known, chosen))
+                                .flatten()
                         };
-                        let mut chosen = now;
-                        if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
-                            && let Some(piece) = chosen
-                                .checked_sub(usize::from(mixed_piece))
-                                .and_then(|row| {
-                                    chosen_piece(choices.pieces, shown.piece.as_deref(), row)
-                                })
-                        {
-                            shown.piece = piece.clone();
-                            look_change = LookChange::Piece(piece);
-                            pending.step = Some(whose("piece"));
+                        if let Some(key) = chosen_key {
+                            shown.picture.clone_from(&key);
+                            shown.piece = None;
+                            look_change = LookChange::Picture(key);
+                            pending.step = Some(whose("picture"));
                         }
                     });
+                    if !mixed_picture && (!choices.pieces.is_empty() || shown.piece.is_some()) {
+                        fields::row(ui, "Piece", |ui| {
+                            let (mut names, now) =
+                                piece_names(choices.pieces, shown.piece.as_deref());
+                            let now = if mixed_piece {
+                                names.insert(0, "Several pieces");
+                                0
+                            } else {
+                                now
+                            };
+                            let mut chosen = now;
+                            if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
+                                && let Some(piece) = chosen
+                                    .checked_sub(usize::from(mixed_piece))
+                                    .and_then(|row| {
+                                        chosen_piece(choices.pieces, shown.piece.as_deref(), row)
+                                    })
+                            {
+                                shown.piece = piece.clone();
+                                look_change = LookChange::Piece(piece);
+                                pending.step = Some(whose("piece"));
+                            }
+                        });
+                    }
                 }
                 fields::row(ui, "Tint", |ui| {
                     let (changed, open) =
@@ -419,6 +461,34 @@ pub(super) fn entity_cards(
                     look.tint = *tint;
                 }
             }
+            LookChange::ClipsFile(file) => {
+                if let Some(look) = &mut entity.look {
+                    look.clips = file
+                        .as_deref()
+                        .map(|key| game::clips::Playing::new(key, ""));
+                }
+            }
+            LookChange::Clip(_) | LookChange::ClipLook(_) | LookChange::Facing(_) => {
+                // A clip's choices belong to one clips file: only looks
+                // playing the first's file take them.
+                let file = before_look
+                    .as_ref()
+                    .and_then(|l| l.clips.as_ref())
+                    .map(|c| c.file.clone());
+                if let Some(playing) = entity
+                    .look
+                    .as_mut()
+                    .and_then(|l| l.clips.as_mut())
+                    .filter(|c| Some(&c.file) == file.as_ref())
+                {
+                    match &look_change {
+                        LookChange::Clip(clip) => playing.clip.clone_from(clip),
+                        LookChange::ClipLook(look) => playing.look.clone_from(look),
+                        LookChange::Facing(facing) => playing.facing = *facing,
+                        _ => {}
+                    }
+                }
+            }
             LookChange::Remove => entity.look = None,
             LookChange::Add => {
                 if entity.look.is_none() {
@@ -443,6 +513,12 @@ enum LookChange {
     Picture(String),
     Piece(Option<String>),
     Tint([f32; 4]),
+    /// Plays a clips file (by ID), or none.
+    ClipsFile(Option<String>),
+    Clip(String),
+    /// Shown in one of the clips file's looks, or its own picture.
+    ClipLook(Option<String>),
+    Facing(game::clips::Facing),
     Remove,
     Add,
 }
@@ -487,11 +563,160 @@ pub(super) fn carried(
     result
 }
 
-/// What a look's dropdowns offer: the pictures, as their key and name, and
-/// the pieces the look's picture is cut into, by name.
+/// What a look's dropdowns offer: the pictures, as their key and name, the
+/// pieces the look's picture is cut into, by name, the clips files, as
+/// their key and name, and the clips file the look plays, read.
 pub(super) struct Choices<'a> {
     pub(super) pictures: &'a [(String, String)],
     pub(super) pieces: &'a [String],
+    pub(super) clips_files: &'a [(String, String)],
+    pub(super) clips: Option<&'a game::clips::Clips>,
+}
+
+/// A look's rows for the clips it plays: which clip, the clips file's
+/// look it's shown in, and for a clip of four or eight ways, the way it
+/// faces. A choice changes `playing`, is noted in `change`, and `step`
+/// is told what changed.
+fn clip_rows(
+    ui: &mut egui::Ui,
+    playing: &mut game::clips::Playing,
+    clips: &game::clips::Clips,
+    change: &mut LookChange,
+    step: &mut dyn FnMut(&str),
+) {
+    let clip_names: Vec<&str> = clips.clips.iter().map(|c| c.name.as_str()).collect();
+    fields::row(ui, "Clip", |ui| {
+        let (names, at) = named_choice(&clip_names, Some(&playing.clip), "A missing clip");
+        let mut chosen = at;
+        if fields::dropdown(ui, "Clip", &mut chosen, &names, f32::INFINITY)
+            && chosen != at
+            && let Some(Some(clip)) = chosen_named(&clip_names, Some(&playing.clip), chosen)
+        {
+            playing.clip = clip.clone();
+            *change = LookChange::Clip(clip);
+            step("clip");
+        }
+    });
+    let look_names: Vec<&str> = clips.looks.iter().map(|l| l.name.as_str()).collect();
+    if !look_names.is_empty() || playing.look.is_some() {
+        fields::row(ui, "Shown in", |ui| {
+            let mut offered = vec!["Its own picture"];
+            offered.extend(&look_names);
+            let now = playing.look.as_deref().unwrap_or("Its own picture");
+            let (names, at) = named_choice(&offered, Some(now), "A missing look");
+            let mut chosen = at;
+            if fields::dropdown(ui, "Shown in", &mut chosen, &names, f32::INFINITY)
+                && chosen != at
+                && let Some(Some(name)) = chosen_named(&offered, Some(now), chosen)
+            {
+                let look = (name != "Its own picture").then_some(name);
+                playing.look.clone_from(&look);
+                *change = LookChange::ClipLook(look);
+                step("clips' look");
+            }
+        });
+    }
+    let ways = clips
+        .clip(&playing.clip)
+        .map_or(game::clips::Ways::One, |c| c.ways);
+    if ways != game::clips::Ways::One {
+        fields::row(ui, "Facing", |ui| {
+            let facings = game::clips::Facing::of(ways);
+            let names: Vec<&str> = facings.iter().map(|f| f.word()).collect();
+            let (names, at) = named_choice(&names, Some(playing.facing.word()), "Between");
+            let mut chosen = at;
+            if fields::dropdown(ui, "Facing", &mut chosen, &names, f32::INFINITY)
+                && chosen != at
+                && let Some(facing) = facings.get(chosen - usize::from(names.len() > facings.len()))
+            {
+                playing.facing = *facing;
+                *change = LookChange::Facing(*facing);
+                step("facing");
+            }
+        });
+    }
+}
+
+/// A dropdown's names for choosing one of `names`, and which is chosen
+/// now: `missing` first when `now` is none of them.
+pub(super) fn named_choice<'a>(
+    names: &[&'a str],
+    now: Option<&str>,
+    missing: &'a str,
+) -> (Vec<&'a str>, usize) {
+    match names.iter().position(|n| Some(*n) == now) {
+        Some(at) => (names.to_vec(), at),
+        None => {
+            let mut shown = vec![missing];
+            shown.extend(names);
+            (shown, 0)
+        }
+    }
+}
+
+/// The name chosen as row `chosen` of [`named_choice`]'s list: none for
+/// the missing one.
+pub(super) fn chosen_named(
+    names: &[&str],
+    now: Option<&str>,
+    chosen: usize,
+) -> Option<Option<String>> {
+    let missing = !names.iter().any(|n| Some(*n) == now);
+    let row = if missing {
+        chosen.checked_sub(1)?
+    } else {
+        chosen
+    };
+    names.get(row).map(|n| Some((*n).to_string()))
+}
+
+/// The names the Clips dropdown shows, and which is chosen now: None
+/// (the look shows a picture), then the clips files, after "Several
+/// clips" when the picked differ, or "Missing clips" when the look plays
+/// a file that's gone.
+pub(super) fn clips_names<'a>(
+    files: &'a [(String, String)],
+    now: Option<&str>,
+    mixed: bool,
+) -> (Vec<&'a str>, usize) {
+    let mut names = vec!["None"];
+    names.extend(files.iter().map(|(_, name)| name.as_str()));
+    let at = match now {
+        None => Some(0),
+        Some(key) => files.iter().position(|(k, _)| k == key).map(|n| n + 1),
+    };
+    match (mixed, at) {
+        (false, Some(at)) => (names, at),
+        (true, _) => {
+            names.insert(0, "Several clips");
+            (names, 0)
+        }
+        (false, None) => {
+            names.insert(0, "Missing clips");
+            (names, 0)
+        }
+    }
+}
+
+/// The clips file chosen as row `chosen` of [`clips_names`]'s list:
+/// `Some(None)` for None, `Some(Some(key))` for a file, and none for the
+/// first row when it says "Several" or "Missing".
+pub(super) fn chosen_clips(
+    files: &[(String, String)],
+    now: Option<&str>,
+    mixed: bool,
+    chosen: usize,
+) -> Option<Option<String>> {
+    let known = now.is_none_or(|key| files.iter().any(|(k, _)| k == key));
+    let row = if mixed || !known {
+        chosen.checked_sub(1)?
+    } else {
+        chosen
+    };
+    match row {
+        0 => Some(None),
+        n => files.get(n - 1).map(|(key, _)| Some(key.clone())),
+    }
 }
 
 /// The names a look's piece dropdown shows, and which is chosen now:

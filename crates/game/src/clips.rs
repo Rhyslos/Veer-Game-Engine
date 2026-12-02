@@ -7,8 +7,9 @@
 //! will hear when the clip plays. Looks are other pictures cut the same
 //! way (a red knight, a blue one), any of which a clip can be shown in.
 //!
-//! Playing clips in the game comes later; this is what's kept, and how
-//! a clip's frame is found at a time.
+//! A look plays clips ([`Playing`]): which clip, in which look, facing
+//! which way, and since when, and [`Clips::shown`] says which piece of
+//! which picture it shows at a time.
 
 use serde::{Deserialize, Serialize};
 
@@ -250,6 +251,37 @@ pub struct ClipLook {
     pub picture: String,
 }
 
+/// What a look plays: a clips file, the clip playing, the file's look
+/// it's shown in, the way it faces, and when the clip started.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Playing {
+    /// The clips file, by the Library's ID.
+    pub file: String,
+    /// The clip playing, by name.
+    pub clip: String,
+    /// The file's look it's shown in, by name; its own picture if none.
+    pub look: Option<String>,
+    /// Which way it faces: a clip of four or eight ways shows that
+    /// direction's frames, or the nearest it has.
+    pub facing: Facing,
+    /// The game's time the clip started at, in seconds: 0 as placed.
+    pub started: f64,
+}
+
+impl Playing {
+    /// Clip `clip` of the clips file `file`, in its own picture, facing
+    /// right, from the game's start.
+    pub fn new(file: &str, clip: &str) -> Self {
+        Self {
+            file: file.to_string(),
+            clip: clip.to_string(),
+            look: None,
+            facing: Facing::Right,
+            started: 0.0,
+        }
+    }
+}
+
 /// A clips file: its picture, its looks and its clips.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -286,6 +318,21 @@ impl Clips {
     /// The clip named `name`.
     pub fn clip(&self, name: &str) -> Option<&Clip> {
         self.clips.iter().find(|c| c.name == name)
+    }
+
+    /// The picture (by its ID) and the piece of it (by name) `playing`
+    /// shows at the game's time `time`: its clip's frame facing its way,
+    /// in its look. None when its clip or look isn't in the file, or the
+    /// clip has no frames.
+    pub fn shown(&self, playing: &Playing, time: f64) -> Option<(&str, &str)> {
+        let clip = self.clip(&playing.clip)?;
+        let frames = clip.frames(playing.facing);
+        let piece = frames.get(clip.frame_at(time - playing.started, frames.len()))?;
+        let picture = match &playing.look {
+            None => &self.picture,
+            Some(name) => &self.looks.iter().find(|l| l.name == *name)?.picture,
+        };
+        Some((picture, piece))
     }
 
     /// The first name made from `stem` that no clip has: `stem`, then
