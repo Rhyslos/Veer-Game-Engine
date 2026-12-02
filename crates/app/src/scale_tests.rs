@@ -46,13 +46,24 @@ fn world(units: usize, side: i32) -> World {
     world
 }
 
-/// One frame's drawing work: the sprites built, then sorted as the
-/// renderer sorts them before uploading.
-fn frame(world: &World) -> usize {
+/// What the game's picture shows at 1× (320 by 180 pixels, 16 to a unit)
+/// with the camera on `centre`.
+fn view(centre: [f32; 2]) -> scene::Seen {
+    [
+        [centre[0] - 10.0, centre[1] - 5.625],
+        [centre[0] + 10.0, centre[1] + 5.625],
+    ]
+}
+
+/// One frame's drawing work: the sprites built (a tile map's only in the
+/// camera's view), then sorted as the renderer sorts them before
+/// uploading.
+fn frame(world: &World, seen: Option<scene::Seen>) -> usize {
     let mut sprites: Vec<Sprite> = scene::sprites(
         world,
         1.0,
         16.0,
+        seen,
         PictureId::nth(0),
         |_, _| Some((PictureId::nth(0), None)),
         |_| None,
@@ -74,7 +85,7 @@ fn scale_drawing_1000_units() {
     let world = world(1_000, 0);
     report(
         "drawing 1,000 units, a frame",
-        time(30, || black_box(frame(&world))),
+        time(30, || black_box(frame(&world, Some(view([40.0, 25.0]))))),
     );
 }
 
@@ -147,10 +158,19 @@ end
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
 fn scale_drawing_a_big_tile_map() {
-    let world = world(0, 300);
+    let big = world(0, 300);
     report(
-        "drawing a 300 × 300 tile map (90,000 cells), a frame",
-        time(10, || black_box(frame(&world))),
+        "drawing a 300 × 300 tile map (90,000 cells), a frame, its chunks in view",
+        time(30, || black_box(frame(&big, Some(view([150.0, 150.0]))))),
+    );
+    report(
+        "the same, every cell (as before view culling)",
+        time(10, || black_box(frame(&big, None))),
+    );
+    let huge = world(0, 1_000);
+    report(
+        "drawing a 1,000 × 1,000 tile map (a million cells), a frame, its chunks in view",
+        time(30, || black_box(frame(&huge, Some(view([500.0, 500.0]))))),
     );
 }
 

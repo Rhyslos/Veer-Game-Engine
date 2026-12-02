@@ -32,7 +32,7 @@ pub const FARTHEST: i32 = 100_000;
 pub const MOST_FILLED: usize = 100_000;
 
 /// A chunk's side, in cells.
-const CHUNK: i32 = 16;
+pub const CHUNK: i32 = 16;
 
 /// One chunk's painted cells, by their place, each its tile's place in the
 /// palette.
@@ -163,9 +163,23 @@ impl TileMap {
     /// Every painted cell and its tile, chunk by chunk, always in the same
     /// order for the same cells.
     pub fn cells(&self) -> impl Iterator<Item = ((i32, i32), &str)> {
+        self.cells_in_chunks(|_, _| true)
+    }
+
+    /// The painted cells of the chunks `keep` keeps, given each chunk's
+    /// least and most cells, so a chunk out of sight is passed over whole
+    /// without looking at its cells. In the same order as [`Self::cells`].
+    pub fn cells_in_chunks<'a>(
+        &'a self,
+        keep: impl Fn((i32, i32), (i32, i32)) -> bool + 'a,
+    ) -> impl Iterator<Item = ((i32, i32), &'a str)> + 'a {
         self.chunks
-            .values()
-            .flat_map(|chunk| chunk.iter())
+            .iter()
+            .filter(move |(place, _)| {
+                let least = (place.0 * CHUNK, place.1 * CHUNK);
+                keep(least, (least.0 + CHUNK - 1, least.1 + CHUNK - 1))
+            })
+            .flat_map(|(_, chunk)| chunk.iter())
             .filter_map(|(at, n)| Some((*at, self.palette.get(*n as usize)?.as_str())))
     }
 

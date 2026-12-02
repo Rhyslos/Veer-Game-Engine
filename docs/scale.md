@@ -38,12 +38,23 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 
 Before a fix in the bridge's loop guard (it read the computer's clock at every call game code made), the same took 6 to 10 ms.
 
+### Step 26, tile maps drawn by the view (2026-12-03)
+
+The camera sees 20 by 11 units (the game's 320 by 180 pixels, 16 to a unit), over the map's middle.
+
+| What | Before | After |
+| --- | --- | --- |
+| Drawing a 300 × 300 tile map (90,000 cells), a frame | 10.5 ms | **0.06 ms** |
+| Drawing a 1,000 × 1,000 tile map (a million cells), a frame | (about 120 ms, by the same rate) | **0.08 ms** |
+
+Before is the same test on the code before this step, on the same machine (the end of stage B's 14.49 ms was a slower run of the same machine). Only the chunks in view, and a few cells round them, are turned into sprites; each chunk out of view is passed over by its corners alone, so a map a hundred times bigger costs about the same.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
 - **Input goes through named actions,** not keys. Over a network, players send actions.
 - **Entities are known by a slot and a generation,** so an ID never points at the wrong thing after one is removed, and IDs can be sent between machines.
-- **Tile maps are kept in 16 × 16 chunks,** shared until changed: an undo step on a big map costs only the chunks it touched.
+- **Tile maps are kept in 16 × 16 chunks,** shared until changed: an undo step on a big map costs only the chunks it touched, and only the chunks in the camera's view are drawn (step 26).
 - **The Library reads the project's folder on its own thread,** and Problems checks a file only when it changes.
 - **Drawing 1,000 units** takes a fifth of a millisecond.
 - **Game code moving 1,000 units** through the bridge takes under a millisecond a tick.
@@ -53,7 +64,7 @@ Before a fix in the bridge's loop guard (it read the computer's clock at every c
 
 None of these hold up making a game today. Each says when it's likely to matter; it's fixed then, when a game needs it, not before.
 
-1. **Every tile cell is turned into a sprite every frame, on screen or not.** A 300 × 300 map takes almost a whole frame. A 100 × 100 map, more typical, takes about a tenth of that. *Done with step 26:* only the chunks in the camera's view are drawn (view culling), which chunked tile maps already allow.
+1. **Every tile cell was turned into a sprite every frame, on screen or not.** *Done with step 26:* only the chunks in the camera's view are drawn (view culling), 0.06 ms for a 300 × 300 map where it took 10.5. What's left: each chunk's corners are still looked at every frame, about 4,000 for a million-cell map, a few hundredths of a millisecond. *When maps are kept in pieces on disk (rooms, after Firefight):* the chunks are found by where the view is instead.
 2. **Everything is sorted and sent to the graphics card every frame.** Fine at thousands, not at a big world's hundreds of thousands. *With steps 26 and 27:* only what's in view is sorted and sent, tiles first, then entities through the grid of what's where.
 3. **The thing under the mouse is found by trying every entity.** Fine in the editor at today's sizes. *With the colliders (step 27):* a grid of what's where, shared by picking, colliders, rays and "what's near".
 4. **The Level list is drawn whole every frame.** *Before levels hold thousands of entities:* only the rows in view.
