@@ -138,3 +138,34 @@ proptest! {
         prop_assert!(clip.frame_at(seconds, count) < count);
     }
 }
+
+#[test]
+fn a_playing_look_shows_its_clip_s_frame_facing_its_way_in_its_look() {
+    let mut clips = Clips::new("hero");
+    let mut walk = Clip::new("Walk", vec!["r1".to_string(), "r2".to_string()]);
+    walk.fps = 4.0;
+    walk.set_ways(Ways::Four);
+    walk.directions[1].frames = vec!["d1".to_string(), "d2".to_string()];
+    clips.clips.push(walk);
+    clips.looks.push(ClipLook {
+        name: "Red".to_string(),
+        picture: "red".to_string(),
+    });
+    let mut playing = Playing::new("file", "Walk");
+    assert_eq!(clips.shown(&playing, 0.0), Some(("hero", "r1")));
+    assert_eq!(clips.shown(&playing, 0.3), Some(("hero", "r2")));
+    playing.started = 0.25;
+    assert_eq!(
+        clips.shown(&playing, 0.3),
+        Some(("hero", "r1")),
+        "from when it started"
+    );
+    playing.facing = Facing::Down;
+    playing.look = Some("Red".to_string());
+    assert_eq!(clips.shown(&playing, 0.3), Some(("red", "d1")));
+    playing.look = Some("Blue".to_string());
+    assert_eq!(clips.shown(&playing, 0.3), None, "a look that isn't there");
+    playing.look = None;
+    playing.clip = "Run".to_string();
+    assert_eq!(clips.shown(&playing, 0.3), None, "a clip that isn't there");
+}

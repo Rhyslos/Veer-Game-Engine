@@ -101,6 +101,9 @@ pub struct Look {
     /// The piece of the picture it shows, by the piece's name, if the
     /// picture is cut into pieces; the whole picture if none.
     pub piece: Option<String>,
+    /// The clips it plays, if any: its picture and piece then come from
+    /// them, frame by frame, as the game's time goes on.
+    pub clips: Option<crate::clips::Playing>,
 }
 
 impl Look {
@@ -110,6 +113,7 @@ impl Look {
             picture: picture.to_string(),
             tint: [1.0; 4],
             piece: None,
+            clips: None,
         }
     }
 }

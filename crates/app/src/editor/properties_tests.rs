@@ -53,6 +53,8 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
             &Choices {
                 pictures: &pictures(),
                 pieces: &[],
+                clips_files: &[],
+                clips: None,
             },
         ) {
             kept.push(step);
@@ -94,6 +96,8 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
             &Choices {
                 pictures: &pictures(),
                 pieces: &[],
+                clips_files: &[],
+                clips: None,
             },
         ) {
             kept.push(step);
@@ -134,6 +138,8 @@ fn removing_a_look_and_adding_one_back_are_steps() {
             &Choices {
                 pictures: &pictures(),
                 pieces: &[],
+                clips_files: &[],
+                clips: None,
             },
         );
     };
@@ -163,7 +169,9 @@ fn nothing_is_kept_for_an_entity_that_isn_t_there() {
                 id,
                 &Choices {
                     pictures: &pictures(),
-                    pieces: &[]
+                    pieces: &[],
+                    clips_files: &[],
+                    clips: None,
                 }
             )
             .is_none()
@@ -241,6 +249,8 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
         let choices = Choices {
             pictures: &pictures(),
             pieces: &[],
+            clips_files: &[],
+            clips: None,
         };
         if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices) {
             history.commit(&world, &step);
@@ -285,6 +295,8 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
         let choices = Choices {
             pictures: &pictures(),
             pieces: &[],
+            clips_files: &[],
+            clips: None,
         };
         if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices) {
             history.commit(&world, &step);
@@ -365,6 +377,8 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
         let choices = Choices {
             pictures: &pictures(),
             pieces: &pieces,
+            clips_files: &[],
+            clips: None,
         };
         if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids[..2], &choices) {
             history.commit(&world, &step);

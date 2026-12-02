@@ -153,6 +153,9 @@ pub(crate) struct Editor {
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
+    /// The clips files the level's looks play, read, by ID, with when
+    /// their file last changed; none for one that can't be read.
+    clips_files: HashMap<String, (Option<game::clips::Clips>, Option<std::time::SystemTime>)>,
 }
 
 /// A drag with the left button in the view.
@@ -255,6 +258,7 @@ impl Editor {
             read_files: problems::ReadFiles::default(),
             checked_files: problems::CheckedFiles::default(),
             pictures: HashMap::new(),
+            clips_files: HashMap::new(),
         };
         editor.show_level(scene::test_level());
         Ok(editor)
@@ -962,6 +966,46 @@ impl Editor {
         choices
     }
 
+    /// The clips files a look can play, as their ID and the name people
+    /// see.
+    fn clips_choices(&self) -> Vec<(String, String)> {
+        self.library
+            .iter()
+            .flat_map(|library| library.clips_files())
+            .filter_map(|e| Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string())))
+            .collect()
+    }
+
+    /// Looks of `ids` that have just been given a clips file start on its
+    /// first clip.
+    fn first_clips(&mut self, ids: &[EntityId]) {
+        self.load_clips();
+        for id in ids {
+            let file = match self
+                .world
+                .get(*id)
+                .and_then(|e| e.look.as_ref()?.clips.as_ref())
+            {
+                Some(playing) if playing.clip.is_empty() => playing.file.clone(),
+                _ => continue,
+            };
+            let Some(first) = self
+                .clips_of(&file)
+                .and_then(|c| c.clips.first())
+                .map(|c| c.name.clone())
+            else {
+                continue;
+            };
+            if let Some(playing) = self
+                .world
+                .get_mut(*id)
+                .and_then(|e| e.look.as_mut()?.clips.as_mut())
+            {
+                playing.clip = first;
+            }
+        }
+    }
+
     /// The pieces the picture with look key `key` is cut into, by name and
     /// place; none for no picture or a picture that isn't cut.
     fn pieces_of(&self, key: &str) -> &[crate::library::Piece] {
@@ -971,10 +1015,43 @@ impl Editor {
         }
     }
 
-    /// Uploads the project's pictures that the level's looks show and
-    /// that aren't uploaded yet, or changed since. One that can't be read
-    /// is said once in the status bar.
+    /// Reads the project's clips files that the level's looks play and
+    /// that aren't read yet, or changed since. One that can't be read
+    /// shows the placeholder; Problems says why.
+    fn load_clips(&mut self) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let wanted: std::collections::HashSet<&str> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| Some(e.look.as_ref()?.clips.as_ref()?.file.as_str()))
+            .filter(|key| !self.clips_files.contains_key(*key))
+            .collect();
+        for key in wanted {
+            let Some(entry) = crate::library::AssetId::parse(key).and_then(|id| library.get(&id))
+            else {
+                continue;
+            };
+            let read = crate::files::read_text(&library.full_path(entry), game::clips::MAX_BYTES)
+                .ok()
+                .and_then(|text| game::clips::read(&text).ok());
+            self.clips_files
+                .insert(key.to_string(), (read, entry.modified));
+        }
+    }
+
+    /// The clips file with ID `key`, read, if a look plays it.
+    fn clips_of(&self, key: &str) -> Option<&game::clips::Clips> {
+        self.clips_files.get(key)?.0.as_ref()
+    }
+
+    /// Uploads the project's pictures that the level's looks show (their
+    /// own, or their clips' pictures and looks) and that aren't uploaded
+    /// yet, or changed since. One that can't be read is said once in the
+    /// status bar.
     fn load_pictures(&mut self, gpu: &egui_wgpu::RenderState) {
+        self.load_clips();
         let Some(library) = &self.library else {
             return;
         };
@@ -984,7 +1061,17 @@ impl Editor {
             .flat_map(|(_, e)| {
                 let look = e.look.as_ref().map(|l| l.picture.clone());
                 let tiles = e.tiles.as_ref().map(|t| t.picture.clone());
-                look.into_iter().chain(tiles)
+                let clips = e
+                    .look
+                    .as_ref()
+                    .and_then(|l| self.clips_of(&l.clips.as_ref()?.file))
+                    .map(|c| {
+                        std::iter::once(c.picture.clone())
+                            .chain(c.looks.iter().map(|l| l.picture.clone()))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                look.into_iter().chain(tiles).chain(clips)
             })
             .filter(|key| key != NO_PICTURE && !self.pictures.contains_key(key))
             .collect();

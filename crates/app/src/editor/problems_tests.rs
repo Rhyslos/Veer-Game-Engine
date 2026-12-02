@@ -79,7 +79,7 @@ fn a_level_with_nothing_wrong_has_no_problems() {
     });
     let slime = world.spawn("Slime", Transform::default());
     world.get_mut(slime).unwrap().look = Some(Look::new(game::world::NO_PICTURE));
-    assert!(in_level(&world, Some(&library), &HashSet::new()).is_empty());
+    assert!(in_level(&world, Some(&library), &HashSet::new(), &|_| None).is_empty());
 }
 
 #[test]
@@ -97,20 +97,20 @@ fn missing_and_unreadable_pictures_and_lost_pieces_point_at_their_entity() {
     let bad = world.spawn("Bad", Transform::default());
     world.get_mut(bad).unwrap().look = Some(Look::new(&knight));
     let unreadable: HashSet<String> = [knight.clone()].into();
-    let found = in_level(&world, Some(&library), &unreadable);
+    let found = in_level(&world, Some(&library), &unreadable, &|_| None);
     assert_eq!(found.len(), 3, "{found:?}");
     assert_eq!(found[0].cause, Cause::Entity(gone));
     assert_eq!(found[0].words, "Ghost's picture is missing");
     assert!(found.iter().all(|p| p.weight == Weight::Error));
     assert!(words(&found).iter().any(|w| w.contains("can't be read")));
     // Read again with the picture readable: only the lost piece is left.
-    let found = in_level(&world, Some(&library), &HashSet::new());
+    let found = in_level(&world, Some(&library), &HashSet::new(), &|_| None);
     assert_eq!(
         words(&found)[1],
         "Knight's piece, knight 9, isn't in knight.png any more"
     );
     // With no Library at all, every picture is missing.
-    assert_eq!(in_level(&world, None, &HashSet::new()).len(), 3);
+    assert_eq!(in_level(&world, None, &HashSet::new(), &|_| None).len(), 3);
 }
 
 #[test]
@@ -135,7 +135,9 @@ fn a_tile_map_s_missing_uncut_picture_or_lost_tiles_are_problems() {
         }
         world.get_mut(id).unwrap().tiles = Some(map);
     }
-    let found = words(&in_level(&world, Some(&library), &HashSet::new()));
+    let found = words(&in_level(&world, Some(&library), &HashSet::new(), &|_| {
+        None
+    }));
     assert_eq!(
         found,
         vec![
@@ -155,7 +157,7 @@ fn a_tile_map_whose_file_is_missing_is_a_problem_but_one_whose_file_is_there_isn
     let mut map = TileMap::new(&knight, [16, 16]);
     map.file = "0123456789abcdef".into();
     world.get_mut(lost).unwrap().tiles = Some(map);
-    let found = in_level(&world, Some(&library), &HashSet::new());
+    let found = in_level(&world, Some(&library), &HashSet::new(), &|_| None);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].cause, Cause::Entity(lost));
     assert!(
@@ -167,7 +169,7 @@ fn a_tile_map_whose_file_is_missing_is_a_problem_but_one_whose_file_is_there_isn
     kept.file = knight.clone();
     world.get_mut(lost).unwrap().tiles = Some(kept);
     assert!(
-        in_level(&world, Some(&library), &HashSet::new()).is_empty(),
+        in_level(&world, Some(&library), &HashSet::new(), &|_| None).is_empty(),
         "an ID the Library knows"
     );
 }
@@ -319,5 +321,51 @@ fn a_file_is_checked_again_only_when_it_or_the_library_changes() {
         opened_now.len(),
         first.len(),
         "opening a level checks it again"
+    );
+}
+
+#[test]
+fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
+    use game::clips::{Clips, Playing};
+    let folder = Folder::new("clips");
+    std::fs::write(folder.0.join("walker.vclips"), "format = 1\n").unwrap();
+    let library = Library::open(&folder.0);
+    let id = library
+        .at("walker.vclips")
+        .and_then(|e| e.id.clone())
+        .unwrap()
+        .as_str()
+        .to_string();
+    let mut clips = Clips::new("");
+    clips.clips.push(Clip::new("Walk", vec![]));
+    let mut world = World::default();
+    for (name, playing) in [
+        ("Fine", Playing::new(&id, "Walk")),
+        ("Lost", Playing::new("gone", "Walk")),
+        ("Running", Playing::new(&id, "Run")),
+        (
+            "Red",
+            Playing {
+                look: Some("Red".to_string()),
+                ..Playing::new(&id, "Walk")
+            },
+        ),
+    ] {
+        let e = world.spawn(name, Transform::at([0.0, 0.0]));
+        world.get_mut(e).unwrap().look = Some(Look {
+            clips: Some(playing),
+            ..Look::new("a picture that's never looked at")
+        });
+    }
+    let found = words(&in_level(&world, Some(&library), &HashSet::new(), &|key| {
+        (key == id).then_some(&clips)
+    }));
+    assert_eq!(
+        found,
+        vec![
+            "Lost's clips are missing",
+            "Running's clip, Run, isn't in walker.vclips",
+            "Red's look, Red, isn't in walker.vclips",
+        ]
     );
 }

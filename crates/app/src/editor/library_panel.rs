@@ -107,8 +107,13 @@ impl Editor {
         let touched = !changes.is_empty();
         for id in &changes.changed {
             self.pictures.remove(id.as_str());
+            self.clips_files.remove(id.as_str());
             self.library_panel.thumbnails.remove(id);
             self.library_panel.whole.remove(id);
+        }
+        // A clips file gone or back: read them again as they're needed.
+        if !changes.removed.is_empty() || !changes.added.is_empty() {
+            self.clips_files.clear();
         }
         for (from, to) in &changes.moved {
             if self.library_panel.folder == *from {
@@ -137,6 +142,7 @@ impl Editor {
         self.library_panel = LibraryPanel::default();
         self.library_panel.looked = Some(Instant::now());
         self.pictures.clear();
+        self.clips_files.clear();
         self.clips_page = None;
         self.front_clips = false;
     }

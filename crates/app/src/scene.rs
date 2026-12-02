@@ -5,6 +5,7 @@
 //! lean and jump with the game's Move and Jump actions; the crowd hops on
 //! the game's clock as it's drawn.
 
+use game::clips::Clips;
 use game::world::{EntityId, Look, NO_PICTURE, Transform, World};
 use render::{PictureId, Sprite};
 use std::collections::HashMap;
@@ -101,17 +102,20 @@ pub(crate) const SEED: u64 = 1;
 
 /// The sprites showing every entity with a look, each with its entity, at
 /// game time `time`: its picture, or the part of it its piece names, as
-/// `picture_of` finds them, or the `placeholder` (the green slime, whole)
-/// when it has no picture, or its picture or piece is missing. Every top-level entity but the player hops, its
+/// `picture_of` finds them; for a look playing clips, its clip's frame
+/// at that time, from the clips file `clips_of` gives by its ID; or the
+/// `placeholder` (the green slime, whole) when it has no picture, or its
+/// picture, piece, clips, clip or frame is missing. Every top-level entity but the player hops, its
 /// children with it (the test scene's crowd; drawn only, not part of the
 /// level). Each is sorted by where the entity at the top of its family
 /// stands, a child just in front of its parent.
-pub(crate) fn sprites(
+pub(crate) fn sprites<'a>(
     world: &World,
     time: f64,
     per_unit: f32,
     placeholder: PictureId,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
+    clips_of: impl Fn(&str) -> Option<&'a Clips>,
 ) -> Vec<(EntityId, Sprite)> {
     let numbers: HashMap<EntityId, u32> = world
         .iter()
@@ -126,8 +130,13 @@ pub(crate) fn sprites(
         let Some(look) = &entity.look else {
             continue;
         };
-        let (picture, part) =
-            picture_of(&look.picture, look.piece.as_deref()).unwrap_or((placeholder, None));
+        let found = match &look.clips {
+            None => picture_of(&look.picture, look.piece.as_deref()),
+            Some(playing) => clips_of(&playing.file)
+                .and_then(|clips| clips.shown(playing, time))
+                .and_then(|(picture, piece)| picture_of(picture, Some(piece))),
+        };
+        let (picture, part) = found.unwrap_or((placeholder, None));
         let Some(mut seen) = world.world_transform(id) else {
             continue;
         };

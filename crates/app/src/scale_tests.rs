@@ -49,9 +49,14 @@ fn world(units: usize, side: i32) -> World {
 /// One frame's drawing work: the sprites built, then sorted as the
 /// renderer sorts them before uploading.
 fn frame(world: &World) -> usize {
-    let mut sprites: Vec<Sprite> = scene::sprites(world, 1.0, 16.0, PictureId::nth(0), |_, _| {
-        Some((PictureId::nth(0), None))
-    })
+    let mut sprites: Vec<Sprite> = scene::sprites(
+        world,
+        1.0,
+        16.0,
+        PictureId::nth(0),
+        |_, _| Some((PictureId::nth(0), None)),
+        |_| None,
+    )
     .into_iter()
     .map(|(_, s)| s)
     .collect();

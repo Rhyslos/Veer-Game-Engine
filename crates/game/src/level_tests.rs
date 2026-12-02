@@ -214,3 +214,40 @@ fn the_old_test_slime_is_read_as_no_picture() {
     let (_, slime) = world.iter().next().unwrap();
     assert_eq!(slime.look.as_ref().unwrap().picture, NO_PICTURE);
 }
+
+#[test]
+fn a_look_s_clips_are_kept_but_not_when_they_started() {
+    use crate::clips::{Facing, Playing};
+    let mut world = World::default();
+    let id = world.spawn("Walker", Transform::at([0.0, 0.0]));
+    world.get_mut(id).unwrap().look = Some(Look {
+        clips: Some(Playing {
+            look: Some("Red".to_string()),
+            facing: Facing::Down,
+            started: 3.0,
+            ..Playing::new("01ABC", "Walk")
+        }),
+        ..Look::new(NO_PICTURE)
+    });
+    let text = write(&world);
+    assert!(text.contains("clip = \"Walk\""), "{text}");
+    let read_back = read(&text).unwrap();
+    let playing = read_back
+        .iter()
+        .next()
+        .unwrap()
+        .1
+        .look
+        .clone()
+        .unwrap()
+        .clips
+        .unwrap();
+    assert_eq!(
+        playing,
+        Playing {
+            look: Some("Red".to_string()),
+            facing: Facing::Down,
+            ..Playing::new("01ABC", "Walk")
+        }
+    );
+}
