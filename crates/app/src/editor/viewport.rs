@@ -59,13 +59,20 @@ impl Editor {
             area.min + egui::vec2(fit.offset[0], fit.offset[1]) / per_point,
             egui::vec2(fit.size[0], fit.size[1]) / per_point,
         );
-        self.camera.pixels_per_unit = self.pixels.per_unit;
+        // Zoomed out, the picture is drawn finer than the game's pixels,
+        // as fine as the screen shows it: things then get smaller rather
+        // than losing rows of their pixels. At 1× and closer it's drawn at
+        // the game's own resolution, exactly as the game looks.
+        let detail = detail(self.camera.zoom, fit.scale);
+        let [w, h] = self.pixels.resolution;
+        let size = [w * detail, h * detail];
+        self.camera.pixels_per_unit = self.pixels.per_unit * detail as f32;
         self.run(ui);
         let view = View {
             picture,
-            scale: (fit.scale / per_point).max(f32::EPSILON),
+            scale: (fit.scale / detail as f32 / per_point).max(f32::EPSILON),
             camera: self.seen_through(),
-            size: self.pixels.resolution,
+            size,
         };
         self.load_pictures(gpu);
         let slime = self.slime;
@@ -105,7 +112,7 @@ impl Editor {
             Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
             Scaling::Smooth => wgpu::FilterMode::Linear,
         };
-        self.prepare(gpu, self.pixels.resolution, filter);
+        self.prepare(gpu, size, filter);
         let Some(target) = &self.shown else {
             return;
         };
@@ -364,8 +371,7 @@ impl Editor {
         self.scrolled -= steps;
         let pointer = pointer.unwrap_or(view.picture.center());
         let at = (pointer - view.picture.min) / view.scale;
-        self.camera
-            .zoom_at(steps as i32, [at.x, at.y], self.pixels.resolution);
+        self.camera.zoom_at(steps as i32, [at.x, at.y], view.size);
     }
 
     /// The picked sprites' outlines, in the accent.
@@ -490,3 +496,19 @@ pub(super) fn game_time(seconds: f64) -> String {
     let tenths = (seconds.max(0.0) * 10.0) as u64;
     format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
 }
+
+/// How many times finer than the game's pixels the view is drawn: once at
+/// zoom 1 and closer, so it looks exactly as the game does; zoomed out, as
+/// many times as the screen shows each game pixel (`fit_scale`, whole), so
+/// a picture shrinks with its shape kept instead of losing pixels. Never
+/// more than 8 times, to bound the picture's size.
+pub(super) fn detail(zoom: f32, fit_scale: f32) -> u32 {
+    if zoom >= 1.0 || zoom.is_nan() || !fit_scale.is_finite() {
+        return 1;
+    }
+    (fit_scale.floor() as u32).clamp(1, 8)
+}
+
+#[cfg(test)]
+#[path = "viewport_tests.rs"]
+mod tests;
