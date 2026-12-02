@@ -6,4 +6,4 @@ A small game engine for making 2D games, written in Rust, with its own scripting
 
 Veer is built one small feature at a time. [PLAN.md](PLAN.md) says what it's for and the order of work, and [CLAUDE.md](CLAUDE.md) holds the rules for working on it.
 
-So far: the launcher, which keeps Veer up to date, and a viewport drawing many sprites (layers, depth, sorting by feet) at the game's own resolution, scaled pixel-perfect or smooth, with a camera that moves and zooms, a game clock that plays and pauses, and input as named actions from keys or a gamepad. Next: entities with parents and children.
+So far: the launcher, which keeps Veer up to date, and a viewport drawing many sprites (layers, depth, sorting by feet) at the game's own resolution, scaled pixel-perfect or smooth, with a camera that moves and zooms, a game clock that plays and pauses, input as named actions from keys or a gamepad, and entities with parents and children. Next: levels saved and opened as text.

@@ -60,3 +60,21 @@ fn the_golden_slime_jumps_and_lands_and_cant_jump_in_the_air() {
     assert_eq!(player.height, 0.0);
     assert_eq!(player.feet(), player.ground);
 }
+
+#[test]
+fn the_lime_slime_leans_into_its_walk_and_straightens_up() {
+    let mut devices = Devices::default();
+    let mut player = Player::default();
+    for _ in 0..30 {
+        player.tick(&frame_with(&["D"], &mut devices), 1.0 / 60.0);
+    }
+    assert!(
+        (player.lean + LEAN).abs() < 0.01,
+        "leaning right: {}",
+        player.lean
+    );
+    for _ in 0..60 {
+        player.tick(&frame_with(&[], &mut devices), 1.0 / 60.0);
+    }
+    assert!(player.lean.abs() < 0.001);
+}

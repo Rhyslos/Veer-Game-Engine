@@ -4,7 +4,8 @@
 //! drawn by the `render` crate into a picture the window shows, with a
 //! crowd of test sprites, the lower ones standing in front, hopping on
 //! the game's clock while it plays, and a lime one steered with the
-//! game's Move and Jump actions.
+//! game's Move and Jump actions, carrying a little one on its head that
+//! moves, leans and turns round with it.
 
 use crate::gamepad::Gamepads;
 use crate::ui::theme::{colour, size, text};
@@ -12,6 +13,7 @@ use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use game::Clock;
 use game::input::{Actions, Devices, Frame, PAD_BUTTONS};
+use game::world::{EntityId, Transform, World};
 use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Sprite, Target};
 
 /// The test sprite: a 16 by 16 pixel character.
@@ -47,8 +49,12 @@ pub(crate) struct Editor {
     devices: Devices,
     gamepads: Gamepads,
     actions: Actions,
-    /// The lime slime the game's actions steer: the last sprite.
+    /// The lime slime the game's actions steer.
     player: Player,
+    /// The game's entities: the lime slime and the little one riding it,
+    /// each with the sprite that shows it.
+    world: World,
+    shown_entities: Vec<(EntityId, usize)>,
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
@@ -74,11 +80,25 @@ impl Editor {
         let mut sprites = crowd(picture);
         let homes = sprites.iter().map(|sprite| sprite.position).collect();
         let player = Player::default();
-        sprites.push(Sprite {
-            tint: [1.0, 1.0, 0.4, 1.0],
-            ..Sprite::new(picture, player.ground)
-        });
-        Ok(Self {
+        let mut world = World::default();
+        let lime = world.spawn("Slime", Transform::at(player.ground));
+        let rider = world.spawn_child(
+            lime,
+            "Rider",
+            Transform {
+                scale: 0.5,
+                ..Transform::at([0.1, 0.75])
+            },
+        );
+        let mut shown_entities = Vec::new();
+        for entity in [lime, rider] {
+            shown_entities.push((entity, sprites.len()));
+            sprites.push(Sprite {
+                tint: [1.0, 1.0, 0.4, 1.0],
+                ..Sprite::new(picture, player.ground)
+            });
+        }
+        let mut editor = Self {
             renderer,
             homes,
             sprites,
@@ -87,11 +107,15 @@ impl Editor {
             gamepads: Gamepads::default(),
             actions: Actions::default(),
             player,
+            world,
+            shown_entities,
             camera: Camera::default(),
             pixels: PixelSettings::default(),
             scrolled: 0.0,
             shown: None,
-        })
+        };
+        editor.show_entities();
+        Ok(editor)
     }
 
     /// Draws the editor; what the person asked the window to do.
@@ -186,16 +210,42 @@ impl Editor {
             for (n, (sprite, home)) in self.sprites.iter_mut().zip(&self.homes).enumerate() {
                 sprite.position = [home[0], home[1] + hop(time, n as u32)];
             }
-            if let Some(lime) = self.sprites.last_mut() {
-                lime.position = self.player.feet();
-                lime.depth = -self.player.ground[1];
-                if let Some(way) = self.player.facing {
-                    lime.flip_x = way < 0.0;
-                }
-            }
+            self.show_entities();
         }
         if !self.clock.paused {
             ui.ctx().request_repaint();
+        }
+    }
+
+    /// Puts the lime slime where the player is, then each entity's sprite
+    /// where the world sees it: the little one rides along, leaning and
+    /// turning round with it.
+    fn show_entities(&mut self) {
+        let Some(&(lime, _)) = self.shown_entities.first() else {
+            return;
+        };
+        if let Some(entity) = self.world.get_mut(lime) {
+            entity.local = Transform {
+                position: self.player.feet(),
+                rotation: self.player.lean,
+                scale: 1.0,
+                flip_x: self.player.facing.is_some_and(|way| way < 0.0),
+            };
+        }
+        for (order, &(entity, index)) in self.shown_entities.iter().enumerate() {
+            let (Some(seen), Some(sprite)) = (
+                self.world.world_transform(entity),
+                self.sprites.get_mut(index),
+            ) else {
+                continue;
+            };
+            sprite.position = seen.position;
+            sprite.rotation = seen.rotation;
+            sprite.scale = seen.scale;
+            sprite.flip_x = seen.flip_x;
+            // Sorted by where the lime slime stands, each child just in
+            // front of its parent.
+            sprite.depth = -self.player.ground[1] + order as f32 * 0.001;
         }
     }
 
@@ -400,6 +450,8 @@ const WALK: f32 = 4.0;
 const JUMP: f32 = 7.0;
 /// How fast it falls back, in units a second, each second.
 const FALL: f32 = 28.0;
+/// How far it leans into its walk, in radians.
+const LEAN: f32 = 0.2;
 
 /// The lime slime: where it stands, and how high it is off the ground.
 #[derive(Debug, Clone, PartialEq)]
@@ -411,6 +463,8 @@ struct Player {
     rising: f32,
     /// Which way it last walked across: below 0 left, above 0 right.
     facing: Option<f32>,
+    /// How far it's leaning into its walk, in radians, anticlockwise.
+    lean: f32,
 }
 
 impl Default for Player {
@@ -420,6 +474,7 @@ impl Default for Player {
             height: 0.0,
             rising: 0.0,
             facing: None,
+            lean: 0.0,
         }
     }
 }
@@ -435,6 +490,9 @@ impl Player {
         if x != 0.0 {
             self.facing = Some(x);
         }
+        // Leans forward, the way it walks: clockwise going right.
+        let wanted = -x * LEAN;
+        self.lean += (wanted - self.lean) * (12.0 * dt).min(1.0);
         if frame.get("Jump").pressed && self.height == 0.0 {
             self.rising = JUMP;
         }

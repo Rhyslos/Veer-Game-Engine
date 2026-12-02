@@ -154,6 +154,44 @@ fn a_sprite_stands_on_its_feet_where_it_is_placed() {
 }
 
 #[test]
+fn a_turned_sprite_turns_about_its_feet() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    let red = [255, 0, 0, 255].repeat(4);
+    let picture = renderer.add_picture(&device, &queue, [2, 2], &red).unwrap();
+    let target = Target::new(&device, [8, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    // A quarter turn anticlockwise: standing up from 0, 0 it lies to the
+    // left of it instead, across the middle row.
+    let sprite = Sprite {
+        rotation: std::f32::consts::FRAC_PI_2,
+        ..Sprite::new(picture, [0.0, 0.0])
+    };
+    renderer.draw(
+        &device,
+        &queue,
+        &target,
+        &camera,
+        &[sprite],
+        [0.0, 0.0, 0.0, 1.0],
+    );
+    let pixels = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &pixels[((y * 8 + x) * 4) as usize..((y * 8 + x) * 4 + 3) as usize];
+    for (x, y) in [(2, 3), (3, 3), (2, 4), (3, 4)] {
+        assert_eq!(at(x, y), [255, 0, 0], "inside, at {x}, {y}");
+    }
+    for (x, y) in [(4, 2), (4, 3), (1, 3), (3, 2)] {
+        assert_eq!(at(x, y), [0, 0, 0], "outside, at {x}, {y}");
+    }
+}
+
+#[test]
 fn where_two_sprites_overlap_the_lower_one_shows() {
     let Some((device, queue)) = gpu() else {
         eprintln!("no GPU here: the drawing test didn't run");

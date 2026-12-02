@@ -12,14 +12,16 @@ struct Camera {
 @group(1) @binding(1) var picture_sampler: sampler;
 
 struct Instance {
-    // The quad's bottom-left corner in the world, in units.
-    @location(0) corner: vec2<f32>,
+    // Its feet (the quad's bottom middle) in the world, in units.
+    @location(0) feet: vec2<f32>,
     // Its width and height in the world, in units.
     @location(1) size: vec2<f32>,
+    // How it's turned about its feet: the cosine and sine of the angle.
+    @location(2) turn: vec2<f32>,
     // The picture's part: left, top, right, bottom, from 0 to 1.
-    @location(2) part: vec4<f32>,
+    @location(3) part: vec4<f32>,
     // Multiplied with each pixel: red, green, blue, see-through.
-    @location(3) tint: vec4<f32>,
+    @location(4) tint: vec4<f32>,
 };
 
 struct Out {
@@ -37,7 +39,12 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
         vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
     );
     let c = corners[index];
-    let world = sprite.corner + c * sprite.size;
+    let local = vec2(c.x - 0.5, c.y) * sprite.size;
+    let turned = vec2(
+        local.x * sprite.turn.x - local.y * sprite.turn.y,
+        local.x * sprite.turn.y + local.y * sprite.turn.x,
+    );
+    let world = sprite.feet + turned;
     var out: Out;
     out.position = vec4(world * camera.to_clip.xy + camera.to_clip.zw, 0.0, 1.0);
     // The picture's top is its first row, and the quad's top is c.y = 1.
