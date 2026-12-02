@@ -16,6 +16,9 @@ mod problems;
 mod properties;
 mod selection;
 mod tile_paint;
+mod unsaved;
+
+pub(crate) use unsaved::Leaving;
 mod viewport;
 
 use crate::gamepad::Gamepads;
@@ -119,6 +122,10 @@ pub(crate) struct Editor {
     play: play::PlayState,
     /// The project open, if one is: its folder is the Library's.
     project: Option<crate::project::Project>,
+    /// The question asked before changes would be lost.
+    unsaved: unsaved::Unsaved,
+    /// Whether to close the window this frame, closing having been agreed.
+    quit_now: bool,
     /// The problems found last, when, and the files' texts read for them.
     problems: Vec<problems::Problem>,
     problems_found: Option<std::time::Instant>,
@@ -193,6 +200,8 @@ impl Editor {
             painting: tile_paint::Painting::default(),
             play: play::PlayState::default(),
             project: None,
+            unsaved: unsaved::Unsaved::default(),
+            quit_now: false,
             problems: Vec::new(),
             problems_found: None,
             read_files: problems::ReadFiles::default(),
@@ -305,7 +314,9 @@ impl Editor {
                 }
             }
             (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
-            (Command::Save, Some(path)) => self.save(path.clone()),
+            (Command::Save, Some(path)) => {
+                self.save(path.clone());
+            }
             (Command::Save | Command::SaveAs, _) => {
                 let name = self
                     .path
@@ -318,22 +329,20 @@ impl Editor {
     }
 
     /// Saves the level to `path`, saying how it went.
-    fn save(&mut self, path: PathBuf) {
-        self.message = Some(match level_file::save(&path, &self.world) {
+    /// Whether it was saved.
+    fn save(&mut self, path: PathBuf) -> bool {
+        let saved = level_file::save(&path, &self.world);
+        self.message = Some(match &saved {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
+                self.history.mark_saved();
                 self.follow_folder(&path);
                 self.path = Some(path);
                 said
             }
             Err(why) => format!("Couldn't save {}: {why}", file_name(&path)),
         });
-    }
-
-    /// Opens the level at `path` (named when Veer was started), saying how
-    /// it went.
-    pub(crate) fn open_level(&mut self, path: PathBuf) {
-        self.open(path);
+        saved.is_ok()
     }
 
     /// Opens the level at `path`, saying how it went.
@@ -524,10 +533,18 @@ impl Editor {
             self.carry_out(command);
         }
         match self.file_window.chosen() {
-            Some((Purpose::Open, Some(path))) => self.open(path),
-            Some((Purpose::Save, Some(path))) => self.save(path),
+            Some((Purpose::Open, Some(path))) => self.leave(Leaving::Level(path)),
+            Some((Purpose::Save, Some(path))) => {
+                let saved = self.save(path);
+                self.saved_as(saved);
+            }
+            Some((Purpose::Save, None)) => self.saved_as(false),
             Some((Purpose::Folder, Some(path))) => self.show_folder(&path),
             _ => {}
+        }
+        self.unsaved_question(ui.ctx());
+        if std::mem::take(&mut self.quit_now) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
         asked
     }
@@ -721,14 +738,11 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Min)),
         );
         tabs.set_clip_rect(strip);
-        if frame::doc_tab(
-            &mut tabs,
-            Icon::LevelFile,
-            &self.level_name(),
-            !self.front_clips,
-        )
-        .clicked()
-        {
+        let mut name = self.level_name();
+        if self.has_unsaved() {
+            name.push_str(" •");
+        }
+        if frame::doc_tab(&mut tabs, Icon::LevelFile, &name, !self.front_clips).clicked() {
             self.front_clips = false;
         }
         if let Some(page) = &self.clips_page {

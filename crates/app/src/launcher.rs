@@ -4,7 +4,7 @@
 //! same window; its File tab comes back here.
 
 use crate::branding;
-use crate::editor::{Asked, Editor};
+use crate::editor::{Asked, Editor, Leaving};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, colour, size, text};
 use crate::ui::widgets;
@@ -110,6 +110,17 @@ impl eframe::App for Launcher {
         if let Some(opening) = self.to_open.take() {
             self.open(opening, frame);
         }
+        // Closing the window with changes not saved asks first.
+        if ui.ctx().input(|i| i.viewport().close_requested())
+            && let Some(editor) = &mut self.editor
+            && editor.has_unsaved()
+            && !editor.quit_agreed()
+        {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.in_editor = true;
+            editor.leave(Leaving::Quit);
+        }
         if self.projects.changed
             && let Some(storage) = frame.storage_mut()
         {
@@ -126,6 +137,7 @@ impl eframe::App for Launcher {
             {
                 self.in_editor = false;
             }
+            self.project_outcome();
             return;
         }
         let mut open = false;
@@ -239,30 +251,31 @@ impl Launcher {
             return;
         };
         match opening {
-            Opening::TestScene => {
-                if fresh {
-                    return;
-                }
-                editor.open_test_scene();
+            Opening::TestScene if fresh => {}
+            Opening::TestScene => editor.leave(Leaving::TestScene),
+            Opening::Level(level) => editor.leave(Leaving::Level(level)),
+            Opening::Project(path) => editor.leave(Leaving::Project(path)),
+        }
+        self.project_outcome();
+    }
+
+    /// How opening a project went (now, or once the question about unsaved
+    /// changes is answered): one opened is remembered first among the
+    /// recent ones, one that can't be is said on the page.
+    fn project_outcome(&mut self) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        match editor.take_project_opened() {
+            Some(Ok(root)) => {
+                self.projects.recent.opened(&root);
+                self.projects.changed = true;
             }
-            Opening::Level(level) => editor.open_level(level),
-            Opening::Project(path) => match editor.open_project(&path) {
-                Ok(_) => {
-                    let root = if path.file_name().is_some_and(|n| n == crate::project::FILE) {
-                        path.parent()
-                            .map(std::path::Path::to_path_buf)
-                            .unwrap_or(path)
-                    } else {
-                        path
-                    };
-                    self.projects.recent.opened(&root);
-                    self.projects.changed = true;
-                }
-                Err(why) => {
-                    self.problem = Some(format!("That project can't be opened: {why}."));
-                    self.in_editor = false;
-                }
-            },
+            Some(Err(why)) => {
+                self.problem = Some(format!("That project can't be opened: {why}."));
+                self.in_editor = false;
+            }
+            None => {}
         }
     }
 

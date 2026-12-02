@@ -181,3 +181,47 @@ mod random {
         }
     }
 }
+
+#[test]
+fn a_world_is_saved_until_a_step_and_again_when_it_s_undone() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    assert!(history.is_saved(), "a new world has nothing to save");
+    world.spawn("A", Transform::default());
+    history.commit(&world, "Add A");
+    assert!(!history.is_saved());
+    history.mark_saved();
+    assert!(history.is_saved());
+    world.spawn("B", Transform::default());
+    history.commit(&world, "Add B");
+    assert!(!history.is_saved());
+    history.undo(&mut world);
+    assert!(history.is_saved(), "back where it was saved");
+    history.undo(&mut world);
+    assert!(!history.is_saved(), "before where it was saved");
+    history.redo(&mut world);
+    assert!(history.is_saved());
+    // Something new after undoing: changed, even with as many steps.
+    history.undo(&mut world);
+    world.spawn("C", Transform::default());
+    history.commit(&world, "Add C");
+    assert!(!history.is_saved());
+}
+
+#[test]
+fn nothing_changed_is_no_step_and_a_folded_step_counts_as_a_change() {
+    let mut world = World::default();
+    let id = world.spawn("A", Transform::default());
+    let mut history = History::new(&world);
+    history.commit(&world, "Nothing");
+    assert!(history.is_saved());
+    world.get_mut(id).unwrap().local.position = [1.0, 0.0];
+    history.commit_slots(&world, "Walk", &[id.slot()]);
+    history.mark_saved();
+    world.get_mut(id).unwrap().local.position = [2.0, 0.0];
+    history.commit_slots(&world, "Walk", &[id.slot()]);
+    assert!(
+        !history.is_saved(),
+        "folded into the same step, but changed since saving"
+    );
+}
