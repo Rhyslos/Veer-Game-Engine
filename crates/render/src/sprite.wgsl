@@ -1,0 +1,59 @@
+// Sprites: each a picture's rectangle, drawn as a quad in the world.
+// Colours are written as they're stored (8-bit, sRGB-encoded), so the
+// picture shows exactly the pixels it was given.
+
+struct Camera {
+    // x and y scale, then x and y offset, from world units to -1..1.
+    to_clip: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> camera: Camera;
+@group(1) @binding(0) var picture: texture_2d<f32>;
+@group(1) @binding(1) var picture_sampler: sampler;
+
+struct Instance {
+    // The quad's bottom-left corner in the world, in units.
+    @location(0) corner: vec2<f32>,
+    // Its width and height in the world, in units.
+    @location(1) size: vec2<f32>,
+    // The picture's part: left, top, right, bottom, from 0 to 1.
+    @location(2) part: vec4<f32>,
+    // Multiplied with each pixel: red, green, blue, see-through.
+    @location(3) tint: vec4<f32>,
+};
+
+struct Out {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) tint: vec4<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
+    // Two triangles: 0 1 2, 2 1 3, over the corners
+    // 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right.
+    var corners = array<vec2<f32>, 6>(
+        vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),
+        vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
+    );
+    let c = corners[index];
+    let world = sprite.corner + c * sprite.size;
+    var out: Out;
+    out.position = vec4(world * camera.to_clip.xy + camera.to_clip.zw, 0.0, 1.0);
+    // The picture's top is its first row, and the quad's top is c.y = 1.
+    out.uv = vec2(
+        mix(sprite.part.x, sprite.part.z, c.x),
+        mix(sprite.part.w, sprite.part.y, c.y),
+    );
+    out.tint = sprite.tint;
+    return out;
+}
+
+@fragment
+fn fs_main(in: Out) -> @location(0) vec4<f32> {
+    let colour = textureSample(picture, picture_sampler, in.uv) * in.tint;
+    if colour.a <= 0.0 {
+        discard;
+    }
+    return colour;
+}

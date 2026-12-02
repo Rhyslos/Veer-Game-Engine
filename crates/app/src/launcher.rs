@@ -1,6 +1,7 @@
-//! The launcher: the window Veer opens on. For now it shows which build
-//! this is and keeps Veer up to date; projects come with the editor.
+//! The launcher: the window Veer opens on. It keeps Veer up to date and
+//! opens the editor; projects come later.
 
+use crate::editor::{Asked, Editor};
 use crate::updates::{State, Updates};
 use crate::{branding, theme, widgets};
 use eframe::egui::{self, Ui};
@@ -8,9 +9,16 @@ use eframe::egui::{self, Ui};
 /// The settings key the skipped build is kept under.
 const SKIPPED_BUILD_KEY: &str = "skipped_build";
 
-/// The launcher window.
+/// The launcher window, and the editor it opens in the same window.
 pub(crate) struct Launcher {
     updates: Updates,
+    /// The editor, once opened: kept while the launcher shows, so going
+    /// back to it is instant.
+    editor: Option<Editor>,
+    /// Whether the editor fills the window now.
+    in_editor: bool,
+    /// Why the editor couldn't open, if it couldn't.
+    problem: Option<String>,
 }
 
 impl Launcher {
@@ -26,7 +34,12 @@ impl Launcher {
             .flatten();
         let mut updates = Updates::new(crate::updates::this_copy(), skipped, pending);
         updates.check(&cc.egui_ctx, false);
-        Self { updates }
+        Self {
+            updates,
+            editor: None,
+            in_editor: false,
+            problem: None,
+        }
     }
 }
 
@@ -39,11 +52,23 @@ impl eframe::App for Launcher {
             eframe::set_value(storage, SKIPPED_BUILD_KEY, &skipped);
             storage.flush();
         }
+        if self.in_editor
+            && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
+        {
+            if editor.ui(ui, gpu) == Asked::Launcher {
+                self.in_editor = false;
+            }
+            return;
+        }
+        let mut open = false;
         egui::Panel::left("side")
             .exact_size(260.0)
             .resizable(false)
             .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(24))
-            .show(ui, side);
+            .show(ui, |ui| open = side(ui, self.problem.as_deref()));
+        if open {
+            self.open_editor(frame);
+        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -54,10 +79,17 @@ impl eframe::App for Launcher {
     }
 }
 
-/// The side panel: the program's name and its one page.
-fn side(ui: &mut Ui) {
+/// The side panel: the program's name, Open the editor, and the pages.
+/// Whether Open the editor was pressed.
+fn side(ui: &mut Ui, problem: Option<&str>) -> bool {
     widgets::strong(ui, branding::NAME, 22.0);
-    ui.add_space(28.0);
+    ui.add_space(20.0);
+    let open = widgets::primary(ui, "Open the editor").clicked();
+    if let Some(problem) = problem {
+        ui.add_space(8.0);
+        widgets::words(ui, problem, 13.0, theme::ERROR);
+    }
+    ui.add_space(20.0);
     let row = egui::Frame::new()
         .fill(theme::CARD)
         .corner_radius(egui::CornerRadius::same(theme::BUTTON_RADIUS))
@@ -66,9 +98,30 @@ fn side(ui: &mut Ui) {
         ui.set_width(ui.available_width());
         widgets::strong(ui, "Updates", 15.0);
     });
+    open
 }
 
 impl Launcher {
+    /// Opens the editor in this window, the first time making it on the
+    /// window's GPU.
+    fn open_editor(&mut self, frame: &eframe::Frame) {
+        if self.editor.is_none() {
+            let made = match frame.wgpu_render_state() {
+                Some(gpu) => Editor::new(gpu),
+                None => Err("the window has no GPU to draw with".to_string()),
+            };
+            match made {
+                Ok(editor) => self.editor = Some(editor),
+                Err(why) => {
+                    self.problem = Some(format!("The editor couldn't open: {why}."));
+                    return;
+                }
+            }
+        }
+        self.problem = None;
+        self.in_editor = true;
+    }
+
     fn page(&mut self, ui: &mut Ui) {
         ui.set_max_width(720.0);
         widgets::page_head(

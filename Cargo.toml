@@ -13,9 +13,18 @@ publish = false
 
 [workspace.dependencies]
 updater = { path = "crates/updater" }
+render = { path = "crates/render" }
 
-# The window and frame loop.
-eframe = { version = "0.36", features = ["persistence"] }
+# The window and frame loop, drawing with wgpu.
+eframe = { version = "0.36", features = ["persistence", "wgpu"] }
+# Must match the wgpu version eframe uses: the window and the renderer
+# share one GPU device.
+wgpu = "30.0"
+bytemuck = { version = "1.25", features = ["derive"] }
+# Reads pictures.
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Waits for the GPU in tests only.
+pollster = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"

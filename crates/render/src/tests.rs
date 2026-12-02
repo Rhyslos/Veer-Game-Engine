@@ -1,0 +1,152 @@
+use super::*;
+
+#[test]
+fn the_camera_puts_its_centre_in_the_middle() {
+    let camera = Camera {
+        centre: [3.0, -2.0],
+        pixels_per_unit: 16.0,
+        zoom: 1.0,
+    };
+    assert_eq!(camera.to_pixel([3.0, -2.0], [320, 180]), [160.0, 90.0]);
+    // One unit right and up is 16 pixels right and 16 up (y grows down
+    // in a picture).
+    assert_eq!(camera.to_pixel([4.0, -1.0], [320, 180]), [176.0, 74.0]);
+}
+
+#[test]
+fn zoom_makes_everything_bigger() {
+    let camera = Camera {
+        zoom: 2.0,
+        ..Camera::default()
+    };
+    assert_eq!(camera.to_pixel([1.0, 0.0], [100, 100]), [82.0, 50.0]);
+}
+
+#[test]
+fn the_clip_numbers_agree_with_pixels() {
+    let camera = Camera {
+        centre: [1.0, 1.0],
+        pixels_per_unit: 10.0,
+        zoom: 1.0,
+    };
+    let [sx, sy, ox, oy] = camera.to_clip([200, 100]);
+    // The centre lands on 0, 0; the right edge, 10 units over, on 1.
+    assert_eq!((1.0 * sx + ox, 1.0 * sy + oy), (0.0, 0.0));
+    assert_eq!(11.0 * sx + ox, 1.0);
+}
+
+#[test]
+fn layers_come_before_depth() {
+    let picture = PictureId(0);
+    let front_layer = Sprite {
+        layer: 1,
+        depth: -5.0,
+        ..Sprite::new(picture, [0.0, 0.0])
+    };
+    let deep = Sprite {
+        depth: 9.0,
+        ..Sprite::new(picture, [0.0, 0.0])
+    };
+    let shallow = Sprite::new(picture, [0.0, 0.0]);
+    let mut sprites = [front_layer, deep, shallow];
+    sprites.sort_by(Sprite::order);
+    assert_eq!(sprites, [shallow, deep, front_layer]);
+}
+
+/// A GPU, or none on a machine without one (the test then passes,
+/// saying so).
+fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
+    let instance = wgpu::Instance::default();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .ok()?;
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+}
+
+/// The pixels of `target`, as rows of red, green, blue and see-through.
+fn read(device: &wgpu::Device, queue: &wgpu::Queue, target: &Target) -> Vec<u8> {
+    let [w, h] = target.size();
+    let row = (w * 4).div_ceil(256) * 256;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(row * h),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        target.texture().as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(h),
+            },
+        },
+        wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let data = buffer.slice(..).get_mapped_range().unwrap();
+    (0..h)
+        .flat_map(|y| {
+            let start = (y * row) as usize;
+            data[start..start + (w * 4) as usize].to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn a_sprite_stands_on_its_feet_where_it_is_placed() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // A 2 by 2 red picture.
+    let red = [255, 0, 0, 255].repeat(4);
+    let picture = renderer.add_picture(&device, &queue, [2, 2], &red).unwrap();
+    // Eight pixels square, one pixel a unit, looking at 0, 0: the sprite's
+    // feet at 0, 0 put it in the four pixels just above the middle.
+    let target = Target::new(&device, [8, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let sprite = Sprite::new(picture, [0.0, 0.0]);
+    renderer.draw(
+        &device,
+        &queue,
+        &target,
+        &camera,
+        &[sprite],
+        [0.0, 0.0, 0.0, 1.0],
+    );
+    let pixels = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &pixels[((y * 8 + x) * 4) as usize..((y * 8 + x) * 4 + 3) as usize];
+    for (x, y) in [(3, 2), (4, 2), (3, 3), (4, 3)] {
+        assert_eq!(at(x, y), [255, 0, 0], "inside, at {x}, {y}");
+    }
+    for (x, y) in [(2, 3), (5, 3), (3, 4), (4, 1)] {
+        assert_eq!(at(x, y), [0, 0, 0], "outside, at {x}, {y}");
+    }
+}
+
+#[test]
+fn a_picture_of_the_wrong_size_is_refused() {
+    let Some((device, queue)) = gpu() else {
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    assert_eq!(
+        renderer.add_picture(&device, &queue, [2, 2], &[0; 15]),
+        None
+    );
+    assert_eq!(renderer.add_picture(&device, &queue, [0, 2], &[]), None);
+}
