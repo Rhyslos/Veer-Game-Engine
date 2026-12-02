@@ -228,3 +228,30 @@ proptest! {
         prop_assert_eq!(read_number(&typed), Some(n));
     }
 }
+
+#[test]
+fn a_number_sits_at_the_left_and_the_whole_box_drags_it() {
+    let mut window = Window::new();
+    let mut value = 10.0_f64;
+    let rect = Cell::new(Rect::NOTHING);
+    let number = Number::whole(0.0, 100.0);
+    let mut draw = |ui: &mut Ui| {
+        rect.set(number_box(ui, "Count", &mut value, &number, 160.0).rect);
+    };
+    window.frame(vec![], &mut draw);
+    // Grab the box near its right end, far from the number, and drag
+    // slowly: small moves add up to whole steps.
+    let at = rect.get().right_center() - vec2(8.0, 0.0);
+    window.frame(press(at), &mut draw);
+    for n in 1..=40 {
+        window.frame(
+            vec![Event::PointerMoved(at + vec2(n as f32, 0.0))],
+            &mut draw,
+        );
+    }
+    window.frame(release(at + vec2(40.0, 0.0)), &mut draw);
+    // 40 points at a quarter a point, less the few points a drag needs
+    // before it counts as one.
+    assert!((17.0..=20.0).contains(&value), "{value}");
+    assert_eq!(value.fract(), 0.0, "whole steps");
+}

@@ -126,7 +126,7 @@ pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
     let widest = width_of(ui, label, text::menu_item())
         + 2.0 * size::MENU_ROW_PAD
         + size::MENU_AFTER_W
-        + width_of(ui, after, text::menu_item());
+        + width_of(ui, after, text::mono());
     let width = ui.available_width().max(widest);
     let (rect, response) = ui.allocate_exact_size(vec2(width, size::MENU_ROW_H), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
@@ -151,14 +151,7 @@ pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
             } else {
                 colour::TEXT_FAINT
             };
-            words(
-                ui,
-                room,
-                Align2::RIGHT_CENTER,
-                after,
-                text::menu_item(),
-                quiet,
-            );
+            words(ui, room, Align2::RIGHT_CENTER, after, text::mono(), quiet);
         }
     }
     response

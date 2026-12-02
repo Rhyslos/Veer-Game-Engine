@@ -199,7 +199,7 @@ impl Editor {
         widgets::label(
             &mut place,
             &game_time(self.clock.time()),
-            text::segment(),
+            text::mono(),
             colour::TEXT_META,
         );
     }
@@ -410,7 +410,7 @@ impl Editor {
         );
         place.add_space(2.0 * size::GAP);
         let zoom = format!("{}×", self.camera.zoom);
-        widgets::label(&mut place, &zoom, text::segment(), colour::TEXT_META);
+        widgets::label(&mut place, &zoom, text::mono(), colour::TEXT_META);
     }
 
     /// The game's picture, made again when its size changes, and its
