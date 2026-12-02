@@ -437,7 +437,7 @@ fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
         text.contains("export state Action = [Jump, Move];"),
         "{text}"
     );
-    assert!(!library(&["Not a name".to_string()]).contains("Action"));
+    assert!(library(&["Not a name".to_string()]).contains("export state Action = [NoActionsYet];"));
     let source = "import Input, Action from \"game\";\nbool b: Input.isHeld(Action.Jumpp);\nend\n";
     let error = Bridge::veer(source, "test.vr", 1, &action_names()).unwrap_err();
     assert!(
@@ -462,4 +462,36 @@ fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
     bridge.put_on(hero, "Score");
     let error = bridge.tick(&mut world, &Frame::default(), 1).unwrap_err();
     assert!(error.0.contains("`Score` is one of a kind"), "{error}");
+}
+
+#[test]
+fn actions_veer_can_t_use_are_left_out_and_said_so_and_input_is_always_there() {
+    for words in [
+        &["end", "Jump"][..],
+        &["is"],
+        &["wait", "Move"],
+        &["Not a name"],
+        &[],
+    ] {
+        let actions: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        let source = "import Input, Action from \"game\";\nprint(\"ready\");\nend\n";
+        let mut bridge = Bridge::veer(source, "test.vr", 1, &actions)
+            .unwrap_or_else(|e| panic!("{actions:?}: {e}"));
+        let printed = bridge.take_printed();
+        assert_eq!(
+            printed.last().map(String::as_str),
+            Some("ready"),
+            "{actions:?}"
+        );
+        for word in words.iter().filter(|w| !usable_action(w)) {
+            assert!(
+                printed
+                    .iter()
+                    .any(|line| line.contains(&format!("`{word}` is left out"))),
+                "{actions:?}: {printed:?}"
+            );
+        }
+    }
+    assert!(usable_action("Jump") && usable_action("move_left"));
+    assert!(!usable_action("end") && !usable_action("2Jump") && !usable_action(""));
 }

@@ -202,3 +202,10 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 4. **Modules are put on their entities at the start of the first tick,** before game code runs, so `init` can already use `entity`.
 5. **An entity's parts are read from the engine each time they're used,** and written back at once, so a player moved by hand while playing keeps where it was put. Turns are degrees in Veer and radians in the engine, turned at the bridge; the Veer scene moves the player exactly as the Luau one did, tick by tick.
 6. **Mistakes in game code name the file they're in** (`scene.vr, line 12: …`, or `game.vr` for the library).
+
+## Action names Veer can't use (after step 24)
+
+1. **An action Veer can't use as a name is left out of `Action`, not a mistake that stops all game code;** a note names it before the program runs. Veer's own translator decides what's usable, so the engine keeps no word list that could fall behind. *Alternatives:* stop game code until it's renamed.
+2. **The note is kept with what game code prints,** which the editor doesn't show yet; today's actions are the engine's own (Move, Jump), so it can't happen until actions can be named. When they can, Problems should flag such a name.
+3. **A game with no usable actions still has `Action` and `Input`,** with one stand-in option, `NoActionsYet`, so `import Input, Action from "game";` always works.
+
