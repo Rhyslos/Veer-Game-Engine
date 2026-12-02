@@ -292,6 +292,19 @@ fn change_entity(
     })
 }
 
+/// `numbers`, if each is a real number: game code that hands the engine
+/// 0/0 or an endless number is told so, by the call's name, rather than
+/// leaving a level that can't be drawn or opened again.
+fn real<const N: usize>(call: &str, numbers: [f64; N]) -> mlua::Result<[f64; N]> {
+    if numbers.iter().all(|n| n.is_finite()) {
+        Ok(numbers)
+    } else {
+        Err(mlua::Error::runtime(format!(
+            "{call} was given something that isn't a number (0/0 or endless)"
+        )))
+    }
+}
+
 /// The `engine` table: each of [`CALLS`], made.
 fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     let engine = lua.create_table()?;
@@ -345,18 +358,21 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         })
     });
     call!("set_position", |lua, (id, x, y): (f64, f64, f64)| {
+        let [x, y] = real("set_position", [x, y])?;
         change_entity(lua, id, |e| e.local.position = [x as f32, y as f32])
     });
     call!("rotation", |lua, id: f64| {
         on_entity(lua, id, |e| f64::from(e.local.rotation))
     });
     call!("set_rotation", |lua, (id, turn): (f64, f64)| {
+        let [turn] = real("set_rotation", [turn])?;
         change_entity(lua, id, |e| e.local.rotation = turn as f32)
     });
     call!("scale", |lua, id: f64| {
         on_entity(lua, id, |e| f64::from(e.local.scale))
     });
     call!("set_scale", |lua, (id, scale): (f64, f64)| {
+        let [scale] = real("set_scale", [scale])?;
         change_entity(lua, id, |e| {
             e.local.scale = (scale as f32).clamp(0.01, 100.0)
         })
@@ -389,9 +405,9 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         f64,
         Option<f64>
     )| {
+        let [r, g, b, a] = real("set_tint", [r, g, b, a.unwrap_or(1.0)])?;
         change_entity(lua, id, |e| {
             if let Some(look) = &mut e.look {
-                let a = a.unwrap_or(1.0);
                 look.tint = [r, g, b, a].map(|n| (n as f32).clamp(0.0, 1.0));
             }
         })

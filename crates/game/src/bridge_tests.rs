@@ -252,3 +252,25 @@ fn a_loop_that_never_ends_is_stopped() {
     assert!(error.0.contains("longer than a second"), "{error}");
     assert_eq!(world.len(), 1);
 }
+
+#[test]
+fn numbers_that_aren_t_real_are_refused_by_the_call_s_name() {
+    for (call, args) in [
+        ("set_position", "a, 0/0, 0"),
+        ("set_position", "a, 0, math.huge"),
+        ("set_rotation", "a, 0/0"),
+        ("set_scale", "a, -math.huge"),
+        ("set_tint", "a, 1, 1, 0/0"),
+        ("set_tint", "a, 1, 1, 1, 0/0"),
+    ] {
+        let mut world = world_with(&["A"]);
+        let source =
+            format!("function tick() local a = engine.find('A') engine.{call}({args}) end");
+        let error = run(&source, &mut world, 1).unwrap_err();
+        assert!(error.0.contains(call), "{call}({args}): {error}");
+        let a = world.iter().next().unwrap().1;
+        assert_eq!(a.local, Transform::at([0.0, 0.0]), "{call}({args})");
+        assert_eq!(a.look.as_ref().unwrap().tint, Look::new("slime").tint);
+        assert!(crate::level::read(&crate::level::write(&world)).is_ok());
+    }
+}
