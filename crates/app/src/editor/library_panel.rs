@@ -31,6 +31,8 @@ const THUMBNAIL: u32 = 96;
 pub(super) struct Dragged {
     pub(super) id: AssetId,
     pub(super) name: String,
+    /// What's dragged: a picture or a tile map.
+    pub(super) kind: Kind,
 }
 
 /// What the Library remembers between frames.
@@ -257,7 +259,7 @@ impl Editor {
                 }
                 Kind::Picture => self.start_cutting(ui.ctx(), &entry),
                 Kind::Clips => self.open_clips(&entry.path),
-                Kind::Project | Kind::Other => {}
+                Kind::TileMap | Kind::Project | Kind::Other => {}
             }
         }
     }
@@ -306,6 +308,7 @@ impl Editor {
                     Kind::Folder => Icon::Library,
                     Kind::Level => Icon::LevelFile,
                     Kind::Clips => Icon::Clips,
+                    Kind::TileMap => Icon::TileMap,
                     Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
                 };
@@ -384,7 +387,7 @@ impl Editor {
         if response.double_clicked() {
             outcome = TileOutcome::Open;
         }
-        if entry.kind == Kind::Picture
+        if matches!(entry.kind, Kind::Picture | Kind::TileMap)
             && response.drag_started_by(egui::PointerButton::Primary)
             && let Some(id) = &entry.id
         {
@@ -393,6 +396,7 @@ impl Editor {
                 Dragged {
                     id: id.clone(),
                     name: entry.stem().to_string(),
+                    kind: entry.kind,
                 },
             );
         }
@@ -404,6 +408,7 @@ impl Editor {
                 Kind::Level => Some("Open the level"),
                 Kind::Picture => Some("Cut into pieces…"),
                 Kind::Clips => Some("Open the clips"),
+                Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Project | Kind::Other => None,
             };
             if let Some(open) = open
@@ -474,6 +479,12 @@ impl Editor {
     }
 
     /// The file picked in the Library, by its place there.
+    /// The folder the Library is showing, with `/` between folders; empty
+    /// for the top.
+    pub(super) fn library_folder(&self) -> &str {
+        &self.library_panel.folder
+    }
+
     pub(super) fn library_picked(&self) -> Option<&str> {
         self.library_panel.picked.as_deref()
     }
@@ -536,6 +547,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Picture => colour::KIND_PICTURE,
         Kind::Level => colour::KIND_LEVEL,
         Kind::Clips => colour::KIND_CLIPS,
+        Kind::TileMap => colour::KIND_TILE_MAP,
         Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,
     }

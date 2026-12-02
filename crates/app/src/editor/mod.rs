@@ -15,6 +15,7 @@ mod play;
 mod problems;
 mod properties;
 mod selection;
+mod tile_files;
 mod tile_paint;
 mod unsaved;
 
@@ -331,7 +332,9 @@ impl Editor {
     /// Saves the level to `path`, saying how it went.
     /// Whether it was saved.
     fn save(&mut self, path: PathBuf) -> bool {
-        let saved = level_file::save(&path, &self.world);
+        let saved = self
+            .write_tile_maps()
+            .and_then(|world| level_file::save(&path, &world));
         self.message = Some(match &saved {
             Ok(()) => {
                 let said = format!("Saved {}", file_name(&path));
@@ -348,10 +351,11 @@ impl Editor {
     /// Opens the level at `path`, saying how it went.
     fn open(&mut self, path: PathBuf) {
         self.message = Some(match level_file::read(&path) {
-            Ok(world) => {
+            Ok(mut world) => {
+                self.follow_folder(&path);
+                self.read_tile_maps(&mut world);
                 self.show_level(world);
                 let said = format!("Opened {}", file_name(&path));
-                self.follow_folder(&path);
                 self.path = Some(path);
                 said
             }

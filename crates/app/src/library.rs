@@ -88,6 +88,8 @@ pub(crate) enum Kind {
     Level,
     /// A sprite's clips (`.vclips`).
     Clips,
+    /// A tile map (`.vmap`).
+    TileMap,
     /// The project's own file (`.vge`).
     Project,
     /// Anything else: listed, but without an ID.
@@ -104,6 +106,7 @@ impl Kind {
         match extension.as_str() {
             "png" => Self::Picture,
             e if e == game::clips::EXTENSION => Self::Clips,
+            e if e == game::tiles::EXTENSION => Self::TileMap,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             _ => Self::Other,
@@ -112,7 +115,10 @@ impl Kind {
 
     /// Whether files of this kind have IDs.
     pub(crate) fn has_id(self) -> bool {
-        matches!(self, Self::Picture | Self::Level | Self::Clips)
+        matches!(
+            self,
+            Self::Picture | Self::Level | Self::Clips | Self::TileMap
+        )
     }
 
     /// The kind as a word, under a tile.
@@ -122,6 +128,7 @@ impl Kind {
             Self::Picture => "Picture",
             Self::Level => "Level",
             Self::Clips => "Clips",
+            Self::TileMap => "Tile map",
             Self::Project => "Project",
             Self::Other => "File",
         }

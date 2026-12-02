@@ -5,8 +5,8 @@
 - **Step 16, IDs in sidecars:** kept.
 - **Step 17, pieces in the picture's sidecar:** kept. Cutting never changes the picture; it only marks out rectangles.
 - **Step 18, clips in a file of their own:** to think about.
-- **Step 19, tile maps inside levels:** change: tile maps become files of their own, so several levels can use one.
-- **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`. Done, all but `.vmap`, which comes with tile map files.
+- **Step 19, tile maps inside levels:** change: tile maps become files of their own, so several levels can use one. Done; the choices it took are under "Tile map files" below.
+- **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`. Done.
 - **Step 16, unsaved changes:** Veer always warns before changes are lost. Done.
 - **Step 21, while playing:** changes made while playing are kept in a review list, each kept or thrown away on its own; throwing one away can be undone; picking one in the list lights it up in the game.
 
@@ -137,3 +137,13 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 5. **The Library shows the whole project's folder.** Levels saved or opened inside it keep the project; a level opened from outside leaves it, and the Library shows that level's folder.
 6. **Test scene stays on the launcher**, opening the editor on the test scene without a project, for trying things.
 7. **File › Back to the launcher is now File › Projects…** (it goes to the launcher's Projects page).
+
+## Tile map files (after stage B)
+
+1. **A tile map's file is made when the map is added**, named after it (`Tile map.vmap`, then `Tile map 2.vmap`), in the folder the Library is showing. *Why:* the level names the file by its ID, so the ID must exist before anything is saved, and the folder in front is where you're looking. *Alternatives:* make it on the first save; always beside the level; ask where.
+2. **Placing a map again is dragging its `.vmap` from the Library into the view**, as pictures are placed. The new entity shows the same cells; painting either changes both, and the file, when the level is saved. *Alternatives:* a list of the project's maps under Create › Tile map.
+3. **A map's cells are written to its file when its level is saved**, not as they're painted, so Undo, the unsaved-changes question and Don't save cover maps too. *Alternatives:* write the file at once (then Don't save can't take paint back).
+4. **A map whose file has gone is kept inside the level when saved**, so nothing painted is lost, and Problems says the file is missing. A level whose map file is missing or damaged still opens, with the map empty. *Alternatives:* refuse to save; make the file again.
+5. **A map file changed outside Veer is read when a level using it opens**, not while it's open. *Alternatives:* follow it live, as the open clips file is.
+6. **A map without a file is still read and written inside its level**, for levels that have no Library around them. Veer itself always makes the file.
+
