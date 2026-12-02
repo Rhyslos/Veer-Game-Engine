@@ -406,7 +406,7 @@ impl Editor {
             let open = match entry.kind {
                 Kind::Folder => Some("Open the folder"),
                 Kind::Level => Some("Open the level"),
-                Kind::Picture => Some("Cut into pieces…"),
+                Kind::Picture => Some("Atlas…"),
                 Kind::Clips => Some("Open the clips"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Project | Kind::Other => None,

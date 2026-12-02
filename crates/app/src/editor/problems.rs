@@ -124,7 +124,7 @@ pub(crate) fn in_level(
                     problem(
                         Weight::Error,
                         format!(
-                            "{}'s tiles' picture, {}, isn't cut into pieces",
+                            "{}'s tiles' picture, {}, isn't an atlas",
                             entity.name,
                             picture.name()
                         ),
@@ -255,7 +255,7 @@ fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
                     found.push((
                         Weight::Warning,
                         format!(
-                            "The look {}'s picture, {}, isn't cut the same way",
+                            "The look {}'s picture, {}, doesn't have the same atlas pieces",
                             look.name,
                             other.name()
                         ),

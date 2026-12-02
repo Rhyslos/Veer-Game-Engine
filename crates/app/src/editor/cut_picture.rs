@@ -45,7 +45,7 @@ impl Editor {
         let picture = match read_picture(&library.full_path(entry)) {
             Ok(picture) => picture,
             Err(why) => {
-                self.message = Some(format!("Couldn't cut {}: {why}", entry.name()));
+                self.message = Some(format!("Couldn't open {}'s atlas: {why}", entry.name()));
                 return;
             }
         };
@@ -85,10 +85,10 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width(size::DIALOG_W);
                 ui.spacing_mut().item_spacing.y = size::GAP;
-                widgets::label(ui, &format!("Cut {} into pieces", cutting.stem), text::card_name(), colour::TEXT_EMPHASIS);
+                widgets::label(ui, &format!("Atlas: {}", cutting.stem), text::card_name(), colour::TEXT_EMPHASIS);
                 widgets::sentence(
                     ui,
-                    "Set the grid over the picture: each cell is a piece, named after the picture in reading order. A look can then show one piece.",
+                    "Mark out the picture's pieces with a grid: each cell is a piece, named after the picture in reading order. A look can then show one piece. The picture itself is never changed.",
                 );
                 let (board, _) = ui.allocate_exact_size(vec2(size::DIALOG_W, size::CUT_BOARD_H), egui::Sense::hover());
                 draw_board(ui, board, cutting, &pieces);
@@ -116,15 +116,15 @@ impl Editor {
                 });
                 ui.add_space(size::GAP);
                 ui.horizontal(|ui| {
-                    if widgets::plain(ui, "Not cut").on_hover_text("Show the picture whole again").clicked() {
+                    if widgets::plain(ui, "No atlas").on_hover_text("Forget the pieces: the picture is shown whole again").clicked() {
                         asked = Asked::Uncut;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
                         let cut = match pieces.len() {
-                            0 => "Cut".to_string(),
-                            1 => "Cut into 1 piece".to_string(),
-                            n => format!("Cut into {n} pieces"),
+                            0 => "Keep".to_string(),
+                            1 => "Keep 1 piece".to_string(),
+                            n => format!("Keep {n} pieces"),
                         };
                         let can = !pieces.is_empty() && pieces.len() <= MOST_PIECES;
                         if ui.add_enabled_ui(can, |ui| widgets::primary(ui, &cut)).inner.clicked() {
@@ -154,9 +154,9 @@ impl Editor {
                 let count = pieces.len();
                 if let Some(library) = &mut self.library {
                     self.message = Some(match library.set_cut(&path, grid, pieces) {
-                        Ok(()) if cut => format!("Cut {stem} into {count} pieces"),
-                        Ok(()) => format!("{stem} is whole again"),
-                        Err(why) => format!("Couldn't cut {stem}: {why}"),
+                        Ok(()) if cut => format!("{stem} is an atlas of {count} pieces"),
+                        Ok(()) => format!("{stem} is no longer an atlas"),
+                        Err(why) => format!("Couldn't keep {stem}'s atlas: {why}"),
                     });
                 }
                 self.cutting = None;
