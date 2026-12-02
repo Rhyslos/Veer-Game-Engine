@@ -35,9 +35,9 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 
 ## What will need work
 
-Most of these don't matter at today's sizes. Each says when it's done.
+None of these hold up making a game today. Each says when it's likely to matter; it's fixed then, when a game needs it, not before.
 
-1. **Every tile cell is turned into a sprite every frame, on screen or not.** A 300 × 300 map takes almost a whole frame. *Fix next:* only the chunks in view are drawn, and each chunk's sprites are kept until it changes. This one matters now: the farming game's map is big.
+1. **Every tile cell is turned into a sprite every frame, on screen or not.** A 300 × 300 map takes almost a whole frame. A 100 × 100 map, more typical, takes about a tenth of that. *When it matters:* when a game's map is big enough to feel it; the fix is to draw only the chunks in view, which chunked tile maps already allow.
 2. **Everything is sorted and sent to the graphics card every frame.** Fine at thousands, not at a big world's hundreds of thousands. *Fixed with 1:* only what's in view is sorted and sent.
 3. **The thing under the mouse is found by trying every entity.** Fine in the editor at today's sizes. *With the colliders (step 27):* a grid of what's where, shared by picking, colliders, rays and "what's near".
 4. **The Level list is drawn whole every frame.** *Before levels hold thousands of entities:* only the rows in view.
