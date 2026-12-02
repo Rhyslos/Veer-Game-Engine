@@ -40,6 +40,7 @@ module Gun {
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
+- **An action's name must be one Veer can use:** letters, digits and `_`, starting with a letter, and not one of Veer's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
 
 ## Ticks
 

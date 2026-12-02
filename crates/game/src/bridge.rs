@@ -138,50 +138,60 @@ pub const LIBRARY: &str = "game";
 /// The engine's side of game code's library, in Luau (see `host.luau`).
 const HOST: &str = include_str!("host.luau");
 
+/// An option standing in for the game's actions when it has none Veer can
+/// use, so `Action` and `Input` are always there to import.
+const NO_ACTIONS: &str = "NoActionsYet";
+
+/// Whether `name` can be one of `Action`'s options in Veer: a name, and
+/// not one of Veer's own words. Veer's translator decides, so the engine
+/// never keeps a list of its own that could fall behind.
+pub fn usable_action(name: &str) -> bool {
+    let mut letters = name.chars();
+    letters.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && letters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && veer::translate(&format!("state Action = [{name}];\nend\n")).is_ok()
+}
+
 /// Game code's library, `game.vr`, for a game with these `actions`: an
 /// entity's parts, the game's actions as a state, and `Input`. Its
 /// methods are stand-ins for running outside the engine; the engine's own
-/// take their place (`host.luau`). Actions whose names aren't names in
-/// Veer are left out.
+/// take their place (`host.luau`). Actions Veer can't use as names
+/// ([`usable_action`]) are left out; `Action` and `Input` are there even
+/// when none is left.
 pub fn library(actions: &[String]) -> String {
-    let names: Vec<&str> = actions
+    let mut names: Vec<&str> = actions
         .iter()
         .map(String::as_str)
-        .filter(|a| {
-            let mut letters = a.chars();
-            letters.next().is_some_and(|c| c.is_ascii_alphabetic())
-                && letters.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        })
+        .filter(|a| usable_action(a))
         .collect();
-    let mut text = String::from(
+    if names.is_empty() {
+        names.push(NO_ACTIONS);
+    }
+    format!(
         "-- Game code's library, made by the engine (docs/game-code.md).\n\
          \n\
          -- The entity a module is put on: every module's `entity`.\n\
-         export module Entity {\n\
-         \x20   has {\n\
+         export module Entity {{\n\
+         \x20   has {{\n\
          \x20       Vector2 position: [0, 0];\n\
          \x20       float turn: 0;\n\
          \x20       float size: 1;\n\
          \x20       bool mirrored: false;\n\
-         \x20   }\n\
-         }\n",
-    );
-    if !names.is_empty() {
-        text.push_str(&format!(
-            "\n-- The game's actions, as named in the editor.\n\
-             export state Action = [{}];\n\
-             \n\
-             export module Input {{\n\
-             \x20   method bool isPressed(Action action) {{ return false; }}\n\
-             \x20   method bool isHeld(Action action) {{ return false; }}\n\
-             \x20   method bool isReleased(Action action) {{ return false; }}\n\
-             \x20   method Vector2 axis(Action action) {{ return [0, 0]; }}\n\
-             }}\n",
-            names.join(", ")
-        ));
-    }
-    text.push_str("end\n");
-    text
+         \x20   }}\n\
+         }}\n\
+         \n\
+         -- The game's actions, as named in the editor.\n\
+         export state Action = [{}];\n\
+         \n\
+         export module Input {{\n\
+         \x20   method bool isPressed(Action action) {{ return false; }}\n\
+         \x20   method bool isHeld(Action action) {{ return false; }}\n\
+         \x20   method bool isReleased(Action action) {{ return false; }}\n\
+         \x20   method Vector2 axis(Action action) {{ return [0, 0]; }}\n\
+         }}\n\
+         end\n",
+        names.join(", ")
+    )
 }
 
 /// Veer's side of the bridge, for game code written in Veer.
@@ -242,6 +252,7 @@ impl Bridge {
     ) -> Result<Self, ScriptError> {
         let mut files = veer::project::InMemory::default();
         files.files.insert(LIBRARY.to_string(), library(actions));
+        let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = veer::project::Host {
             library: LIBRARY.to_string(),
             fields: vec![("entity".to_string(), "Entity".to_string())],
@@ -262,6 +273,13 @@ impl Bridge {
             )
         })?;
         let mut bridge = Self::ready(seed)?;
+        for action in left_out {
+            bridge.printed.borrow_mut().push_str(&format!(
+                "The action `{action}` is left out of game code: Veer can't use it as a name \
+                 (it has a space or sign in it, or is one of Veer's own words). Rename it to \
+                 use it.\n"
+            ));
+        }
         let helpers: mlua::Table = bridge.timed(|lua| {
             let printed = Rc::clone(&bridge.printed);
             let write = lua.create_function(move |_, text: String| {
