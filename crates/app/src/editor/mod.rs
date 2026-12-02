@@ -107,6 +107,8 @@ pub(crate) struct Editor {
     selection: selection::Selection,
     /// What a click in the view would pick, while the mouse rests on it.
     hovered: Option<EntityId>,
+    /// Every sprite's outline in the world as last drawn, for framing.
+    shapes: Vec<(EntityId, selection::Quad)>,
     /// A drag with the left button in the view, while one is going on.
     dragging: Option<Drag>,
     /// What the Level slot remembers: folded families, a rename.
@@ -200,6 +202,7 @@ impl Editor {
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
+            shapes: Vec::new(),
             dragging: None,
             level: level_panel::LevelPanel::default(),
             pending: properties::Pending::default(),
@@ -491,21 +494,22 @@ impl Editor {
     }
 
     /// Centres the camera on what's picked.
+    /// Centres the view on what's picked, at the closest zoom step that
+    /// shows all of it.
     fn frame_selection(&mut self) {
-        let places: Vec<[f32; 2]> = self
-            .selection
-            .ids()
-            .iter()
-            .filter_map(|id| Some(self.world.world_transform(*id)?.position))
-            .collect();
-        if places.is_empty() {
-            return;
+        let mut points: Vec<[f32; 2]> = Vec::new();
+        for id in self.selection.ids() {
+            match self.shapes.iter().find(|(shape, _)| shape == id) {
+                Some((_, quad)) => points.extend(quad),
+                // Nothing drawn for it (no look): its place alone.
+                None => points.extend(self.world.world_transform(*id).map(|t| t.position)),
+            }
         }
-        let n = places.len() as f32;
-        let sum = places
-            .iter()
-            .fold([0.0, 0.0], |acc, p| [acc[0] + p[0], acc[1] + p[1]]);
-        self.camera.centre = [sum[0] / n, sum[1] / n];
+        if let Some((centre, zoom)) = framing(&points, self.pixels.per_unit, self.pixels.resolution)
+        {
+            self.camera.centre = centre;
+            self.camera.zoom = zoom;
+        }
     }
 
     /// The level's name: its file's, or the test scene's.
@@ -972,6 +976,38 @@ fn hint(what: &str, next: Option<&str>, key: &str) -> String {
         Some(step) => format!("{what}: {step} ({key})"),
         None => format!("Nothing to {} ({key})", what.to_lowercase()),
     }
+}
+
+/// How much of the view what's framed may take, each way.
+const FRAMED_SHARE: f32 = 0.6;
+
+/// The middle of `points`, and the closest zoom step at which they fit in
+/// [`FRAMED_SHARE`] of a picture `resolution` pixels at `per_unit` pixels
+/// a unit; none for no points.
+pub(super) fn framing(
+    points: &[[f32; 2]],
+    per_unit: f32,
+    resolution: [u32; 2],
+) -> Option<([f32; 2], f32)> {
+    let first = *points.first()?;
+    let (least, most) = points.iter().fold((first, first), |(l, m), p| {
+        (
+            [l[0].min(p[0]), l[1].min(p[1])],
+            [m[0].max(p[0]), m[1].max(p[1])],
+        )
+    });
+    let centre = [(least[0] + most[0]) / 2.0, (least[1] + most[1]) / 2.0];
+    let size = [most[0] - least[0], most[1] - least[1]];
+    let fits = |zoom: f32| {
+        (0..2).all(|n| size[n] * per_unit * zoom <= resolution[n] as f32 * FRAMED_SHARE)
+    };
+    let zoom = render::ZOOMS
+        .iter()
+        .rev()
+        .copied()
+        .find(|zoom| fits(*zoom))
+        .unwrap_or(render::ZOOMS[0]);
+    Some((centre, zoom))
 }
 
 /// What the File menu, the ribbon or a key asked for.

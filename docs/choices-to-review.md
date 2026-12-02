@@ -39,7 +39,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 
 1. **The mouse, as Solis:** a left click picks the sprite under the pointer (the one in front); `Ctrl` + click adds it or takes it away; a click on nothing unpicks everything. A left drag on a sprite moves what's picked (picking it first if it wasn't); a left drag on nothing draws a box that picks what's *wholly* inside it, `Ctrl` adding to what's picked. The middle and right buttons still move the view, the wheel still zooms.
 2. **The keys, as Solis:** `Delete` deletes what's picked, with its children; `Ctrl + D` duplicates it and picks the copies; `F` frames it. **`Esc` unpicks** (Solis's keys have no single owner for Esc; this is the builder's choice). None act while a field is being typed in. *Alternatives:* `Backspace` for delete too.
-3. **`F` only centres the view** on what's picked; it doesn't zoom to fit. *Alternatives:* Solis's frame, which also zooms. *Why:* the zoom steps are whole numbers for pixel art; picking one that fits can come later.
+3. **`F` frames what's picked**: it centres the view on it and picks the closest zoom step at which all of it fits in 60% of the view (changed after the review of stage B; before, it only centred).
 4. **A left click no longer adds a slime.** Create › Slime does, and picks the new one.
 5. **Pixel-perfect moves land on whole game pixels**; smooth ones don't. *Why:* pixel art stays crisp; Solis does the same in 2D views.
 6. **Copies are named with the next free number** ("Slime 4" → "Slime 153" if 5 to 152 are taken; "Player" → "Player 2"), and stay under the same parent. Children keep their names.
