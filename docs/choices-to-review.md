@@ -1,5 +1,17 @@
 # Choices to review
 
+## Decided by the project lead (2 December 2026)
+
+- **Step 16, IDs in sidecars:** kept.
+- **Step 17, pieces in the picture's sidecar:** kept. Cutting never changes the picture; it only marks out rectangles.
+- **Step 18, clips in a file of their own:** to think about.
+- **Step 19, tile maps inside levels:** change: tile maps become files of their own, so several levels can use one.
+- **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`.
+- **Step 16, unsaved changes:** Veer always warns before changes are lost. Done.
+- **Step 21, while playing:** changes made while playing are kept in a review list, each kept or thrown away on its own; throwing one away can be undone; picking one in the list lights it up in the game.
+
+The rest below were the builder's choices, and stand unless the project lead says otherwise.
+
 Stage B was built while the project lead was away, so choices they'd normally make were made by the builder: whatever the earlier engine, Solis, already does where it has the same thing, otherwise the builder's recommendation. Each is written here with the alternatives, so it can be kept or changed. Each pull request names its own too.
 
 ## Step 11: the editor's shell
@@ -60,7 +72,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 6. **A level's look keeps its picture's ID**, so renaming or moving a picture never breaks a level. The test slime stays built in, named "The test slime" in the Picture dropdown; a look whose picture is gone shows "A missing picture".
 7. **A picture dragged from the Library into the view is placed there** as a new entity named after it (the next free number if taken), picked, on a whole pixel when pixel-perfect; one undo step. *Alternatives:* Solis's placing with a ghost and a label while dragging.
 8. **`veer meadow.vge` opens the editor straight on a level.** Added so levels can be opened without the system's file window (which also made this step's screenshots possible), and a step towards opening a level from the system.
-9. **Opening a level from the Library doesn't ask about unsaved changes**, as File › Open… doesn't: Veer doesn't track unsaved changes yet. *Worth deciding soon.*
+9. **Opening a level from the Library doesn't ask about unsaved changes**, as File › Open… doesn't: Veer doesn't track unsaved changes yet. *Decided: Veer always warns (done).*
 10. **A picture changed on disk is shown anew; the old copy stays in the graphics card's memory until Veer closes.** Small, and only while editing; freeing it can come with the renderer's next change.
 
 ## Step 17: cutting pictures from a sheet

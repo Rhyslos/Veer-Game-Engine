@@ -252,7 +252,7 @@ impl Editor {
                 Kind::Level => {
                     if let Some(library) = &self.library {
                         let full = library.full_path(&entry);
-                        self.open(full);
+                        self.leave(super::Leaving::Level(full));
                     }
                 }
                 Kind::Picture => self.start_cutting(ui.ctx(), &entry),

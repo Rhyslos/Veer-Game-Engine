@@ -1,0 +1,173 @@
+//! Never losing work by surprise. Leaving a level with changes not saved
+//! (opening another level or a project, the test scene, or quitting by
+//! the menu or the window's close button) first asks: **Save**, **Don't
+//! save** or **Cancel**. Save saves (asking where, for a level never
+//! saved) and then goes on; Don't save goes on, losing the changes;
+//! Cancel stays. The level's tab shows a dot while it has changes.
+
+use super::Editor;
+use crate::level_file::Purpose;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui;
+use std::path::PathBuf;
+
+/// What leaving the level would do, once its changes are dealt with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Leaving {
+    /// Open the level at this file.
+    Level(PathBuf),
+    /// Open the project at this folder or file.
+    Project(PathBuf),
+    /// Open the test scene.
+    TestScene,
+    /// Close Veer.
+    Quit,
+}
+
+/// What the question remembers.
+#[derive(Debug, Default)]
+pub(super) struct Unsaved {
+    /// Where the person is going, while the question is open.
+    asking: Option<Leaving>,
+    /// Where they're going once the level is saved somewhere new, while
+    /// the Save window is open.
+    after_saving: Option<Leaving>,
+    /// Whether closing has been agreed to, so the window may close.
+    pub(super) quit_agreed: bool,
+    /// How opening a project went, for the launcher: its folder, or why
+    /// it couldn't be opened.
+    pub(super) project_opened: Option<Result<PathBuf, String>>,
+}
+
+/// The pop-up's choices.
+enum Answer {
+    Save,
+    DontSave,
+    Cancel,
+}
+
+impl Editor {
+    /// Whether the level has changes not saved.
+    pub(crate) fn has_unsaved(&self) -> bool {
+        !self.history.is_saved()
+    }
+
+    /// Whether closing Veer has been agreed to.
+    pub(crate) fn quit_agreed(&self) -> bool {
+        self.unsaved.quit_agreed
+    }
+
+    /// How opening a project went, once, for the launcher.
+    pub(crate) fn take_project_opened(&mut self) -> Option<Result<PathBuf, String>> {
+        self.unsaved.project_opened.take()
+    }
+
+    /// Leaves the level for `then`: at once if it has no changes to lose,
+    /// otherwise after asking.
+    pub(crate) fn leave(&mut self, then: Leaving) {
+        if self.has_unsaved() {
+            self.unsaved.asking = Some(then);
+        } else {
+            self.go(then);
+        }
+    }
+
+    /// Goes where leaving was going.
+    fn go(&mut self, then: Leaving) {
+        match then {
+            Leaving::Level(path) => self.open(path),
+            Leaving::Project(path) => {
+                let opened = self
+                    .open_project(&path)
+                    .map(|_| self.project.as_ref().map_or(path, |p| p.root.clone()));
+                self.unsaved.project_opened = Some(opened);
+            }
+            Leaving::TestScene => self.open_test_scene(),
+            Leaving::Quit => {
+                self.unsaved.quit_agreed = true;
+                self.quit_now = true;
+            }
+        }
+    }
+
+    /// After the Save window chose where (or nothing): goes on if the
+    /// level was saved there.
+    pub(super) fn saved_as(&mut self, saved: bool) {
+        if let Some(then) = self.unsaved.after_saving.take()
+            && saved
+        {
+            self.go(then);
+        }
+    }
+
+    /// The question, while it's open.
+    pub(super) fn unsaved_question(&mut self, ctx: &egui::Context) {
+        let Some(then) = self.unsaved.asking.clone() else {
+            return;
+        };
+        let name = self.level_name();
+        let mut answer = None;
+        let frame = egui::Frame::new()
+            .fill(colour::RIBBON)
+            .stroke(egui::Stroke::new(size::LINE, colour::STRONG_LINE))
+            .corner_radius(egui::CornerRadius::same(size::radius::CARD))
+            .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8));
+        let modal = egui::Modal::new(egui::Id::new("unsaved changes"))
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.set_width(size::NEW_PROJECT_W);
+                ui.spacing_mut().item_spacing.y = size::GAP;
+                widgets::label(
+                    ui,
+                    &format!("Save the changes to {name}?"),
+                    text::card_name(),
+                    colour::TEXT_EMPHASIS,
+                );
+                widgets::sentence(ui, "If you don't save them, they're lost.");
+                ui.add_space(size::GAP);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
+                    if widgets::primary(ui, "Save").clicked() {
+                        answer = Some(Answer::Save);
+                    }
+                    if widgets::plain(ui, "Don't save").clicked() {
+                        answer = Some(Answer::DontSave);
+                    }
+                    if widgets::plain(ui, "Cancel").clicked() {
+                        answer = Some(Answer::Cancel);
+                    }
+                });
+            });
+        if modal.should_close() && answer.is_none() {
+            answer = Some(Answer::Cancel);
+        }
+        let Some(answer) = answer else {
+            return;
+        };
+        self.unsaved.asking = None;
+        match answer {
+            Answer::Cancel => {}
+            Answer::DontSave => self.go(then),
+            Answer::Save => {
+                self.stop();
+                match self.path.clone() {
+                    Some(path) => {
+                        if self.save(path) {
+                            self.go(then);
+                        }
+                    }
+                    None => {
+                        self.unsaved.after_saving = Some(then);
+                        let name = if self.path.is_none() && self.project.is_none() {
+                            "Level".to_string()
+                        } else {
+                            self.level_name()
+                        };
+                        self.file_window.ask(Purpose::Save, &name);
+                    }
+                }
+            }
+        }
+    }
+}

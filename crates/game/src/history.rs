@@ -15,11 +15,18 @@ pub struct History {
     baseline: World,
     undo: Vec<Step>,
     redo: Vec<Step>,
+    /// Each step's own number, counting up, so the step the world was
+    /// saved at is known again after undoing and redoing.
+    count: u64,
+    /// The number of the last step when the world was saved (0: none).
+    saved: u64,
 }
 
 /// One undoable change.
 #[derive(Debug, Clone)]
 struct Step {
+    /// Its number: a step changed by folding gets a new one.
+    id: u64,
     /// What it was, as people say it: "Add a slime".
     name: String,
     /// Each slot changed: its number, and what was in it before and
@@ -36,7 +43,25 @@ impl History {
             baseline: world.clone(),
             undo: Vec::new(),
             redo: Vec::new(),
+            count: 0,
+            saved: 0,
         }
+    }
+
+    /// Notes that the world, as it is at the last step, has been saved.
+    pub fn mark_saved(&mut self) {
+        self.saved = self.top();
+    }
+
+    /// Whether the world is as it was when last saved (or made, if it never
+    /// was): no step done since, or every one undone again.
+    pub fn is_saved(&self) -> bool {
+        self.top() == self.saved
+    }
+
+    /// The last step's number: 0 if there's none.
+    fn top(&self) -> u64 {
+        self.undo.last().map_or(0, |s| s.id)
     }
 
     /// Records what changed in `world` since the last step as one step
@@ -70,6 +95,7 @@ impl History {
         let free = (self.baseline.free.clone(), world.free.clone());
         apply(&mut self.baseline, &changed, &free.1, Way::Forward);
         self.redo.clear();
+        self.count += 1;
         if fold
             && let Some(last) = self.undo.last_mut()
             && last.name == name
@@ -81,9 +107,11 @@ impl History {
                 }
             }
             last.free.1 = free.1;
+            last.id = self.count;
             return;
         }
         self.undo.push(Step {
+            id: self.count,
             name: name.to_string(),
             slots: changed,
             free,
