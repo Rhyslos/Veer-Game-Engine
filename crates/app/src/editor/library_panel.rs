@@ -47,6 +47,9 @@ pub(super) struct LibraryPanel {
     looked: Option<Instant>,
     /// Pictures' thumbnails, by ID, with when their file last changed.
     thumbnails: HashMap<AssetId, (egui::TextureHandle, Option<SystemTime>)>,
+    /// Pictures whole, for drawing their pieces: by ID, with their size
+    /// and when their file last changed.
+    whole: HashMap<AssetId, (egui::TextureHandle, [u32; 2], Option<SystemTime>)>,
 }
 
 impl Editor {
@@ -69,6 +72,7 @@ impl Editor {
         for id in &changes.changed {
             self.pictures.remove(id.as_str());
             self.library_panel.thumbnails.remove(id);
+            self.library_panel.whole.remove(id);
         }
         for (from, to) in &changes.moved {
             if self.library_panel.folder == *from {
@@ -455,6 +459,42 @@ impl Editor {
         self.library_panel
             .thumbnails
             .insert(id.clone(), (texture, entry.modified));
+        Some(shown)
+    }
+
+    /// The file picked in the Library, by its place there.
+    pub(super) fn library_picked(&self) -> Option<&str> {
+        self.library_panel.picked.as_deref()
+    }
+
+    /// The picture with `id` whole, for drawing its pieces in the
+    /// interface, and its size: made the first time and when it changes.
+    pub(super) fn full_texture(
+        &mut self,
+        ctx: &egui::Context,
+        id: &AssetId,
+    ) -> Option<(egui::TextureId, [u32; 2])> {
+        let library = self.library.as_ref()?;
+        let entry = library.get(id)?;
+        if let Some((texture, size, when)) = self.library_panel.whole.get(id)
+            && *when == entry.modified
+        {
+            return Some((texture.id(), *size));
+        }
+        let picture = read_picture(&library.full_path(entry)).ok()?;
+        let size = [picture.width(), picture.height()];
+        let texture = ctx.load_texture(
+            format!("whole {}", id.as_str()),
+            egui::ColorImage::from_rgba_unmultiplied(
+                [size[0] as usize, size[1] as usize],
+                picture.as_raw(),
+            ),
+            egui::TextureOptions::NEAREST,
+        );
+        let shown = (texture.id(), size);
+        self.library_panel
+            .whole
+            .insert(id.clone(), (texture, size, entry.modified));
         Some(shown)
     }
 

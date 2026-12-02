@@ -166,4 +166,25 @@ icons! {
     /// A plus: add.
     Plus = "plus", Line,
         lines: ["M8 3v10M3 8h10"];
+    /// A brush: painting tiles.
+    Brush = "brush", Line,
+        lines: ["M10 2l4 4-6 6H4V8z"];
+    /// A tipped pot, a drop falling: filling tiles.
+    Fill = "fill", Line,
+        lines: ["M7.5 2.5l5 5-4.3 4.3a1 1 0 01-1.4 0L2.5 7.5z"],
+        fills: ["M13.5 9.6c.8 1.2 1.2 1.9 1.2 2.5a1.2 1.2 0 01-2.4 0c0-.6.4-1.3 1.2-2.5z"];
+    /// A pipette, bulb at the top: picking a tile.
+    Eyedropper = "eyedropper", Line,
+        lines: ["M9.5 5l-6 6v1.5H5l6-6", "M8.5 4L12 7.5"],
+        fills: ["M10.4 3.8a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z"];
+    /// An eraser on its edge: emptying tiles.
+    Eraser = "eraser", Line,
+        lines: ["M2.6 10.4l6.8-6.8a1 1 0 011.4 0l3.6 3.6a1 1 0 010 1.4L9 14H5.2z", "M6 7l4 4", "M9 14h5"];
+    /// A grid in a frame: a tile map.
+    TileMap = "tile-map", Line,
+        lines: [
+            "M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-9a1 1 0 0 1 1 -1z",
+            "M2.5 6.2h11M2.5 9.8h11",
+            "M6.2 2.5v11M9.8 2.5v11",
+        ];
 }

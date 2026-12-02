@@ -13,6 +13,7 @@ mod level_panel;
 mod library_panel;
 mod properties;
 mod selection;
+mod tile_paint;
 mod viewport;
 
 use crate::gamepad::Gamepads;
@@ -110,6 +111,8 @@ pub(crate) struct Editor {
     /// the level's.
     clips_page: Option<clips_page::OpenClips>,
     front_clips: bool,
+    /// The painting tool in hand and the tile it paints with.
+    painting: tile_paint::Painting,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
@@ -177,6 +180,7 @@ impl Editor {
             cutting: None,
             clips_page: None,
             front_clips: false,
+            painting: tile_paint::Painting::default(),
             pictures: HashMap::new(),
         };
         editor.show_level(scene::test_level());
@@ -247,6 +251,7 @@ impl Editor {
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddSlime, _) => self.add_slime(self.camera.centre),
+            (Command::AddTileMap, _) => self.add_tile_map(),
             (Command::PlayPause, _) => self.clock.paused = !self.clock.paused,
             (Command::Delete, _) => self.delete_selection(),
             (Command::Duplicate, _) => self.duplicate_selection(),
@@ -387,7 +392,8 @@ impl Editor {
     ) -> Asked {
         let mut asked = Asked::Nothing;
         let typing = ui.ctx().text_edit_focused() || self.front_clips;
-        let mut command = ui.input_mut(|input| keys(input, typing));
+        let painted = !typing && ui.input(|input| self.paint_keys(input));
+        let mut command = ui.input_mut(|input| keys(input, typing || painted));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
         self.keep_library_current();
@@ -461,7 +467,7 @@ impl Editor {
 
     /// Home's ribbon: Edit (Undo, Redo) and Create (a slime), and the Play
     /// group at the right end.
-    fn ribbon(&self, ui: &mut egui::Ui, band: Rect, command: &mut Option<Command>) {
+    fn ribbon(&mut self, ui: &mut egui::Ui, band: Rect, command: &mut Option<Command>) {
         ui.painter().rect_filled(band, 0.0, colour::RIBBON);
         let mut row = ui.new_child(
             egui::UiBuilder::new()
@@ -498,7 +504,13 @@ impl Editor {
                 *command = Some(Command::AddSlime);
             }
             slime.on_hover_text("Add a slime in the middle of the view");
+            let map = ribbon::big(ui, Icon::TileMap, "Tile map", false);
+            if map.clicked() {
+                *command = Some(Command::AddTileMap);
+            }
+            map.on_hover_text("Add a tile map to paint, in the middle of the view");
         });
+        self.paint_group(&mut row);
         let (icon, label) = if self.clock.paused {
             (Icon::Play, "Play")
         } else {
@@ -693,7 +705,11 @@ impl Editor {
         let wanted: std::collections::HashSet<String> = self
             .world
             .iter()
-            .filter_map(|(_, e)| e.look.as_ref().map(|l| l.picture.clone()))
+            .flat_map(|(_, e)| {
+                let look = e.look.as_ref().map(|l| l.picture.clone());
+                let tiles = e.tiles.as_ref().map(|t| t.picture.clone());
+                look.into_iter().chain(tiles)
+            })
             .filter(|key| key != scene::SLIME && !self.pictures.contains_key(key))
             .collect();
         for key in wanted {
@@ -737,6 +753,7 @@ enum Command {
     Undo,
     Redo,
     AddSlime,
+    AddTileMap,
     PlayPause,
     Delete,
     Duplicate,

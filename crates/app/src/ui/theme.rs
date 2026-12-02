@@ -205,6 +205,8 @@ pub(crate) mod size {
     pub(crate) const CLIPS_SETTINGS_W: f32 = 300.0;
     pub(crate) const CLIP_STRIP_H: f32 = 80.0;
     pub(crate) const CLIP_FRAME: f32 = 56.0;
+    /// A tile to paint with in Properties.
+    pub(crate) const PALETTE_TILE: f32 = 30.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.

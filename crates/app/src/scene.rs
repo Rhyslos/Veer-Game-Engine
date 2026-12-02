@@ -159,7 +159,8 @@ pub(crate) fn sprites(
     world: &World,
     player: Option<(EntityId, &Player)>,
     time: f64,
-    picture_of: impl Fn(&Look) -> Option<(PictureId, Option<[u32; 4]>)>,
+    per_unit: f32,
+    picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
 ) -> Vec<(EntityId, Sprite)> {
     let numbers: HashMap<EntityId, u32> = world
         .iter()
@@ -168,10 +169,13 @@ pub(crate) fn sprites(
         .collect();
     let mut sprites = Vec::with_capacity(world.len());
     for (id, entity) in world.iter() {
+        if let Some(map) = &entity.tiles {
+            tile_sprites(world, id, map, per_unit, &picture_of, &mut sprites);
+        }
         let Some(look) = &entity.look else {
             continue;
         };
-        let Some((picture, part)) = picture_of(look) else {
+        let Some((picture, part)) = picture_of(&look.picture, look.piece.as_deref()) else {
             continue;
         };
         let mut family = vec![id];
@@ -225,6 +229,43 @@ pub(crate) fn sprites(
         ));
     }
     sprites
+}
+
+/// The layer tile maps are drawn on: behind everything else, as ground.
+pub(crate) const TILE_LAYER: i32 = -1;
+
+/// The sprites showing `map`'s painted cells, each a piece of its picture,
+/// placed and turned with the entity `id` it belongs to.
+fn tile_sprites(
+    world: &World,
+    id: EntityId,
+    map: &game::tiles::TileMap,
+    per_unit: f32,
+    picture_of: &impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
+    sprites: &mut Vec<(EntityId, Sprite)>,
+) {
+    let Some(seen) = world.world_transform(id) else {
+        return;
+    };
+    let per_unit = per_unit.max(f32::EPSILON);
+    let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
+    for ((x, y), tile) in map.cells() {
+        let Some((picture, part)) = picture_of(&map.picture, Some(tile)) else {
+            continue;
+        };
+        let at = seen.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
+        sprites.push((
+            id,
+            Sprite {
+                rotation: at.rotation,
+                scale: at.scale,
+                flip_x: at.flip_x,
+                part,
+                layer: TILE_LAYER,
+                ..Sprite::new(picture, at.position)
+            },
+        ));
+    }
 }
 
 /// How high slime `n` is off the ground, in units, at game time `time`:

@@ -1,0 +1,81 @@
+use super::*;
+use proptest::prelude::*;
+
+#[test]
+fn a_line_of_cells_leaves_no_gaps_and_has_both_ends() {
+    assert_eq!(cells_between((0, 0), (0, 0)), vec![(0, 0)]);
+    assert_eq!(
+        cells_between((0, 0), (3, 0)),
+        vec![(0, 0), (1, 0), (2, 0), (3, 0)]
+    );
+    assert_eq!(cells_between((2, 2), (0, 0)), vec![(2, 2), (1, 1), (0, 0)]);
+    let long = cells_between((-5, 1), (7, -3));
+    assert_eq!(long.first(), Some(&(-5, 1)));
+    assert_eq!(long.last(), Some(&(7, -3)));
+    for pair in long.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(
+            (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1,
+            "{a:?} to {b:?}"
+        );
+    }
+}
+
+#[test]
+fn the_cell_under_a_point_counts_from_the_map_s_place_either_way() {
+    let seen = Transform::at([10.0, 5.0]);
+    let cell = [1.0, 1.0];
+    assert_eq!(cell_at(&seen, cell, [10.5, 5.5]), (0, 0));
+    assert_eq!(cell_at(&seen, cell, [9.5, 4.5]), (-1, -1));
+    assert_eq!(cell_at(&seen, cell, [12.99, 5.0]), (2, 0));
+    let mirrored = Transform {
+        flip_x: true,
+        ..seen
+    };
+    assert_eq!(
+        cell_at(&mirrored, cell, [10.5, 5.5]),
+        (-1, 0),
+        "mirrored, cells run the other way"
+    );
+    let doubled = Transform { scale: 2.0, ..seen };
+    assert_eq!(cell_at(&doubled, cell, [11.5, 5.5]), (0, 0));
+    assert_eq!(
+        cell_at(&seen, cell, [f32::MAX, 0.0]).0,
+        game::tiles::FARTHEST + 1,
+        "far off is held at the edge"
+    );
+}
+
+#[test]
+fn a_map_s_cell_is_its_tiles_size_in_world_units() {
+    let map = TileMap::new("p", [16, 8]);
+    assert_eq!(cell_units(&map, 16.0), [1.0, 0.5]);
+    assert!(cell_units(&map, 0.0).iter().all(|v| v.is_finite()));
+}
+
+proptest! {
+    #[test]
+    fn a_cell_s_middle_is_inside_that_cell_however_the_map_stands(
+        px in -50.0f32..50.0, py in -50.0f32..50.0, turn in -6.3f32..6.3,
+        scale in 0.25f32..4.0, flip: bool, x in -30i32..30, y in -30i32..30,
+    ) {
+        let seen = Transform { rotation: turn, scale, flip_x: flip, ..Transform::at([px, py]) };
+        let cell = [1.0, 0.75];
+        let corners = cell_corners(&seen, cell, (x, y));
+        let middle = [
+            corners.iter().map(|c| c[0]).sum::<f32>() / 4.0,
+            corners.iter().map(|c| c[1]).sum::<f32>() / 4.0,
+        ];
+        prop_assert_eq!(cell_at(&seen, cell, middle), (x, y));
+    }
+
+    #[test]
+    fn a_line_is_joined_cell_to_cell(a in (-40i32..40, -40i32..40), b in (-40i32..40, -40i32..40)) {
+        let line = cells_between(a, b);
+        prop_assert_eq!(line.first(), Some(&a));
+        prop_assert_eq!(line.last(), Some(&b));
+        for pair in line.windows(2) {
+            prop_assert!((pair[0].0 - pair[1].0).abs() <= 1 && (pair[0].1 - pair[1].1).abs() <= 1);
+        }
+    }
+}

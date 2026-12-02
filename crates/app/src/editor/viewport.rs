@@ -17,9 +17,9 @@ use render::{Camera, Scaling, Target};
 
 /// Where the game's picture is in the window, and how to go between its
 /// points and the world's.
-struct View {
+pub(super) struct View {
     /// The picture's place in the window.
-    picture: egui::Rect,
+    pub(super) picture: egui::Rect,
     /// How many points a game pixel takes.
     scale: f32,
     /// The camera it's drawn through.
@@ -30,13 +30,13 @@ struct View {
 
 impl View {
     /// The world point under a window point.
-    fn world_at(&self, at: egui::Pos2) -> [f32; 2] {
+    pub(super) fn world_at(&self, at: egui::Pos2) -> [f32; 2] {
         let pixel = (at - self.picture.min) / self.scale;
         self.camera.to_world([pixel.x, pixel.y], self.size)
     }
 
     /// The window point over a world point.
-    fn screen_of(&self, world: [f32; 2]) -> egui::Pos2 {
+    pub(super) fn screen_of(&self, world: [f32; 2]) -> egui::Pos2 {
         let [x, y] = self.camera.to_pixel(world, self.size);
         self.picture.min + egui::vec2(x, y) * self.scale
     }
@@ -74,17 +74,16 @@ impl Editor {
             &self.world,
             self.player.as_ref().map(|(id, player)| (*id, player)),
             self.clock.time(),
-            |look| {
-                if look.picture == scene::SLIME {
+            self.pixels.per_unit,
+            |key: &str, piece: Option<&str>| {
+                if key == scene::SLIME {
                     return Some((slime, None));
                 }
-                let picture = pictures
-                    .get(&look.picture)
-                    .and_then(|(picture, _)| *picture)?;
-                let part = look.piece.as_ref().and_then(|name| {
-                    self.pieces_of(&look.picture)
+                let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
+                let part = piece.and_then(|name| {
+                    self.pieces_of(key)
                         .iter()
-                        .find(|p| p.name == *name)
+                        .find(|p| p.name == name)
                         .map(crate::library::Piece::rect)
                 });
                 Some((picture, part))
@@ -122,6 +121,7 @@ impl Editor {
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.outlines(ui, &view, &shapes);
+        self.paint_outline(ui, &view);
         self.scaling_switch(ui, area);
         self.game_clock(ui, area);
     }
@@ -218,6 +218,23 @@ impl Editor {
         );
         let ctrl = ui.input(|i| i.modifiers.command);
         let pointer = ui.input(|i| i.pointer.latest_pos());
+        let painting = self.paint_in_view(ui, &response, view);
+        if !painting {
+            self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
+        }
+        self.pan_and_zoom(ui, &response, view, pointer, painting);
+    }
+
+    /// A left click picks, a left drag moves or draws a box that picks.
+    fn pick_and_move(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        view: &View,
+        shapes: &[(EntityId, Quad)],
+        ctrl: bool,
+        pointer: Option<egui::Pos2>,
+    ) {
         if response.clicked_by(egui::PointerButton::Primary)
             && let Some(at) = response.interact_pointer_pos()
         {
@@ -316,8 +333,21 @@ impl Editor {
             }
             self.place_picture(&dragged, place);
         }
+    }
+
+    /// Dragging with the middle button (or the right, unless painting,
+    /// where it empties cells) moves the camera; the wheel zooms towards
+    /// the pointer. A picture dropped from the Library is placed.
+    fn pan_and_zoom(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        view: &View,
+        pointer: Option<egui::Pos2>,
+        painting: bool,
+    ) {
         let held = response.dragged_by(egui::PointerButton::Middle)
-            || response.dragged_by(egui::PointerButton::Secondary);
+            || (!painting && response.dragged_by(egui::PointerButton::Secondary));
         if held {
             let by = response.drag_delta() / view.scale;
             self.camera.drag([by.x, by.y]);
@@ -344,8 +374,14 @@ impl Editor {
     /// The picked sprites' outlines, in the accent.
     fn outlines(&self, ui: &egui::Ui, view: &View, shapes: &[(EntityId, Quad)]) {
         let painter = ui.painter().with_clip_rect(view.picture);
+        for id in self.selection.ids() {
+            if self.world.get(*id).is_some_and(|e| e.tiles.is_some()) {
+                self.map_outline(ui, view, *id);
+            }
+        }
         for (id, quad) in shapes {
-            if !self.selection.has(*id) {
+            let map = self.world.get(*id).is_some_and(|e| e.tiles.is_some());
+            if !self.selection.has(*id) || map {
                 continue;
             }
             let points: Vec<egui::Pos2> = quad.iter().map(|p| view.screen_of(*p)).collect();

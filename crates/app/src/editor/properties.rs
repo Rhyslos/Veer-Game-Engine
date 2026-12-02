@@ -97,6 +97,7 @@ impl Editor {
                         if kept.is_some() {
                             self.message = kept;
                         }
+                        self.tile_map_card(ui, id);
                     });
             }
             _ => {

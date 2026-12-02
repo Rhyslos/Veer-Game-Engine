@@ -1,0 +1,199 @@
+//! Tile maps: a grid of cells over an entity, each cell empty or showing
+//! a tile, a piece of the map's picture by name. Cells are numbered from
+//! the entity's place, across to the right and up, and may go either way
+//! from it. The names of the tiles used are kept once, in a palette, and
+//! each cell holds its tile's place in it.
+
+use std::collections::BTreeMap;
+
+/// The most cells a map may have painted.
+pub const MOST_CELLS: usize = 1_000_000;
+/// The farthest a cell may be from the map's place, each way.
+pub const FARTHEST: i32 = 100_000;
+/// The most cells one fill paints.
+pub const MOST_FILLED: usize = 100_000;
+
+/// A tile map.
+#[derive(Debug, Clone, Default)]
+pub struct TileMap {
+    /// The picture its tiles are pieces of, by the Library's ID.
+    pub picture: String,
+    /// Each cell's size, in the picture's pixels.
+    pub cell: [u32; 2],
+    palette: Vec<String>,
+    cells: BTreeMap<(i32, i32), u32>,
+}
+
+/// Two maps are the same when they show the same tiles in the same cells,
+/// however their palettes are ordered.
+impl PartialEq for TileMap {
+    fn eq(&self, other: &Self) -> bool {
+        self.picture == other.picture && self.cell == other.cell && self.cells().eq(other.cells())
+    }
+}
+
+impl TileMap {
+    /// An empty map of `picture`'s tiles, `cell` pixels each.
+    pub fn new(picture: &str, cell: [u32; 2]) -> Self {
+        Self {
+            picture: picture.to_string(),
+            cell: [cell[0].max(1), cell[1].max(1)],
+            palette: Vec::new(),
+            cells: BTreeMap::new(),
+        }
+    }
+
+    /// The tile at cell `at`, if it isn't empty.
+    pub fn get(&self, at: (i32, i32)) -> Option<&str> {
+        let n = *self.cells.get(&at)?;
+        self.palette.get(n as usize).map(String::as_str)
+    }
+
+    /// Paints `tile` at cell `at`, or empties it with none. Whether it
+    /// changed: never past the farthest cell or the most cells.
+    pub fn set(&mut self, at: (i32, i32), tile: Option<&str>) -> bool {
+        if at.0.abs() > FARTHEST || at.1.abs() > FARTHEST {
+            return false;
+        }
+        match tile {
+            None => self.cells.remove(&at).is_some(),
+            Some(name) => {
+                if self.get(at) == Some(name) {
+                    return false;
+                }
+                if !self.cells.contains_key(&at) && self.cells.len() >= MOST_CELLS {
+                    return false;
+                }
+                let n = match self.palette.iter().position(|p| p == name) {
+                    Some(n) => n,
+                    None => {
+                        self.palette.push(name.to_string());
+                        self.palette.len() - 1
+                    }
+                };
+                self.cells.insert(at, n as u32);
+                true
+            }
+        }
+    }
+
+    /// How many cells are painted.
+    pub fn len(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Whether no cell is painted.
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
+    /// Every painted cell and its tile, row by row from the bottom.
+    pub fn cells(&self) -> impl Iterator<Item = ((i32, i32), &str)> {
+        self.cells
+            .iter()
+            .filter_map(|(at, n)| Some((*at, self.palette.get(*n as usize)?.as_str())))
+    }
+
+    /// The least and most cells painted, each way.
+    pub fn bounds(&self) -> Option<((i32, i32), (i32, i32))> {
+        let mut cells = self.cells.keys();
+        let first = *cells.next()?;
+        Some(cells.fold((first, first), |(min, max), at| {
+            (
+                (min.0.min(at.0), min.1.min(at.1)),
+                (max.0.max(at.0), max.1.max(at.1)),
+            )
+        }))
+    }
+
+    /// Paints `tile` (or empties, with none) over every cell joined to
+    /// `from` that shows what `from` shows, going across and up and down.
+    /// An empty `from` fills only within the painted cells' bounds, so a
+    /// fill never runs off forever. How many cells changed.
+    pub fn fill(&mut self, from: (i32, i32), tile: Option<&str>) -> usize {
+        let was = self.get(from).map(str::to_string);
+        if was.as_deref() == tile {
+            return 0;
+        }
+        let Some((min, max)) = self.bounds().or_else(|| was.as_ref().map(|_| (from, from))) else {
+            return 0;
+        };
+        let inside =
+            |at: (i32, i32)| at.0 >= min.0 && at.0 <= max.0 && at.1 >= min.1 && at.1 <= max.1;
+        if !inside(from) {
+            return 0;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut going = vec![from];
+        let mut changed = 0;
+        while let Some(at) = going.pop() {
+            if changed >= MOST_FILLED || !inside(at) || !seen.insert(at) {
+                continue;
+            }
+            if self.get(at).map(str::to_string) != was {
+                continue;
+            }
+            if self.set(at, tile) {
+                changed += 1;
+            }
+            for next in [
+                (at.0 + 1, at.1),
+                (at.0 - 1, at.1),
+                (at.0, at.1 + 1),
+                (at.0, at.1 - 1),
+            ] {
+                going.push(next);
+            }
+        }
+        changed
+    }
+
+    /// The names of the tiles used, each once, and every cell as its place
+    /// and its tile's place among them: what a level file keeps.
+    pub fn packed(&self) -> (Vec<String>, Vec<[i32; 3]>) {
+        let mut used: Vec<String> = Vec::new();
+        let mut cells = Vec::with_capacity(self.cells.len());
+        for (at, name) in self.cells() {
+            let n = match used.iter().position(|u| u == name) {
+                Some(n) => n,
+                None => {
+                    used.push(name.to_string());
+                    used.len() - 1
+                }
+            };
+            cells.push([at.0, at.1, n as i32]);
+        }
+        (used, cells)
+    }
+
+    /// A map from what [`Self::packed`] gives, or why it can't be one.
+    pub fn unpacked(
+        picture: &str,
+        cell: [u32; 2],
+        palette: Vec<String>,
+        cells: &[[i32; 3]],
+    ) -> Result<Self, String> {
+        if cells.len() > MOST_CELLS {
+            return Err(format!("it has more than {MOST_CELLS} tiles"));
+        }
+        if cell[0] == 0 || cell[1] == 0 || cell[0] > 8192 || cell[1] > 8192 {
+            return Err("its cells' size isn't from 1 to 8192 pixels".to_string());
+        }
+        let mut map = Self::new(picture, cell);
+        for [x, y, n] in cells {
+            let name = usize::try_from(*n)
+                .ok()
+                .and_then(|n| palette.get(n))
+                .ok_or("a tile names no tile in its list")?;
+            if x.abs() > FARTHEST || y.abs() > FARTHEST {
+                return Err("a tile is too far from its map".to_string());
+            }
+            map.set((*x, *y), Some(name));
+        }
+        Ok(map)
+    }
+}
+
+#[cfg(test)]
+#[path = "tiles_tests.rs"]
+mod tests;

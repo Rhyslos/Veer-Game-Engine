@@ -84,3 +84,14 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 6. **The Clips page is a document tab beside the level's**, with a × to close it. While it's in front, `Ctrl + Z` and `Ctrl + Y` undo and redo its changes (200 kept while it's open), and the level's keys (`Delete`, `F`…) rest. Each change is saved at once, and a change made outside the editor is taken in.
 7. **Frames are added from a list of the pieces** (the + at the strip's end) **and taken out with a right-click.** They can't be reordered by dragging yet, nor several added at once.
 8. **Sprites in the level don't play clips yet**: that's step 25, in stage C.
+
+## Step 19: painting tile maps
+
+1. **A tile map is part of an entity**, saved in the level with it (its picture's ID, its cells' size, the tiles' names once, and each painted cell). Cells count from the entity's place, across and up, either way; moving, turning or mirroring the entity carries its map. *Alternatives:* Solis's tile map files of their own, placed in levels. *Why:* the smallest version; a map file can come when one map is shared between levels.
+2. **Tiles are pieces of one cut picture, by name.** There's no tileset file yet (Solis's terrains, solid tiles and painting rules that pick the right edge tile): those come with colliders (stage C) or when a game asks.
+3. **The tools, as Solis's keys:** Brush `B` (the right button empties), Fill `G`, Pick `I`. **Erase** is a button with no key (the design draws it; in Solis the right button empties). **Rectangle (`U`) and Line (`N`) are left out** for now. `Esc` puts the tool down.
+4. **Tile maps are drawn on one layer behind everything else**, like ground. No layers within a map yet, nor a map in front of sprites.
+5. **Create › Tile map** uses the picture picked in the Library if it's cut, otherwise the first cut picture, and puts the Brush in hand with its first tile. The tile to paint with is chosen in Properties' **Tile map** card, which also changes the map's picture.
+6. **A stroke is one undo step**, and a fast drag paints every cell between.
+7. **A fill on an empty cell stays within the painted cells' bounds**, so it never runs off forever; at most 100,000 cells a fill, a million a map, 100,000 cells each way.
+8. **While a tool is in hand the left and right buttons paint**; the middle button still moves the view.
