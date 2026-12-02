@@ -61,7 +61,7 @@ So games are written in Veer from here on, and each feature after this gets its 
 31. ⬜ Sound: playing a sound, and sounds named in the project.
 32. ⬜ Background layers moving at their own speed (parallax).
 33. ⬜ The camera following a target, and shaking.
-34. ⬜ Modules: a set of entities saved as one and placed many times, each copy with its own changes, and links inside it pointing at its own parts.
+34. ⬜ Saved entities: an entity saved to its own file with its children, and placed many times as copies linked to it, each with its own changes, and links inside it pointing at its own children (PLAN.md, "Things in a game").
 35. ⬜ Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
 36. ⬜ Pixel settings for high-resolution 2D.
 37. ⬜ Trigger zones: knowing when something walks in or out.
@@ -91,7 +91,7 @@ The bridge and the Veer language are already in (stage B½); each feature here a
 **Firefight can be made here, after about 52 features.** Everything its review used is in place:
 - sprites with clips, looks and attachments that turn with their parent;
 - one-way platforms, rays, parallax, and a following, shaking camera;
-- modules with links to their own parts;
+- saved entities with links to their own children;
 - data tables with clip columns;
 - game code with states, timers, tags, events, making things with values, and reading other entities;
 - shots, a HUD, and playing it from the command line.
