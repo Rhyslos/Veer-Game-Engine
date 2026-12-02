@@ -10,7 +10,7 @@
 | `editor_tests.rs` | Tests of the editor's sums: the game time as words. |
 | `scene.rs` | The test scene the editor opens on until projects exist: a crowd of slimes hopping on the game's clock, and the player (the entity named Player), a lime slime that walks with Move, jumps with Jump and leans into its walk, carrying a little one on its head as its child. `sprites` turns a level's entities into the sprites that show them, each sorted by where the top of its family stands. |
 | `scene_tests.rs` | The scene's tests: the slimes' hops, the player walking, jumping, leaning and saving where it stands, and the sprites made from a level. |
-| `level_file.rs` | Level files on disk (`.veerlevel`): reading one (refusing it, saying why, if it's too big, not text or damaged), saving one (written beside it, then swapped in, so a save cut short never leaves half a level), and the system's Open and Save windows, on a thread of their own. |
+| `level_file.rs` | Level files on disk (`.vge`, for Veer Game Engine: the Veer language's own files are `.vr`): reading one (refusing it, saying why, if it's too big, not text or damaged), saving one (written beside it, then swapped in, so a save cut short never leaves half a level), and the system's Open and Save windows, on a thread of their own. |
 | `level_file_tests.rs` | Tests of `level_file.rs`: saving and opening again, saving over, refused files, and the extension. |
 | `gamepad.rs` | Reads the first connected gamepad each frame, on Windows only: its buttons by the names inputs use, and its sticks. Elsewhere there's none. |
 | `updates.rs` | The launcher's side of updating: a quiet check as it opens, Update now, Skip this version (remembered), Restart to update, and the installer started once the window closes. |
