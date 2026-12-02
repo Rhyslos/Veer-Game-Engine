@@ -1,0 +1,586 @@
+//! The shared fields every panel uses, remade from the earlier engine's
+//! kit: the text box, the number box (typed, or dragged across), the
+//! dropdown (with a box to find a choice in once the list is longer than
+//! a handful), the checkbox, the icon button, renaming a row in place,
+//! and the card and row that hold them in Properties.
+//!
+//! A field is a dark box 24 tall whose border turns to the accent while
+//! the keyboard is in it. The editing inside is egui's own (its text box,
+//! its number that can be dragged), drawn without egui's own frame.
+
+use super::icons::{self, Icon};
+use super::theme::{colour, size, text};
+use super::widgets::{width_of, words};
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+};
+
+/// A list longer than this opens with a box to find a choice in.
+pub(crate) const HANDFUL: usize = 6;
+
+/// An axis, for the small coloured letter before a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    dead_code,
+    reason = "a shared part made before its panels: the Level list and Properties use it next"
+)]
+pub(crate) enum Axis {
+    /// Across: red.
+    X,
+    /// Up: green.
+    Y,
+    /// A width: red, as X.
+    W,
+    /// A height: green, as Y.
+    H,
+}
+
+impl Axis {
+    fn letter(self) -> &'static str {
+        match self {
+            Self::X => "X",
+            Self::Y => "Y",
+            Self::W => "W",
+            Self::H => "H",
+        }
+    }
+
+    fn colour(self) -> Color32 {
+        match self {
+            Self::X | Self::W => colour::AXIS_X_TEXT,
+            Self::Y | Self::H => colour::AXIS_Y_TEXT,
+        }
+    }
+}
+
+/// A field's box over `rect`: its fill, and its border, in the accent
+/// while `lit`.
+fn paint_box(ui: &Ui, rect: Rect, lit: bool) {
+    let edge = if lit {
+        colour::ACCENT
+    } else {
+        colour::FIELD_BORDER
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(size::radius::CONTROL),
+        colour::FIELD,
+        Stroke::new(size::LINE, edge),
+        StrokeKind::Inside,
+    );
+}
+
+/// A field `width` wide (the room left if not finite) round what `inside`
+/// draws, which says whether the box is lit. The box is painted under its
+/// contents, after them, as its border depends on them.
+fn boxed<R>(ui: &mut Ui, width: f32, inside: impl FnOnce(&mut Ui) -> (R, bool)) -> (Rect, R) {
+    let width = if width.is_finite() {
+        width
+    } else {
+        ui.available_width()
+    };
+    let (rect, _) = ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::hover());
+    let under = ui.painter().add(egui::Shape::Noop);
+    let room = rect.shrink2(vec2(size::FIELD_PAD, 0.0));
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(room)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.spacing_mut().item_spacing.x = size::GAP;
+    plain_editing(&mut child);
+    let (answer, lit) = inside(&mut child);
+    let edge = if lit {
+        colour::ACCENT
+    } else {
+        colour::FIELD_BORDER
+    };
+    ui.painter().set(
+        under,
+        egui::epaint::RectShape::new(
+            rect,
+            CornerRadius::same(size::radius::CONTROL),
+            colour::FIELD,
+            Stroke::new(size::LINE, edge),
+            StrokeKind::Inside,
+        ),
+    );
+    (rect, answer)
+}
+
+/// egui's own editing, without its own frame or fills, in the field's
+/// words.
+fn plain_editing(ui: &mut Ui) {
+    let visuals = ui.visuals_mut();
+    visuals.selection.stroke = Stroke::new(size::LINE, colour::TEXT_EMPHASIS);
+    visuals.selection.bg_fill = super::theme::mix(colour::ACCENT, colour::FIELD, 0.4);
+    visuals.extreme_bg_color = Color32::TRANSPARENT;
+    visuals.override_text_color = Some(colour::TEXT_PRIMARY);
+    for state in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.noninteractive,
+    ] {
+        state.bg_stroke = Stroke::NONE;
+        state.bg_fill = Color32::TRANSPARENT;
+        state.weak_bg_fill = Color32::TRANSPARENT;
+        state.fg_stroke = Stroke::new(size::LINE, colour::TEXT_PRIMARY);
+    }
+    ui.style_mut().override_font_id = Some(text::row());
+}
+
+/// Says what a field holds, for screen readers and tests.
+fn named(response: &Response, kind: WidgetType, name: &str, value: &str) {
+    let enabled = response.enabled();
+    response.widget_info(|| {
+        let mut info = WidgetInfo::labeled(kind, enabled, name);
+        info.current_text_value = Some(value.to_string());
+        info
+    });
+}
+
+/// A box for words, `width` wide (`f32::INFINITY` for the room left),
+/// showing `hint` quietly while empty. `name` is what it holds.
+pub(crate) fn text_box(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+) -> Response {
+    let (_, response) = boxed(ui, width, |ui| {
+        let response = ui.add(
+            egui::TextEdit::singleline(value)
+                .frame(Frame::NONE)
+                .margin(Margin::ZERO)
+                .font(text::row())
+                .text_color(colour::TEXT_PRIMARY)
+                .hint_text(RichText::new(hint).color(colour::TEXT_META))
+                .desired_width(f32::INFINITY),
+        );
+        named(&response, WidgetType::TextEdit, name, value);
+        let lit = response.has_focus();
+        (response, lit)
+    });
+    response
+}
+
+/// How a number box reads and changes its number.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Number {
+    /// The small coloured letter before it, if it's along an axis.
+    pub(crate) axis: Option<Axis>,
+    /// How much it changes for each point dragged across.
+    pub(crate) speed: f64,
+    /// The least and most it may be.
+    pub(crate) range: std::ops::RangeInclusive<f64>,
+    /// How many places after the point it shows.
+    pub(crate) decimals: usize,
+    /// Words after the number: a unit.
+    pub(crate) unit: &'static str,
+}
+
+impl Default for Number {
+    fn default() -> Self {
+        Self {
+            axis: None,
+            speed: 0.05,
+            range: f64::MIN..=f64::MAX,
+            decimals: 2,
+            unit: "",
+        }
+    }
+}
+
+impl Number {
+    /// A whole number from `least` to `most`, a step every few points.
+    pub(crate) fn whole(least: f64, most: f64) -> Self {
+        Self {
+            speed: 0.25,
+            range: least..=most,
+            decimals: 0,
+            ..Self::default()
+        }
+    }
+
+    /// Along `axis`.
+    pub(crate) fn on(mut self, axis: Axis) -> Self {
+        self.axis = Some(axis);
+        self
+    }
+
+    /// With `unit` after it.
+    pub(crate) fn unit(mut self, unit: &'static str) -> Self {
+        self.unit = unit;
+        self
+    }
+}
+
+/// A box for a number, `width` wide: typed after a click, or dragged
+/// across to change it. Kept in `number.range`; a typed word that isn't a
+/// number leaves the value as it was. `name` is what it holds.
+pub(crate) fn number_box<N: egui::emath::Numeric>(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut N,
+    number: &Number,
+    width: f32,
+) -> Response {
+    let (_, response) = boxed(ui, width, |ui| {
+        if let Some(axis) = number.axis {
+            super::widgets::label(ui, axis.letter(), text::row(), axis.colour());
+        }
+        let response = ui.add_sized(
+            vec2(ui.available_width(), size::FIELD_H - 4.0),
+            egui::DragValue::new(value)
+                .speed(number.speed)
+                .range(number.range.clone())
+                .max_decimals(number.decimals)
+                .min_decimals(number.decimals)
+                .suffix(number.unit)
+                .custom_parser(read_number),
+        );
+        named(
+            &response,
+            WidgetType::DragValue,
+            name,
+            &value.to_f64().to_string(),
+        );
+        let lit = response.has_focus() || response.dragged();
+        (response, lit)
+    });
+    response
+}
+
+/// A typed number, read leniently: spaces anywhere and a comma for the
+/// point are fine, as is a unit after it ("16 px"). Nothing that isn't a
+/// finite number.
+pub(crate) fn read_number(typed: &str) -> Option<f64> {
+    let cleaned: String = typed
+        .trim()
+        .trim_end_matches(|c: char| c.is_alphabetic() || c == '°' || c == '%' || c == '×')
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == ',' { '.' } else { c })
+        .collect();
+    if cleaned.is_empty() || cleaned.len() > 64 {
+        return None;
+    }
+    cleaned.parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+/// Whether a choice's name matches what was typed to find it: every word
+/// typed is in it, ignoring case.
+pub(crate) fn matches(name: &str, typed: &str) -> bool {
+    let name = name.to_lowercase();
+    typed
+        .split_whitespace()
+        .all(|word| name.contains(&word.to_lowercase()))
+}
+
+/// A dropdown `width` wide showing `choices[*chosen]`: a click opens the
+/// list under it, and picking a row changes `chosen`. A list longer than
+/// [`HANDFUL`] opens with a box to find a choice in. Whether a new choice
+/// was made.
+pub(crate) fn dropdown(
+    ui: &mut Ui,
+    name: &str,
+    chosen: &mut usize,
+    choices: &[&str],
+    width: f32,
+) -> bool {
+    let shown = choices.get(*chosen).copied().unwrap_or("");
+    let width = if width.is_finite() {
+        width
+    } else {
+        ui.available_width()
+    };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::click());
+    named(&response, WidgetType::ComboBox, name, shown);
+    let popup_id = response.id.with("list");
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    if ui.is_rect_visible(rect) {
+        paint_box(ui, rect, open || response.has_focus());
+        let room = rect.shrink2(vec2(size::FIELD_PAD, 0.0));
+        let ink = if ui.is_enabled() {
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_FAINT
+        };
+        words(ui, room, Align2::LEFT_CENTER, shown, text::row(), ink);
+        let arrow = Rect::from_center_size(
+            pos2(room.right() - size::ICON_SMALL / 2.0 + 2.0, room.center().y),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(ui.painter(), arrow, Icon::ChevronDown, colour::TEXT_META);
+    }
+    let before = *chosen;
+    egui::Popup::menu(&response)
+        .id(popup_id)
+        .width(width)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_min_width(width - 2.0 * size::MENU_PAD);
+            let find_id = popup_id.with("find");
+            let mut typed: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
+            if choices.len() > HANDFUL {
+                let first =
+                    !ui.data(|d| d.get_temp::<bool>(find_id.with("shown")).unwrap_or(false));
+                let found = text_box(ui, "Find", &mut typed, "Find…", f32::INFINITY);
+                if first {
+                    found.request_focus();
+                    ui.data_mut(|d| d.insert_temp(find_id.with("shown"), true));
+                }
+                ui.add_space(size::MENU_PAD);
+                ui.data_mut(|d| d.insert_temp(find_id, typed.clone()));
+            }
+            let mut any = false;
+            egui::ScrollArea::vertical()
+                .max_height(size::MENU_ROW_H * 12.0)
+                .show(ui, |ui| {
+                    for (index, choice) in choices.iter().enumerate() {
+                        if !matches(choice, &typed) {
+                            continue;
+                        }
+                        any = true;
+                        let after = if index == *chosen { "✓" } else { "" };
+                        if super::widgets::menu_row(ui, choice, after).clicked() {
+                            *chosen = index;
+                            ui.close();
+                        }
+                    }
+                    if !any {
+                        super::widgets::label(
+                            ui,
+                            "Nothing matches",
+                            text::row(),
+                            colour::TEXT_META,
+                        );
+                    }
+                });
+        });
+    if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
+        ui.data_mut(|d| {
+            d.remove::<String>(popup_id.with("find"));
+            d.remove::<bool>(popup_id.with("find").with("shown"));
+        });
+    }
+    *chosen != before
+}
+
+/// A checkbox: a small rounded square, filled with the accent and ticked
+/// while on. `name` is what it sets. Whether it was changed.
+#[allow(
+    dead_code,
+    reason = "a shared part made before its panels: the Level list and Properties use it next"
+)]
+pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
+    let side = size::CHECKBOX;
+    let (rect, mut response) = ui.allocate_exact_size(vec2(side, size::FIELD_H), Sense::click());
+    let box_rect = Rect::from_center_size(rect.center(), vec2(side, side));
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let checked = *on;
+    let enabled = ui.is_enabled();
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, checked, name));
+    if ui.is_rect_visible(rect) {
+        let radius = CornerRadius::same(size::radius::SMALL - 1);
+        if checked {
+            ui.painter().rect_filled(box_rect, radius, colour::ACCENT);
+            icons::icon(
+                ui.painter(),
+                box_rect.shrink(1.0),
+                Icon::Check,
+                colour::ON_ACCENT,
+            );
+        } else {
+            let edge = if response.hovered() {
+                colour::TEXT_META
+            } else {
+                colour::STRONGER_LINE
+            };
+            ui.painter().rect_stroke(
+                box_rect,
+                radius,
+                Stroke::new(size::LINE, edge),
+                StrokeKind::Inside,
+            );
+        }
+    }
+    response
+}
+
+/// A small square button with `icon` alone, lit under the pointer. `name`
+/// says what it does: shown on hover, and said by screen readers.
+pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
+    let side = size::ICON_BUTTON;
+    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+    let enabled = ui.is_enabled();
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
+    if ui.is_rect_visible(rect) {
+        let ink = if !enabled {
+            colour::TEXT_FAINT
+        } else if response.hovered() {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(size::radius::CONTROL),
+                colour::HOVER,
+            );
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_LABEL
+        };
+        let spot = Rect::from_center_size(rect.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+        icons::icon(ui.painter(), spot, icon, ink);
+    }
+    response.on_hover_text(name)
+}
+
+/// What became of a name being renamed in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    dead_code,
+    reason = "a shared part made before its panels: the Level list and Properties use it next"
+)]
+pub(crate) enum Renamed {
+    /// Still being typed.
+    Typing,
+    /// Enter, or a click elsewhere: keep the new name (already trimmed,
+    /// and only if it's not empty and differs).
+    Keep(String),
+    /// Esc, or a new name that's empty or the same: leave it as it was.
+    Leave,
+}
+
+/// A name renamed in place over `rect`: a field with the name in it, all
+/// of it chosen at first so typing replaces it. Enter or a click elsewhere
+/// keeps it; Esc leaves it as it was. The same in every list. `typed` is
+/// kept by the caller between frames; `first` is true on the frame the
+/// renaming starts.
+#[allow(
+    dead_code,
+    reason = "a shared part made before its panels: the Level list and Properties use it next"
+)]
+pub(crate) fn rename_in(
+    ui: &mut Ui,
+    rect: Rect,
+    id: Id,
+    was: &str,
+    typed: &mut String,
+    first: bool,
+) -> Renamed {
+    let (enter, escape) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Escape),
+        )
+    });
+    paint_box(ui, rect, true);
+    let mut inner = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect.shrink2(vec2(size::FIELD_PAD - 2.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    plain_editing(&mut inner);
+    let mut output = egui::TextEdit::singleline(typed)
+        .id(id)
+        .frame(Frame::NONE)
+        .margin(Margin::ZERO)
+        .font(text::row())
+        .text_color(colour::TEXT_PRIMARY)
+        .desired_width(f32::INFINITY)
+        .show(&mut inner);
+    named(
+        &output.response.response,
+        WidgetType::TextEdit,
+        "New name",
+        typed,
+    );
+    if first {
+        output.response.response.request_focus();
+        let all = egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(typed.chars().count()),
+        );
+        output.state.cursor.set_char_range(Some(all));
+        output.state.store(ui.ctx(), id);
+    }
+    if escape {
+        Renamed::Leave
+    } else if enter || (!first && output.response.response.lost_focus()) {
+        kept_name(was, typed)
+    } else {
+        Renamed::Typing
+    }
+}
+
+/// What a finished rename keeps: the typed name trimmed, unless it's
+/// empty or what it was.
+#[allow(
+    dead_code,
+    reason = "a shared part made before its panels: the Level list and Properties use it next"
+)]
+pub(crate) fn kept_name(was: &str, typed: &str) -> Renamed {
+    let typed = typed.trim();
+    if typed.is_empty() || typed == was {
+        Renamed::Leave
+    } else {
+        Renamed::Keep(typed.to_string())
+    }
+}
+
+/// A card in Properties: a lifted box with its title, holding a few rows.
+pub(crate) fn card<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(colour::CARD)
+        .stroke(Stroke::new(size::LINE, colour::CARD_BORDER))
+        .corner_radius(CornerRadius::same(size::radius::CARD))
+        .inner_margin(Margin::same(size::PANEL_CARD_PAD as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = size::ROW_GAP;
+            super::widgets::label(ui, title, text::card_title(), colour::TEXT_PRIMARY);
+            ui.add_space(size::ROW_GAP);
+            add(ui)
+        })
+        .inner
+}
+
+/// A row of a card: its `label` on the left, in a column of its own, and
+/// what `add` puts in on the right.
+pub(crate) fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP;
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(size::FIELD_LABEL_W, size::FIELD_H), Sense::hover());
+        let label_w = width_of(ui, label, text::row());
+        let shown = if label_w > rect.width() { "…" } else { label };
+        words(
+            ui,
+            rect,
+            Align2::LEFT_CENTER,
+            shown,
+            text::row(),
+            colour::TEXT_LABEL,
+        );
+        add(ui)
+    })
+    .inner
+}
+
+/// The widths of `n` fields side by side in the room left in `ui`, a gap
+/// between each.
+pub(crate) fn share_of(ui: &Ui, n: usize) -> f32 {
+    let n = n.max(1) as f32;
+    ((ui.available_width() - size::GAP * (n - 1.0)) / n).max(0.0)
+}
+
+#[cfg(test)]
+#[path = "fields_tests.rs"]
+mod tests;

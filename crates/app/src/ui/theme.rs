@@ -33,6 +33,8 @@ pub(crate) mod colour {
     pub(crate) const SHELF_BAR: Color32 = grey(0x14);
     /// The status bar.
     pub(crate) const STATUS: Color32 = grey(0x16);
+    /// Text boxes, number boxes and dropdowns.
+    pub(crate) const FIELD: Color32 = grey(0x12);
     /// The launcher's column; the tab in front; the ribbon.
     pub(crate) const RIBBON: Color32 = grey(0x18);
     /// The side slots and the bottom panel: the columns' body.
@@ -54,7 +56,10 @@ pub(crate) mod colour {
     pub(crate) const PRESSED: Color32 = grey(0x2e);
     /// A plain button's border.
     pub(crate) const STRONG_LINE: Color32 = grey(0x33);
-    /// The chosen part of a segmented switch.
+    /// A checkbox that's off.
+    #[allow(dead_code, reason = "the checkbox's, used by Properties next")]
+    pub(crate) const STRONGER_LINE: Color32 = grey(0x3a);
+    /// A field's border; the chosen part of a segmented switch.
     pub(crate) const FIELD_BORDER: Color32 = grey(0x2c);
     /// The brightest words: titles, what's in front.
     pub(crate) const TEXT_EMPHASIS: Color32 = grey(0xff);
@@ -76,6 +81,10 @@ pub(crate) mod colour {
     pub(crate) const PLAY_FILL: Color32 = grey(0xe6);
     /// Went well: the status bar's dot. Always beside a word.
     pub(crate) const SUCCESS: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
+    /// The small letters before numbers along an axis: across (red), up
+    /// (green).
+    pub(crate) const AXIS_X_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);
+    pub(crate) const AXIS_Y_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0x7a);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// The accent mixed over the ribbon: a ribbon button that's on.
@@ -147,6 +156,18 @@ pub(crate) mod size {
     /// The status bar's dot, and the gap between its parts.
     pub(crate) const STATUS_DOT: f32 = 6.0;
     pub(crate) const STATUS_GAP: f32 = 14.0;
+    /// A field: its height, the room each side of its words, its
+    /// label's column in a card's row.
+    pub(crate) const FIELD_H: f32 = 24.0;
+    pub(crate) const FIELD_PAD: f32 = 7.0;
+    pub(crate) const FIELD_LABEL_W: f32 = 84.0;
+    /// A checkbox's side, and an icon button's.
+    #[allow(dead_code, reason = "the checkbox's, used by Properties next")]
+    pub(crate) const CHECKBOX: f32 = 12.0;
+    pub(crate) const ICON_BUTTON: f32 = 26.0;
+    /// Inside a card in Properties, and between its rows.
+    pub(crate) const PANEL_CARD_PAD: f32 = 10.0;
+    pub(crate) const ROW_GAP: f32 = 4.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.
@@ -283,6 +304,11 @@ pub(crate) mod text {
     /// A row of a list, a field's label: 11.5, regular.
     pub(crate) fn row() -> FontId {
         regular(11.5)
+    }
+
+    /// A card's title in Properties: 12, semibold.
+    pub(crate) fn card_title() -> FontId {
+        named(UI_SIZE, SEMIBOLD)
     }
 
     /// A segmented switch's words: 11, medium.
