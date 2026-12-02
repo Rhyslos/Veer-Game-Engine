@@ -1,8 +1,8 @@
-//! The editor: the tab bar along the top, as the earlier engine's (the logo
-//! in its light tile, then the tabs), and the viewport under it: the world
+//! The editor: the tab bar along the top, as the earlier engine's (File,
+//! whose menu holds what's done with the project and the program, then
+//! the tabs), and the viewport under it: the world
 //! drawn by the `render` crate into a picture the window shows, with a
-//! crowd of test sprites, the lower ones standing in front. File goes back
-//! to the launcher.
+//! crowd of test sprites, the lower ones standing in front.
 
 use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
@@ -62,12 +62,7 @@ impl Editor {
     }
 
     /// Draws the editor; what the person asked the window to do.
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        gpu: &egui_wgpu::RenderState,
-        logo: Option<egui::TextureId>,
-    ) -> Asked {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
         egui::Panel::top("tab bar")
             .frame(
@@ -79,11 +74,8 @@ impl Editor {
             .show_separator_line(false)
             .show(ui, |ui| {
                 let bar = ui.max_rect();
-                let corner = egui::pos2(bar.left(), bar.center().y - size::LOGO_TILE / 2.0);
-                widgets::logo_tile(ui, corner, size::LOGO_TILE, logo);
-                let left = corner.x + size::LOGO_TILE + size::LOGO_GAP + size::TAB_BAR_GAP;
                 let room = egui::Rect::from_min_max(
-                    egui::pos2(left, bar.bottom() - size::TAB_H),
+                    egui::pos2(bar.left(), bar.bottom() - size::TAB_H),
                     bar.right_bottom(),
                 );
                 let mut strip = ui.new_child(
@@ -92,9 +84,8 @@ impl Editor {
                         .layout(egui::Layout::left_to_right(egui::Align::Max)),
                 );
                 strip.spacing_mut().item_spacing.x = 0.0;
-                if widgets::tab(&mut strip, "File", false).clicked() {
-                    asked = Asked::Launcher;
-                }
+                let file = widgets::tab(&mut strip, "File", false);
+                file_menu(&file, &mut asked);
                 widgets::tab(&mut strip, "Home", true);
             });
         egui::CentralPanel::default()
@@ -156,6 +147,28 @@ impl Editor {
             self.shown = Some(Shown { target, texture });
         }
     }
+}
+
+/// The File menu, opened by its tab: opening and saving (greyed out until
+/// projects and levels exist), going back to the launcher, and quitting.
+fn file_menu(tab: &egui::Response, asked: &mut Asked) {
+    egui::Popup::menu(tab).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.set_width(size::FILE_MENU_W);
+        ui.add_enabled_ui(false, |ui| {
+            widgets::menu_row(ui, "Open…", "Ctrl + O")
+                .on_disabled_hover_text("Comes with projects");
+            widgets::menu_row(ui, "Save", "Ctrl + S").on_disabled_hover_text("Comes with levels");
+        });
+        widgets::menu_line(ui);
+        if widgets::menu_row(ui, "Back to the launcher", "").clicked() {
+            *asked = Asked::Launcher;
+            ui.close();
+        }
+        if widgets::menu_row(ui, "Quit Veer", "").clicked() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    });
 }
 
 /// How many slimes stand in the test crowd.
