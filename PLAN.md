@@ -17,17 +17,17 @@ Once those can be made, Veer has most of what any 2D game needs.
 
 ## Where it's headed
 
-Veer starts small, but it's built towards bigger games. They aren't built now, but nothing built now may stand in their way:
+Veer starts small, but it's built towards bigger games. **Making games comes first; these are a direction, not a gate.** It's fine for Veer to fall short of them for a long while. What isn't fine is code that's careless or that walls them off, so that reaching them later means starting over:
 - **big open worlds,** in 2D now and in 3D later: larger than fits on screen or in one file, loaded in pieces around the player;
 - **strategy games with up to 1,000 units** moving and fighting at once, in 2D and later 3D, at a steady 60 frames a second;
 - **co-op games for two to four players,** in 2D and 3D, with networking built into the engine.
 
-So every part is built to these rules, even in its smallest version:
+So every part is built to these rules in its smallest version. They're about the shape of the code, not about tuning it: tuning waits until a game needs it.
 1. **A frame costs what's on screen and what changed,** never the whole world. Off-screen things aren't drawn; what didn't change isn't rebuilt or checked again.
 2. **Slow work leaves the editor's and the game's thread:** reading folders, loading files, checking the project.
 3. **Same inputs, same game.** The game moves in fixed ticks, players act through named input actions, things are known by IDs that stay stable, and game code gets its random numbers from the engine, seeded. Nothing the game does depends on an order that can change between runs or machines. This is what lets two machines play the same game over a network.
 4. **Worlds are kept in pieces** (chunks), so a big world is drawn, saved, loaded and sent a piece at a time.
-5. **Each stage ends with a scale check:** timed tests at these sizes, run on the same kind of machine each time. The numbers and what's being done about the slow ones are kept in [docs/scale.md](docs/scale.md).
+5. **Each stage ends with a scale check:** timed tests at these sizes, run on the same kind of machine each time, so a slow spot is seen early instead of found late. The numbers are kept in [docs/scale.md](docs/scale.md). A slow spot is written down with when it will matter; it's fixed only when a game is held up by it.
 
 ## How work is done
 

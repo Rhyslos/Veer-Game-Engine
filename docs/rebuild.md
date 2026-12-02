@@ -8,7 +8,7 @@ Solis keeps working meanwhile: games are made in it until Veer can do what they 
 
 Each stage lists its features in order. The sizes are rough, about 20 to 40 minutes of building per feature, plus the project lead's try.
 
-**Each stage ends with a scale check** (PLAN.md, "Where it's headed"): the timed tests in `crates/app/src/scale_tests.rs` are run, new ones added for what the stage built, and the numbers go into [scale.md](scale.md). A slow spot is fixed before the next stage starts, or written down there with when it will be.
+**Each stage ends with a scale check** (PLAN.md, "Where it's headed"): the timed tests in `crates/app/src/scale_tests.rs` are run, new ones added for what the stage built, and the numbers go into [scale.md](scale.md). A slow spot is written down there; it's fixed when a game is held up by it, not before. Making games comes first.
 
 **Status:** ✅ done · 🔨 being built · ⬜ to do. Only the next feature is planned in detail; the rest are one line each until their turn.
 
