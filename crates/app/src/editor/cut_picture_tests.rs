@@ -88,3 +88,55 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_box_drawn_either_way_covers_both_corner_pixels() {
+    assert_eq!(box_between([2, 3], [5, 7]), [2, 3, 4, 5]);
+    assert_eq!(box_between([5, 7], [2, 3]), [2, 3, 4, 5]);
+    assert_eq!(
+        box_between([4, 4], [4, 4]),
+        [4, 4, 1, 1],
+        "a click is one pixel"
+    );
+}
+
+#[test]
+fn a_new_box_takes_the_next_name_not_taken() {
+    let piece = |name: &str| Piece {
+        name: name.to_string(),
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+    };
+    assert_eq!(next_name(&[], "hero"), "hero 1");
+    assert_eq!(
+        next_name(&[piece("hero 1"), piece("hero 2")], "hero"),
+        "hero 3"
+    );
+    // After one was removed, the names left stay theirs.
+    assert_eq!(next_name(&[piece("hero 2")], "hero"), "hero 3");
+    assert_eq!(next_name(&[piece("hero 3")], "hero"), "hero 2");
+}
+
+#[test]
+fn the_board_s_points_become_the_picture_s_pixels_kept_inside_it() {
+    let shown = Rect::from_min_size(egui::pos2(100.0, 50.0), vec2(64.0, 32.0));
+    let last = [15, 7];
+    assert_eq!(
+        pixel_at(shown, 4.0, last, egui::pos2(100.0, 50.0), false),
+        [0, 0]
+    );
+    assert_eq!(
+        pixel_at(shown, 4.0, last, egui::pos2(111.0, 57.0), false),
+        [2, 1]
+    );
+    assert_eq!(
+        pixel_at(shown, 4.0, last, egui::pos2(0.0, 0.0), false),
+        [0, 0]
+    );
+    assert_eq!(
+        pixel_at(shown, 4.0, last, egui::pos2(900.0, 900.0), false),
+        [15, 7]
+    );
+}
