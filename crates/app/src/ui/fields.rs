@@ -259,6 +259,9 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
         // Typing after a click in the room selects the number first, as a
         // click on the number itself does, so what's typed replaces it.
         ui.style_mut().override_font_id = Some(text::mono());
+        // No least width: egui would centre a short number ("60") in it,
+        // out of line with longer ones ("16 px") above and below.
+        ui.spacing_mut().interact_size.x = 0.0;
         let drag_id = ui.next_auto_id();
         let select_id = drag_id.with("select all");
         if ui.data_mut(|d| d.remove_temp::<bool>(select_id)).is_some() {
