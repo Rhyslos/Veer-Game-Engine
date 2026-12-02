@@ -30,6 +30,14 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 | --- | --- |
 | Game code reading and moving 1,000 units through the bridge, a tick | 0.68 ms |
 
+### Step 24, Veer game code (2026-12-02)
+
+| What | Time |
+| --- | --- |
+| Veer modules moving 1,000 units (input, position and turn), a tick | 3.75 to 4.2 ms |
+
+Before a fix in the bridge's loop guard (it read the computer's clock at every call game code made), the same took 6 to 10 ms.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
@@ -57,3 +65,5 @@ None of these hold up making a game today. Each says when it's likely to matter;
    - game code gets its random numbers from the engine, seeded, and has no way to read the computer's clock (done with the bridge, step 23);
    - Luau's tables of mixed keys can be walked in any order. *With the Veer language (step 24):* game code mustn't come to depend on it.
 9. **1,000 units moving and fighting** can't be measured whole yet: there's no collision or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23); the rest is *added* as each arrives (steps 27, 28, 42).
+10. **Veer game code costs about 4 µs a module a tick:** 1,000 units moving take about 4 ms of a tick's 16.7 ms, where plain Luau takes 0.3 ms. Most of it is Veer's own care for each module's `update` (catching a problem so the rest carry on, code that waits), the rest reaching the entity through the engine's calls. Fine for the games on the "done" list; *when a game has hundreds of units* (the strategy target), Veer's runtime gets a faster path for an `update` that can't wait or fail partway, and entities' parts are read once a tick instead of at every use.
+
