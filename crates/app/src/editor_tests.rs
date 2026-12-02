@@ -19,3 +19,44 @@ fn slimes_hop_off_the_ground_and_land() {
         assert!(heights.contains(&0.0), "slime {n} never lands");
     }
 }
+
+fn frame_with(keys: &[&str], devices: &mut Devices) -> Frame {
+    for key in keys {
+        devices.set(key, true);
+    }
+    let frame = devices.sample(&Actions::default());
+    for key in keys {
+        devices.set(key, false);
+    }
+    frame
+}
+
+#[test]
+fn the_golden_slime_walks_a_unit_a_quarter_second() {
+    let mut devices = Devices::default();
+    let mut player = Player::default();
+    let start = player.ground;
+    for _ in 0..15 {
+        devices.set("D", true);
+        let frame = devices.sample(&Actions::default());
+        player.tick(&frame, 1.0 / 60.0);
+    }
+    assert!((player.ground[0] - start[0] - 1.0).abs() < 1e-4);
+    assert_eq!(player.facing, Some(1.0));
+}
+
+#[test]
+fn the_golden_slime_jumps_and_lands_and_cant_jump_in_the_air() {
+    let mut devices = Devices::default();
+    let mut player = Player::default();
+    player.tick(&frame_with(&["Space"], &mut devices), 1.0 / 60.0);
+    assert!(player.height > 0.0);
+    let rising = player.rising;
+    player.tick(&frame_with(&["Space"], &mut devices), 1.0 / 60.0);
+    assert!(player.rising < rising, "no second jump in the air");
+    for _ in 0..120 {
+        player.tick(&frame_with(&[], &mut devices), 1.0 / 60.0);
+    }
+    assert_eq!(player.height, 0.0);
+    assert_eq!(player.feet(), player.ground);
+}

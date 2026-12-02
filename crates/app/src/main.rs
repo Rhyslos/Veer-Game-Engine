@@ -6,6 +6,7 @@
 
 mod branding;
 mod editor;
+mod gamepad;
 mod launcher;
 mod ui;
 mod updates;

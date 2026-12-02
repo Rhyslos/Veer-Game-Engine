@@ -32,6 +32,8 @@ sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "_ring", "platform-verifier"] }
 # Builds the logo into the Windows program file.
 winresource = { version = "0.1", default-features = false }
+# Gamepads, read on Windows only.
+gilrs = "0.11"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
