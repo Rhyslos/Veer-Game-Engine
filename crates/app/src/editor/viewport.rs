@@ -108,6 +108,7 @@ impl Editor {
                 .collect(),
         );
         self.steer(ui, area, &view, &shapes);
+        self.shapes.clone_from(&shapes);
         let filter = match self.pixels.scaling {
             Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
             Scaling::Smooth => wgpu::FilterMode::Linear,
