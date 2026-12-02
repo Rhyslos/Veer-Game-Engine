@@ -31,6 +31,14 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PictureId(usize);
 
+impl PictureId {
+    /// The `n`th picture added, counting from 0. A sprite showing one that
+    /// wasn't added is left out when drawing.
+    pub fn nth(n: usize) -> Self {
+        Self(n)
+    }
+}
+
 /// One picture placed in the world.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sprite {

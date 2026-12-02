@@ -8,6 +8,8 @@ mod branding;
 mod editor;
 mod gamepad;
 mod launcher;
+mod level_file;
+mod scene;
 mod ui;
 mod updates;
 

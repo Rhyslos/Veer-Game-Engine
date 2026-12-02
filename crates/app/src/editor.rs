@@ -1,20 +1,20 @@
 //! The editor: the tab bar along the top, as the earlier engine's (File,
-//! whose menu holds what's done with the project and the program, then
-//! the tabs), and the viewport under it: the world
-//! drawn by the `render` crate into a picture the window shows, with a
-//! crowd of test sprites, the lower ones standing in front, hopping on
-//! the game's clock while it plays, and a lime one steered with the
-//! game's Move and Jump actions, carrying a little one on its head that
-//! moves, leans and turns round with it.
+//! whose menu opens and saves levels, then the tabs), and the viewport
+//! under it: the level's entities drawn by the `render` crate into a
+//! picture the window shows. The level starts as the test scene; a click
+//! adds a slime to it.
 
 use crate::gamepad::Gamepads;
+use crate::level_file::{self, FileWindow, Purpose};
+use crate::scene::{self, Player};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use game::Clock;
-use game::input::{Actions, Devices, Frame, PAD_BUTTONS};
+use game::input::{Actions, Devices, PAD_BUTTONS};
 use game::world::{EntityId, Transform, World};
-use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Sprite, Target};
+use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Target};
+use std::path::PathBuf;
 
 /// The test sprite: a 16 by 16 pixel character.
 const TEST_SPRITE: &[u8] = include_bytes!("../assets/test-sprite.png");
@@ -40,21 +40,25 @@ pub(crate) enum Asked {
 /// The editor's viewport: what it draws, and the picture the window shows.
 pub(crate) struct Editor {
     renderer: Renderer,
-    sprites: Vec<Sprite>,
-    /// Where each test slime stands when it isn't hopping.
-    homes: Vec<[f32; 2]>,
+    /// The test sprite's picture: the only one there is yet.
+    slime: PictureId,
+    /// The level being edited.
+    world: World,
+    /// Its file, once it's been saved or opened.
+    path: Option<PathBuf>,
+    /// The Open or Save window, while one is open.
+    file_window: FileWindow,
+    /// What the last save or open said, shown under the game's picture.
+    message: Option<String>,
     /// The game's clock: it runs while playing, and the slimes hop on it.
     clock: Clock,
     /// The keyboard, mouse and gamepad, fed while the game plays.
     devices: Devices,
     gamepads: Gamepads,
     actions: Actions,
-    /// The lime slime the game's actions steer.
-    player: Player,
-    /// The game's entities: the lime slime and the little one riding it,
-    /// each with the sprite that shows it.
-    world: World,
-    shown_entities: Vec<(EntityId, usize)>,
+    /// The level's entity the game's actions steer, if it has one, and
+    /// how it's moving.
+    player: Option<(EntityId, Player)>,
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
@@ -76,51 +80,104 @@ impl Editor {
     /// Opens the editor on the window's GPU, or explains why it can't.
     pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
         let mut renderer = Renderer::new(&gpu.device);
-        let picture = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
-        let mut sprites = crowd(picture);
-        let homes = sprites.iter().map(|sprite| sprite.position).collect();
-        let player = Player::default();
-        let mut world = World::default();
-        let lime = world.spawn("Slime", Transform::at(player.ground));
-        let rider = world.spawn_child(
-            lime,
-            "Rider",
-            Transform {
-                scale: 0.5,
-                ..Transform::at([0.1, 0.75])
-            },
-        );
-        let mut shown_entities = Vec::new();
-        for entity in [lime, rider] {
-            shown_entities.push((entity, sprites.len()));
-            sprites.push(Sprite {
-                tint: [1.0, 1.0, 0.4, 1.0],
-                ..Sprite::new(picture, player.ground)
-            });
-        }
+        let slime = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
         let mut editor = Self {
             renderer,
-            homes,
-            sprites,
+            slime,
+            world: World::default(),
+            path: None,
+            file_window: FileWindow::default(),
+            message: None,
             clock: Clock::default(),
             devices: Devices::default(),
             gamepads: Gamepads::default(),
             actions: Actions::default(),
-            player,
-            world,
-            shown_entities,
+            player: None,
             camera: Camera::default(),
             pixels: PixelSettings::default(),
             scrolled: 0.0,
             shown: None,
         };
-        editor.show_entities();
+        editor.show_level(scene::test_level());
         Ok(editor)
+    }
+
+    /// Makes `world` the level being edited, its player standing where
+    /// the level puts it.
+    fn show_level(&mut self, world: World) {
+        self.player = scene::find_player(&world).and_then(|id| {
+            let local = world.get(id)?.local;
+            Some((id, Player::standing(&local)))
+        });
+        self.world = world;
+    }
+
+    /// Opens, saves or saves as, as the File menu or a key asked.
+    fn carry_out(&mut self, command: Command) {
+        match (command, &self.path) {
+            (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
+            (Command::Save, Some(path)) => self.save(path.clone()),
+            (Command::Save | Command::SaveAs, _) => {
+                let name = self
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.file_stem())
+                    .map_or_else(|| "Level".to_string(), |n| n.to_string_lossy().into_owned());
+                self.file_window.ask(Purpose::Save, &name);
+            }
+        }
+    }
+
+    /// Saves the level to `path`, saying how it went.
+    fn save(&mut self, path: PathBuf) {
+        self.message = Some(match level_file::save(&path, &self.world) {
+            Ok(()) => {
+                let said = format!("Saved {}", file_name(&path));
+                self.path = Some(path);
+                said
+            }
+            Err(why) => format!("Couldn't save {}: {why}", file_name(&path)),
+        });
+    }
+
+    /// Opens the level at `path`, saying how it went.
+    fn open(&mut self, path: PathBuf) {
+        self.message = Some(match level_file::read(&path) {
+            Ok(world) => {
+                self.show_level(world);
+                let said = format!("Opened {}", file_name(&path));
+                self.path = Some(path);
+                said
+            }
+            Err(why) => format!("Couldn't open {}: {why}", file_name(&path)),
+        });
+    }
+
+    /// Adds a slime to the level with its feet at `place`.
+    fn add_slime(&mut self, place: [f32; 2]) {
+        let n = self.world.len() as u32;
+        let slime = self
+            .world
+            .spawn(&format!("Slime {}", n + 1), Transform::at(place));
+        if let Some(entity) = self.world.get_mut(slime) {
+            entity.look = Some(scene::slime_look(n));
+        }
     }
 
     /// Draws the editor; what the person asked the window to do.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
+        let mut command = ui.input_mut(|i| {
+            if i.consume_shortcut(&SAVE_AS) {
+                Some(Command::SaveAs)
+            } else if i.consume_shortcut(&SAVE) {
+                Some(Command::Save)
+            } else if i.consume_shortcut(&OPEN) {
+                Some(Command::Open)
+            } else {
+                None
+            }
+        });
         egui::Panel::top("tab bar")
             .frame(
                 egui::Frame::new()
@@ -142,12 +199,20 @@ impl Editor {
                 );
                 strip.spacing_mut().item_spacing.x = 0.0;
                 let file = widgets::tab(&mut strip, "File", false);
-                file_menu(&file, &mut asked);
+                file_menu(&file, &mut asked, &mut command);
                 widgets::tab(&mut strip, "Home", true);
             });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(colour::VIEWPORT))
             .show(ui, |ui| self.viewport(ui, gpu));
+        if let Some(command) = command {
+            self.carry_out(command);
+        }
+        match self.file_window.chosen() {
+            Some((Purpose::Open, Some(path))) => self.open(path),
+            Some((Purpose::Save, Some(path))) => self.save(path),
+            _ => {}
+        }
         asked
     }
 
@@ -178,21 +243,41 @@ impl Editor {
         let Some(shown) = &self.shown else {
             return;
         };
-        let camera = match self.pixels.scaling {
-            Scaling::PixelPerfect => self.camera.snapped(),
-            Scaling::Smooth => self.camera,
-        };
+        let slime = self.slime;
+        let sprites = scene::sprites(
+            &self.world,
+            self.player.as_ref().map(|(id, player)| (*id, player)),
+            self.clock.time(),
+            |name| (name == scene::SLIME).then_some(slime),
+        );
         self.renderer.draw(
             &gpu.device,
             &gpu.queue,
             &shown.target,
-            &camera,
-            &self.sprites,
+            &self.seen_through(),
+            &sprites,
             BACKGROUND,
         );
         egui::Image::new((shown.texture, picture.size())).paint_at(ui, picture);
         self.scaling_switch(ui, area);
         self.play_switch(ui, area);
+        if let Some(message) = &self.message {
+            let mut row = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(area.shrink(8.0))
+                    .layout(egui::Layout::bottom_up(egui::Align::Min)),
+            );
+            widgets::label(&mut row, message, text::segment(), colour::TEXT_META);
+        }
+    }
+
+    /// The camera the game is drawn through: on whole pixels when
+    /// pixel-perfect.
+    fn seen_through(&self) -> Camera {
+        match self.pixels.scaling {
+            Scaling::PixelPerfect => self.camera.snapped(),
+            Scaling::Smooth => self.camera,
+        }
     }
 
     /// Moves the game's clock on by the time since the last frame, and
@@ -203,49 +288,15 @@ impl Editor {
         let ticks = self.clock.advance(f64::from(real));
         for _ in 0..ticks {
             let frame = self.devices.sample(&self.actions);
-            self.player.tick(&frame, self.clock.delta() as f32);
-        }
-        if ticks > 0 {
-            let time = self.clock.time();
-            for (n, (sprite, home)) in self.sprites.iter_mut().zip(&self.homes).enumerate() {
-                sprite.position = [home[0], home[1] + hop(time, n as u32)];
+            if let Some((id, player)) = &mut self.player {
+                player.tick(&frame, self.clock.delta() as f32);
+                if let Some(entity) = self.world.get_mut(*id) {
+                    player.write_into(&mut entity.local);
+                }
             }
-            self.show_entities();
         }
         if !self.clock.paused {
             ui.ctx().request_repaint();
-        }
-    }
-
-    /// Puts the lime slime where the player is, then each entity's sprite
-    /// where the world sees it: the little one rides along, leaning and
-    /// turning round with it.
-    fn show_entities(&mut self) {
-        let Some(&(lime, _)) = self.shown_entities.first() else {
-            return;
-        };
-        if let Some(entity) = self.world.get_mut(lime) {
-            entity.local = Transform {
-                position: self.player.feet(),
-                rotation: self.player.lean,
-                scale: 1.0,
-                flip_x: self.player.facing.is_some_and(|way| way < 0.0),
-            };
-        }
-        for (order, &(entity, index)) in self.shown_entities.iter().enumerate() {
-            let (Some(seen), Some(sprite)) = (
-                self.world.world_transform(entity),
-                self.sprites.get_mut(index),
-            ) else {
-                continue;
-            };
-            sprite.position = seen.position;
-            sprite.rotation = seen.rotation;
-            sprite.scale = seen.scale;
-            sprite.flip_x = seen.flip_x;
-            // Sorted by where the lime slime stands, each child just in
-            // front of its parent.
-            sprite.depth = -self.player.ground[1] + order as f32 * 0.001;
         }
     }
 
@@ -303,12 +354,27 @@ impl Editor {
         );
     }
 
-    /// Moves and zooms the camera from the mouse over `area`. `picture` is
+    /// Moves and zooms the camera from the mouse over `area`, and adds a
+    /// slime where the game's picture is clicked. `picture` is
     /// where the game's picture is drawn, `scale` how many points a game
     /// pixel takes there.
     fn steer(&mut self, ui: &egui::Ui, area: egui::Rect, picture: egui::Rect, scale: f32) {
-        let response = ui.interact(area, ui.id().with("viewport"), egui::Sense::drag());
+        let response = ui.interact(
+            area,
+            ui.id().with("viewport"),
+            egui::Sense::click_and_drag(),
+        );
         let scale = scale.max(f32::EPSILON);
+        if response.clicked_by(egui::PointerButton::Primary)
+            && let Some(pointer) = response.interact_pointer_pos()
+            && picture.contains(pointer)
+        {
+            let at = (pointer - picture.min) / scale;
+            let place = self
+                .seen_through()
+                .to_world([at.x, at.y], self.pixels.resolution);
+            self.add_slime(place);
+        }
         let held = response.dragged_by(egui::PointerButton::Middle)
             || response.dragged_by(egui::PointerButton::Secondary);
         if held {
@@ -391,17 +457,40 @@ impl Editor {
     }
 }
 
-/// The File menu, opened by its tab: opening and saving (greyed out until
-/// projects and levels exist), going back to the launcher, and quitting.
-fn file_menu(tab: &egui::Response, asked: &mut Asked) {
+/// What the File menu or a key asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Command {
+    Open,
+    Save,
+    SaveAs,
+}
+
+/// The keys for the File menu's rows.
+const OPEN: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::O);
+const SAVE: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::S);
+const SAVE_AS: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
+    egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT),
+    egui::Key::S,
+);
+
+/// The File menu, opened by its tab: opening and saving the level, going
+/// back to the launcher, and quitting.
+fn file_menu(tab: &egui::Response, asked: &mut Asked, command: &mut Option<Command>) {
     egui::Popup::menu(tab).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_width(size::FILE_MENU_W);
-        ui.add_enabled_ui(false, |ui| {
-            widgets::menu_row(ui, "Open…", "Ctrl + O")
-                .on_disabled_hover_text("Comes with projects");
-            widgets::menu_row(ui, "Save", "Ctrl + S").on_disabled_hover_text("Comes with levels");
-        });
+        for (row, keys, chosen) in [
+            ("Open…", "Ctrl + O", Command::Open),
+            ("Save", "Ctrl + S", Command::Save),
+            ("Save as…", "Ctrl + Shift + S", Command::SaveAs),
+        ] {
+            if widgets::menu_row(ui, row, keys).clicked() {
+                *command = Some(chosen);
+                ui.close();
+            }
+        }
         widgets::menu_line(ui);
         if widgets::menu_row(ui, "Back to the launcher", "").clicked() {
             *asked = Asked::Launcher;
@@ -411,6 +500,14 @@ fn file_menu(tab: &egui::Response, asked: &mut Asked) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     });
+}
+
+/// A file's name, for messages.
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// How many points of smooth scrolling (a touchpad's) make one notch of a
@@ -444,72 +541,6 @@ fn mouse_name(button: egui::PointerButton) -> Option<&'static str> {
     }
 }
 
-/// How fast the lime slime walks, in units a second.
-const WALK: f32 = 4.0;
-/// How fast it leaves the ground when it jumps, in units a second.
-const JUMP: f32 = 7.0;
-/// How fast it falls back, in units a second, each second.
-const FALL: f32 = 28.0;
-/// How far it leans into its walk, in radians.
-const LEAN: f32 = 0.2;
-
-/// The lime slime: where it stands, and how high it is off the ground.
-#[derive(Debug, Clone, PartialEq)]
-struct Player {
-    /// The spot on the ground under it.
-    ground: [f32; 2],
-    /// How high off the ground it is, and how fast that's changing.
-    height: f32,
-    rising: f32,
-    /// Which way it last walked across: below 0 left, above 0 right.
-    facing: Option<f32>,
-    /// How far it's leaning into its walk, in radians, anticlockwise.
-    lean: f32,
-}
-
-impl Default for Player {
-    fn default() -> Self {
-        Self {
-            ground: [0.0, -0.5],
-            height: 0.0,
-            rising: 0.0,
-            facing: None,
-            lean: 0.0,
-        }
-    }
-}
-
-impl Player {
-    /// One tick `dt` seconds long: walks by Move, jumps on Jump.
-    fn tick(&mut self, frame: &Frame, dt: f32) {
-        let [x, y] = frame.get("Move").axis;
-        self.ground = [
-            self.ground[0] + x * WALK * dt,
-            self.ground[1] + y * WALK * dt,
-        ];
-        if x != 0.0 {
-            self.facing = Some(x);
-        }
-        // Leans forward, the way it walks: clockwise going right.
-        let wanted = -x * LEAN;
-        self.lean += (wanted - self.lean) * (12.0 * dt).min(1.0);
-        if frame.get("Jump").pressed && self.height == 0.0 {
-            self.rising = JUMP;
-        }
-        self.rising -= FALL * dt;
-        self.height += self.rising * dt;
-        if self.height <= 0.0 {
-            self.height = 0.0;
-            self.rising = 0.0;
-        }
-    }
-
-    /// Where its feet are drawn: over its spot, as high as it is.
-    fn feet(&self) -> [f32; 2] {
-        [self.ground[0], self.ground[1] + self.height]
-    }
-}
-
 /// A row along the top of the viewport's `area`, as tall as a switch, for
 /// the controls in its corners: `layout` says which corner, and centres
 /// words against the switches.
@@ -524,57 +555,6 @@ fn corner_row(ui: &mut egui::Ui, area: egui::Rect, layout: egui::Layout) -> egui
 fn game_time(seconds: f64) -> String {
     let tenths = (seconds.max(0.0) * 10.0) as u64;
     format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
-}
-
-/// How high slime `n` is off the ground, in units, at game time `time`:
-/// a hop every second or so, each slime at its own moment.
-fn hop(time: f64, n: u32) -> f32 {
-    let phase = f64::from(scatter(n, 4));
-    let rate = 0.8 + 0.4 * f64::from(scatter(n, 5));
-    let along = (time * rate + phase).fract();
-    // In the air for the first third of each hop, resting the rest.
-    let air = along * 3.0;
-    if air >= 1.0 {
-        return 0.0;
-    }
-    (0.4 * (air * std::f64::consts::PI).sin()) as f32
-}
-
-/// How many slimes stand in the test crowd.
-const CROWD: u32 = 150;
-
-/// A crowd of slimes scattered over the game's picture (20 by 11 units at
-/// 320 by 180 pixels, 16 to a unit), some facing left, some a
-/// shade darker, all overlapping, so the ones lower down stand in front.
-/// The same crowd every time: each slime's place comes from its number.
-fn crowd(picture: PictureId) -> Vec<Sprite> {
-    (0..CROWD)
-        .map(|n| {
-            let a = scatter(n, 1);
-            let b = scatter(n, 2);
-            let shade = 0.75 + 0.25 * scatter(n, 3);
-            Sprite {
-                flip_x: n % 3 == 0,
-                // Sorted by where it stands, so it stays put in the crowd
-                // while it hops.
-                depth: -((b - 0.5) * 10.0 - 0.5),
-                tint: [shade, shade, shade, 1.0],
-                ..Sprite::new(picture, [(a - 0.5) * 18.0, (b - 0.5) * 10.0 - 0.5])
-            }
-        })
-        .collect()
-}
-
-/// A number from 0 to 1 that looks random but is always the same for the
-/// same `n` and `salt`.
-fn scatter(n: u32, salt: u32) -> f32 {
-    let mut x = n
-        .wrapping_mul(0x9e37_79b9)
-        .wrapping_add(salt.wrapping_mul(0x85eb_ca6b));
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x2c1b_3c6d);
-    x ^= x >> 12;
-    (x % 10_000) as f32 / 10_000.0
 }
 
 /// Reads a PNG and uploads it.
