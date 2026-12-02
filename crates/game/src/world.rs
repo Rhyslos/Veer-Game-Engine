@@ -11,6 +11,14 @@ pub struct EntityId {
     generation: u32,
 }
 
+impl EntityId {
+    /// The slot it lives in: what [`crate::history::History::commit_slots`]
+    /// looks at.
+    pub fn slot(&self) -> usize {
+        self.index as usize
+    }
+}
+
 /// Where something is, how it's turned, how big and which way it faces:
 /// relative to its parent for a child, to the world otherwise.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -122,15 +130,17 @@ pub enum ParentError {
 /// Every entity in the game.
 #[derive(Debug, Clone, Default)]
 pub struct World {
-    slots: Vec<Slot>,
+    pub(crate) slots: Vec<Slot>,
     /// Slots emptied, to reuse.
-    free: Vec<u32>,
+    pub(crate) free: Vec<u32>,
 }
 
-#[derive(Debug, Clone)]
-struct Slot {
-    generation: u32,
-    entity: Option<Entity>,
+/// One place for an entity: the entity in it now, if any, and how many
+/// times it's been emptied, which makes old numbers for it find nothing.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Slot {
+    pub(crate) generation: u32,
+    pub(crate) entity: Option<Entity>,
 }
 
 impl World {

@@ -1,6 +1,6 @@
 # game
 
-The running game (its clock, its input as named actions, its entities, and levels saved as text), apart from the editor and from drawing: games ship without the editor, and the renderer only draws what it's handed.
+The running game (its clock, its input as named actions, its entities, levels saved as text, and undo and redo), apart from the editor and from drawing: games ship without the editor, and the renderer only draws what it's handed.
 
 | File or folder | What it's for |
 | --- | --- |
