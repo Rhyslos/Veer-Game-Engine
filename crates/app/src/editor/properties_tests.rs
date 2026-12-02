@@ -1,6 +1,7 @@
 use super::*;
 use crate::ui::test_window::{Window, click, key, press, release};
 use eframe::egui::{Event, vec2};
+use game::history::History;
 use game::world::Transform;
 
 /// The pictures to choose from: the slime alone.
@@ -19,13 +20,28 @@ fn level() -> (World, History, Pending, EntityId) {
     (world, history, Pending::default(), id)
 }
 
+/// The cards as the editor shows them: a step handed back is kept in the
+/// history.
+fn cards(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    history: &mut History,
+    pending: &mut Pending,
+    id: EntityId,
+    choices: &Choices<'_>,
+) -> Option<String> {
+    let step = entity_cards(ui, world, pending, id, choices)?;
+    history.commit(world, &step);
+    Some(step)
+}
+
 #[test]
 fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
     let (mut world, mut history, mut pending, id) = level();
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = entity_cards(
+        if let Some(step) = cards(
             ui,
             &mut world,
             &mut history,
@@ -66,7 +82,7 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = entity_cards(
+        if let Some(step) = cards(
             ui,
             &mut world,
             &mut history,
@@ -106,7 +122,7 @@ fn removing_a_look_and_adding_one_back_are_steps() {
     let (mut world, mut history, mut pending, id) = level();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
-        entity_cards(
+        cards(
             ui,
             &mut world,
             &mut history,
@@ -136,7 +152,7 @@ fn nothing_is_kept_for_an_entity_that_isn_t_there() {
     let mut window = Window::new();
     window.frame(vec![], |ui| {
         assert!(
-            entity_cards(
+            cards(
                 ui,
                 &mut world,
                 &mut history,

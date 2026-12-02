@@ -48,9 +48,10 @@ enum Answer {
 }
 
 impl Editor {
-    /// Whether the level has changes not saved.
+    /// Whether the level has changes not saved, or changes made while
+    /// playing not yet kept or thrown away.
     pub(crate) fn has_unsaved(&self) -> bool {
-        !self.history.is_saved()
+        !self.history.is_saved() || !self.review.changes.is_empty()
     }
 
     /// Whether closing Veer has been agreed to.
@@ -113,6 +114,11 @@ impl Editor {
             .stroke(egui::Stroke::new(size::LINE, colour::STRONG_LINE))
             .corner_radius(egui::CornerRadius::same(size::radius::CARD))
             .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8));
+        let waiting = match self.review.changes.len() {
+            0 => "If you don't save them, they're lost.".to_string(),
+            1 => "If you don't save them, they're lost, and so is the change made while playing that waits in Changes: Cancel to keep it first.".to_string(),
+            n => format!("If you don't save them, they're lost, and so are the {n} changes made while playing that wait in Changes: Cancel to keep them first."),
+        };
         let modal = egui::Modal::new(egui::Id::new("unsaved changes"))
             .frame(frame)
             .show(ctx, |ui| {
@@ -124,7 +130,7 @@ impl Editor {
                     text::card_name(),
                     colour::TEXT_EMPHASIS,
                 );
-                widgets::sentence(ui, "If you don't save them, they're lost.");
+                widgets::sentence(ui, &waiting);
                 ui.add_space(size::GAP);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;

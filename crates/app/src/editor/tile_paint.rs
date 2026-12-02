@@ -129,7 +129,7 @@ impl Editor {
             self.painting.tool = None;
             return true;
         }
-        if self.picked_map().is_none() || self.running() || !input.modifiers.is_none() {
+        if self.picked_map().is_none() || !input.modifiers.is_none() {
             return false;
         }
         for (tool, _, _, key) in PaintTool::ALL {
@@ -144,7 +144,7 @@ impl Editor {
     /// The ribbon's Paint tiles group: the tools, lit while in hand, greyed
     /// unless a tile map is picked.
     pub(super) fn paint_group(&mut self, row: &mut egui::Ui) {
-        let can = self.picked_map().is_some() && !self.running();
+        let can = self.picked_map().is_some();
         let tool = &mut self.painting.tool;
         ribbon::group(row, "Paint tiles", |ui| {
             ui.add_enabled_ui(can, |ui| {
@@ -248,7 +248,7 @@ impl Editor {
                 .unwrap_or_default();
             let step = format!("Paint {name}");
             self.share_tile_map(id);
-            self.history.commit(&self.world, &step);
+            self.commit(&step);
             self.message = Some(step);
         }
         true
@@ -360,7 +360,7 @@ impl Editor {
             made.tiles = Some(map);
         }
         let step = format!("Add {name}");
-        self.history.commit(&self.world, &step);
+        self.commit(&step);
         self.selection.only(entity);
         self.painting.tool = Some(PaintTool::Brush);
         self.painting.with = tile;
@@ -486,7 +486,7 @@ impl Editor {
             map.cell = cell;
             self.share_tile_map(id);
             let step = format!("Change {name}'s tiles");
-            self.history.commit(&self.world, &step);
+            self.commit(&step);
             self.message = Some(step);
         }
     }

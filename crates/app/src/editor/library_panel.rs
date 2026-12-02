@@ -534,7 +534,7 @@ impl Editor {
             entity.look = Some(Look::new(dragged.id.as_str()));
         }
         let step = format!("Add {name}");
-        self.history.commit(&self.world, &step);
+        self.commit(&step);
         self.selection.only(id);
         self.message = Some(step);
     }

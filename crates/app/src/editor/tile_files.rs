@@ -176,7 +176,7 @@ impl Editor {
             entity.tiles = Some(map);
         }
         let step = format!("Add {name}");
-        self.history.commit(&self.world, &step);
+        self.commit(&step);
         self.selection.only(id);
         self.message = Some(step);
     }

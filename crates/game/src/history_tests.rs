@@ -225,3 +225,22 @@ fn nothing_changed_is_no_step_and_a_folded_step_counts_as_a_change() {
         "folded into the same step, but changed since saving"
     );
 }
+
+#[test]
+fn the_steps_made_count_every_new_step_but_not_undoing() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    assert_eq!(history.steps_made(), 0);
+    world.spawn("A", Transform::default());
+    history.commit(&world, "Add A");
+    assert_eq!(history.steps_made(), 1);
+    history.undo(&mut world);
+    history.redo(&mut world);
+    assert_eq!(
+        history.steps_made(),
+        1,
+        "undoing and redoing make no new step"
+    );
+    history.commit(&world, "Nothing");
+    assert_eq!(history.steps_made(), 1, "nothing changed is no step");
+}

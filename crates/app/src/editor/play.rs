@@ -2,8 +2,9 @@
 //! the game's clock from nothing; the game then runs in the view (the
 //! slimes hop, the player walks and jumps). Pause holds it, Step runs one
 //! tick while it's held, and Stop puts the copy back, so nothing the game
-//! did is kept, and the clock goes back to nothing. While the game runs,
-//! the level can't be changed: what's picked can still be looked at.
+//! did is kept, and the clock goes back to nothing. The level can be
+//! changed while the game runs: each change is kept in the review list
+//! (`review.rs`), to keep or throw away once stopped.
 
 use super::Editor;
 use game::world::World;
@@ -32,11 +33,12 @@ impl PlayState {
     }
 }
 
-/// What a change to the level says while the game runs.
-pub(super) const STOP_FIRST: &str = "Stop the game to change the level";
+/// What saving says while the game runs.
+pub(super) const STOP_FIRST: &str =
+    "Stop the game to save: changes made while playing wait in Changes";
 
 impl Editor {
-    /// Whether the game is running, so the level can't be changed.
+    /// Whether the game is running: changes go to the review list.
     pub(super) fn running(&self) -> bool {
         self.play.running()
     }
@@ -47,11 +49,14 @@ impl Editor {
             return;
         }
         self.play.start(&self.world);
+        self.review.start(&self.world);
         self.dragging = None;
         self.painting.tool = None;
         self.clock = game::Clock::default();
         self.follow_player();
-        self.message = Some("Playing: Stop puts the level back as it was".to_string());
+        self.message = Some(
+            "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
+        );
     }
 
     /// Holds the running game, or lets it go on.
@@ -76,11 +81,23 @@ impl Editor {
             return;
         };
         self.world = before;
+        self.review.stop();
         self.clock = stopped_clock();
         self.devices.release_all();
         self.selection.keep_in(&self.world);
         self.follow_player();
-        self.message = Some("Stopped: the level is back as it was".to_string());
+        let waiting = self.review.changes.len();
+        self.message = Some(match waiting {
+            0 => "Stopped: the level is back as it was".to_string(),
+            1 => "Stopped: 1 change made while playing waits in Changes".to_string(),
+            n => format!("Stopped: {n} changes made while playing wait in Changes"),
+        });
+        if waiting > 0 {
+            self.bottom_tab = super::BottomTab::Changes;
+            if let Some(n) = self.review.picked {
+                self.pick_change(n);
+            }
+        }
     }
 
     /// Runs `ticks` ticks of the game: each one, the player walks and
@@ -92,6 +109,7 @@ impl Editor {
                 player.tick(&frame, self.clock.delta() as f32);
                 if let Some(entity) = self.world.get_mut(*id) {
                     player.write_into(&mut entity.local);
+                    self.review.game_moved(*id, entity.local);
                 }
             }
         }
