@@ -80,6 +80,7 @@ impl Editor {
         let pictures = &self.pictures;
         let shown = scene::sprites(
             &self.world,
+            self.clock.time(),
             self.pixels.per_unit,
             |key: &str, piece: Option<&str>| {
                 if key == scene::SLIME {

@@ -57,29 +57,31 @@ fn the_player_leans_into_its_walk_and_straightens_up() {
 
 #[test]
 fn slimes_hop_off_the_ground_and_land() {
-    let level = test_level();
-    let mut world = test_level();
-    let mut bridge = Bridge::new(GAME_CODE, "test scene", SEED).unwrap();
-    let mut highest = vec![0.0f32; world.len()];
-    let mut landed = vec![false; world.len()];
-    for tick in 1..=180 {
-        bridge.tick(&mut world, &Default::default(), tick).unwrap();
-        for (n, ((_, now), (_, was))) in world.iter().zip(level.iter()).enumerate() {
-            if was.name.starts_with("Slime") {
-                let up = now.local.position[1] - was.local.position[1];
-                assert!((-1e-5..=0.40001).contains(&up), "{} at {up}", was.name);
-                assert_eq!(now.local.position[0], was.local.position[0]);
-                highest[n] = highest[n].max(up);
-                landed[n] |= up.abs() < 1e-5;
-            }
-        }
+    for n in 0..CROWD {
+        let heights: Vec<f32> = (0..120).map(|t| hop(f64::from(t) / 60.0, n)).collect();
+        assert!(heights.iter().all(|h| (0.0..=0.4).contains(h)), "{n}");
+        assert!(
+            heights.iter().any(|h| *h > 0.3),
+            "slime {n} never leaves the ground"
+        );
+        assert!(heights.contains(&0.0), "slime {n} never lands");
     }
-    for (n, (_, e)) in level.iter().enumerate() {
-        if e.name.starts_with("Slime") {
-            assert!(highest[n] > 0.3, "{} never leaves the ground", e.name);
-            assert!(landed[n], "{} never lands", e.name);
-        }
-    }
+}
+
+#[test]
+fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
+    let world = test_level();
+    let at = |time| {
+        sprites(&world, time, 16.0, |_, _| Some((render_picture(), None)))
+            .into_iter()
+            .map(|(_, s)| s.position)
+            .collect::<Vec<_>>()
+    };
+    let (rest, later) = (at(0.0), at(0.25));
+    assert_ne!(rest, later, "the crowd hops");
+    let n = rest.len();
+    assert_eq!(rest[n - 2], later[n - 2], "the player stands still");
+    assert_eq!(rest[n - 1], later[n - 1], "and so does its rider");
 }
 
 #[test]
@@ -100,7 +102,7 @@ fn the_test_level_has_a_crowd_a_player_and_its_rider() {
 fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
     let world = test_level();
     let picture = |name: &str, _: Option<&str>| (name == SLIME).then(|| (render_picture(), None));
-    let shown = sprites(&world, 16.0, picture);
+    let shown = sprites(&world, 0.0, 16.0, picture);
     assert_eq!(shown.len(), world.len());
     let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
@@ -118,7 +120,7 @@ fn a_child_is_drawn_with_its_parent() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     world.get_mut(id).unwrap().local.position = [0.0, 0.5];
-    let sprites: Vec<Sprite> = sprites(&world, 16.0, |_, _| Some((render_picture(), None)))
+    let sprites: Vec<Sprite> = sprites(&world, 0.0, 16.0, |_, _| Some((render_picture(), None)))
         .into_iter()
         .map(|(_, s)| s)
         .collect();
@@ -131,7 +133,7 @@ fn render_picture() -> PictureId {
 }
 
 fn sprites_of_unknown(world: &World) -> Vec<(EntityId, Sprite)> {
-    sprites(world, 16.0, |_, _| None)
+    sprites(world, 0.0, 16.0, |_, _| None)
 }
 
 #[test]
@@ -143,7 +145,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     map.set((-2, 1), Some("stone"));
     map.set((3, 3), Some("lost"));
     world.get_mut(id).unwrap().tiles = Some(map);
-    let shown = sprites(&world, 16.0, |name, piece| {
+    let shown = sprites(&world, 0.0, 16.0, |name, piece| {
         (name == "tiles" && piece != Some("lost")).then(|| (render_picture(), Some([0, 0, 16, 16])))
     });
     assert_eq!(shown.len(), 2, "a tile whose piece isn't known isn't drawn");

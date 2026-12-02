@@ -2,10 +2,12 @@
 //! slimes, and a lime one, the player, carrying a little one on its head.
 //! It's a level like any other: saved, opened and added to. Its game code
 //! (`scene.luau`, through the bridge) makes the player walk and jump with
-//! the game's Move and Jump actions, and the crowd hop.
+//! the game's Move and Jump actions; the crowd hops on the game's clock as
+//! it's drawn.
 
 use game::world::{EntityId, Look, Transform, World};
 use render::{PictureId, Sprite};
+use std::collections::HashMap;
 
 /// The test sprite's picture name.
 pub(crate) const SLIME: &str = "slime";
@@ -71,7 +73,7 @@ pub(crate) fn slime_look(n: u32) -> Look {
 }
 
 /// The test scene's game code (Luau, until the Veer language arrives):
-/// the player walks and jumps, the others hop. See `scene.luau`.
+/// the player walks, leans and jumps. See `scene.luau`.
 pub(crate) const GAME_CODE: &str = include_str!("scene.luau");
 
 /// The seed the game's random numbers start from on every Play, so every
@@ -79,14 +81,22 @@ pub(crate) const GAME_CODE: &str = include_str!("scene.luau");
 pub(crate) const SEED: u64 = 1;
 
 /// The sprites showing every entity with a look whose picture is known
-/// (`picture_of` says which, and which part of it), each with its entity.
-/// Each is sorted by where the entity at the top of its family stands,
-/// a child just in front of its parent.
+/// (`picture_of` says which, and which part of it), each with its entity,
+/// at game time `time`. Every top-level entity but the player hops, its
+/// children with it (the test scene's crowd; drawn only, not part of the
+/// level). Each is sorted by where the entity at the top of its family
+/// stands, a child just in front of its parent.
 pub(crate) fn sprites(
     world: &World,
+    time: f64,
     per_unit: f32,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
 ) -> Vec<(EntityId, Sprite)> {
+    let numbers: HashMap<EntityId, u32> = world
+        .iter()
+        .enumerate()
+        .map(|(n, (id, _))| (id, n as u32))
+        .collect();
     let mut sprites = Vec::with_capacity(world.len());
     for (id, entity) in world.iter() {
         if let Some(map) = &entity.tiles {
@@ -98,17 +108,24 @@ pub(crate) fn sprites(
         let Some((picture, part)) = picture_of(&look.picture, look.piece.as_deref()) else {
             continue;
         };
-        let Some(seen) = world.world_transform(id) else {
+        let Some(mut seen) = world.world_transform(id) else {
             continue;
         };
-        let mut root = entity;
+        let (mut root_id, mut root) = (id, entity);
         let mut depth = 0;
-        while let Some(parent) = root.parent().and_then(|p| world.get(p)) {
+        while let Some(parent_id) = root.parent() {
+            let Some(parent) = world.get(parent_id) else {
+                break;
+            };
             if depth > world.len() {
                 break;
             }
-            root = parent;
+            (root_id, root) = (parent_id, parent);
             depth += 1;
+        }
+        if root.name != PLAYER {
+            let n = numbers.get(&root_id).copied().unwrap_or(0);
+            seen.position[1] += hop(time, n);
         }
         let ground = root.local.position[1];
         sprites.push((
@@ -162,6 +179,20 @@ fn tile_sprites(
             },
         ));
     }
+}
+
+/// How high slime `n` is off the ground, in units, at game time `time`:
+/// a hop every second or so, each slime at its own moment.
+pub(crate) fn hop(time: f64, n: u32) -> f32 {
+    let phase = f64::from(scatter(n, 4));
+    let rate = 0.8 + 0.4 * f64::from(scatter(n, 5));
+    let along = (time * rate + phase).fract();
+    // In the air for the first third of each hop, resting the rest.
+    let air = along * 3.0;
+    if air >= 1.0 {
+        return 0.0;
+    }
+    (0.4 * (air * std::f64::consts::PI).sin()) as f32
 }
 
 /// A number from 0 to 1 that looks random but is always the same for the
