@@ -105,6 +105,8 @@ pub(crate) struct Editor {
     review: review::Review,
     /// What's picked in the level.
     selection: selection::Selection,
+    /// What a click in the view would pick, while the mouse rests on it.
+    hovered: Option<EntityId>,
     /// A drag with the left button in the view, while one is going on.
     dragging: Option<Drag>,
     /// What the Level slot remembers: folded families, a rename.
@@ -197,6 +199,7 @@ impl Editor {
             bottom_tab: BottomTab::Library,
             review: review::Review::default(),
             selection: selection::Selection::default(),
+            hovered: None,
             dragging: None,
             level: level_panel::LevelPanel::default(),
             pending: properties::Pending::default(),

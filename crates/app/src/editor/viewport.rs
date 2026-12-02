@@ -222,6 +222,12 @@ impl Editor {
         if !painting {
             self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
         }
+        // What a click would pick, while the mouse rests over the picture
+        // and nothing is being dragged or painted.
+        let busy = painting || response.dragged() || ui.input(|i| i.pointer.any_down());
+        self.hovered = pointer
+            .filter(|at| !busy && response.hovered() && view.picture.contains(*at))
+            .and_then(|at| selection::pick(shapes, view.world_at(at)));
         self.pan_and_zoom(ui, &response, view, pointer, painting);
     }
 
@@ -384,14 +390,18 @@ impl Editor {
         }
         for (id, quad) in shapes {
             let map = self.world.get(*id).is_some_and(|e| e.tiles.is_some());
-            if !self.selection.has(*id) || map {
+            let picked = self.selection.has(*id);
+            let hovered = self.hovered == Some(*id);
+            if !(picked || hovered) || map {
                 continue;
             }
             let points: Vec<egui::Pos2> = quad.iter().map(|p| view.screen_of(*p)).collect();
-            painter.add(egui::Shape::closed_line(
-                points,
-                egui::Stroke::new(1.5, colour::ACCENT),
-            ));
+            let stroke = if picked {
+                egui::Stroke::new(1.5, colour::ACCENT)
+            } else {
+                egui::Stroke::new(1.0, colour::HOVER_OUTLINE)
+            };
+            painter.add(egui::Shape::closed_line(points, stroke));
         }
     }
 
