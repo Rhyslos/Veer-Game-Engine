@@ -27,8 +27,8 @@ Built properly from the start: everything stands on them.
 ### Stage B: the editor (about 12 features)
 
 11. ✅ The editor's shell, laid out to the project lead's design.
-12. 🔨 The shared parts: the button, text box, number box, rename, dropdown with search and the rest, used by every panel from here on.
-13. ⬜ The viewport: seeing the level, selecting and moving things.
+12. ✅ The shared parts: the button, text box, number box, rename, dropdown with search and the rest, used by every panel from here on.
+13. 🔨 The viewport: seeing the level, selecting and moving things.
 14. ⬜ The list of entities in the level, with parents and children.
 15. ⬜ Properties: an entity's components and their settings.
 16. ⬜ The Library: the project's files, with stable IDs, seeing changes made outside the editor.

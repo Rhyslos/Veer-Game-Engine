@@ -134,4 +134,13 @@ icons! {
     /// A warning sign drawn as an outline: Problems.
     WarningOutline = "warning-outline", Mark,
         lines: ["M8 2l6.5 11.5h-13z", "M8 6.5v3"];
+    /// A chevron pointing down: a dropdown's arrow.
+    ChevronDown = "chevron-down", Mark,
+        lines: ["M4 6l4 4 4-4"];
+    /// A tick: a checkbox that's on.
+    Check = "check", Line,
+        lines: ["M3 8.5l3 3 7-7"];
+    /// An arrow round to its start: put back as made.
+    Reset = "reset", Line,
+        lines: ["M3 8a5 5 0 101.5-3.6", "M3 2.5v3h3"];
 }

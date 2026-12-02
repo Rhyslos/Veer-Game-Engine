@@ -7,6 +7,7 @@
 //! the status bar along the foot. The level starts as the test scene, and
 //! every change can be undone and redone.
 
+mod properties;
 mod viewport;
 
 use crate::gamepad::Gamepads;
@@ -365,12 +366,7 @@ impl Editor {
             under,
             "The level's entities will be listed here, with their parents and children.",
         );
-        let under = frame::column_head(ui, places.right, "Properties", "", "");
-        frame::empty_note(
-            ui,
-            under,
-            "What's picked in the level will show its settings here.",
-        );
+        self.properties(ui, places.right);
         ui.painter().rect_filled(places.bottom, 0.0, colour::PANEL);
         let bar = Rect::from_min_size(
             places.bottom.min,
