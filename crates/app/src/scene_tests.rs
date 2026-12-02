@@ -80,6 +80,7 @@ fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
             &world,
             time,
             16.0,
+            None,
             render_picture(),
             |_, _| Some((render_picture(), None)),
             |_| None,
@@ -112,7 +113,15 @@ fn the_test_level_has_a_crowd_a_player_and_its_rider() {
 #[test]
 fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
     let world = test_level();
-    let shown = sprites(&world, 0.0, 16.0, render_picture(), |_, _| None, |_| None);
+    let shown = sprites(
+        &world,
+        0.0,
+        16.0,
+        None,
+        render_picture(),
+        |_, _| None,
+        |_| None,
+    );
     assert_eq!(shown.len(), world.len());
     let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
@@ -132,6 +141,7 @@ fn a_child_is_drawn_with_its_parent() {
         &world,
         0.0,
         16.0,
+        None,
         render_picture(),
         |_, _| Some((render_picture(), None)),
         |_| None,
@@ -160,6 +170,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
         &world,
         0.0,
         16.0,
+        None,
         render_picture(),
         |name, piece| {
             (name == "tiles" && piece != Some("lost"))
@@ -176,6 +187,51 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     let places: Vec<[f32; 2]> = shown.iter().map(|(_, s)| s.position).collect();
     assert!(places.contains(&[10.5, 5.0]));
     assert!(places.contains(&[8.5, 6.0]));
+}
+
+#[test]
+fn only_a_tile_map_s_chunks_in_view_are_drawn() {
+    // A long strip of ground, 16 pixels a cell and a unit, from far left
+    // to far right; the view sees 20 by 11 units round the middle.
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::default());
+    let mut map = game::tiles::TileMap::new("tiles", [16, 16]);
+    for x in -1_000..1_000 {
+        map.set((x, 0), Some("grass"));
+    }
+    world.get_mut(id).unwrap().tiles = Some(map);
+    let drawn = |world: &World, seen| {
+        sprites(
+            world,
+            0.0,
+            16.0,
+            seen,
+            render_picture(),
+            |_, _| Some((render_picture(), None)),
+            |_| None,
+        )
+        .into_iter()
+        .map(|(_, s)| s.position[0])
+        .collect::<Vec<_>>()
+    };
+    let view = [[-10.0, -5.5], [10.0, 5.5]];
+    let seen = drawn(&world, Some(view));
+    assert_eq!(drawn(&world, None).len(), 2_000, "with no view, every cell");
+    assert!(seen.len() < 100, "{} cells drawn", seen.len());
+    for x in -10..10 {
+        let middle = x as f32 + 0.5;
+        assert!(seen.contains(&middle), "the cell at {x} is in view");
+    }
+    // Moved far off, then turned a quarter round so the strip stands up
+    // through the view: what's drawn follows the map however it stands.
+    world.get_mut(id).unwrap().local.position = [5_000.0, 0.0];
+    assert!(drawn(&world, Some(view)).is_empty());
+    world.get_mut(id).unwrap().local = Transform {
+        rotation: std::f32::consts::FRAC_PI_2,
+        ..Transform::at([0.0, 0.0])
+    };
+    let standing = drawn(&world, Some(view));
+    assert!(!standing.is_empty() && standing.len() < 100);
 }
 
 /// The player's place, turn and facing after each of 240 ticks of walking,
@@ -239,6 +295,7 @@ fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() 
         &world,
         0.0,
         16.0,
+        None,
         slime,
         |name, piece| match (name, piece) {
             ("hero", Some("arm")) => Some((hero, Some([0, 0, 8, 8]))),
@@ -299,6 +356,7 @@ fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
             &world,
             time,
             16.0,
+            None,
             slime,
             |picture, piece| {
                 let n = match picture {

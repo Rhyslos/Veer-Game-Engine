@@ -36,6 +36,14 @@ impl View {
         self.camera.to_world([pixel.x, pixel.y], self.size)
     }
 
+    /// The box of the world the picture shows, in units.
+    pub(super) fn seen(&self) -> scene::Seen {
+        let [w, h] = self.size.map(|n| n as f32);
+        let [left, top] = self.camera.to_world([0.0, 0.0], self.size);
+        let [right, bottom] = self.camera.to_world([w, h], self.size);
+        [[left, bottom], [right, top]]
+    }
+
     /// The window point over a world point.
     pub(super) fn screen_of(&self, world: [f32; 2]) -> egui::Pos2 {
         let [x, y] = self.camera.to_pixel(world, self.size);
@@ -82,6 +90,7 @@ impl Editor {
             &self.world,
             self.clock.time(),
             self.pixels.per_unit,
+            Some(view.seen()),
             slime,
             |key: &str, piece: Option<&str>| {
                 let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;

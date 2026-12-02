@@ -234,3 +234,9 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 6. **The game's clips files are read when Play is pressed,** on the editor's thread, each once and again only when it changes. Fine for a game's few small clips files; it moves off the thread if a game has many.
 7. **A clip set by game code that isn't in the entity's own clips file shows the placeholder slime;** the game carries on.
 
+## Step 26: only the tile chunks in view are drawn
+
+1. **A chunk is drawn when its box in the world, grown by four cells each way, meets the box the camera sees.** The four cells are for a tile whose piece is bigger than its cell, standing on its cell's foot, so it isn't cut off at the view's edge; a piece reaching further than four cells past its own can pop in at the edge. *Alternatives:* grow by a whole chunk (about ten times as many cells drawn), or by the biggest piece's size (exact, but the pieces' sizes would need looking up each frame).
+2. **The box is worked out from the chunk's four corners however the map stands** (moved, turned, sized, mirrored, as a child), so a turned map is culled correctly; each chunk out of view costs four corners, never its cells. *Alternatives:* turning the view into the map's cells and asking only for those chunks (cheaper for a world of millions of cells, more code; waits for maps kept in pieces on disk).
+3. **Only tile maps are culled for now;** entities are all drawn, as before, until the grid of what's where (step 27), as rebuild.md plans. Picking in the editor sees only the tiles drawn, so a tile off screen can't be clicked, as you'd expect.
+4. **The scale check now measures the map's drawing by the view** (the game's 320 by 180 pixels over the map's middle), keeps the old measure (every cell) beside it, and adds a million-cell map.

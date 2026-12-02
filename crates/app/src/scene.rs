@@ -102,8 +102,14 @@ pub(crate) fn game_code(
 /// Play runs the same.
 pub(crate) const SEED: u64 = 1;
 
+/// A box of the world, in units: its least and most corners.
+pub(crate) type Seen = [[f32; 2]; 2];
+
 /// The sprites showing every entity with a look, each with its entity, at
-/// game time `time`: its picture, or the part of it its piece names, as
+/// game time `time`. A tile map's cells are drawn only for its chunks in
+/// `seen`, the box of the world the camera shows (all of them for none),
+/// so a frame costs what's on screen, not the whole map. Each look shows
+/// its picture, or the part of it its piece names, as
 /// `picture_of` finds them; for a look playing clips, its clip's frame
 /// at that time, from the clips file `clips_of` gives by its ID; or the
 /// `placeholder` (the green slime, whole) when it has no picture, or its
@@ -115,6 +121,7 @@ pub(crate) fn sprites<'a>(
     world: &World,
     time: f64,
     per_unit: f32,
+    seen: Option<Seen>,
     placeholder: PictureId,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
     clips_of: impl Fn(&str) -> Option<&'a Clips>,
@@ -127,7 +134,7 @@ pub(crate) fn sprites<'a>(
     let mut sprites = Vec::with_capacity(world.len());
     for (id, entity) in world.iter() {
         if let Some(map) = &entity.tiles {
-            tile_sprites(world, id, map, per_unit, &picture_of, &mut sprites);
+            tile_sprites(world, id, map, per_unit, seen, &picture_of, &mut sprites);
         }
         let Some(look) = &entity.look else {
             continue;
@@ -178,26 +185,55 @@ pub(crate) fn sprites<'a>(
 /// The layer tile maps are drawn on: behind everything else, as ground.
 pub(crate) const TILE_LAYER: i32 = -1;
 
-/// The sprites showing `map`'s painted cells, each a piece of its picture,
-/// placed and turned with the entity `id` it belongs to.
+/// How many cells past its own a tile's piece may reach and still be drawn
+/// whole at the view's edge.
+const TILE_REACH: f32 = 4.0;
+
+/// The sprites showing `map`'s painted cells in the chunks within `seen`
+/// (all, for none), each a piece of its picture, placed and turned with
+/// the entity `id` it belongs to.
 fn tile_sprites(
     world: &World,
     id: EntityId,
     map: &game::tiles::TileMap,
     per_unit: f32,
+    seen: Option<Seen>,
     picture_of: &impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
     sprites: &mut Vec<(EntityId, Sprite)>,
 ) {
-    let Some(seen) = world.world_transform(id) else {
+    let Some(placed) = world.world_transform(id) else {
         return;
     };
     let per_unit = per_unit.max(f32::EPSILON);
     let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
-    for ((x, y), tile) in map.cells() {
+    let in_view = |least: (i32, i32), most: (i32, i32)| {
+        let Some([low, high]) = seen else {
+            return true;
+        };
+        // The chunk's box in the world, however the map stands, grown by
+        // a few cells each way so a tile bigger than its cell, standing on
+        // its cell's foot, isn't cut off at the view's edge.
+        let grow = TILE_REACH;
+        let corners = [
+            (least.0 as f32 - grow, least.1 as f32 - grow),
+            (most.0 as f32 + 1.0 + grow, least.1 as f32 - grow),
+            (least.0 as f32 - grow, most.1 as f32 + 1.0 + grow),
+            (most.0 as f32 + 1.0 + grow, most.1 as f32 + 1.0 + grow),
+        ]
+        .map(|(x, y)| placed.then(&Transform::at([x * w, y * h])).position);
+        let x = corners.map(|c| c[0]);
+        let y = corners.map(|c| c[1]);
+        let fold = |v: [f32; 4], f: fn(f32, f32) -> f32| v.into_iter().reduce(f).unwrap_or(0.0);
+        fold(x, f32::max) >= low[0]
+            && fold(x, f32::min) <= high[0]
+            && fold(y, f32::max) >= low[1]
+            && fold(y, f32::min) <= high[1]
+    };
+    for ((x, y), tile) in map.cells_in_chunks(in_view) {
         let Some((picture, part)) = picture_of(&map.picture, Some(tile)) else {
             continue;
         };
-        let at = seen.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
+        let at = placed.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
         sprites.push((
             id,
             Sprite {

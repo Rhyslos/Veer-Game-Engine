@@ -26,6 +26,22 @@ fn cells_are_painted_emptied_and_read_back() {
 }
 
 #[test]
+fn only_the_chunks_kept_are_walked() {
+    let mut map = map();
+    for at in [(0, 0), (15, 15), (16, 0), (-1, -1), (40, 40)] {
+        map.set(at, Some("grass"));
+    }
+    let kept: Vec<(i32, i32)> = map
+        .cells_in_chunks(|least, most| least == (0, 0) && most == (15, 15))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(kept, vec![(0, 0), (15, 15)]);
+    let all: Vec<(i32, i32)> = map.cells_in_chunks(|_, _| true).map(|(at, _)| at).collect();
+    assert_eq!(all, map.cells().map(|(at, _)| at).collect::<Vec<_>>());
+    assert_eq!(all.len(), 5);
+}
+
+#[test]
 fn a_fill_paints_what_is_joined_and_alike_and_no_further() {
     let mut map = map();
     for x in 0..4 {
