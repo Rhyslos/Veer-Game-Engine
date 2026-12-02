@@ -178,6 +178,9 @@ pub(crate) struct Number {
     pub(crate) decimals: usize,
     /// Words after the number: a unit.
     pub(crate) unit: &'static str,
+    /// Whether it stands for several things whose numbers differ: it shows
+    /// a dash until it's typed in or dragged.
+    pub(crate) mixed: bool,
 }
 
 impl Default for Number {
@@ -188,6 +191,7 @@ impl Default for Number {
             range: f64::MIN..=f64::MAX,
             decimals: 2,
             unit: "",
+            mixed: false,
         }
     }
 }
@@ -214,7 +218,16 @@ impl Number {
         self.unit = unit;
         self
     }
+
+    /// Standing for several things whose numbers differ, if `mixed`.
+    pub(crate) fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
+    }
 }
+
+/// What a box shows for several things whose values differ.
+pub(crate) const MIXED: &str = "—";
 
 /// A box for a number, `width` wide: typed after a click, or dragged
 /// across to change it. Kept in `number.range`; a typed word that isn't a
@@ -230,16 +243,18 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
         if let Some(axis) = number.axis {
             super::widgets::label(ui, axis.letter(), text::row(), axis.colour());
         }
-        let response = ui.add_sized(
-            vec2(ui.available_width(), size::FIELD_H - 4.0),
-            egui::DragValue::new(value)
-                .speed(number.speed)
-                .range(number.range.clone())
-                .max_decimals(number.decimals)
-                .min_decimals(number.decimals)
-                .suffix(number.unit)
-                .custom_parser(read_number),
-        );
+        let mut drag = egui::DragValue::new(value)
+            .speed(number.speed)
+            .range(number.range.clone())
+            .max_decimals(number.decimals)
+            .min_decimals(number.decimals)
+            .custom_parser(read_number);
+        drag = if number.mixed {
+            drag.custom_formatter(|_, _| MIXED.to_string())
+        } else {
+            drag.suffix(number.unit)
+        };
+        let response = ui.add_sized(vec2(ui.available_width(), size::FIELD_H - 4.0), drag);
         named(
             &response,
             WidgetType::DragValue,
@@ -373,14 +388,20 @@ pub(crate) fn dropdown(
 /// A checkbox: a small rounded square, filled with the accent and ticked
 /// while on. `name` is what it sets. Whether it was changed.
 pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
+    checkbox_of(ui, name, on, false)
+}
+
+/// A checkbox standing for several things, some ticked and some not if
+/// `mixed`: it shows a dash, and a click ticks them all.
+pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -> Response {
     let side = size::CHECKBOX;
     let (rect, mut response) = ui.allocate_exact_size(vec2(side, size::FIELD_H), Sense::click());
     let box_rect = Rect::from_center_size(rect.center(), vec2(side, side));
     if response.clicked() {
-        *on = !*on;
+        *on = mixed || !*on;
         response.mark_changed();
     }
-    let checked = *on;
+    let checked = *on && !(mixed && !response.clicked());
     #[cfg(test)]
     super::test_window::note(&response, name);
     let enabled = ui.is_enabled();
@@ -407,6 +428,14 @@ pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
                 Stroke::new(size::LINE, edge),
                 StrokeKind::Inside,
             );
+            if mixed && !response.clicked() {
+                let half = side / 4.0;
+                ui.painter().hline(
+                    (box_rect.center().x - half)..=(box_rect.center().x + half),
+                    box_rect.center().y,
+                    Stroke::new(2.0 * size::LINE, colour::TEXT_PRIMARY),
+                );
+            }
         }
     }
     response
@@ -415,14 +444,26 @@ pub(crate) fn checkbox(ui: &mut Ui, name: &str, on: &mut bool) -> Response {
 /// A colour's box: a swatch of `rgba` (each 0 to 1) and its hex, which
 /// opens a colour picker under it. Whether it changed, and whether its
 /// picker is still open (a change isn't finished while it is).
-pub(crate) fn colour_box(ui: &mut Ui, name: &str, rgba: &mut [f32; 4]) -> (bool, bool) {
+///
+/// Standing for several things whose colours differ (`mixed`), it says
+/// "Mixed" instead of a hex.
+pub(crate) fn colour_box(
+    ui: &mut Ui,
+    name: &str,
+    rgba: &mut [f32; 4],
+    mixed: bool,
+) -> (bool, bool) {
     let width = ui.available_width();
     let (rect, response) =
         ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::click());
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut shown =
         Color32::from_rgba_unmultiplied(byte(rgba[0]), byte(rgba[1]), byte(rgba[2]), byte(rgba[3]));
-    let hex = format!("#{:02X}{:02X}{:02X}", shown.r(), shown.g(), shown.b());
+    let hex = if mixed {
+        "Mixed".to_string()
+    } else {
+        format!("#{:02X}{:02X}{:02X}", shown.r(), shown.g(), shown.b())
+    };
     named(&response, WidgetType::ColorButton, name, &hex);
     let popup_id = response.id.with("picker");
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);

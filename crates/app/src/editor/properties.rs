@@ -1,5 +1,7 @@
 //! The Properties slot: the settings of what's picked, as cards. For an
-//! entity: its name and parent in the header, then Transform (place, turn,
+//! entity: its name and parent in the header (with several picked, the
+//! first's name and how many more, and their settings shown together: a
+//! dash where they differ, a change going to them all), then Transform (place, turn,
 //! size, mirrored) and Look (its picture and tint, or a button to give it
 //! one). A change is one undo step, kept when the field lets go: a drag
 //! across a number is one step, not one a frame. With nothing picked, it
@@ -54,7 +56,7 @@ impl Editor {
             .map(|e| e.name.clone());
         let quiet = match (&name, self.selection.ids().len()) {
             (Some(_), 1) => String::new(),
-            (Some(_), n) => format!("the first of {n} picked"),
+            (Some(_), n) => format!("{n} picked"),
             (None, _) => "The game".to_string(),
         };
         let under = frame::column_head(ui, slot, "Properties", &quiet, "");
@@ -79,11 +81,12 @@ impl Editor {
                             .iter()
                             .map(|p| p.name.clone())
                             .collect();
+                        let ids = self.selection.ids().to_vec();
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
                             &mut self.pending,
-                            id,
+                            &ids,
                             &Choices {
                                 pictures: &pictures,
                                 pieces: &pieces,
@@ -96,7 +99,11 @@ impl Editor {
                             self.commit(&step);
                             self.message = Some(step);
                         }
-                        self.tile_map_card(ui, id);
+                        // A tile map is painted one at a time: its card
+                        // shows only while it's picked alone.
+                        if ids.len() == 1 {
+                            self.tile_map_card(ui, id);
+                        }
                     });
             }
             _ => {
@@ -164,31 +171,81 @@ impl Editor {
     }
 }
 
-/// An entity's cards: Transform and Look. Once a field lets go, the name
-/// of the step its change makes, for the caller to keep.
+/// The cards of what's picked: Transform and Look. With several picked,
+/// they show the first's settings, a dash (or "Mixed") where the picked
+/// differ, and a change goes to every one of them: a number typed or a
+/// box ticked sets them all alike, a number dragged moves each by the same
+/// amount (a size grows each by the same share), so things picked together
+/// keep their places relative to each other. Once a field lets go, the
+/// name of the step its change makes, for the caller to keep.
 pub(super) fn entity_cards(
     ui: &mut egui::Ui,
     world: &mut World,
     pending: &mut Pending,
-    id: EntityId,
+    ids: &[EntityId],
     choices: &Choices<'_>,
 ) -> Option<String> {
-    let pictures = choices.pictures;
-    let entity = world.get(id)?;
-    let name = entity.name.clone();
-    let parent = entity
+    let ids: Vec<EntityId> = ids
+        .iter()
+        .copied()
+        .filter(|id| world.get(*id).is_some())
+        .collect();
+    let first = world.get(*ids.first()?)?;
+    let name = first.name.clone();
+    let parent = first
         .parent()
         .and_then(|p| world.get(p))
         .map(|p| p.name.clone());
-    let mut local = entity.local;
-    let mut look = entity.look.clone();
+    let before = first.local;
+    let mut local = before;
+    let before_look = first.look.clone();
+    let mut look = before_look.clone();
+    let many = ids.len() > 1;
+    let entities = || ids.iter().filter_map(|id| world.get(*id));
+    let differ = |value: &dyn Fn(&game::world::Entity) -> f32| {
+        let mut all = entities().map(value);
+        let one = all.next();
+        all.any(|v| Some(v) != one)
+    };
+    let mixed_position = [
+        differ(&|e| e.local.position[0]),
+        differ(&|e| e.local.position[1]),
+    ];
+    let mixed_rotation = differ(&|e| e.local.rotation);
+    let mixed_scale = differ(&|e| e.local.scale);
+    let mixed_flip = differ(&|e| f32::from(u8::from(e.local.flip_x)));
+    let looks: Vec<Option<Look>> = entities().map(|e| e.look.clone()).collect();
+    let mixed_picture = looks
+        .iter()
+        .flatten()
+        .any(|l| before_look.as_ref().is_some_and(|f| f.picture != l.picture));
+    let mixed_piece = looks
+        .iter()
+        .flatten()
+        .any(|l| before_look.as_ref().is_some_and(|f| f.piece != l.piece));
+    let mixed_tint = looks
+        .iter()
+        .flatten()
+        .any(|l| before_look.as_ref().is_some_and(|f| f.tint != l.tint));
     let mut holding = false;
-    let whose = |what: &str| format!("Change {name}'s {what}");
+    let mut dragged = false;
+    let whose = |what: &str| {
+        if many {
+            format!("Change {} entities' {what}", ids.len())
+        } else {
+            format!("Change {name}'s {what}")
+        }
+    };
 
     ui.spacing_mut().item_spacing.y = size::CARD_GAP;
     ui.horizontal(|ui| {
-        widgets::label(ui, &name, text::card_name(), colour::TEXT_EMPHASIS);
-        if let Some(parent) = &parent {
+        let title = if many {
+            format!("{name} and {} more", ids.len() - 1)
+        } else {
+            name.clone()
+        };
+        widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS);
+        if let Some(parent) = parent.as_ref().filter(|_| !many) {
             widgets::label(ui, &format!("in {parent}"), text::row(), colour::TEXT_META);
         }
     });
@@ -196,9 +253,10 @@ pub(super) fn entity_cards(
         fields::row(ui, "Position", |ui| {
             let width = fields::share_of(ui, 2);
             for (n, axis) in [(0, Axis::X), (1, Axis::Y)] {
-                let number = Number::default().on(axis);
+                let number = Number::default().on(axis).mixed(mixed_position[n]);
                 let r =
                     fields::number_box(ui, axis_name(axis), &mut local.position[n], &number, width);
+                dragged |= r.dragged();
                 holding |= pending.note(&r, || whose("position"));
             }
         });
@@ -209,87 +267,219 @@ pub(super) fn entity_cards(
                 decimals: 1,
                 ..Number::default()
             }
-            .unit("°");
+            .unit("°")
+            .mixed(mixed_rotation);
             let r = fields::number_box(ui, "Rotation", &mut degrees, &number, f32::INFINITY);
             if r.changed() {
                 local.rotation = degrees.to_radians();
             }
+            dragged |= r.dragged();
             holding |= pending.note(&r, || whose("rotation"));
         });
         fields::row(ui, "Scale", |ui| {
             let number = Number {
                 speed: 0.01,
-                range: 0.01..=100.0,
+                range: SCALE.0..=SCALE.1,
                 ..Number::default()
-            };
+            }
+            .mixed(mixed_scale);
             let r = fields::number_box(ui, "Scale", &mut local.scale, &number, f32::INFINITY);
+            dragged |= r.dragged();
             holding |= pending.note(&r, || whose("scale"));
         });
         fields::row(ui, "Mirrored", |ui| {
-            let r = fields::checkbox(ui, "Mirrored", &mut local.flip_x);
+            let r = fields::checkbox_of(ui, "Mirrored", &mut local.flip_x, mixed_flip);
             pending.note(&r, || whose("mirroring"));
         });
     });
+    let mut look_change = LookChange::None;
     match &mut look {
         Some(shown) => {
-            let mut removed = false;
             fields::card(ui, "Look", |ui| {
                 fields::row(ui, "Picture", |ui| {
-                    let (names, known) = picture_names(pictures, &shown.picture);
-                    let mut chosen = known.unwrap_or(0);
-                    if fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                        && let Some(key) = picture_key(pictures, known, chosen)
-                    {
-                        shown.picture = key;
+                    let pictures = choices.pictures;
+                    let chosen_key = if mixed_picture {
+                        // Several pictures: the first row says so, and
+                        // the rest are every picture.
+                        let mut names: Vec<&str> = vec!["Several pictures"];
+                        names.extend(pictures.iter().map(|(_, name)| name.as_str()));
+                        let mut chosen = 0;
+                        fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                            .then(|| chosen.checked_sub(1))
+                            .flatten()
+                            .and_then(|n| pictures.get(n))
+                            .map(|(key, _)| key.clone())
+                    } else {
+                        let (names, known) = picture_names(pictures, &shown.picture);
+                        let mut chosen = known.unwrap_or(0);
+                        fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                            .then(|| picture_key(pictures, known, chosen))
+                            .flatten()
+                    };
+                    if let Some(key) = chosen_key {
+                        shown.picture.clone_from(&key);
                         shown.piece = None;
+                        look_change = LookChange::Picture(key);
                         pending.step = Some(whose("picture"));
                     }
                 });
-                if !choices.pieces.is_empty() || shown.piece.is_some() {
+                if !mixed_picture && (!choices.pieces.is_empty() || shown.piece.is_some()) {
                     fields::row(ui, "Piece", |ui| {
-                        let (names, now) = piece_names(choices.pieces, shown.piece.as_deref());
+                        let (mut names, now) = piece_names(choices.pieces, shown.piece.as_deref());
+                        let now = if mixed_piece {
+                            names.insert(0, "Several pieces");
+                            0
+                        } else {
+                            now
+                        };
                         let mut chosen = now;
                         if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
-                            && let Some(piece) =
-                                chosen_piece(choices.pieces, shown.piece.as_deref(), chosen)
+                            && let Some(piece) = chosen
+                                .checked_sub(usize::from(mixed_piece))
+                                .and_then(|row| {
+                                    chosen_piece(choices.pieces, shown.piece.as_deref(), row)
+                                })
                         {
-                            shown.piece = piece;
+                            shown.piece = piece.clone();
+                            look_change = LookChange::Piece(piece);
                             pending.step = Some(whose("piece"));
                         }
                     });
                 }
                 fields::row(ui, "Tint", |ui| {
-                    let (changed, open) = fields::colour_box(ui, "Tint", &mut shown.tint);
+                    let (changed, open) =
+                        fields::colour_box(ui, "Tint", &mut shown.tint, mixed_tint);
                     if changed {
+                        look_change = LookChange::Tint(shown.tint);
                         pending.step = Some(whose("tint"));
                     }
                     holding |= open;
                 });
                 ui.add_space(size::ROW_GAP);
-                if widgets::plain(ui, "Remove the look").clicked() {
-                    removed = true;
+                let remove = if many {
+                    "Remove their looks"
+                } else {
+                    "Remove the look"
+                };
+                if widgets::plain(ui, remove).clicked() {
+                    look_change = LookChange::Remove;
                 }
             });
-            if removed {
-                look = None;
-                pending.step = Some(format!("Remove {name}'s look"));
+            if look_change == LookChange::Remove {
+                pending.step = Some(if many {
+                    format!("Remove {} entities' looks", ids.len())
+                } else {
+                    format!("Remove {name}'s look")
+                });
             }
         }
         None => {
-            if widgets::plain(ui, "Add a look").clicked() {
-                look = Some(Look::new(scene::SLIME));
-                pending.step = Some(format!("Give {name} a look"));
+            let add = if many { "Add looks" } else { "Add a look" };
+            if widgets::plain(ui, add).clicked() {
+                look_change = LookChange::Add;
+                pending.step = Some(if many {
+                    format!("Give {} entities looks", ids.len())
+                } else {
+                    format!("Give {name} a look")
+                });
             }
         }
     }
-    if let Some(entity) = world.get_mut(id) {
-        entity.local = local;
-        entity.look = look;
+    for id in &ids {
+        let Some(entity) = world.get_mut(*id) else {
+            continue;
+        };
+        entity.local = carried(&entity.local, &before, &local, dragged);
+        match &look_change {
+            LookChange::None => {}
+            LookChange::Picture(key) => {
+                if let Some(look) = &mut entity.look {
+                    look.picture.clone_from(key);
+                    look.piece = None;
+                }
+            }
+            LookChange::Piece(piece) => {
+                // Pieces belong to one picture: only looks showing the
+                // first's picture take the piece.
+                if let Some(look) = entity
+                    .look
+                    .as_mut()
+                    .filter(|l| before_look.as_ref().is_some_and(|f| f.picture == l.picture))
+                {
+                    look.piece.clone_from(piece);
+                }
+            }
+            LookChange::Tint(tint) => {
+                if let Some(look) = &mut entity.look {
+                    look.tint = *tint;
+                }
+            }
+            LookChange::Remove => entity.look = None,
+            LookChange::Add => {
+                if entity.look.is_none() {
+                    entity.look = Some(Look::new(scene::SLIME));
+                }
+            }
+        }
     }
     if holding {
         return None;
     }
     pending.step.take()
+}
+
+/// The least and most a scale may be.
+const SCALE: (f64, f64) = (0.01, 100.0);
+
+/// What was done to the looks of what's picked.
+#[derive(Debug, Clone, PartialEq)]
+enum LookChange {
+    None,
+    Picture(String),
+    Piece(Option<String>),
+    Tint([f32; 4]),
+    Remove,
+    Add,
+}
+
+/// `own` after the shown transform went from `before` to `after`: each
+/// setting that changed is set to the shown one, or, while `dragged`,
+/// moved by the same amount (a scale grown by the same share), so several
+/// things dragged together keep their places relative to each other.
+pub(super) fn carried(
+    own: &game::world::Transform,
+    before: &game::world::Transform,
+    after: &game::world::Transform,
+    dragged: bool,
+) -> game::world::Transform {
+    let mut result = *own;
+    for n in 0..2 {
+        if after.position[n] != before.position[n] {
+            result.position[n] = if dragged {
+                own.position[n] + (after.position[n] - before.position[n])
+            } else {
+                after.position[n]
+            };
+        }
+    }
+    if after.rotation != before.rotation {
+        result.rotation = if dragged {
+            own.rotation + (after.rotation - before.rotation)
+        } else {
+            after.rotation
+        };
+    }
+    if after.scale != before.scale {
+        result.scale = if dragged && before.scale > 0.0 {
+            (own.scale * after.scale / before.scale).clamp(SCALE.0 as f32, SCALE.1 as f32)
+        } else {
+            after.scale
+        };
+    }
+    if after.flip_x != before.flip_x {
+        result.flip_x = after.flip_x;
+    }
+    result
 }
 
 /// What a look's dropdowns offer: the pictures, as their key and name, and
