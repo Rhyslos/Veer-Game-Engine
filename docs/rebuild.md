@@ -48,7 +48,7 @@ Built properly from the start: everything stands on them.
 So games are written in Veer from here on, and each feature after this gets its Veer calls as it's built, rather than all at once in stage D.
 
 23. ✅ The bridge: Luau, which Veer is turned into, is added to the engine. Game code runs each tick and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock), with random numbers from the engine, seeded, and no reading the wall clock. Until step 24, it runs a hand-written Luau script: the lime slime's walk and jump, moved out of the engine's Rust. Play feels exactly as before. The script is never offered to game makers. Veer became Veer Game Engine in the same step.
-24. ⬜ The Veer language plugged in: `.vr` files compiled to Luau using the same calls. The lime slime's script is rewritten in Veer, and the hand-written Luau one is deleted.
+24. 🔨 The Veer language plugged in (Veer runs on the bridge, its translator from its own repository; waiting for the five questions in the language's OPEN.md for code to reach its entity): `.vr` files compiled to Luau using the same calls. The lime slime's script is rewritten in Veer, and the hand-written Luau one is deleted.
 
 ### Stage C: what games are made of (about 13 features)
 

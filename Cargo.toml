@@ -31,6 +31,9 @@ serde_json = "1.0"
 # Game code runs on Luau, Veer's language underneath (built in, no system
 # libraries).
 mlua = { version = "0.12", features = ["luau"] }
+# Veer's translator, which turns `.vr` files into Luau: on its own, without
+# its runner (the engine runs the Luau itself).
+veer = { git = "https://github.com/Rhyslos/veer", rev = "1b9db9c905b805dcd4b24cef8096945efcfdd8af", default-features = false }
 # Level files are TOML.
 toml = "1.1"
 # Deleting files to the Recycle Bin.

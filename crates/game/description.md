@@ -4,5 +4,5 @@ The running game (its clock, its input as named actions, its entities, levels sa
 
 | File or folder | What it's for |
 | --- | --- |
-| `Cargo.toml` | The crate's settings, and the libraries it uses: serde and toml, to read and write levels, and mlua, which runs game code on Luau. |
+| `Cargo.toml` | The crate's settings, and the libraries it uses: serde and toml, to read and write levels, mlua, which runs game code on Luau, and Veer's translator (from its own repository, without its runner), which turns `.vr` files into Luau. |
 | `src/` | The code: see its `description.md`. |

@@ -174,3 +174,14 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 7. **A mistake in game code holds the game**, and the status bar says what and where ("Game code stopped: test scene:12: …"). Stop and Play start it again. A tick that takes over a second is stopped, so a loop that never ends can't freeze the editor.
 8. **What game code changes isn't an edit**: the review list doesn't keep it, and Stop puts it back, as before.
 9. **The rename takes everything with the old name**: copies installed before it lose their remembered settings (panel sizes, the projects opened last, the projects folder) and new projects go in "Veer Game Engine projects"; old projects open as ever with Open…. Installed copies still update by themselves: each release also carries the installer under its old name, and the installer removes the old `veer.exe` and its shortcuts. *Alternatives:* move the old settings across on first start.
+
+## Step 24, first half: Veer runs on the bridge
+
+The parts of step 24 that need no language decisions. The rest (Veer code reaching its entity, input and the engine's calls) waits for the five questions in the language's OPEN.md, "The first meeting".
+
+1. **Veer's translator is used straight from its repository,** pinned to one exact version, rather than a released download: releases are started by hand after a try, and the engine needs the newest. *Alternatives:* wait for a release.
+2. **Veer's runtime gets two more parts of Luau:** coroutines (for code that waits) and `debug` (for the line a problem is on). Neither reaches the computer.
+3. **One of Veer's frames runs each tick,** `delta` always 1/60, so timers and `update` run on the game's ticks (as question 4 recommends).
+4. **What Veer code prints is kept** for the editor to show later (`take_printed`); nothing shows it yet. Problems Veer carries on past go in with it.
+5. **Saves are never there** until saving and loading a game (step 49): `Save` reads nothing and writes nowhere.
+6. **`quit;` stops the game** like a mistake does, saying "the game ended (quit)"; code waiting for something that can never happen stops it too, with Veer's own message.

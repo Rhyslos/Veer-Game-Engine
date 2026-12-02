@@ -9,15 +9,20 @@
 //! Luau's libraries that would let it reach the computer (files, the
 //! system's time, its own random numbers, memory counts).
 //!
-//! Game code defines `start()`, run before the first tick, and `tick()`,
-//! run every tick; either can be left out.
+//! Game code written in Luau defines `start()`, run before the first tick,
+//! and `tick()`, run every tick; either can be left out. Game code written
+//! in Veer ([`Bridge::veer`]) is turned into Luau by Veer's translator and
+//! run on Veer's runtime: its top of the file runs first, then one of
+//! Veer's frames each tick, `delta` always one tick long. Its random
+//! numbers are the engine's, and what it prints is kept
+//! ([`Bridge::take_printed`]).
 
 use crate::TICKS_PER_SECOND;
 use crate::input::Frame;
 use crate::random::Random;
 use crate::world::{EntityId, World};
 use mlua::{Function, Lua, LuaOptions, StdLib, Value, VmState};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -122,6 +127,11 @@ pub struct Bridge {
     lua: Lua,
     started: bool,
     deadline: Rc<Cell<Option<Instant>>>,
+    /// Veer's frame and status, for game code written in Veer.
+    veer: Option<(Function, Function)>,
+    /// What game code printed, and the problems it carried on past, not
+    /// yet taken.
+    printed: Rc<RefCell<String>>,
 }
 
 impl std::fmt::Debug for Bridge {
@@ -137,8 +147,92 @@ impl Bridge {
     /// its random numbers starting from `seed`. Nothing runs yet beyond
     /// the code's top level.
     pub fn new(source: &str, name: &str, seed: u64) -> Result<Self, ScriptError> {
+        let bridge = Self::ready(seed)?;
+        bridge.timed(|lua| lua.load(source).set_name(format!("={name}")).exec())?;
+        Ok(bridge)
+    }
+
+    /// Reads game code written in Veer, from `source`, named `name` in its
+    /// errors (`player.vr`), its random numbers starting from `seed`. Its
+    /// mistakes are found before anything runs, all of them; then its top
+    /// of the file runs.
+    pub fn veer(source: &str, name: &str, seed: u64) -> Result<Self, ScriptError> {
+        let luau = veer::translate(source).map_err(|mistakes| {
+            ScriptError(
+                mistakes
+                    .iter()
+                    .map(|m| format!("{name}, line {}: {}", m.pos.line, m.message))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+        })?;
+        let mut bridge = Self::ready(seed)?;
+        let helpers: mlua::Table = bridge.timed(|lua| {
+            let printed = Rc::clone(&bridge.printed);
+            let write = lua.create_function(move |_, text: String| {
+                printed.borrow_mut().push_str(&text);
+                Ok(())
+            })?;
+            let printed = Rc::clone(&bridge.printed);
+            let problem = lua.create_function(move |_, text: String| {
+                let mut printed = printed.borrow_mut();
+                if !printed.is_empty() && !printed.ends_with('\n') {
+                    printed.push('\n');
+                }
+                printed.push_str(&text);
+                printed.push('\n');
+                Ok(())
+            })?;
+            let chance = lua.create_table()?;
+            chance.set(
+                "float",
+                lua.create_function(|lua, ()| context(lua, |c| c.random.float()))?,
+            )?;
+            chance.set(
+                "seed",
+                lua.create_function(|lua, n: f64| {
+                    context(lua, |c| c.random = Random::new(n as u64))
+                })?,
+            )?;
+            // Saves come with saving and loading a game (step 49): until
+            // then, a save is never there.
+            let store = lua.create_table()?;
+            store.set("read", lua.create_function(|_, _: String| Ok(Value::Nil))?)?;
+            store.set(
+                "write",
+                lua.create_function(|_, _: (String, String)| Ok(Value::Nil))?,
+            )?;
+            store.set("has", lua.create_function(|_, _: String| Ok(false))?)?;
+            store.set(
+                "delete",
+                lua.create_function(|_, _: String| Ok(Value::Nil))?,
+            )?;
+            lua.load(veer::luau::RUNTIME)
+                .set_name("=Veer")
+                .call((write, store, problem, chance))
+        })?;
+        bridge.timed(|lua| {
+            lua.load(&luau)
+                .set_name(format!("={name}"))
+                .call::<()>(&helpers)
+        })?;
+        bridge.veer = Some((helpers.get("frame")?, helpers.get("status")?));
+        Ok(bridge)
+    }
+
+    /// Luau with only what game code may use, its time limit, and the
+    /// engine table, locked.
+    fn ready(seed: u64) -> Result<Self, ScriptError> {
+        // Veer's runtime needs coroutines (for waiting code) and `debug`
+        // (for the line a problem is on); neither reaches the computer.
         let lua = Lua::new_with(
-            StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::BIT,
+            StdLib::TABLE
+                | StdLib::STRING
+                | StdLib::MATH
+                | StdLib::UTF8
+                | StdLib::BIT
+                | StdLib::COROUTINE
+                | StdLib::DEBUG,
             LuaOptions::default(),
         )?;
         lua.set_memory_limit(MEMORY_LIMIT)?;
@@ -169,13 +263,24 @@ impl Bridge {
         });
         // From here, the libraries and the engine table can't be changed.
         lua.sandbox(true)?;
-        let bridge = Self {
+        Ok(Self {
             lua,
             started: false,
             deadline,
+            veer: None,
+            printed: Rc::default(),
+        })
+    }
+
+    /// The lines game code finished printing since this was last asked; a
+    /// line not yet finished waits for its end.
+    pub fn take_printed(&mut self) -> Vec<String> {
+        let mut printed = self.printed.borrow_mut();
+        let Some(end) = printed.rfind('\n') else {
+            return Vec::new();
         };
-        bridge.timed(|lua| lua.load(source).set_name(format!("={name}")).exec())?;
-        Ok(bridge)
+        let finished: String = printed.drain(..=end).collect();
+        finished.lines().map(str::to_string).collect()
     }
 
     /// Runs one tick of game code on `world`, with the input's `frame`,
@@ -207,6 +312,17 @@ impl Bridge {
     }
 
     fn run_tick(&mut self) -> Result<(), ScriptError> {
+        if let Some((frame, status)) = &self.veer {
+            self.timed(|_| frame.call::<()>(1.0 / f64::from(TICKS_PER_SECOND)))?;
+            let (state, message): (String, Option<String>) = status.call(())?;
+            return match state.as_str() {
+                "stuck" => Err(ScriptError(message.unwrap_or_else(|| {
+                    "game code is waiting for something that can never happen".to_string()
+                }))),
+                "quit" => Err(ScriptError("the game ended (quit)".to_string())),
+                _ => Ok(()),
+            };
+        }
         if !self.started {
             self.started = true;
             self.call("start")?;
