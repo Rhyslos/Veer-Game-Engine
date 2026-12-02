@@ -1,7 +1,7 @@
 //! Projects: a game's folder, holding its pictures, levels and clips, and
 //! a project file at its top named after the game, `Farm Days.vge`: the
-//! game's name, its first level, and its pixels (resolution, pixels a
-//! unit, scaling). It's the file to open a game with. Making one (`create`)
+//! game's name, its first level, its pixels (resolution, pixels a
+//! unit, scaling) and its ticks a second. It's the file to open a game with. Making one (`create`)
 //! makes the folder, the file and an empty first level; opening one reads
 //! the file (`open`), given the file or its folder. The launcher remembers
 //! the projects opened last (`Recent`).
@@ -42,13 +42,22 @@ fn main() -> String {
     format!("main.{}", crate::level_file::EXTENSION)
 }
 
-/// The game's pixels, as kept in the project file.
+/// The game's settings, as kept in the project file: its pixels, and its
+/// ticks a second.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Game {
     pub(crate) resolution: [u32; 2],
     pub(crate) per_unit: f32,
     pub(crate) scaling: SavedScaling,
+    /// Ticks a second: 60 unless the game wants another feel. Files from
+    /// before it was a setting have none, and get 60.
+    #[serde(default = "ticks_per_second")]
+    pub(crate) ticks_per_second: u32,
+}
+
+fn ticks_per_second() -> u32 {
+    game::TICKS_PER_SECOND
 }
 
 /// How the game's picture fills the view, as written.
@@ -74,11 +83,17 @@ impl From<&PixelSettings> for Game {
                 Scaling::PixelPerfect => SavedScaling::PixelPerfect,
                 Scaling::Smooth => SavedScaling::Smooth,
             },
+            ticks_per_second: game::TICKS_PER_SECOND,
         }
     }
 }
 
 impl Game {
+    /// The game's ticks a second, kept to what the editor allows.
+    pub(crate) fn ticks(&self) -> u32 {
+        game::ticks_a_second(self.ticks_per_second)
+    }
+
     /// The pixels these settings make, each kept to what the editor
     /// allows.
     pub(crate) fn pixels(&self) -> PixelSettings {

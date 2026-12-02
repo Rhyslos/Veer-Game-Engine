@@ -74,3 +74,18 @@ fn a_step_runs_one_tick_even_while_paused() {
     assert!((clock.time() - 1.0 / 60.0).abs() < 1e-12);
     assert_eq!(clock.between(), 0.0);
 }
+
+#[test]
+fn a_game_can_ask_for_another_number_of_ticks_a_second() {
+    let mut clock = Clock::new(30);
+    assert_eq!(clock.ticks_per_second(), 30);
+    let ticks: u32 = (0..60).map(|_| clock.advance(1.0 / 60.0 + 1e-9)).sum();
+    assert_eq!(ticks, 30);
+    assert!((clock.time() - 1.0).abs() < 1e-9);
+    assert_eq!(Clock::new(0).ticks_per_second(), TICKS_A_SECOND_RANGE.0);
+    assert_eq!(
+        Clock::new(100_000).ticks_per_second(),
+        TICKS_A_SECOND_RANGE.1
+    );
+    assert_eq!(Clock::default().ticks_per_second(), TICKS_PER_SECOND);
+}

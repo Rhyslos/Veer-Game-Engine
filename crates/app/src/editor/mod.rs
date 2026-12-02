@@ -94,6 +94,8 @@ pub(crate) struct Editor {
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
+    /// The game's ticks a second: 60 unless its settings say otherwise.
+    ticks_per_second: u32,
     /// The wheel's notches not yet turned into a zoom step.
     scrolled: f32,
     shown: Option<Shown>,
@@ -223,6 +225,7 @@ impl Editor {
             game: None,
             camera: Camera::default(),
             pixels: PixelSettings::default(),
+            ticks_per_second: game::TICKS_PER_SECOND,
             scrolled: 0.0,
             shown: None,
             sizes: Sizes::default(),
@@ -427,6 +430,7 @@ impl Editor {
         self.stop();
         self.show_folder(&project.root);
         self.pixels = project.file.game.pixels();
+        self.ticks_per_second = project.file.game.ticks();
         let main = project.main_level();
         let name = project.file.name.clone();
         self.project = Some(project);
@@ -451,15 +455,18 @@ impl Editor {
         self.front_clips = false;
         self.path = None;
         self.pixels = PixelSettings::default();
+        self.ticks_per_second = game::TICKS_PER_SECOND;
         self.message = Some("Opened the test scene".to_string());
     }
 
-    /// Keeps the game's pixels in the project's file when they change.
-    fn keep_project_pixels(&mut self) {
+    /// Keeps the game's settings (its pixels and ticks a second) in the
+    /// project's file when they change.
+    fn keep_project_settings(&mut self) {
         let Some(project) = &mut self.project else {
             return;
         };
-        let now = crate::project::Game::from(&self.pixels);
+        let mut now = crate::project::Game::from(&self.pixels);
+        now.ticks_per_second = self.ticks_per_second;
         if now == project.file.game {
             return;
         }
@@ -581,7 +588,7 @@ impl Editor {
         self.status_bar(ui, places.status);
         frame::lines(ui, &places);
         frame::drag_edges(ui, &places, &mut self.sizes);
-        self.keep_project_pixels();
+        self.keep_project_settings();
         self.cut_picture(ui.ctx());
         if let Some(command) = command {
             self.carry_out(command);

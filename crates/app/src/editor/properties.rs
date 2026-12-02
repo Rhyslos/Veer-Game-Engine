@@ -6,7 +6,7 @@
 //! one). A change is one undo step, kept when the field lets go: a drag
 //! across a number is one step, not one a frame. With nothing picked, it
 //! shows the game's own settings: its resolution, how many of its pixels
-//! make a unit, and how its picture fills the view.
+//! make a unit, how its picture fills the view, and its ticks a second.
 
 use super::Editor;
 use crate::scene;
@@ -114,6 +114,7 @@ impl Editor {
                     .clicked()
                 {
                     self.pixels = PixelSettings::default();
+                    self.ticks_per_second = game::TICKS_PER_SECOND;
                 }
                 self.game_card(&mut inside);
             }
@@ -123,6 +124,7 @@ impl Editor {
     /// The game's settings, as a card.
     fn game_card(&mut self, ui: &mut egui::Ui) {
         let pixels = &mut self.pixels;
+        let ticks = &mut self.ticks_per_second;
         fields::card(ui, "The game", |ui| {
             fields::row(ui, "Resolution", |ui| {
                 let width = fields::share_of(ui, 2);
@@ -163,6 +165,13 @@ impl Editor {
                 {
                     pixels.scaling = *scaling;
                 }
+            });
+            // How often the game moves: `update`, timers and waiting code run once a
+            // tick. 60 unless the game wants another feel; it counts from the next Play.
+            fields::row(ui, "Ticks a second", |ui| {
+                let (least, most) = game::TICKS_A_SECOND_RANGE;
+                let number = Number::whole(f64::from(least), f64::from(most));
+                fields::number_box(ui, "Ticks a second", ticks, &number, f32::INFINITY);
             });
         });
     }

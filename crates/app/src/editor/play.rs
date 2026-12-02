@@ -56,12 +56,15 @@ impl Editor {
         self.review.start(&self.world);
         self.dragging = None;
         self.painting.tool = None;
-        self.clock = game::Clock::default();
+        self.clock = game::Clock::new(self.ticks_per_second);
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
         match Bridge::new(scene::GAME_CODE, "test scene", scene::SEED) {
-            Ok(bridge) => self.game = Some(bridge),
+            Ok(mut bridge) => {
+                bridge.set_ticks_per_second(self.ticks_per_second);
+                self.game = Some(bridge);
+            }
             Err(error) => self.game_code_failed(&error),
         }
     }

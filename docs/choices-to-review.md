@@ -185,3 +185,9 @@ The parts of step 24 that need no language decisions. The rest (Veer code reachi
 4. **What Veer code prints is kept** for the editor to show later (`take_printed`); nothing shows it yet. Problems Veer carries on past go in with it.
 5. **Saves are never there** until saving and loading a game (step 49): `Save` reads nothing and writes nowhere.
 6. **`quit;` stops the game** like a mistake does, saying "the game ended (quit)"; code waiting for something that can never happen stops it too, with Veer's own message.
+
+## Step 24: ticks a second as a game setting
+
+1. **Ticks a second is a whole number from 10 to 240,** 60 unless the game's settings say otherwise, in Properties' "The game" card (nothing picked) under Scaling, kept in the project file (`ticks_per_second`; a file from before has none and gets 60). The reset button in the card's header puts it back to 60 with the rest. *Alternatives:* any number, or a few fixed choices (30, 60, 120). *Why:* below 10 a game moves in visible jumps; above 240 the clock may need more than its five ticks a drawing on a slow screen.
+2. **A change counts from the next Play:** the running game keeps the ticks it started with. *Alternatives:* changing a running game's clock at once. *Why:* the game's time, its timers and `delta` would jump mid-play.
+3. **The test scene always runs at 60,** since it has no project to keep a setting in.

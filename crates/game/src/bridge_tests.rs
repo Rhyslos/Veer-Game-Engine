@@ -185,6 +185,34 @@ fn the_clock_is_the_games() {
 }
 
 #[test]
+fn the_clock_follows_the_game_s_ticks_a_second() {
+    let source = "
+        function tick()
+            assert(engine.tick() == 30)
+            assert(engine.time() == 1)
+            assert(engine.delta() == 1 / 30)
+        end
+    ";
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    bridge.set_ticks_per_second(30);
+    bridge
+        .tick(&mut World::default(), &Frame::default(), 30)
+        .unwrap();
+    // Veer's `delta` is one tick too.
+    let mut bridge = Bridge::veer(
+        "module C { update { print(delta); } }\nC c: new C;\nend\n",
+        "test.vr",
+        1,
+    )
+    .unwrap();
+    bridge.set_ticks_per_second(20);
+    bridge
+        .tick(&mut World::default(), &Frame::default(), 1)
+        .unwrap();
+    assert_eq!(bridge.take_printed(), vec!["0.05"]);
+}
+
+#[test]
 fn the_same_seed_runs_the_same() {
     let source = "
         function tick()
