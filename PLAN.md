@@ -65,6 +65,7 @@ The rebuild's full order, feature by feature, and where it's up to, is in [docs/
 
 - **Built for game code only,** not as a general-purpose language.
 - **Runs on Luau.** Veer's own compiler reads and checks the code, and turns it into Luau. While working, a change reloads at once. In a finished game, the code is compiled ahead and packed inside the executable.
+- **The language stays apart from the engine:** the engine adds what game code can use as its own library ([docs/game-code.md](docs/game-code.md)), never as new words in Veer.
 - **Ready to be compiled to Rust later,** if it's ever needed. To keep that door open:
   - it stays statically typed;
   - its numbers follow Veer's own rules, not Luau's;
