@@ -8,74 +8,76 @@ Solis keeps working meanwhile: games are made in it until Veer can do what they 
 
 Each stage lists its features in order. The sizes are rough, about 20 to 40 minutes of building per feature, plus the project lead's try.
 
+**Status:** ✅ done · 🔨 being built · ⬜ to do. Only the next feature is planned in detail; the rest are one line each until their turn.
+
 ### Stage A: foundations (about 10 features)
 
 Built properly from the start: everything stands on them.
-1. The workspace and a window. *Done,* with the launcher and its updates.
-2. A picture loaded and drawn as a sprite. *Done:* the test sprite is the little green slime, Veer's first mascot.
-3. Many sprites drawn in batches, with layers and depth (Z), and sorting by feet for walking behind things. *Done.*
-4. The coordinate system: pixels per unit, the game's resolution, and how it scales to fill the window (pixel-perfect or smooth).
-5. The camera: moving and zooming.
-6. The frame loop and the game's time.
-7. Input: keys, mouse, gamepads, and actions named by the game.
-8. Entities with parents and children: a child moves, turns and flips with its parent.
-9. Levels saved and opened as text.
-10. Undo and redo of every change.
+1. ✅ The workspace and a window. With the launcher and its updates.
+2. ✅ A picture loaded and drawn as a sprite. The test sprite is the little green slime, Veer's first mascot.
+3. ✅ Many sprites drawn in batches, with layers and depth (Z), and sorting by feet for walking behind things.
+4. ✅ The coordinate system: pixels per unit, the game's resolution, and how it scales to fill the window (pixel-perfect or smooth).
+5. 🔨 The camera: moving and zooming.
+6. ⬜ The frame loop and the game's time.
+7. ⬜ Input: keys, mouse, gamepads, and actions named by the game.
+8. ⬜ Entities with parents and children: a child moves, turns and flips with its parent.
+9. ⬜ Levels saved and opened as text.
+10. ⬜ Undo and redo of every change.
 
 ### Stage B: the editor (about 12 features)
 
-11. The editor's shell, laid out to the project lead's design.
-12. The shared parts: the button, text box, number box, rename, dropdown with search and the rest, used by every panel from here on.
-13. The viewport: seeing the level, selecting and moving things.
-14. The list of entities in the level, with parents and children.
-15. Properties: an entity's components and their settings.
-16. The Library: the project's files, with stable IDs, seeing changes made outside the editor.
-17. Cutting pictures from a sheet.
-18. Clips and frames: animations, with directions, looks and frame events.
-19. Painting tile maps.
-20. Problems: mistakes in the project, each pointing at its cause.
-21. Play and stop in the editor.
-22. Projects: making a new one and opening one.
+11. ⬜ The editor's shell, laid out to the project lead's design.
+12. ⬜ The shared parts: the button, text box, number box, rename, dropdown with search and the rest, used by every panel from here on.
+13. ⬜ The viewport: seeing the level, selecting and moving things.
+14. ⬜ The list of entities in the level, with parents and children.
+15. ⬜ Properties: an entity's components and their settings.
+16. ⬜ The Library: the project's files, with stable IDs, seeing changes made outside the editor.
+17. ⬜ Cutting pictures from a sheet.
+18. ⬜ Clips and frames: animations, with directions, looks and frame events.
+19. ⬜ Painting tile maps.
+20. ⬜ Problems: mistakes in the project, each pointing at its cause.
+21. ⬜ Play and stop in the editor.
+22. ⬜ Projects: making a new one and opening one.
 
 ### Stage C: what games are made of (about 13 features)
 
-23. Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
-24. Tile maps and tilesets while playing.
-25. 2D colliders: boxes and tiles, solid or one-way.
-26. Moving characters against colliders, with knowing when they're on the ground.
-27. Free-form ground and edges, for hills and slopes.
-28. Rays: "what's along this line".
-29. Sound: playing a sound, and sounds named in the project.
-30. Background layers moving at their own speed (parallax).
-31. The camera following a target, and shaking.
-32. Modules: a set of entities saved as one and placed many times, each copy with its own changes, and links inside it pointing at its own parts.
-33. Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
-34. Pixel settings for high-resolution 2D.
-35. Trigger zones: knowing when something walks in or out.
+23. ⬜ Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
+24. ⬜ Tile maps and tilesets while playing.
+25. ⬜ 2D colliders: boxes and tiles, solid or one-way.
+26. ⬜ Moving characters against colliders, with knowing when they're on the ground.
+27. ⬜ Free-form ground and edges, for hills and slopes.
+28. ⬜ Rays: "what's along this line".
+29. ⬜ Sound: playing a sound, and sounds named in the project.
+30. ⬜ Background layers moving at their own speed (parallax).
+31. ⬜ The camera following a target, and shaking.
+32. ⬜ Modules: a set of entities saved as one and placed many times, each copy with its own changes, and links inside it pointing at its own parts.
+33. ⬜ Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
+34. ⬜ Pixel settings for high-resolution 2D.
+35. ⬜ Trigger zones: knowing when something walks in or out.
 
 ### Stage D: game code (about 14 features)
 
 The engine's half of the bridge comes first, tested with plain Luau, so it doesn't wait for the Veer language.
-36. The bridge: game code runs each frame and calls the engine through one fixed list of calls.
-37. Components written in code, with their settings in Properties.
-38. Events: game code hears what happened, and sends its own.
-39. States, which know when they start and end.
-40. Timers.
-41. Tags, and asking for things near, within or by kind.
-42. Making things with `new`, with values; checking a thing still exists; removing it.
-43. Reading another entity's components.
-44. Shots: projectiles fired, with what they hit.
-45. Game-wide objects: code that lives for the whole game, such as a match or a director.
-46. Screens: text, pictures and bars drawn over the game, reading game state.
-47. Screens reading data tables.
-48. Saving and loading a game.
-49. The Veer language plugged in, compiling to the same calls.
+36. ⬜ The bridge: game code runs each frame and calls the engine through one fixed list of calls.
+37. ⬜ Components written in code, with their settings in Properties.
+38. ⬜ Events: game code hears what happened, and sends its own.
+39. ⬜ States, which know when they start and end.
+40. ⬜ Timers.
+41. ⬜ Tags, and asking for things near, within or by kind.
+42. ⬜ Making things with `new`, with values; checking a thing still exists; removing it.
+43. ⬜ Reading another entity's components.
+44. ⬜ Shots: projectiles fired, with what they hit.
+45. ⬜ Game-wide objects: code that lives for the whole game, such as a match or a director.
+46. ⬜ Screens: text, pictures and bars drawn over the game, reading game state.
+47. ⬜ Screens reading data tables.
+48. ⬜ Saving and loading a game.
+49. ⬜ The Veer language plugged in, compiling to the same calls.
 
 ### Stage E: testing without the editor (about 3 features)
 
-50. `--check-project`: checks a project from the command line.
-51. `--play`, with scripted input and printing what's happening.
-52. `--smoke`: plays the game for a while and fails on errors.
+50. ⬜ `--check-project`: checks a project from the command line.
+51. ⬜ `--play`, with scripted input and printing what's happening.
+52. ⬜ `--smoke`: plays the game for a while and fails on errors.
 
 **Firefight can be made here, after about 52 features.** Everything its review used is in place:
 - sprites with clips, looks and attachments that turn with their parent;

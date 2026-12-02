@@ -7,14 +7,19 @@
 //! - [`Target`] is a picture to draw into, the size of a viewport.
 //! - [`Sprite`] is one picture placed in the world, standing on its
 //!   bottom middle (its feet), so it sits where it's placed.
+//! - [`PixelSettings`] say how many game pixels make a world unit, the
+//!   resolution the game is drawn at, and how that picture is scaled to
+//!   fill the window ([`PixelSettings::fit`]).
 //!
 //! Sprites are drawn in [`Sprite::order`]: by layer, then by depth, then
 //! by their feet, so within a layer whoever stands lower on screen is in
 //! front, and a character walks behind a tree and in front of it again.
 
 mod camera;
+mod pixels;
 
 pub use camera::Camera;
+pub use pixels::{Fit, PixelSettings, Scaling};
 
 use bytemuck::{Pod, Zeroable};
 
