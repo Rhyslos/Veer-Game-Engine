@@ -1,16 +1,24 @@
-//! The editor. For now, only its viewport: the world drawn by the
-//! `render` crate into a picture the window shows, with a test sprite
-//! standing in the middle.
+//! The editor: the tab bar along the top, as the earlier engine's (the logo
+//! in its light tile, then the tabs), and the viewport under it: the world
+//! drawn by the `render` crate into a picture the window shows, with the
+//! test sprite standing in the middle. File goes back to the launcher.
 
-use crate::{theme, widgets};
+use crate::ui::theme::{colour, size};
+use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use render::{Camera, PictureId, Renderer, Sprite, Target};
 
 /// The test sprite: a 16 by 16 pixel character.
 const TEST_SPRITE: &[u8] = include_bytes!("../assets/test-sprite.png");
 
-/// The viewport's background, behind everything drawn.
-const BACKGROUND: [f32; 4] = [0.11, 0.11, 0.11, 1.0];
+/// The viewport's background, behind everything drawn: the theme's
+/// viewport grey.
+const BACKGROUND: [f32; 4] = [
+    colour::VIEWPORT.r() as f32 / 255.0,
+    colour::VIEWPORT.g() as f32 / 255.0,
+    colour::VIEWPORT.b() as f32 / 255.0,
+    1.0,
+];
 
 /// What the editor asks the window to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,23 +61,43 @@ impl Editor {
     }
 
     /// Draws the editor; what the person asked the window to do.
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        gpu: &egui_wgpu::RenderState,
+        logo: Option<egui::TextureId>,
+    ) -> Asked {
         let mut asked = Asked::Nothing;
-        egui::Panel::top("editor bar")
+        egui::Panel::top("tab bar")
             .frame(
                 egui::Frame::new()
-                    .fill(theme::PANEL)
-                    .inner_margin(egui::Margin::symmetric(12, 8)),
+                    .fill(colour::APP)
+                    .inner_margin(egui::Margin::symmetric(size::TAB_BAR_PAD as i8, 0)),
             )
+            .exact_size(size::TAB_BAR_H)
+            .show_separator_line(false)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if widgets::plain(ui, "Back to the launcher").clicked() {
-                        asked = Asked::Launcher;
-                    }
-                });
+                let bar = ui.max_rect();
+                let corner = egui::pos2(bar.left(), bar.center().y - size::LOGO_TILE / 2.0);
+                widgets::logo_tile(ui, corner, size::LOGO_TILE, logo);
+                let left = corner.x + size::LOGO_TILE + size::LOGO_GAP + size::TAB_BAR_GAP;
+                let room = egui::Rect::from_min_max(
+                    egui::pos2(left, bar.bottom() - size::TAB_H),
+                    bar.right_bottom(),
+                );
+                let mut strip = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(room)
+                        .layout(egui::Layout::left_to_right(egui::Align::Max)),
+                );
+                strip.spacing_mut().item_spacing.x = 0.0;
+                if widgets::tab(&mut strip, "File", false).clicked() {
+                    asked = Asked::Launcher;
+                }
+                widgets::tab(&mut strip, "Home", true);
             });
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::APP))
+            .frame(egui::Frame::new().fill(colour::VIEWPORT))
             .show(ui, |ui| self.viewport(ui, gpu));
         asked
     }

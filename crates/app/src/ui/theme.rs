@@ -1,0 +1,249 @@
+//! The look: the project lead's dark design's colours, sizes and type, as
+//! the earlier engine's design tokens have them. Every part of the
+//! interface takes its colours and sizes from here. Only what Veer draws
+//! so far is here; more comes over as features need it.
+
+use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Visuals};
+use std::sync::Arc;
+
+const fn grey(v: u8) -> Color32 {
+    Color32::from_rgb(v, v, v)
+}
+
+/// The colours, darkest first.
+pub(crate) mod colour {
+    use super::{Color32, grey};
+
+    /// Behind everything: the page, the tab bar.
+    pub(crate) const APP: Color32 = grey(0x0e);
+    /// The launcher's column; the tab in front.
+    pub(crate) const RIBBON: Color32 = grey(0x18);
+    /// The viewport's background.
+    pub(crate) const VIEWPORT: Color32 = grey(0x1c);
+    /// A menu row under the pointer, or the page in front.
+    pub(crate) const GROUP_GAP: Color32 = grey(0x1e);
+    /// A card.
+    pub(crate) const CARD: Color32 = grey(0x1f);
+    /// A plain button's fill; lines between parts.
+    pub(crate) const LINE: Color32 = grey(0x26);
+    /// A card's border.
+    pub(crate) const CARD_BORDER: Color32 = grey(0x2a);
+    /// A plain button's fill under the pointer.
+    pub(crate) const PRESSED: Color32 = grey(0x2e);
+    /// A plain button's border.
+    pub(crate) const STRONG_LINE: Color32 = grey(0x33);
+    /// The brightest words: titles, what's in front.
+    pub(crate) const TEXT_EMPHASIS: Color32 = grey(0xff);
+    /// Words on buttons and under the pointer.
+    pub(crate) const TEXT_PRIMARY: Color32 = grey(0xe6);
+    /// Ordinary words.
+    pub(crate) const TEXT_BODY: Color32 = grey(0xc8);
+    /// Menu items and tabs at rest.
+    pub(crate) const TEXT_LABEL: Color32 = grey(0xa6);
+    /// Quiet words: explanations, a version.
+    pub(crate) const TEXT_META: Color32 = grey(0x8c);
+    /// Words that can't be used now.
+    pub(crate) const TEXT_FAINT: Color32 = grey(0x6e);
+    /// The accent: the main button, the tab in front's underline.
+    pub(crate) const ACCENT: Color32 = Color32::from_rgb(0x5c, 0x9c, 0xff);
+    /// Words on the accent.
+    pub(crate) const ON_ACCENT: Color32 = grey(0x0e);
+    /// The logo's light tile.
+    pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
+    /// "Up to date", as words.
+    pub(crate) const SUCCESS_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0xa8);
+    /// An error, as words.
+    pub(crate) const ERROR_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);
+}
+
+/// Sizes, in points.
+pub(crate) mod size {
+    /// The usual gap between things side by side.
+    pub(crate) const GAP: f32 = 6.0;
+    /// A line's width.
+    pub(crate) const LINE: f32 = 1.0;
+    /// A menu row's icon.
+    pub(crate) const TOOL_ICON: f32 = 15.0;
+    /// A page's button: its height, and the room each side of its word.
+    pub(crate) const PAGE_BUTTON_H: f32 = 30.0;
+    pub(crate) const PAGE_BUTTON_PAD: f32 = 14.0;
+    /// Between a page's heading and what's under it.
+    pub(crate) const PAGE_BLOCK_GAP: f32 = 22.0;
+    /// A menu row: its height, its room on the left, the gap from icon to
+    /// word, and the gap between rows.
+    pub(crate) const MENU_ITEM_H: f32 = 36.0;
+    pub(crate) const MENU_ITEM_PAD: f32 = 14.0;
+    pub(crate) const MENU_ITEM_GAP: f32 = 10.0;
+    pub(crate) const MENU_GAP: f32 = 2.0;
+    /// Inside a card.
+    pub(crate) const CARD_PAD: f32 = 16.0;
+    /// The editor's tab bar: its height, its room at each end, and the gap
+    /// between its parts.
+    pub(crate) const TAB_BAR_H: f32 = 34.0;
+    pub(crate) const TAB_BAR_PAD: f32 = 10.0;
+    pub(crate) const TAB_BAR_GAP: f32 = 4.0;
+    /// A tab in the tab bar: its height, its room each side, and the
+    /// accent line under the one in front.
+    pub(crate) const TAB_H: f32 = 30.0;
+    pub(crate) const TAB_PAD: f32 = 12.0;
+    pub(crate) const TAB_UNDERLINE: f32 = 2.0;
+    /// The logo's tile in the tab bar, the gap after it, and how far the
+    /// logo sits inside its tile.
+    pub(crate) const LOGO_TILE: f32 = 20.0;
+    pub(crate) const LOGO_GAP: f32 = 8.0;
+    pub(crate) const LOGO_INSET: f32 = 2.0;
+
+    /// Rounded corners.
+    pub(crate) mod radius {
+        /// A small control: the logo's tile.
+        pub(crate) const CONTROL: u8 = 5;
+        /// A button; a tab's top.
+        pub(crate) const TAB: u8 = 6;
+        /// A menu row.
+        pub(crate) const MENU: u8 = 7;
+        /// A card.
+        pub(crate) const CARD: u8 = 8;
+    }
+
+    /// The launcher's own sizes.
+    pub(crate) mod launcher {
+        /// The window the first time it opens, and the smallest it gets.
+        pub(crate) const WINDOW: [f32; 2] = [1100.0, 700.0];
+        pub(crate) const MIN_WINDOW: [f32; 2] = [760.0, 520.0];
+        /// The column down the left: its width, and its padding (top and
+        /// bottom, then left and right).
+        pub(crate) const SIDE_W: f32 = 210.0;
+        pub(crate) const SIDE_PAD: [f32; 2] = [16.0, 10.0];
+        /// The logo at the column's top, the gap to the name beside it,
+        /// and the gap from them to the first page.
+        pub(crate) const LOGO: f32 = 30.0;
+        pub(crate) const LOGO_GAP: f32 = 10.0;
+        pub(crate) const BRAND_GAP: f32 = 22.0;
+        /// The page's padding: top and bottom, then left and right.
+        pub(crate) const PAGE_PAD: [f32; 2] = [24.0, 28.0];
+    }
+}
+
+/// The type: Inter at four weights.
+pub(crate) mod text {
+    use super::{FontFamily, FontId};
+
+    pub(super) const MEDIUM: &str = "Inter Medium";
+    pub(super) const SEMIBOLD: &str = "Inter SemiBold";
+    pub(super) const BOLD: &str = "Inter Bold";
+
+    /// The interface's usual size.
+    pub(crate) const UI_SIZE: f32 = 12.0;
+
+    fn named(size: f32, family: &str) -> FontId {
+        FontId::new(size, FontFamily::Name(family.into()))
+    }
+
+    /// Ordinary words at `size`.
+    pub(crate) fn regular(size: f32) -> FontId {
+        FontId::new(size, FontFamily::Proportional)
+    }
+
+    /// A tab at rest: 12, regular.
+    pub(crate) fn tab() -> FontId {
+        regular(UI_SIZE)
+    }
+
+    /// The tab in front, and a plain button's word: 12, medium.
+    pub(crate) fn tab_active() -> FontId {
+        named(UI_SIZE, MEDIUM)
+    }
+
+    /// The main button's word: 12, semibold.
+    pub(crate) fn button_primary() -> FontId {
+        named(UI_SIZE, SEMIBOLD)
+    }
+
+    /// A page's title: 22, bold.
+    pub(crate) fn page_title() -> FontId {
+        named(22.0, BOLD)
+    }
+
+    /// The line under a page's title: 12.5, regular.
+    pub(crate) fn page_subtitle() -> FontId {
+        regular(12.5)
+    }
+
+    /// A menu row: 13, medium.
+    pub(crate) fn menu_item() -> FontId {
+        named(13.0, MEDIUM)
+    }
+
+    /// The program's name in the launcher, and a card's title: 13,
+    /// semibold.
+    pub(crate) fn card_name() -> FontId {
+        named(13.0, SEMIBOLD)
+    }
+
+    /// A setting's name: 12.5, medium.
+    pub(crate) fn setting_name() -> FontId {
+        named(12.5, MEDIUM)
+    }
+
+    /// Quiet words under a name; a row's value: 11.5, regular.
+    pub(crate) fn setting_hint() -> FontId {
+        regular(11.5)
+    }
+
+    /// Small words: a version under a name.
+    pub(crate) fn small() -> FontId {
+        regular(11.0)
+    }
+}
+
+fn add_font(fonts: &mut FontDefinitions, name: &str, data: &'static [u8]) {
+    fonts
+        .font_data
+        .insert(name.into(), Arc::new(FontData::from_static(data)));
+}
+
+/// Inter at four weights, in front of egui's own fonts (kept for
+/// symbols), with a family for each weight.
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    add_font(
+        &mut fonts,
+        "Inter",
+        include_bytes!("../../assets/fonts/Inter-Regular.ttf"),
+    );
+    add_font(
+        &mut fonts,
+        text::MEDIUM,
+        include_bytes!("../../assets/fonts/Inter-Medium.ttf"),
+    );
+    add_font(
+        &mut fonts,
+        text::SEMIBOLD,
+        include_bytes!("../../assets/fonts/Inter-SemiBold.ttf"),
+    );
+    add_font(
+        &mut fonts,
+        text::BOLD,
+        include_bytes!("../../assets/fonts/Inter-Bold.ttf"),
+    );
+    let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
+    proportional.insert(0, "Inter".into());
+    let fallbacks: Vec<String> = proportional.iter().skip(1).cloned().collect();
+    for weight in [text::MEDIUM, text::SEMIBOLD, text::BOLD] {
+        let mut family = vec![weight.to_string()];
+        family.extend(fallbacks.iter().cloned());
+        fonts
+            .families
+            .insert(FontFamily::Name(weight.into()), family);
+    }
+    fonts
+}
+
+/// Gives the window the look: fonts and colours.
+pub(crate) fn apply(ctx: &egui::Context) {
+    ctx.set_fonts(fonts());
+    let mut visuals = Visuals::dark();
+    visuals.panel_fill = colour::APP;
+    visuals.override_text_color = Some(colour::TEXT_BODY);
+    ctx.set_visuals(visuals);
+}

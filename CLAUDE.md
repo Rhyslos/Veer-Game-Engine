@@ -15,7 +15,14 @@ Naming is fine only where it's a technical fact Veer needs: the licence of code 
 - **Update after working.** When you add something, add it to the `description.md`. When you change, move, rename or remove something, change that part of the `description.md` in the same pull request.
 - **Descriptions are never out of date.** A `description.md` that doesn't match what's in its folder is a bug.
 
-## 3. How work is chosen and planned
+## 3. The interface grows with the features
+
+- **The earlier engine, Solis, is the template for the look.** Its design (the project lead's G layout, its colours, sizes, type, icons and shared parts) is how Veer's finished interface will look.
+- **Only the pieces a feature needs are remade,** in the feature's own pull request: a button, a menu row, a tab, an icon. Never the whole interface at once.
+- **Remade, not copied blindly:** Solis is the template, and a piece may come out better than Solis's, as long as it looks the same.
+- **Every window uses the shared parts** (`crates/app/src/ui/`), never its own version of something already there. A piece that's missing is added there, once.
+
+## 4. How work is chosen and planned
 
 1. **A small, simple engine.** Veer is judged by the games it makes well.
 2. **The "done" list.** These are the games Veer should make well:
