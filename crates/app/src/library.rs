@@ -1,6 +1,6 @@
 //! The Library's knowledge of a folder of files: every file and folder in
 //! it, and, for the kinds Veer uses (pictures and levels so far), an ID
-//! that stays the same however the file is renamed or moved, so a level
+//! (and clips files) that stays the same however the file is renamed or moved, so a level
 //! can point at a picture and still find it after.
 //!
 //! Each such file has a small sidecar beside it, `<file>.meta` (TOML: its
@@ -86,6 +86,8 @@ pub(crate) enum Kind {
     Picture,
     /// A level (`.vge`).
     Level,
+    /// A sprite's clips (`.clips`).
+    Clips,
     /// Anything else: listed, but without an ID.
     Other,
 }
@@ -99,6 +101,7 @@ impl Kind {
             .unwrap_or_default();
         match extension.as_str() {
             "png" => Self::Picture,
+            "clips" => Self::Clips,
             e if e == crate::level_file::EXTENSION => Self::Level,
             _ => Self::Other,
         }
@@ -106,7 +109,7 @@ impl Kind {
 
     /// Whether files of this kind have IDs.
     pub(crate) fn has_id(self) -> bool {
-        matches!(self, Self::Picture | Self::Level)
+        matches!(self, Self::Picture | Self::Level | Self::Clips)
     }
 
     /// The kind as a word, under a tile.
@@ -115,6 +118,7 @@ impl Kind {
             Self::Folder => "Folder",
             Self::Picture => "Picture",
             Self::Level => "Level",
+            Self::Clips => "Clips",
             Self::Other => "File",
         }
     }

@@ -1,0 +1,377 @@
+//! Clips: a sprite's animations, kept in a clips file (`.clips`, TOML).
+//! A clips file names its picture (by the Library's ID) and holds clips,
+//! each a run of frames shown at a speed, once or over and over. A clip
+//! can face several ways (one, four or eight directions), each with its
+//! own frames; frames are pieces of the picture, by name. A clip's frame
+//! can carry events ("step" on the frame a foot lands), which the game
+//! will hear when the clip plays. Looks are other pictures cut the same
+//! way (a red knight, a blue one), any of which a clip can be shown in.
+//!
+//! Playing clips in the game comes later; this is what's kept, and how
+//! a clip's frame is found at a time.
+
+use serde::{Deserialize, Serialize};
+
+/// The file's format: a file newer than this is refused.
+pub const FORMAT: u32 = 1;
+/// The most bytes a clips file may have.
+pub const MAX_BYTES: usize = 4 << 20;
+/// The most clips in a file.
+pub const MOST_CLIPS: usize = 1000;
+/// The most frames facing one way.
+pub const MOST_FRAMES: usize = 1000;
+/// The most events in a clip.
+pub const MOST_EVENTS: usize = 1000;
+/// The most looks in a file.
+pub const MOST_LOOKS: usize = 100;
+/// A name's most letters.
+pub const NAME_MAX: usize = 100;
+/// The fastest and slowest a clip may play, in frames a second.
+pub const FPS_RANGE: (f32, f32) = (0.1, 120.0);
+
+/// Why a clips file can't be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipsError(pub String);
+
+impl std::fmt::Display for ClipsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ClipsError {}
+
+/// Which way something faces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Facing {
+    /// To the right.
+    Right,
+    /// Down and to the right.
+    DownRight,
+    /// Down, towards the viewer.
+    Down,
+    /// Down and to the left.
+    DownLeft,
+    /// To the left.
+    Left,
+    /// Up and to the left.
+    UpLeft,
+    /// Up, away from the viewer.
+    Up,
+    /// Up and to the right.
+    UpRight,
+}
+
+impl Facing {
+    /// The facings a clip of `ways` directions has, in the pad's order.
+    pub fn of(ways: Ways) -> &'static [Facing] {
+        use Facing::*;
+        match ways {
+            Ways::One => &[Right],
+            Ways::Four => &[Right, Down, Left, Up],
+            Ways::Eight => &[Right, DownRight, Down, DownLeft, Left, UpLeft, Up, UpRight],
+        }
+    }
+
+    /// Its name, as people see it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Right => "Right",
+            Self::DownRight => "Down right",
+            Self::Down => "Down",
+            Self::DownLeft => "Down left",
+            Self::Left => "Left",
+            Self::UpLeft => "Up left",
+            Self::Up => "Up",
+            Self::UpRight => "Up right",
+        }
+    }
+}
+
+/// How many ways a clip faces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Ways {
+    /// The same frames whichever way it faces.
+    #[default]
+    One,
+    /// Right, down, left and up.
+    Four,
+    /// The four and the four between them.
+    Eight,
+}
+
+/// One direction of a clip: which way it faces, and its frames, each a
+/// piece of the picture by name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Direction {
+    /// Which way it faces.
+    pub facing: Facing,
+    /// Its frames, in order: pieces of the picture, by name.
+    #[serde(default)]
+    pub frames: Vec<String>,
+}
+
+/// Something that happens on a frame of a clip: its name, heard by the
+/// game when that frame shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Event {
+    /// The frame it's on, counted from 1.
+    pub frame: u32,
+    /// Its name, as the game hears it.
+    pub name: String,
+}
+
+/// One clip: an animation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clip {
+    /// Its name: one of a kind in its file.
+    pub name: String,
+    /// Frames a second.
+    #[serde(default = "eight")]
+    pub fps: f32,
+    /// Shown over and over, or once and then held on its last frame.
+    #[serde(default = "yes", rename = "loop")]
+    pub looping: bool,
+    /// How many ways it faces.
+    #[serde(default)]
+    pub ways: Ways,
+    /// Its frames for each way it faces.
+    #[serde(default, rename = "direction")]
+    pub directions: Vec<Direction>,
+    /// What happens on its frames.
+    #[serde(default, rename = "event", skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Event>,
+}
+
+fn eight() -> f32 {
+    8.0
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Clip {
+    /// A clip named `name` facing one way with `frames`, at eight frames a
+    /// second, looping.
+    pub fn new(name: &str, frames: Vec<String>) -> Self {
+        Self {
+            name: name.to_string(),
+            fps: eight(),
+            looping: true,
+            ways: Ways::One,
+            directions: vec![Direction {
+                facing: Facing::Right,
+                frames,
+            }],
+            events: Vec::new(),
+        }
+    }
+
+    /// Faces `ways`: a direction for each of its facings, keeping the
+    /// frames of those it had, a new one starting with the first
+    /// direction's frames.
+    pub fn set_ways(&mut self, ways: Ways) {
+        let first = self
+            .directions
+            .first()
+            .map(|d| d.frames.clone())
+            .unwrap_or_default();
+        let old = std::mem::take(&mut self.directions);
+        self.directions = Facing::of(ways)
+            .iter()
+            .map(|facing| {
+                old.iter()
+                    .find(|d| d.facing == *facing)
+                    .cloned()
+                    .unwrap_or_else(|| Direction {
+                        facing: *facing,
+                        frames: first.clone(),
+                    })
+            })
+            .collect();
+        self.ways = ways;
+    }
+
+    /// The frames shown facing `facing`: its own direction's, or the
+    /// nearest one it has.
+    pub fn frames(&self, facing: Facing) -> &[String] {
+        let order = Facing::of(Ways::Eight);
+        let at = order.iter().position(|f| *f == facing).unwrap_or(0) as i32;
+        self.directions
+            .iter()
+            .min_by_key(|d| {
+                let there = order.iter().position(|f| *f == d.facing).unwrap_or(0) as i32;
+                let apart = (there - at).rem_euclid(8);
+                apart.min(8 - apart)
+            })
+            .map_or(&[], |d| d.frames.as_slice())
+    }
+
+    /// Which frame (counted from 0) shows `seconds` after the clip started,
+    /// of `count` frames: going round while it loops, held on the last
+    /// once it's done.
+    pub fn frame_at(&self, seconds: f64, count: usize) -> usize {
+        if count == 0 {
+            return 0;
+        }
+        let fps = f64::from(self.fps.clamp(FPS_RANGE.0, FPS_RANGE.1));
+        let seconds = if seconds.is_finite() {
+            seconds.max(0.0)
+        } else {
+            0.0
+        };
+        let shown = (seconds * fps).floor();
+        let shown = if shown >= usize::MAX as f64 {
+            usize::MAX
+        } else {
+            shown as usize
+        };
+        if self.looping {
+            shown % count
+        } else {
+            shown.min(count - 1)
+        }
+    }
+}
+
+/// A look: another picture cut the same way, by its ID, and its name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClipLook {
+    /// Its name, as people see it.
+    pub name: String,
+    /// Its picture, by the Library's ID.
+    pub picture: String,
+}
+
+/// A clips file: its picture, its looks and its clips.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Clips {
+    /// The format it was written in.
+    #[serde(default = "format")]
+    pub format: u32,
+    /// The picture its frames are pieces of, by the Library's ID.
+    #[serde(default)]
+    pub picture: String,
+    /// Other pictures cut the same way, any of which a clip can show.
+    #[serde(default, rename = "look", skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<ClipLook>,
+    /// The clips, in the order they were made.
+    #[serde(default, rename = "clip")]
+    pub clips: Vec<Clip>,
+}
+
+fn format() -> u32 {
+    FORMAT
+}
+
+impl Clips {
+    /// Clips of `picture` (its ID), with no clips yet.
+    pub fn new(picture: &str) -> Self {
+        Self {
+            format: FORMAT,
+            picture: picture.to_string(),
+            looks: Vec::new(),
+            clips: Vec::new(),
+        }
+    }
+
+    /// The clip named `name`.
+    pub fn clip(&self, name: &str) -> Option<&Clip> {
+        self.clips.iter().find(|c| c.name == name)
+    }
+
+    /// The first name made from `stem` that no clip has: `stem`, then
+    /// `stem 2`, `stem 3`…
+    pub fn free_name(&self, stem: &str) -> String {
+        if self.clip(stem).is_none() {
+            return stem.to_string();
+        }
+        (2..)
+            .map(|n| format!("{stem} {n}"))
+            .find(|name| self.clip(name).is_none())
+            .unwrap_or_else(|| stem.to_string())
+    }
+}
+
+/// `clips` as a clips file's text.
+pub fn write(clips: &Clips) -> String {
+    toml::to_string(&Clips {
+        format: FORMAT,
+        ..clips.clone()
+    })
+    .unwrap_or_default()
+}
+
+/// The clips in a clips file's text, or why it can't be read: too big,
+/// newer, damaged, too many of something, two clips of one name, a name
+/// empty or too long, or a speed that isn't a number.
+pub fn read(text: &str) -> Result<Clips, ClipsError> {
+    if text.len() > MAX_BYTES {
+        return Err(ClipsError(format!(
+            "it's bigger than {} MB",
+            MAX_BYTES >> 20
+        )));
+    }
+    let clips: Clips =
+        toml::from_str(text).map_err(|e| ClipsError(format!("it's damaged: {}", e.message())))?;
+    if clips.format > FORMAT {
+        return Err(ClipsError("it was made by a newer Veer".to_string()));
+    }
+    if clips.clips.len() > MOST_CLIPS || clips.looks.len() > MOST_LOOKS {
+        return Err(ClipsError("it has too many clips or looks".to_string()));
+    }
+    let mut names = std::collections::HashSet::new();
+    for clip in &clips.clips {
+        named(&clip.name, "a clip")?;
+        if !names.insert(clip.name.as_str()) {
+            return Err(ClipsError(format!("two clips are called {}", clip.name)));
+        }
+        if !clip.fps.is_finite() || clip.fps < FPS_RANGE.0 || clip.fps > FPS_RANGE.1 {
+            return Err(ClipsError(format!(
+                "{}'s speed isn't from 0.1 to 120 frames a second",
+                clip.name
+            )));
+        }
+        if clip.events.len() > MOST_EVENTS {
+            return Err(ClipsError(format!("{} has too many events", clip.name)));
+        }
+        for event in &clip.events {
+            named(&event.name, "an event")?;
+        }
+        if clip.directions.len() > 8 || clip.directions.iter().any(|d| d.frames.len() > MOST_FRAMES)
+        {
+            return Err(ClipsError(format!(
+                "{} has too many directions or frames",
+                clip.name
+            )));
+        }
+        for frame in clip.directions.iter().flat_map(|d| &d.frames) {
+            named(frame, "a frame")?;
+        }
+    }
+    for look in &clips.looks {
+        named(&look.name, "a look")?;
+    }
+    Ok(clips)
+}
+
+/// Refuses a name that's empty or too long.
+fn named(name: &str, what: &str) -> Result<(), ClipsError> {
+    if name.trim().is_empty() || name.chars().count() > NAME_MAX {
+        Err(ClipsError(format!(
+            "{what}'s name must be 1 to {NAME_MAX} letters long"
+        )))
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "clips_tests.rs"]
+mod tests;

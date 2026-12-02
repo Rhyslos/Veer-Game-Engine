@@ -90,6 +90,7 @@ pub(crate) mod colour {
     pub(crate) const KIND_FOLDER: Color32 = Color32::from_rgb(0xc9, 0xa3, 0x5a);
     pub(crate) const KIND_PICTURE: Color32 = Color32::from_rgb(0xe5, 0x7f, 0x6a);
     pub(crate) const KIND_LEVEL: Color32 = Color32::from_rgb(0x6c, 0xc2, 0x8a);
+    pub(crate) const KIND_CLIPS: Color32 = Color32::from_rgb(0xb4, 0x8c, 0xff);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.
@@ -198,6 +199,12 @@ pub(crate) mod size {
     pub(crate) const DIALOG_W: f32 = 560.0;
     pub(crate) const DIALOG_PAD: f32 = 20.0;
     pub(crate) const CUT_BOARD_H: f32 = 300.0;
+    /// The Clips page: its list's and settings' widths, the strip of
+    /// frames' height, and a frame's tile.
+    pub(crate) const CLIPS_LIST_W: f32 = 200.0;
+    pub(crate) const CLIPS_SETTINGS_W: f32 = 300.0;
+    pub(crate) const CLIP_STRIP_H: f32 = 80.0;
+    pub(crate) const CLIP_FRAME: f32 = 56.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.
