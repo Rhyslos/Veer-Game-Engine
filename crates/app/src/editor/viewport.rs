@@ -80,8 +80,6 @@ impl Editor {
         let pictures = &self.pictures;
         let shown = scene::sprites(
             &self.world,
-            self.player.as_ref().map(|(id, player)| (*id, player)),
-            self.clock.time(),
             self.pixels.per_unit,
             |key: &str, piece: Option<&str>| {
                 if key == scene::SLIME {
@@ -147,7 +145,7 @@ impl Editor {
     }
 
     /// Moves the game's clock on by the time since the last frame, and
-    /// runs the ticks it gives. Each tick, every slime hops a little.
+    /// runs the ticks it gives: game code runs once each.
     fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
@@ -286,12 +284,6 @@ impl Editor {
             && let Some(now) = pointer
         {
             self.turn_or_size(now, ctrl);
-            if matches!(
-                self.dragging,
-                Some(Drag::Turning { .. } | Drag::Sizing { .. })
-            ) {
-                self.follow_player();
-            }
         }
         match (&self.dragging, pointer) {
             (Some(Drag::Moving { from, starts, axis }), Some(now))
@@ -305,7 +297,6 @@ impl Editor {
                 let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
                     .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
                 selection::move_from(&mut self.world, starts, by, pixel);
-                self.follow_player();
             }
             _ => {}
         }

@@ -1,13 +1,13 @@
 //! The review list: changes made to the level while the game runs. Each
 //! edit while playing (a move, a rename, a look, painted tiles, an entity
 //! added or removed) is kept as one change: only what the edit changed,
-//! never what the game itself moved. Stop puts the level back as it was,
+//! never what the game itself did. Stop puts the level back as it was,
 //! and the changes wait in the Changes tab, each to be kept (made in the
 //! level, as an undo step) or thrown away (and Undo brings it back). A
 //! change picked in the list picks what it changed, in the game too.
 
 use game::tiles::TileMap;
-use game::world::{EntityId, Look, Transform, World};
+use game::world::{Entity, EntityId, Look, Transform, World};
 use std::collections::HashMap;
 
 /// One field of an entity, as an edit left it.
@@ -144,10 +144,12 @@ impl Review {
         self.seen = None;
     }
 
-    /// The game moved `id` to `local`: not an edit.
-    pub(super) fn game_moved(&mut self, id: EntityId, local: Transform) {
+    /// Game code changed `id`'s transform or look to `now`'s: not an
+    /// edit.
+    pub(super) fn game_changed(&mut self, id: EntityId, now: &Entity) {
         if let Some(entity) = self.seen.as_mut().and_then(|w| w.get_mut(id)) {
-            entity.local = local;
+            entity.local = now.local;
+            entity.look.clone_from(&now.look);
         }
     }
 

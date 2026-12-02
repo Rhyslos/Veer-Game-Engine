@@ -1,6 +1,6 @@
 # Rebuilding the engine
 
-Veer is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request, tried by the project lead before the next starts.
+Veer Game Engine (Veer for short) is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request, tried by the project lead before the next starts.
 
 Solis keeps working meanwhile: games are made in it until Veer can do what they need.
 
@@ -45,8 +45,8 @@ Built properly from the start: everything stands on them.
 
 So games are written in Veer from here on, and each feature after this gets its Veer calls as it's built, rather than all at once in stage D.
 
-23. ⬜ The bridge: game code runs each frame and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock).
-24. ⬜ The Veer language plugged in: `.vr` files compiled to the same calls, with the lime slime's walk and jump moved from the engine into a Veer script.
+23. ✅ The bridge: game code runs each tick and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock), with random numbers from the engine, seeded. Game code runs on Luau underneath; the test scene's walk, jump and hops became its game code. Veer became Veer Game Engine.
+24. ⬜ The Veer language plugged in: `.vr` files compiled to the same calls, with the test scene's game code (the lime slime's walk and jump, the hops, now in `scene.luau`) moved into a Veer script.
 
 ### Stage C: what games are made of (about 13 features)
 

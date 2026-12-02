@@ -1,6 +1,6 @@
 [package]
 name = "app"
-description = "The Veer program: the launcher, which keeps Veer up to date"
+description = "The Veer Game Engine program: the launcher, which keeps it up to date, and the editor"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ authors.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "veer"
+name = "veer-game-engine"
 path = "src/main.rs"
 
 [dependencies]

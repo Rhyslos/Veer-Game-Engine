@@ -21,7 +21,7 @@ fn only_the_edit_is_recorded_never_what_the_game_moved() {
     review.start(&world);
     // The game moves the first slime, tick by tick.
     world.get_mut(ids[0]).unwrap().local.position = [5.0, 5.0];
-    review.game_moved(ids[0], world.get(ids[0]).unwrap().local);
+    review.game_changed(ids[0], world.get(ids[0]).unwrap());
     // The edit renames the second.
     world.get_mut(ids[1]).unwrap().name = "Bob".into();
     review.record(&world, "Rename Slime 1");
@@ -47,7 +47,7 @@ fn a_move_kept_after_stopping_moves_only_what_was_moved() {
     world.get_mut(ids[2]).unwrap().local.position = [9.0, 1.0];
     review.record(&world, "Move Slime 2");
     world.get_mut(ids[0]).unwrap().local.position = [-4.0, 0.0];
-    review.game_moved(ids[0], world.get(ids[0]).unwrap().local);
+    review.game_changed(ids[0], world.get(ids[0]).unwrap());
     review.stop();
     let mut level = level;
     let change = review.take(0).unwrap();
@@ -170,7 +170,7 @@ proptest! {
                 let mut local = playing.get(id).unwrap().local;
                 local.position[1] = moved.1 as f32;
                 playing.get_mut(id).unwrap().local = local;
-                review.game_moved(id, local);
+                review.game_changed(id, playing.get(id).unwrap());
             }
             for w in [&mut playing, &mut edited] {
                 let ids: Vec<EntityId> = w.iter().map(|(id, _)| id).collect();

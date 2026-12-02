@@ -17,6 +17,20 @@ impl EntityId {
     pub fn slot(&self) -> usize {
         self.index as usize
     }
+
+    /// The number as one whole number, the same on every computer: the
+    /// slot in the low 32 bits, the generation in the high.
+    pub fn to_bits(self) -> u64 {
+        (u64::from(self.generation) << 32) | u64::from(self.index)
+    }
+
+    /// The number [`EntityId::to_bits`] gave.
+    pub fn from_bits(bits: u64) -> Self {
+        Self {
+            index: bits as u32,
+            generation: (bits >> 32) as u32,
+        }
+    }
 }
 
 /// Where something is, how it's turned, how big and which way it faces:

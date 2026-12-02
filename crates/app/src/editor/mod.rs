@@ -27,7 +27,7 @@ mod viewport;
 
 use crate::gamepad::Gamepads;
 use crate::level_file::{self, FileWindow, Purpose};
-use crate::scene::{self, Player};
+use crate::scene;
 use crate::ui::frame::{self, Places, Sizes};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
@@ -83,15 +83,14 @@ pub(crate) struct Editor {
     /// What the last save, open, undo or redo said, shown in the status
     /// bar.
     message: Option<String>,
-    /// The game's clock: it runs while playing, and the slimes hop on it.
+    /// The game's clock: it runs while playing, and game code runs on it.
     clock: Clock,
     /// The keyboard, mouse and gamepad, fed while the game plays.
     devices: Devices,
     gamepads: Gamepads,
     actions: Actions,
-    /// The level's entity the game's actions steer, if it has one, and
-    /// how it's moving.
-    player: Option<(EntityId, Player)>,
+    /// The game code, while the game runs.
+    game: Option<game::bridge::Bridge>,
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
@@ -221,7 +220,7 @@ impl Editor {
             devices: Devices::default(),
             gamepads: Gamepads::default(),
             actions: Actions::default(),
-            player: None,
+            game: None,
             camera: Camera::default(),
             pixels: PixelSettings::default(),
             scrolled: 0.0,
@@ -258,14 +257,9 @@ impl Editor {
         Ok(editor)
     }
 
-    /// Makes `world` the level being edited, its player standing where
-    /// the level puts it. A running game stops first.
+    /// Makes `world` the level being edited. A running game stops first.
     fn show_level(&mut self, world: World) {
         self.stop();
-        self.player = scene::find_player(&world).and_then(|id| {
-            let local = world.get(id)?.local;
-            Some((id, Player::standing(&local)))
-        });
         self.history = History::new(&world);
         self.world = world;
         self.selection.clear();
@@ -284,18 +278,7 @@ impl Editor {
         }
     }
 
-    /// Finds the player again after the level changed under it (an undo,
-    /// a move, a delete): standing where its entity now stands, or gone.
-    fn follow_player(&mut self) {
-        let id = scene::find_player(&self.world);
-        self.player = id.and_then(|id| {
-            let local = self.world.get(id)?.local;
-            Some((id, Player::standing(&local)))
-        });
-    }
-
-    /// Undoes or redoes the last step, saying which; the player then
-    /// stands where the level now puts it.
+    /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
         if self.front_clips
             && let Some(page) = &mut self.clips_page
@@ -335,7 +318,6 @@ impl Editor {
             (None, true) => "Nothing to undo".to_string(),
             (None, false) => "Nothing to redo".to_string(),
         });
-        self.follow_player();
         self.selection.keep_in(&self.world);
     }
 
@@ -510,7 +492,6 @@ impl Editor {
         selection::delete(&mut self.world, &ids);
         self.commit(&name);
         self.selection.clear();
-        self.follow_player();
         self.message = Some(name);
     }
 

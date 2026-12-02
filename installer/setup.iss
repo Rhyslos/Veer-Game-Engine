@@ -96,6 +96,12 @@ Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait posti
 ; After Restart to update (a quiet install with /RELAUNCH=1): open it again.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: Relaunch
 
+[InstallDelete]
+; Left by copies installed before the program was renamed from Veer.
+Type: files; Name: "{app}\veer.exe"
+Type: files; Name: "{autoprograms}\Veer.lnk"
+Type: files; Name: "{autodesktop}\Veer.lnk"
+
 [UninstallDelete]
 Type: files; Name: "{app}\installed.txt"
 

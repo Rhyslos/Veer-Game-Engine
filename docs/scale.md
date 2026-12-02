@@ -46,5 +46,6 @@ None of these hold up making a game today. Each says when it's likely to matter;
 7. **Some undo steps compare the whole world** rather than naming what changed. 0.35 ms at 10,000: fine; steps from big tools should name their slots, as painting does.
 8. **Same inputs, same game:**
    - the level file numbers entities through an unordered map; the written file comes out the same, but game code mustn't come to depend on such orders;
-   - game code has no random numbers yet. *With the bridge (step 23):* random numbers come from the engine, seeded, and game code never reads the wall clock.
-9. **1,000 units moving and fighting** can't be measured yet: there's no game code, collision or path-finding. *Added to the scale check* as each arrives (steps 23, 27, 28, 42).
+   - game code gets its random numbers from the engine, seeded, and has no way to read the computer's clock (done with the bridge, step 23);
+   - Luau's tables of mixed keys can be walked in any order. *With the Veer language (step 24):* game code mustn't come to depend on it.
+9. **1,000 units moving and fighting** can't be measured whole yet: there's no collision or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23); the rest is *added* as each arrives (steps 27, 28, 42).

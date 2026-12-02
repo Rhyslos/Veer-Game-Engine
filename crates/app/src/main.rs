@@ -23,8 +23,8 @@ use eframe::egui;
 
 fn main() -> eframe::Result {
     let pending = updates::PendingSlot::default();
-    // `veer <level.vlevel>` opens the editor straight on that level, and
-    // `veer <game.vge>` (or its folder) on that project.
+    // `veer-game-engine <level.vlevel>` opens the editor straight on that level, and
+    // `veer-game-engine <game.vge>` (or its folder) on that project.
     let opening = std::env::args_os()
         .nth(1)
         .map(std::path::PathBuf::from)
