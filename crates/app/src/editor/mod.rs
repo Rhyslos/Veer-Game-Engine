@@ -8,6 +8,7 @@
 //! every change can be undone and redone.
 
 mod properties;
+mod selection;
 mod viewport;
 
 use crate::gamepad::Gamepads;
@@ -86,6 +87,23 @@ pub(crate) struct Editor {
     sizes: Sizes,
     /// The bottom panel's tab in front.
     bottom_tab: BottomTab,
+    /// What's picked in the level.
+    selection: selection::Selection,
+    /// A drag with the left button in the view, while one is going on.
+    dragging: Option<Drag>,
+}
+
+/// A drag with the left button in the view.
+enum Drag {
+    /// Moving what's picked: where in the world the drag started, and
+    /// where each moved entity started.
+    Moving {
+        from: [f32; 2],
+        starts: Vec<(EntityId, [f32; 2])>,
+    },
+    /// Drawing a box that picks what's wholly inside it, from a corner in
+    /// the world; adding to what's picked if Ctrl was held.
+    Boxing { from: [f32; 2], ctrl: bool },
 }
 
 /// The picture the game is drawn into, as the window knows it.
@@ -128,6 +146,8 @@ impl Editor {
             shown: None,
             sizes: Sizes::default(),
             bottom_tab: BottomTab::Library,
+            selection: selection::Selection::default(),
+            dragging: None,
         };
         editor.show_level(scene::test_level());
         Ok(editor)
@@ -142,6 +162,18 @@ impl Editor {
         });
         self.history = History::new(&world);
         self.world = world;
+        self.selection.clear();
+        self.dragging = None;
+    }
+
+    /// Finds the player again after the level changed under it (an undo,
+    /// a move, a delete): standing where its entity now stands, or gone.
+    fn follow_player(&mut self) {
+        let id = scene::find_player(&self.world);
+        self.player = id.and_then(|id| {
+            let local = self.world.get(id)?.local;
+            Some((id, Player::standing(&local)))
+        });
     }
 
     /// Undoes or redoes the last step, saying which; the player then
@@ -158,11 +190,8 @@ impl Editor {
             (None, true) => "Nothing to undo".to_string(),
             (None, false) => "Nothing to redo".to_string(),
         });
-        if let Some((id, player)) = &mut self.player
-            && let Some(entity) = self.world.get(*id)
-        {
-            *player = Player::standing(&entity.local);
-        }
+        self.follow_player();
+        self.selection.keep_in(&self.world);
     }
 
     /// Does what the File menu, the ribbon or a key asked.
@@ -172,6 +201,10 @@ impl Editor {
             (Command::Redo, _) => self.step(false),
             (Command::AddSlime, _) => self.add_slime(self.camera.centre),
             (Command::PlayPause, _) => self.clock.paused = !self.clock.paused,
+            (Command::Delete, _) => self.delete_selection(),
+            (Command::Duplicate, _) => self.duplicate_selection(),
+            (Command::Frame, _) => self.frame_selection(),
+            (Command::Deselect, _) => self.selection.clear(),
             (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
             (Command::Save, Some(path)) => self.save(path.clone()),
             (Command::Save | Command::SaveAs, _) => {
@@ -220,6 +253,53 @@ impl Editor {
             entity.look = Some(scene::slime_look(n));
         }
         self.history.commit(&self.world, "Add a slime");
+        self.selection.only(slime);
+    }
+
+    /// Deletes what's picked, with its children: one undo step.
+    fn delete_selection(&mut self) {
+        let ids = selection::tops(&self.world, self.selection.ids());
+        if ids.is_empty() {
+            return;
+        }
+        let name = selection::step_name(&self.world, "Delete", &ids);
+        selection::delete(&mut self.world, &ids);
+        self.history.commit(&self.world, &name);
+        self.selection.clear();
+        self.follow_player();
+        self.message = Some(name);
+    }
+
+    /// Copies what's picked, with its children, and picks the copies:
+    /// one undo step.
+    fn duplicate_selection(&mut self) {
+        let ids = selection::tops(&self.world, self.selection.ids());
+        if ids.is_empty() {
+            return;
+        }
+        let name = selection::step_name(&self.world, "Duplicate", &ids);
+        let copies = selection::duplicate(&mut self.world, &ids);
+        self.history.commit(&self.world, &name);
+        self.selection.set(copies);
+        self.message = Some(name);
+    }
+
+    /// Centres the camera on what's picked.
+    fn frame_selection(&mut self) {
+        let places: Vec<[f32; 2]> = self
+            .selection
+            .ids()
+            .iter()
+            .filter_map(|id| Some(self.world.world_transform(*id)?.position))
+            .collect();
+        if places.is_empty() {
+            return;
+        }
+        let n = places.len() as f32;
+        let sum = places
+            .iter()
+            .fold([0.0, 0.0], |acc, p| [acc[0] + p[0], acc[1] + p[1]]);
+        self.camera.centre = [sum[0] / n, sum[1] / n];
     }
 
     /// The level's name: its file's, or the test scene's.
@@ -239,7 +319,8 @@ impl Editor {
         logo: Option<egui::TextureId>,
     ) -> Asked {
         let mut asked = Asked::Nothing;
-        let mut command = ui.input_mut(keys);
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        let mut command = ui.input_mut(|input| keys(input, typing));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
         let places = frame::place(room, &self.sizes);
@@ -442,8 +523,20 @@ impl Editor {
             font.clone(),
             colour::TEXT_LABEL,
         );
+        let mut left = after_dot + widgets::width_of(ui, "Ready", font.clone()) + size::STATUS_GAP;
+        if let Some(picked) = self.picked_words() {
+            let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
+            widgets::words(
+                ui,
+                room,
+                Align2::LEFT_CENTER,
+                &picked,
+                font.clone(),
+                colour::TEXT_LABEL,
+            );
+            left += widgets::width_of(ui, &picked, font.clone()) + size::STATUS_GAP;
+        }
         if let Some(message) = &self.message {
-            let left = after_dot + widgets::width_of(ui, "Ready", font.clone()) + size::STATUS_GAP;
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
             widgets::words(
                 ui,
@@ -467,6 +560,18 @@ impl Editor {
     }
 }
 
+impl Editor {
+    /// What the status bar says is picked: its name for one, a count for
+    /// more, nothing for none.
+    fn picked_words(&self) -> Option<String> {
+        match self.selection.ids() {
+            [] => None,
+            [one] => self.world.get(*one).map(|e| format!("{} selected", e.name)),
+            many => Some(format!("{} selected", many.len())),
+        }
+    }
+}
+
 /// A ribbon button's hint: what it does, what it would undo or redo, and
 /// its key.
 fn hint(what: &str, next: Option<&str>, key: &str) -> String {
@@ -486,11 +591,31 @@ enum Command {
     Redo,
     AddSlime,
     PlayPause,
+    Delete,
+    Duplicate,
+    Frame,
+    Deselect,
 }
 
 /// The editor's keys, taken from this frame's input: the longer keys
-/// first, as Ctrl + Z would also take Ctrl + Shift + Z.
-fn keys(input: &mut egui::InputState) -> Option<Command> {
+/// first, as Ctrl + Z would also take Ctrl + Shift + Z. While a field is
+/// being typed in, the level's own keys (Delete, F, Esc) are the field's.
+fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command> {
+    let plain = |input: &egui::InputState, key| input.key_pressed(key) && input.modifiers.is_none();
+    if !typing {
+        if plain(input, egui::Key::Delete) {
+            return Some(Command::Delete);
+        }
+        if plain(input, egui::Key::F) {
+            return Some(Command::Frame);
+        }
+        if plain(input, egui::Key::Escape) {
+            return Some(Command::Deselect);
+        }
+        if input.consume_shortcut(&DUPLICATE) {
+            return Some(Command::Duplicate);
+        }
+    }
     if input.consume_shortcut(&REDO_SHIFT) || input.consume_shortcut(&REDO) {
         Some(Command::Redo)
     } else if input.consume_shortcut(&UNDO) {
@@ -515,6 +640,9 @@ const SAVE_AS: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
     egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT),
     egui::Key::S,
 );
+
+const DUPLICATE: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::D);
 
 const UNDO: egui::KeyboardShortcut =
     egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z);

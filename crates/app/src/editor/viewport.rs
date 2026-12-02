@@ -1,16 +1,46 @@
 //! The viewport: the level drawn by the `render` crate at the game's own
 //! resolution, then scaled into the view pixel-perfect or smooth. Dragging
-//! with the middle or right button moves the camera, the wheel zooms
-//! towards the pointer, and a left click adds a slime. While the game
-//! plays, the keys, mouse and gamepad are handed to it.
+//! with the middle or right button moves the camera and the wheel zooms
+//! towards the pointer. A left click picks a sprite, a left drag moves
+//! what's picked or draws a box that picks. While the game plays, the
+//! keys, mouse and gamepad are handed to it.
 
-use super::{BACKGROUND, Editor, Shown};
+use super::selection::{self, Quad};
+use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::scene;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use game::input::PAD_BUTTONS;
+use game::world::EntityId;
 use render::{Camera, Scaling, Target};
+
+/// Where the game's picture is in the window, and how to go between its
+/// points and the world's.
+struct View {
+    /// The picture's place in the window.
+    picture: egui::Rect,
+    /// How many points a game pixel takes.
+    scale: f32,
+    /// The camera it's drawn through.
+    camera: Camera,
+    /// The game's resolution.
+    size: [u32; 2],
+}
+
+impl View {
+    /// The world point under a window point.
+    fn world_at(&self, at: egui::Pos2) -> [f32; 2] {
+        let pixel = (at - self.picture.min) / self.scale;
+        self.camera.to_world([pixel.x, pixel.y], self.size)
+    }
+
+    /// The window point over a world point.
+    fn screen_of(&self, world: [f32; 2]) -> egui::Pos2 {
+        let [x, y] = self.camera.to_pixel(world, self.size);
+        self.picture.min + egui::vec2(x, y) * self.scale
+    }
+}
 
 impl Editor {
     /// Draws the game at its own resolution, then shows that picture
@@ -31,31 +61,50 @@ impl Editor {
         );
         self.camera.pixels_per_unit = self.pixels.per_unit;
         self.run(ui);
-        self.steer(ui, area, picture, fit.scale / per_point);
-        let filter = match self.pixels.scaling {
-            Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
-            Scaling::Smooth => wgpu::FilterMode::Linear,
-        };
-        self.prepare(gpu, self.pixels.resolution, filter);
-        let Some(shown) = &self.shown else {
-            return;
+        let view = View {
+            picture,
+            scale: (fit.scale / per_point).max(f32::EPSILON),
+            camera: self.seen_through(),
+            size: self.pixels.resolution,
         };
         let slime = self.slime;
-        let sprites = scene::sprites(
+        let shown = scene::sprites(
             &self.world,
             self.player.as_ref().map(|(id, player)| (*id, player)),
             self.clock.time(),
             |name| (name == scene::SLIME).then_some(slime),
         );
+        let per_unit = self.pixels.per_unit;
+        let shapes = selection::in_drawing_order(
+            shown
+                .iter()
+                .filter_map(|(id, sprite)| {
+                    let size = self.renderer.picture_size(sprite.picture)?;
+                    Some((*id, *sprite, selection::quad(sprite, size, per_unit)))
+                })
+                .collect(),
+        );
+        self.steer(ui, area, &view, &shapes);
+        let filter = match self.pixels.scaling {
+            Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
+            Scaling::Smooth => wgpu::FilterMode::Linear,
+        };
+        self.prepare(gpu, self.pixels.resolution, filter);
+        let Some(target) = &self.shown else {
+            return;
+        };
+        let sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
         self.renderer.draw(
             &gpu.device,
             &gpu.queue,
-            &shown.target,
+            &target.target,
             &self.seen_through(),
             &sprites,
             BACKGROUND,
         );
-        egui::Image::new((shown.texture, picture.size())).paint_at(ui, picture);
+        let texture = target.texture;
+        egui::Image::new((texture, picture.size())).paint_at(ui, picture);
+        self.outlines(ui, &view, &shapes);
         self.scaling_switch(ui, area);
         self.game_clock(ui, area);
     }
@@ -138,31 +187,108 @@ impl Editor {
         );
     }
 
-    /// Moves and zooms the camera from the mouse over `area`, and adds a
-    /// slime where the game's picture is clicked. `picture` is
-    /// where the game's picture is drawn, `scale` how many points a game
-    /// pixel takes there.
-    fn steer(&mut self, ui: &egui::Ui, area: egui::Rect, picture: egui::Rect, scale: f32) {
+    /// The mouse over `area`: a left click picks what's under it (with
+    /// Ctrl, adds or takes it away), a left drag on a sprite moves what's
+    /// picked and on nothing draws a box that picks what's wholly inside
+    /// it; dragging with the middle or right button moves the camera, and
+    /// the wheel zooms towards the pointer. `shapes` are the sprites'
+    /// outlines, back to front.
+    fn steer(&mut self, ui: &egui::Ui, area: egui::Rect, view: &View, shapes: &[(EntityId, Quad)]) {
         let response = ui.interact(
             area,
             ui.id().with("viewport"),
             egui::Sense::click_and_drag(),
         );
-        let scale = scale.max(f32::EPSILON);
+        let ctrl = ui.input(|i| i.modifiers.command);
+        let pointer = ui.input(|i| i.pointer.latest_pos());
         if response.clicked_by(egui::PointerButton::Primary)
-            && let Some(pointer) = response.interact_pointer_pos()
-            && picture.contains(pointer)
+            && let Some(at) = response.interact_pointer_pos()
         {
-            let at = (pointer - picture.min) / scale;
-            let place = self
-                .seen_through()
-                .to_world([at.x, at.y], self.pixels.resolution);
-            self.add_slime(place);
+            let hit = view
+                .picture
+                .contains(at)
+                .then(|| selection::pick(shapes, view.world_at(at)))
+                .flatten();
+            self.selection.click(hit, ctrl);
+        }
+        if response.drag_started_by(egui::PointerButton::Primary)
+            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+        {
+            let from = view.world_at(origin);
+            let hit = view
+                .picture
+                .contains(origin)
+                .then(|| selection::pick(shapes, from))
+                .flatten();
+            self.dragging = Some(match hit {
+                Some(id) => {
+                    if !self.selection.has(id) {
+                        self.selection.click(Some(id), ctrl);
+                    }
+                    Drag::Moving {
+                        from,
+                        starts: selection::starts(&self.world, self.selection.ids()),
+                    }
+                }
+                None => Drag::Boxing { from, ctrl },
+            });
+        }
+        match (&self.dragging, pointer) {
+            (Some(Drag::Moving { from, starts }), Some(now))
+                if response.dragged_by(egui::PointerButton::Primary) =>
+            {
+                let to = view.world_at(now);
+                let by = [to[0] - from[0], to[1] - from[1]];
+                let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
+                    .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
+                selection::move_from(&mut self.world, starts, by, pixel);
+                self.follow_player();
+            }
+            _ => {}
+        }
+        if response.drag_stopped_by(egui::PointerButton::Primary) {
+            match self.dragging.take() {
+                Some(Drag::Moving { starts, .. }) => {
+                    let moved: Vec<EntityId> = starts.iter().map(|(id, _)| *id).collect();
+                    let changed = starts.iter().any(|(id, start)| {
+                        self.world
+                            .get(*id)
+                            .is_some_and(|e| e.local.position != *start)
+                    });
+                    if changed {
+                        let name = selection::step_name(&self.world, "Move", &moved);
+                        self.history.commit(&self.world, &name);
+                    }
+                }
+                Some(Drag::Boxing { from, ctrl }) => {
+                    if let Some(now) = pointer {
+                        let found = selection::inside_box(shapes, from, view.world_at(now));
+                        if ctrl {
+                            for id in found {
+                                self.selection.add(id);
+                            }
+                        } else {
+                            self.selection.set(found);
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+        if let (Some(Drag::Boxing { from, .. }), Some(now)) = (&self.dragging, pointer) {
+            let rect = egui::Rect::from_two_pos(view.screen_of(*from), now);
+            ui.painter().rect(
+                rect,
+                0.0,
+                crate::ui::theme::mix(colour::ACCENT, colour::VIEWPORT, 0.16),
+                egui::Stroke::new(size::LINE, colour::ACCENT),
+                egui::StrokeKind::Inside,
+            );
         }
         let held = response.dragged_by(egui::PointerButton::Middle)
             || response.dragged_by(egui::PointerButton::Secondary);
         if held {
-            let by = response.drag_delta() / scale;
+            let by = response.drag_delta() / view.scale;
             self.camera.drag([by.x, by.y]);
         }
         if !response.hovered() {
@@ -178,12 +304,25 @@ impl Editor {
             return;
         }
         self.scrolled -= steps;
-        let pointer = ui
-            .input(|i| i.pointer.hover_pos())
-            .unwrap_or(picture.center());
-        let at = (pointer - picture.min) / scale;
+        let pointer = pointer.unwrap_or(view.picture.center());
+        let at = (pointer - view.picture.min) / view.scale;
         self.camera
             .zoom_at(steps as i32, [at.x, at.y], self.pixels.resolution);
+    }
+
+    /// The picked sprites' outlines, in the accent.
+    fn outlines(&self, ui: &egui::Ui, view: &View, shapes: &[(EntityId, Quad)]) {
+        let painter = ui.painter().with_clip_rect(view.picture);
+        for (id, quad) in shapes {
+            if !self.selection.has(*id) {
+                continue;
+            }
+            let points: Vec<egui::Pos2> = quad.iter().map(|p| view.screen_of(*p)).collect();
+            painter.add(egui::Shape::closed_line(
+                points,
+                egui::Stroke::new(1.5, colour::ACCENT),
+            ));
+        }
     }
 
     /// Pixel-perfect or Smooth in the viewport's top-right corner, and the
