@@ -1,0 +1,220 @@
+//! Levels as text: a world's entities written to a file and read back.
+//! The file is TOML, an entity a block, so it reads plainly and two
+//! people's changes to a level merge in Git.
+//!
+//! ```toml
+//! format = 1
+//!
+//! [[entity]]
+//! name = "Knight"
+//! position = [2.0, -0.5]
+//! look = { picture = "knight" }
+//!
+//! [[entity]]
+//! name = "Sword"
+//! parent = 0
+//! position = [0.4, 0.3]
+//! rotation = 0.5
+//! ```
+//!
+//! An entity's parent is its number in the file, counting from 0. What's
+//! as made (no turn, size 1, unmirrored, untinted) is left out.
+
+use crate::world::{EntityId, Look, Transform, World};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// The format this version writes, and the newest it reads.
+pub const FORMAT: u32 = 1;
+
+/// The largest level file read, in bytes.
+pub const MAX_BYTES: usize = 32 << 20;
+
+/// The most entities a level holds.
+pub const MAX_ENTITIES: usize = 200_000;
+
+/// Why a level couldn't be read. Its words say what's wrong for the
+/// person who opened it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LevelError(pub String);
+
+impl std::fmt::Display for LevelError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for LevelError {}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    format: u32,
+    #[serde(default, rename = "entity")]
+    entities: Vec<Saved>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved {
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parent: Option<usize>,
+    position: [f64; 2],
+    #[serde(default, skip_serializing_if = "is_zero")]
+    rotation: f64,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    scale: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    flip_x: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    look: Option<SavedLook>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedLook {
+    picture: String,
+    #[serde(default = "white", skip_serializing_if = "is_white")]
+    tint: [f64; 4],
+}
+
+fn one() -> f64 {
+    1.0
+}
+fn white() -> [f64; 4] {
+    [1.0; 4]
+}
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+fn is_false(v: &bool) -> bool {
+    !v
+}
+fn is_white(v: &[f64; 4]) -> bool {
+    *v == [1.0; 4]
+}
+
+/// A number as written: the shortest decimal that reads back as the same
+/// `f32`, so a file shows `0.1`, not `0.10000000149011612`.
+fn written(v: f32) -> f64 {
+    format!("{v}").parse().unwrap_or(0.0)
+}
+
+/// A number as read, refusing ones that aren't numbers or don't fit.
+fn read_number(v: f64, what: &str, n: usize) -> Result<f32, LevelError> {
+    let v = v as f32;
+    if v.is_finite() {
+        Ok(v)
+    } else {
+        Err(LevelError(format!(
+            "entity {n}'s {what} isn't a number that fits"
+        )))
+    }
+}
+
+/// `world` as a level file's text. Parents come before their children.
+pub fn write(world: &World) -> String {
+    let mut order: Vec<EntityId> = Vec::with_capacity(world.len());
+    let mut stack: Vec<EntityId> = world
+        .iter()
+        .filter(|(_, e)| e.parent().is_none())
+        .map(|(id, _)| id)
+        .collect();
+    stack.reverse();
+    while let Some(id) = stack.pop() {
+        order.push(id);
+        if let Some(entity) = world.get(id) {
+            stack.extend(entity.children().iter().rev());
+        }
+    }
+    let number: HashMap<EntityId, usize> =
+        order.iter().enumerate().map(|(n, id)| (*id, n)).collect();
+    let entities = order
+        .iter()
+        .filter_map(|id| world.get(*id))
+        .map(|entity| Saved {
+            name: entity.name.clone(),
+            parent: entity.parent().and_then(|p| number.get(&p).copied()),
+            position: entity.local.position.map(written),
+            rotation: written(entity.local.rotation),
+            scale: written(entity.local.scale),
+            flip_x: entity.local.flip_x,
+            look: entity.look.as_ref().map(|look| SavedLook {
+                picture: look.picture.clone(),
+                tint: look.tint.map(written),
+            }),
+        })
+        .collect();
+    toml::to_string(&File {
+        format: FORMAT,
+        entities,
+    })
+    .unwrap_or_default()
+}
+
+/// The world a level file's text holds, or why it can't be read.
+pub fn read(text: &str) -> Result<World, LevelError> {
+    if text.len() > MAX_BYTES {
+        return Err(LevelError(format!(
+            "it's bigger than {} MB",
+            MAX_BYTES >> 20
+        )));
+    }
+    let file: File = toml::from_str(text).map_err(|e| LevelError(e.message().to_string()))?;
+    if file.format > FORMAT {
+        return Err(LevelError(format!(
+            "it was saved by a newer Veer (format {}; this one reads up to {FORMAT})",
+            file.format
+        )));
+    }
+    if file.entities.len() > MAX_ENTITIES {
+        return Err(LevelError(format!(
+            "it has more than {MAX_ENTITIES} entities"
+        )));
+    }
+    let mut world = World::default();
+    let mut ids = Vec::with_capacity(file.entities.len());
+    for (n, saved) in file.entities.iter().enumerate() {
+        let local = Transform {
+            position: [
+                read_number(saved.position[0], "position", n)?,
+                read_number(saved.position[1], "position", n)?,
+            ],
+            rotation: read_number(saved.rotation, "rotation", n)?,
+            scale: read_number(saved.scale, "scale", n)?,
+            flip_x: saved.flip_x,
+        };
+        let id = world.spawn(&saved.name, local);
+        if let (Some(look), Some(entity)) = (&saved.look, world.get_mut(id)) {
+            let mut tint = [0.0; 4];
+            for (into, v) in tint.iter_mut().zip(look.tint) {
+                *into = read_number(v, "tint", n)?;
+            }
+            entity.look = Some(Look {
+                picture: look.picture.clone(),
+                tint,
+            });
+        }
+        ids.push(id);
+    }
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(parent) = saved.parent else {
+            continue;
+        };
+        let Some(&parent_id) = ids.get(parent) else {
+            return Err(LevelError(format!(
+                "entity {n}'s parent, {parent}, isn't in the level"
+            )));
+        };
+        world.set_parent(ids[n], Some(parent_id)).map_err(|_| {
+            LevelError(format!(
+                "entity {n}'s parent, {parent}, would make it its own grandparent"
+            ))
+        })?;
+    }
+    Ok(world)
+}

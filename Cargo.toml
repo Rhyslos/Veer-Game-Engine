@@ -28,6 +28,10 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 pollster = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# Level files are TOML.
+toml = "1.1"
+# The system's Open and Save windows.
+rfd = "0.17"
 sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "_ring", "platform-verifier"] }
 # Builds the logo into the Windows program file.

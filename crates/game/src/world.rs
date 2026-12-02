@@ -64,6 +64,26 @@ impl Transform {
     }
 }
 
+/// What an entity looks like: a picture, by its name, and a colour it's
+/// tinted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    /// The picture's name.
+    pub picture: String,
+    /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
+    pub tint: [f32; 4],
+}
+
+impl Look {
+    /// `picture`, untinted.
+    pub fn new(picture: &str) -> Self {
+        Self {
+            picture: picture.to_string(),
+            tint: [1.0; 4],
+        }
+    }
+}
+
 /// One entity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entity {
@@ -71,6 +91,8 @@ pub struct Entity {
     pub name: String,
     /// Where it is, relative to its parent if it has one.
     pub local: Transform,
+    /// What it looks like, if it's seen.
+    pub look: Option<Look>,
     parent: Option<EntityId>,
     children: Vec<EntityId>,
 }
@@ -117,6 +139,7 @@ impl World {
         let entity = Entity {
             name: name.to_string(),
             local,
+            look: None,
             parent: None,
             children: Vec::new(),
         };

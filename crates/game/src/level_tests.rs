@@ -1,0 +1,150 @@
+use crate::level::*;
+use crate::world::*;
+use proptest::prelude::*;
+
+fn sample() -> World {
+    let mut world = World::default();
+    let knight = world.spawn("Knight", Transform::at([2.0, -0.5]));
+    world.get_mut(knight).unwrap().look = Some(Look {
+        picture: "knight".to_string(),
+        tint: [1.0, 0.5, 0.25, 1.0],
+    });
+    world.spawn_child(
+        knight,
+        "Sword",
+        Transform {
+            rotation: 0.1,
+            scale: 0.5,
+            flip_x: true,
+            ..Transform::at([0.4, 0.3])
+        },
+    );
+    world.spawn("Tree", Transform::at([-3.0, 1.0]));
+    world
+}
+
+/// Every entity's name, place, look and parent's name, in order.
+fn summary(world: &World) -> Vec<(String, Transform, Option<Look>, Option<String>)> {
+    world
+        .iter()
+        .map(|(_, e)| {
+            let parent = e
+                .parent()
+                .and_then(|p| world.get(p))
+                .map(|p| p.name.clone());
+            (e.name.clone(), e.local, e.look.clone(), parent)
+        })
+        .collect()
+}
+
+#[test]
+fn a_level_reads_back_as_it_was_written() {
+    let world = sample();
+    let read_back = read(&write(&world)).unwrap();
+    assert_eq!(summary(&read_back), summary(&world));
+}
+
+#[test]
+fn numbers_are_written_plainly_and_what_is_as_made_is_left_out() {
+    let text = write(&sample());
+    assert!(text.contains("rotation = 0.1\n"), "{text}");
+    assert!(text.contains("format = 1"));
+    // The tree is unturned, as made: none of that is written.
+    let tree = &text[text.find("\"Tree\"").unwrap()..];
+    assert!(
+        !tree.contains("rotation") && !tree.contains("scale"),
+        "{tree}"
+    );
+}
+
+#[test]
+fn parents_come_before_their_children() {
+    let mut world = World::default();
+    let child = world.spawn("Child", Transform::default());
+    let parent = world.spawn("Parent", Transform::default());
+    world.set_parent(child, Some(parent)).unwrap();
+    let text = write(&world);
+    assert!(text.find("Parent").unwrap() < text.find("Child").unwrap());
+    let read_back = read(&text).unwrap();
+    assert_eq!(summary(&read_back)[1].3.as_deref(), Some("Parent"));
+}
+
+#[test]
+fn an_empty_level_is_fine() {
+    assert!(read("format = 1\n").unwrap().is_empty());
+    assert!(read(&write(&World::default())).unwrap().is_empty());
+}
+
+#[test]
+fn damaged_levels_are_refused_saying_why() {
+    for (text, why) in [
+        ("", "format"),
+        ("format = 2\n", "newer"),
+        ("format = 1\n[[entity]]\nname = \"A\"\n", "position"),
+        (
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nparent = 5\n",
+            "isn't in the level",
+        ),
+        (
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nparent = 0\n",
+            "grandparent",
+        ),
+        (
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [nan, 0.0]\n",
+            "number",
+        ),
+        (
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [1e300, 0.0]\n",
+            "number",
+        ),
+        (
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nspeed = 3\n",
+            "speed",
+        ),
+    ] {
+        let error = read(text).expect_err(text);
+        assert!(error.0.contains(why), "{text:?}: {error}");
+    }
+}
+
+#[test]
+fn two_entities_that_are_each_others_parent_are_refused() {
+    let text = "format = 1\n\
+        [[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nparent = 1\n\
+        [[entity]]\nname = \"B\"\nposition = [0.0, 0.0]\nparent = 0\n";
+    assert!(read(text).unwrap_err().0.contains("grandparent"));
+}
+
+proptest! {
+    #[test]
+    fn any_text_is_read_or_refused_never_a_crash(text in ".{0,400}") {
+        let _ = read(&text);
+    }
+
+    #[test]
+    fn a_damaged_real_level_is_read_or_refused(cut in 0usize..400, junk in "[\\[\\]=\"a-z0-9., \n]{0,20}") {
+        let text = write(&sample());
+        let cut = text.char_indices().map(|(i, _)| i).nth(cut).unwrap_or(text.len());
+        let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
+    }
+
+    #[test]
+    fn any_world_reads_back(places in prop::collection::vec((-1e6f32..1e6, -1e6f32..1e6, -10f32..10.0), 0..20)) {
+        let mut world = World::default();
+        let mut last = None;
+        for (n, (x, y, r)) in places.iter().enumerate() {
+            let local = Transform { rotation: *r, ..Transform::at([*x, *y]) };
+            let id = match last {
+                Some(parent) if n % 3 == 1 => world.spawn_child(parent, &format!("E{n}"), local),
+                _ => world.spawn(&format!("E{n}"), local),
+            };
+            last = Some(id);
+        }
+        let read_back = read(&write(&world)).unwrap();
+        let mut a: Vec<_> = summary(&world).into_iter().map(|s| format!("{s:?}")).collect();
+        let mut b: Vec<_> = summary(&read_back).into_iter().map(|s| format!("{s:?}")).collect();
+        a.sort();
+        b.sort();
+        prop_assert_eq!(a, b);
+    }
+}
