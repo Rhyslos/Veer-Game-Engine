@@ -9,7 +9,6 @@
 //! make a unit, how its picture fills the view, and its ticks a second.
 
 use super::Editor;
-use crate::scene;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::frame;
 use crate::ui::icons::Icon;
@@ -423,7 +422,7 @@ pub(super) fn entity_cards(
             LookChange::Remove => entity.look = None,
             LookChange::Add => {
                 if entity.look.is_none() {
-                    entity.look = Some(Look::new(scene::SLIME));
+                    entity.look = Some(Look::new(game::world::NO_PICTURE));
                 }
             }
         }

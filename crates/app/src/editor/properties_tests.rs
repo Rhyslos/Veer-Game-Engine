@@ -6,7 +6,10 @@ use game::world::Transform;
 
 /// The pictures to choose from: the slime alone.
 fn pictures() -> Vec<(String, String)> {
-    vec![(scene::SLIME.to_string(), scene::SLIME.to_string())]
+    vec![(
+        game::world::NO_PICTURE.to_string(),
+        "No picture".to_string(),
+    )]
 }
 
 /// A level of one slime, its history, and nothing pending.
@@ -14,7 +17,7 @@ fn level() -> (World, History, Pending, EntityId) {
     let mut world = World::default();
     let id = world.spawn("Slime", Transform::at([1.0, 2.0]));
     if let Some(e) = world.get_mut(id) {
-        e.look = Some(Look::new(scene::SLIME));
+        e.look = Some(Look::new(game::world::NO_PICTURE));
     }
     let history = History::new(&world);
     (world, history, Pending::default(), id)
@@ -219,7 +222,7 @@ fn crowd() -> (World, History, Vec<EntityId>) {
         .map(|n| {
             let id = world.spawn(&format!("Slime {}", n + 1), Transform::at([n as f32, 5.0]));
             if let Some(e) = world.get_mut(id) {
-                e.look = Some(Look::new(scene::SLIME));
+                e.look = Some(Look::new(game::world::NO_PICTURE));
             }
             id
         })

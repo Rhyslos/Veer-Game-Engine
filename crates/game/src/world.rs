@@ -86,11 +86,15 @@ impl Transform {
     }
 }
 
+/// A look's picture when it has none yet: the placeholder, the green
+/// slime, shows instead, as it does for a picture that's missing.
+pub const NO_PICTURE: &str = "";
+
 /// What an entity looks like: a picture, by its name, perhaps one piece of
 /// it, and a colour it's tinted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
-    /// The picture's name.
+    /// The picture's name; [`NO_PICTURE`] for none yet.
     pub picture: String,
     /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
     pub tint: [f32; 4],

@@ -82,17 +82,18 @@ impl Editor {
             &self.world,
             self.clock.time(),
             self.pixels.per_unit,
+            slime,
             |key: &str, piece: Option<&str>| {
-                if key == scene::SLIME {
-                    return Some((slime, None));
-                }
                 let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
-                let part = piece.and_then(|name| {
-                    self.pieces_of(key)
-                        .iter()
-                        .find(|p| p.name == name)
-                        .map(crate::library::Piece::rect)
-                });
+                let part = match piece {
+                    None => None,
+                    Some(name) => Some(
+                        self.pieces_of(key)
+                            .iter()
+                            .find(|p| p.name == name)
+                            .map(crate::library::Piece::rect)?,
+                    ),
+                };
                 Some((picture, part))
             },
         );

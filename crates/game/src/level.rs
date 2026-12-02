@@ -30,6 +30,9 @@ pub const FORMAT: u32 = 1;
 /// The largest level file read, in bytes.
 pub const MAX_BYTES: usize = 32 << 20;
 
+/// What levels from before the placeholder called the test slime.
+const OLD_SLIME: &str = "slime";
+
 /// The most entities a level holds.
 pub const MAX_ENTITIES: usize = 200_000;
 
@@ -236,8 +239,15 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             for (into, v) in tint.iter_mut().zip(look.tint) {
                 *into = read_number(v, "tint", n)?;
             }
+            // Levels from before the placeholder named the test slime
+            // "slime": it's the placeholder now, shown for no picture.
+            let picture = if look.picture == OLD_SLIME {
+                crate::world::NO_PICTURE.to_string()
+            } else {
+                look.picture.clone()
+            };
             entity.look = Some(Look {
-                picture: look.picture.clone(),
+                picture,
                 tint,
                 piece: look.piece.clone(),
             });
