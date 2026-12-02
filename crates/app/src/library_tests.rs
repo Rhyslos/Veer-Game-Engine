@@ -319,7 +319,9 @@ fn a_look_from_another_thread_takes_in_what_changed() {
     let mut library = Library::open(&folder.0);
     folder.write("tree.png", b"tree");
     let root = folder.0.clone();
-    let walk = std::thread::spawn(move || Library::walk_folder(&root)).join().unwrap();
+    let walk = std::thread::spawn(move || Library::walk_folder(&root))
+        .join()
+        .unwrap();
     let changes = library.take_in(walk);
     assert_eq!(changes.added, ["tree.png"]);
     assert!(library.at("tree.png").and_then(|e| e.id.as_ref()).is_some());
