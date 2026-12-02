@@ -169,3 +169,24 @@ fn a_playing_look_shows_its_clip_s_frame_facing_its_way_in_its_look() {
     playing.clip = "Run".to_string();
     assert_eq!(clips.shown(&playing, 0.3), None, "a clip that isn't there");
 }
+
+#[test]
+fn frames_between_ticks_come_once_and_a_clip_played_once_ends() {
+    let mut clip = Clip::new("Walk", vec![]);
+    clip.fps = 10.0;
+    assert_eq!(clip.frames_between(None, 0.0, 3), vec![0]);
+    assert_eq!(clip.frames_between(Some(0.0), 0.05, 3), Vec::<usize>::new());
+    assert_eq!(clip.frames_between(Some(0.05), 0.15, 3), vec![1]);
+    assert_eq!(
+        clip.frames_between(Some(0.15), 1.0, 3),
+        vec![2, 0, 1],
+        "at most once each"
+    );
+    clip.looping = false;
+    assert_eq!(
+        clip.frames_between(Some(0.15), 1.0, 3),
+        vec![2],
+        "held after the last"
+    );
+    assert_eq!(clip.frames_between(None, 0.0, 0), Vec::<usize>::new());
+}

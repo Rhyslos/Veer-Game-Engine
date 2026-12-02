@@ -432,12 +432,15 @@ end
 
 #[test]
 fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
-    let text = library(&action_names());
+    let text = library(&action_names(), &ClipNames::default());
     assert!(
         text.contains("export state Action = [Jump, Move];"),
         "{text}"
     );
-    assert!(library(&["Not a name".to_string()]).contains("export state Action = [NoActionsYet];"));
+    assert!(
+        library(&["Not a name".to_string()], &ClipNames::default())
+            .contains("export state Action = [NoActionsYet];")
+    );
     let source = "import Input, Action from \"game\";\nbool b: Input.isHeld(Action.Jumpp);\nend\n";
     let error = Bridge::veer(source, "test.vr", 1, &action_names()).unwrap_err();
     assert!(
@@ -494,4 +497,190 @@ fn actions_veer_can_t_use_are_left_out_and_said_so_and_input_is_always_there() {
     }
     assert!(usable_action("Jump") && usable_action("move_left"));
     assert!(!usable_action("end") && !usable_action("2Jump") && !usable_action(""));
+}
+
+/// A clips file with a walk (two frames, a step on the second), an idle
+/// clip, a red look, and a walk facing four ways.
+fn walker_clips() -> BTreeMap<String, Clips> {
+    use crate::clips::{Clip, ClipLook, Event};
+    let mut clips = Clips::new("hero");
+    let mut walk = Clip::new("Walk", vec!["w1".to_string(), "w2".to_string()]);
+    walk.fps = 10.0;
+    walk.events.push(Event {
+        frame: 2,
+        name: "Step".to_string(),
+    });
+    walk.events.push(Event {
+        frame: 1,
+        name: "Lift".to_string(),
+    });
+    clips.clips.push(walk);
+    clips.clips.push(Clip::new("Idle", vec!["i1".to_string()]));
+    clips.clips.push(Clip::new("Two words", vec![]));
+    clips.looks.push(ClipLook {
+        name: "Red".to_string(),
+        picture: "red".to_string(),
+    });
+    BTreeMap::from([("walker".to_string(), clips)])
+}
+
+/// A world of one entity, Hero, whose look plays the walker's `clip`.
+fn walking(clip: &str) -> (World, EntityId) {
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    world.get_mut(hero).unwrap().look = Some(Look {
+        clips: Some(crate::clips::Playing::new("walker", clip)),
+        ..Look::new("")
+    });
+    (world, hero)
+}
+
+#[test]
+fn veer_s_library_holds_the_game_s_clips_looks_and_frame_events() {
+    let names = ClipNames::of(walker_clips().values());
+    assert_eq!(names.clips, vec!["Idle", "Two words", "Walk"]);
+    let text = library(&action_names(), &names);
+    for line in [
+        "export state Clip = [Idle, Walk];",
+        "export state Look = [Red];",
+        "export state FrameEvent = [Lift, Step];",
+        "export state Facing = [Right, DownRight, Down, DownLeft, Left, UpLeft, Up, UpRight];",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    let none = library(&[], &ClipNames::default());
+    assert!(none.contains("export state Clip = [NoClipsYet];"), "{none}");
+    let source = "import Clip from \"game\";\nClip c: Clip.Walkk;\nend\n";
+    let error = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("test.vr, line 2: `Clip` has no option called `Walkk`"),
+        "{error}"
+    );
+    let bridge =
+        Bridge::veer_with_clips("print(1);\nend\n", "test.vr", 1, &[], walker_clips()).unwrap();
+    let mut bridge = bridge;
+    let mut world = World::default();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed();
+    assert!(
+        printed[0].contains("The clip `Two words` is left out of game code"),
+        "{printed:?}"
+    );
+}
+
+#[test]
+fn a_module_plays_clips_shows_looks_faces_ways_and_hears_frame_events() {
+    let source = r#"
+import Clip, Look, FrameEvent, Facing from "game";
+
+module Walker {
+    has {
+        int steps: 0;
+        int lifts: 0;
+        int ticks: 0;
+    }
+    init {
+        print("playing", entity.clip, "in", entity.look, "facing", entity.facing);
+    }
+    update {
+        entity.clip: Clip.Walk;
+        entity.look: Look.Red;
+        entity.facing: Facing.Down;
+        is entity.heard(FrameEvent.Step)? then {
+            steps +: 1;
+        }
+        is entity.heard(FrameEvent.Lift)? then {
+            lifts +: 1;
+        }
+        ticks +: 1;
+        is ticks == 60? then {
+            print(steps, "steps", lifts, "lifts", "playing", entity.clip);
+        }
+    }
+}
+end
+"#;
+    let (mut world, hero) = walking("Idle");
+    let mut bridge = Bridge::veer_with_clips(source, "walker.vr", 1, &[], walker_clips()).unwrap();
+    bridge.put_on(hero, "Walker");
+    for tick in 1..=60 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let playing = world
+        .get(hero)
+        .unwrap()
+        .look
+        .clone()
+        .unwrap()
+        .clips
+        .unwrap();
+    assert_eq!(playing.clip, "Walk");
+    assert_eq!(playing.look.as_deref(), Some("Red"));
+    assert_eq!(playing.facing, crate::clips::Facing::Down);
+    assert!(
+        (playing.started - 1.0 / 60.0).abs() < 1e-9,
+        "it started on the first tick, and setting it again carries on: {}",
+        playing.started
+    );
+    // Ten frames a second, two frames: the walk starts on tick 1, its
+    // first frame (a lift) is heard on tick 2 and every fifth of a second
+    // after, its second (a step) from tick 7.
+    let printed = bridge.take_printed();
+    assert_eq!(
+        printed[1..],
+        [
+            "playing Idle in nothing facing Right".to_string(),
+            "5 steps 5 lifts playing Walk".to_string()
+        ]
+    );
+}
+
+#[test]
+fn a_frame_event_is_heard_once_on_the_tick_its_frame_comes() {
+    let (mut world, _) = walking("Walk");
+    let mut bridge = Bridge::new(
+        "seen = ''\nfunction tick() if engine.heard(engine.find('Hero'), 'Step') then seen ..= \
+         engine.tick() .. ' ' end end",
+        "test",
+        1,
+    )
+    .unwrap();
+    if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
+        context.clips = walker_clips();
+    }
+    for tick in 1..=30 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let seen: String = bridge.lua.globals().get("seen").unwrap();
+    // The second frame shows from 0.1 s (tick 6), again from 0.3 s (tick
+    // 18) and 0.5 s (tick 30).
+    assert_eq!(seen, "6 18 30 ", "heard on the tick it comes to show");
+}
+
+#[test]
+fn the_clips_example_in_the_docs_is_veer_the_engine_reads() {
+    let source = r#"import Input, Action, Clip, FrameEvent from "game";
+
+module Walker {
+    update {
+        Vector2 move: Input.axis(Action.Move);
+        is move == [0, 0]? then {
+            entity.clip: Clip.Idle;
+        } or {
+            entity.clip: Clip.Walk;
+        }
+        is entity.heard(FrameEvent.Step)? then {
+            print("step");                 -- a foot landed
+        }
+    }
+}
+end
+"#;
+    let (mut world, hero) = walking("Idle");
+    let mut bridge =
+        Bridge::veer_with_clips(source, "walker.vr", 1, &action_names(), walker_clips()).unwrap();
+    bridge.put_on(hero, "Walker");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
 }

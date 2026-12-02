@@ -1,8 +1,9 @@
 //! The bridge between game code and the engine. Game code runs on Luau,
 //! the language Veer's compiler turns `.vr` files into, and reaches the
 //! engine only through one fixed list of calls ([`CALLS`]), all in the
-//! `engine` table: its entities, their transforms and looks, the input's
-//! actions, the game's clock, and seeded random numbers.
+//! `engine` table: its entities, their transforms and looks, the clips
+//! their looks play and the frame events heard, the input's actions, the
+//! game's clock, and seeded random numbers.
 //!
 //! Same inputs, same game: game code runs once a tick, never sees the
 //! computer's clock, gets its random numbers from a seed, and has none of
@@ -18,12 +19,13 @@
 //! ([`Bridge::take_printed`]).
 
 use crate::TICKS_PER_SECOND;
+use crate::clips::{Clips, Facing, Ways};
 use crate::input::Frame;
 use crate::random::Random;
 use crate::world::{EntityId, World};
 use mlua::{Function, Lua, LuaOptions, StdLib, Value, VmState};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -52,6 +54,14 @@ pub const CALLS: &[&str] = &[
     "set_tint",
     "piece",
     "set_piece",
+    // Clips a look plays, and the events of the frames shown.
+    "clip",
+    "set_clip",
+    "clip_look",
+    "set_clip_look",
+    "facing",
+    "set_facing",
+    "heard",
     // Input actions.
     "held",
     "pressed",
@@ -126,12 +136,63 @@ struct Context {
     changed: BTreeSet<EntityId>,
     /// Ticks a second, from the game's settings.
     ticks_per_second: u32,
+    /// The project's clips files, by ID.
+    clips: BTreeMap<String, Clips>,
+    /// The frame events each entity heard this tick: those of the frames
+    /// its clip came to show since the last tick.
+    heard: BTreeMap<EntityId, Vec<String>>,
 }
 
 impl Context {
     /// One tick's length, in seconds.
     fn delta(&self) -> f64 {
         1.0 / f64::from(self.ticks_per_second)
+    }
+
+    /// The game's time at this tick, in seconds.
+    fn time(&self) -> f64 {
+        self.tick as f64 * self.delta()
+    }
+
+    /// Finds the frame events heard this tick: for each look playing a
+    /// clip, the events of the frames it came to show after the last
+    /// tick, up to this one (its first frame's too, if it started at or
+    /// after the last tick).
+    fn hear(&mut self) {
+        self.heard.clear();
+        // Both worked out the same way, so a frame is never heard twice.
+        let now = self.time();
+        let before = self.tick.saturating_sub(1) as f64 * self.delta();
+        for (id, entity) in self.world.iter() {
+            let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) else {
+                continue;
+            };
+            let Some(clip) = self
+                .clips
+                .get(&playing.file)
+                .and_then(|c| c.clip(&playing.clip))
+            else {
+                continue;
+            };
+            if clip.events.is_empty() {
+                continue;
+            }
+            let count = clip.frames(playing.facing).len();
+            let after = (playing.started < before).then_some(before - playing.started);
+            let shown = clip.frames_between(after, now - playing.started, count);
+            let names: Vec<String> = shown
+                .iter()
+                .flat_map(|frame| {
+                    clip.events
+                        .iter()
+                        .filter(move |e| e.frame as usize == frame + 1)
+                        .map(|e| e.name.clone())
+                })
+                .collect();
+            if !names.is_empty() {
+                self.heard.insert(id, names);
+            }
+        }
     }
 }
 
@@ -148,7 +209,8 @@ const NO_ACTIONS: &str = "NoActionsYet";
 
 /// Whether `name` can be one of `Action`'s options in Veer: a name, and
 /// not one of Veer's own words. Veer's translator decides, so the engine
-/// never keeps a list of its own that could fall behind.
+/// never keeps a list of its own that could fall behind. The same goes
+/// for the game's clips', looks' and frame events' names.
 pub fn usable_action(name: &str) -> bool {
     let mut letters = name.chars();
     letters.next().is_some_and(|c| c.is_ascii_alphabetic())
@@ -156,23 +218,90 @@ pub fn usable_action(name: &str) -> bool {
         && veer::translate(&format!("state Action = [{name}];\nend\n")).is_ok()
 }
 
-/// Game code's library, `game.vr`, for a game with these `actions`: an
-/// entity's parts, the game's actions as a state, and `Input`. Its
-/// methods are stand-ins for running outside the engine; the engine's own
-/// take their place (`host.luau`). Actions Veer can't use as names
-/// ([`usable_action`]) are left out; `Action` and `Input` are there even
-/// when none is left.
-pub fn library(actions: &[String]) -> String {
-    let mut names: Vec<&str> = actions
+/// The game's own names from its clips files, each sorted and named once:
+/// its clips', looks' and frame events'.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ClipNames {
+    /// Every clip's name.
+    pub clips: Vec<String>,
+    /// Every clips file's looks' names.
+    pub looks: Vec<String>,
+    /// Every frame event's name.
+    pub events: Vec<String>,
+}
+
+impl ClipNames {
+    /// The names in `files`.
+    pub fn of<'a>(files: impl IntoIterator<Item = &'a Clips>) -> Self {
+        let mut clips = BTreeSet::new();
+        let mut looks = BTreeSet::new();
+        let mut events = BTreeSet::new();
+        for file in files {
+            for clip in &file.clips {
+                clips.insert(clip.name.clone());
+                events.extend(clip.events.iter().map(|e| e.name.clone()));
+            }
+            looks.extend(file.looks.iter().map(|l| l.name.clone()));
+        }
+        Self {
+            clips: clips.into_iter().collect(),
+            looks: looks.into_iter().collect(),
+            events: events.into_iter().collect(),
+        }
+    }
+}
+
+/// The options of a state of the game's `names`: those Veer can use
+/// ([`usable_action`]), or `none` standing in when there are none, so the
+/// state is always there.
+fn options<'a>(names: &'a [String], none: &'a str) -> String {
+    let mut usable: Vec<&str> = names
         .iter()
         .map(String::as_str)
-        .filter(|a| usable_action(a))
+        .filter(|n| usable_action(n))
         .collect();
-    if names.is_empty() {
-        names.push(NO_ACTIONS);
+    if usable.is_empty() {
+        usable.push(none);
     }
+    usable.join(", ")
+}
+
+/// The facings, as `Facing`'s options name them.
+fn facing_word(facing: Facing) -> String {
+    format!("{facing:?}")
+}
+
+/// The facing `word` names, if it's one.
+fn facing_named(word: &str) -> Option<Facing> {
+    Facing::of(Ways::Eight)
+        .iter()
+        .copied()
+        .find(|f| facing_word(*f) == word)
+}
+
+/// Game code's library, `game.vr`, for a game with these `actions` and
+/// these names from its clips files: an entity's parts (its place, and
+/// the clip its look plays, the look it's shown in and the way it faces,
+/// and the frame events it heard), the game's actions, clips, looks and
+/// frame events as states, the ways to face, and `Input`. Its methods
+/// are stand-ins for running outside the engine; the engine's own take
+/// their place (`host.luau`). Names Veer can't use ([`usable_action`])
+/// are left out; every state and `Input` are there even when none is
+/// left.
+pub fn library(actions: &[String], clips: &ClipNames) -> String {
+    let facings: Vec<String> = Facing::of(Ways::Eight)
+        .iter()
+        .map(|f| facing_word(*f))
+        .collect();
     format!(
         "-- Game code's library, made by the engine (docs/game-code.md).\n\
+         \n\
+         -- The game's clips, their looks and their frame events, as named in\n\
+         -- its clips files, and the ways a clip can face.\n\
+         export state Clip = [{}];\n\
+         export state Look = [{}];\n\
+         export state FrameEvent = [{}];\n\
+         export state Facing = [{}];\n\
          \n\
          -- The entity a module is put on: every module's `entity`.\n\
          export module Entity {{\n\
@@ -181,7 +310,11 @@ pub fn library(actions: &[String]) -> String {
          \x20       float turn: 0;\n\
          \x20       float size: 1;\n\
          \x20       bool mirrored: false;\n\
+         \x20       Clip clip: nothing;\n\
+         \x20       Look look: nothing;\n\
+         \x20       Facing facing: Facing.Right;\n\
          \x20   }}\n\
+         \x20   method bool heard(FrameEvent frameEvent) {{ return false; }}\n\
          }}\n\
          \n\
          -- The game's actions, as named in the editor.\n\
@@ -194,9 +327,19 @@ pub fn library(actions: &[String]) -> String {
          \x20   method Vector2 axis(Action action) {{ return [0, 0]; }}\n\
          }}\n\
          end\n",
-        names.join(", ")
+        options(&clips.clips, NO_CLIPS),
+        options(&clips.looks, NO_LOOKS),
+        options(&clips.events, NO_EVENTS),
+        facings.join(", "),
+        options(actions, NO_ACTIONS),
     )
 }
+
+/// Options standing in for the game's clips, looks and frame events when
+/// it has none Veer can use.
+const NO_CLIPS: &str = "NoClipsYet";
+const NO_LOOKS: &str = "NoLooksYet";
+const NO_EVENTS: &str = "NoFrameEventsYet";
 
 /// Veer's side of the bridge, for game code written in Veer.
 struct Veer {
@@ -254,8 +397,24 @@ impl Bridge {
         seed: u64,
         actions: &[String],
     ) -> Result<Self, ScriptError> {
+        Self::veer_with_clips(source, name, seed, actions, BTreeMap::new())
+    }
+
+    /// As [`Bridge::veer`], for a game with these clips files (by ID): their
+    /// clips', looks' and frame events' names are in game code's library,
+    /// and looks playing their clips are heard to show frames.
+    pub fn veer_with_clips(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+        clips: BTreeMap<String, Clips>,
+    ) -> Result<Self, ScriptError> {
+        let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
-        files.files.insert(LIBRARY.to_string(), library(actions));
+        files
+            .files
+            .insert(LIBRARY.to_string(), library(actions, &names));
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = veer::project::Host {
             library: LIBRARY.to_string(),
@@ -283,6 +442,23 @@ impl Bridge {
                  (it has a space or sign in it, or is one of Veer's own words). Rename it to \
                  use it.\n"
             ));
+        }
+        let unusable = [
+            ("clip", &names.clips),
+            ("look", &names.looks),
+            ("frame event", &names.events),
+        ];
+        for (what, all) in unusable {
+            for one in all.iter().filter(|n| !usable_action(n)) {
+                bridge.printed.borrow_mut().push_str(&format!(
+                    "The {what} `{one}` is left out of game code: Veer can't use it as a name \
+                     (it has a space or sign in it, or is one of Veer's own words). Rename it \
+                     to use it.\n"
+                ));
+            }
+        }
+        if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
+            context.clips = clips;
         }
         let helpers: mlua::Table = bridge.timed(|lua| {
             let printed = Rc::clone(&bridge.printed);
@@ -411,6 +587,8 @@ impl Bridge {
             random: Random::new(seed),
             changed: BTreeSet::new(),
             ticks_per_second: TICKS_PER_SECOND,
+            clips: BTreeMap::new(),
+            heard: BTreeMap::new(),
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);
@@ -485,6 +663,7 @@ impl Bridge {
             context.frame = frame.clone();
             context.tick = tick;
             context.changed.clear();
+            context.hear();
         }
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {
@@ -612,6 +791,16 @@ fn change_entity(
             c.changed.insert(id);
         }
     })
+}
+
+/// The clips entity `e`'s look plays, if any.
+fn playing(e: &crate::world::Entity) -> Option<&crate::clips::Playing> {
+    e.look.as_ref()?.clips.as_ref()
+}
+
+/// The clips entity `e`'s look plays, to change, if any.
+fn playing_mut(e: &mut crate::world::Entity) -> Option<&mut crate::clips::Playing> {
+    e.look.as_mut()?.clips.as_mut()
 }
 
 /// `numbers`, if each is a real number: game code that hands the engine
@@ -745,6 +934,56 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         })
     });
 
+    // Clips a look plays. A clip, look or facing that isn't a name of
+    // the look's clips file shows the placeholder, as a missing one does.
+    call!("clip", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| playing(e).map(|p| p.clip.clone()))?.flatten())
+    });
+    call!("set_clip", |lua, (id, clip): (f64, String)| {
+        let now = context(lua, |c| c.time())?;
+        change_entity(lua, id, |e| {
+            // The clip playing carries on; another starts from its first frame.
+            if let Some(p) = playing_mut(e)
+                && p.clip != clip
+            {
+                p.clip = clip;
+                p.started = now;
+            }
+        })
+    });
+    call!("clip_look", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| playing(e).and_then(|p| p.look.clone()))?.flatten())
+    });
+    call!("set_clip_look", |lua, (id, look): (f64, Option<String>)| {
+        change_entity(lua, id, |e| {
+            if let Some(p) = playing_mut(e) {
+                p.look = look;
+            }
+        })
+    });
+    call!("facing", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| playing(e).map(|p| facing_word(p.facing)))?.flatten())
+    });
+    call!("set_facing", |lua, (id, facing): (f64, String)| {
+        let Some(facing) = facing_named(&facing) else {
+            return Err(mlua::Error::runtime(format!(
+                "set_facing was given {facing}, which isn't a way to face"
+            )));
+        };
+        change_entity(lua, id, |e| {
+            if let Some(p) = playing_mut(e) {
+                p.facing = facing;
+            }
+        })
+    });
+    call!("heard", |lua, (id, event): (f64, String)| {
+        context(lua, |c| {
+            from_number(&c.world, id)
+                .and_then(|id| c.heard.get(&id))
+                .is_some_and(|names| names.contains(&event))
+        })
+    });
+
     // Input actions.
     call!("held", |lua, action: String| {
         context(lua, |c| c.frame.get(&action).held)
@@ -763,8 +1002,7 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     });
 
     // The game's clock.
-    call!("time", |lua, ()| context(lua, |c| c.tick as f64
-        * c.delta()));
+    call!("time", |lua, ()| context(lua, |c| c.time()));
     call!("delta", |lua, ()| context(lua, |c| c.delta()));
     call!("tick", |lua, ()| context(lua, |c| c.tick as f64));
 

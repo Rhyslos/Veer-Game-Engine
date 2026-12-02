@@ -224,3 +224,13 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 4. **The level keeps the clips file, the clip, the look and the facing,** not when the clip started: a level always starts at the game's start. The level file's format stays 1; an older Veer refuses a level with clips.
 5. **A clips file, clip, look or frame that's missing shows the placeholder slime,** and Problems lists a missing file, clip or look against the entity.
 
+## Step 25: clips in game code
+
+1. **Game code reaches clips through its entity:** `entity.clip`, `entity.look` and `entity.facing` are fields like `entity.position`, and `entity.heard(FrameEvent.Step)` asks about frame events, all in the engine's library (docs/game-code.md) through seven new calls in the bridge's list (`clip`, `set_clip`, `clip_look`, `set_clip_look`, `facing`, `set_facing`, `heard`). Nothing is added to the Veer language. *Alternatives:* a `Clips` module like `Input` (`Clips.play(entity, Clip.Walk)`).
+2. **Four states in the library:** `Clip`, `Look` and `FrameEvent` hold the names in every clips file of the project (each name once, sorted), checked before the game runs as `Action` is; `Facing` holds the eight ways. A name Veer can't use is left out with a note, as an action is. `Look` is the clips' looks: an entity's look as a whole (its tint and picture) isn't reached by that name. *Alternatives:* `ClipLook` or `Skin` for the clips' looks.
+3. **Setting the clip playing carries on; another starts from its first frame.** So `entity.clip: Clip.Walk;` can be written every tick. There's no way yet to start the same clip again, or to know a clip played once has ended: both wait for a game that needs them (a combat game's attacks will).
+4. **Setting `entity.clip` or `entity.facing` to `nothing` changes nothing; `entity.look: nothing` is the clips' own picture.** An entity whose look plays no clips has no clip (`nothing`), and setting one changes nothing: game code can't give a look clips yet.
+5. **A frame event is heard on the tick its frame comes to show,** once (a looping clip's frame again each time round; a clip played once, once). The first frame's events are heard on the tick after the clip starts, since game code sets the clip during a tick. Events are found before game code runs each tick. *Alternatives:* events as Veer events sent to the module (Veer's events wait for step 39).
+6. **The game's clips files are read when Play is pressed,** on the editor's thread, each once and again only when it changes. Fine for a game's few small clips files; it moves off the thread if a game has many.
+7. **A clip set by game code that isn't in the entity's own clips file shows the placeholder slime;** the game carries on.
+

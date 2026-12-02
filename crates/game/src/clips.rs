@@ -214,6 +214,39 @@ impl Clip {
             .map_or(&[], |d| d.frames.as_slice())
     }
 
+    /// The frames (counted from 0, of `count`) that come to show after
+    /// `after` seconds since the clip started, up to `upto` seconds: from
+    /// its start, its first frame too, when `after` is none. A frame of a
+    /// clip played once comes once; a looping clip's frames come at most
+    /// once each.
+    pub fn frames_between(&self, after: Option<f64>, upto: f64, count: usize) -> Vec<usize> {
+        if count == 0 {
+            return Vec::new();
+        }
+        let fps = f64::from(self.fps.clamp(FPS_RANGE.0, FPS_RANGE.1));
+        // How many frames have gone by at `seconds`.
+        let gone = |seconds: f64| -> u64 {
+            let seconds = if seconds.is_finite() {
+                seconds.max(0.0)
+            } else {
+                0.0
+            };
+            (seconds * fps).floor().min(u64::MAX as f64 / 2.0) as u64
+        };
+        let last = gone(upto);
+        let first = after.map_or(0, |a| gone(a) + 1);
+        if last < first {
+            return Vec::new();
+        }
+        let count = count as u64;
+        if self.looping {
+            let first = first.max((last + 1).saturating_sub(count));
+            (first..=last).map(|k| (k % count) as usize).collect()
+        } else {
+            (first..=last.min(count - 1)).map(|k| k as usize).collect()
+        }
+    }
+
     /// Which frame (counted from 0) shows `seconds` after the clip started,
     /// of `count` frames: going round while it loops, held on the last
     /// once it's done.
