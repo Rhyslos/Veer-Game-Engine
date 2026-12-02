@@ -79,15 +79,17 @@ pub(crate) const GAME_CODE: &str = include_str!("scene.vr");
 pub(crate) const PLAYER_MODULE: &str = "Player";
 
 /// The game code read and ready to run on `world`, with the game's
-/// `actions` (by name) and `clips` files (by ID): its `Player` module put
-/// on the top-level entity named Player, if there is one.
+/// `actions` (by name), `clips` files (by ID) and `tiles` (by name): its
+/// `Player` module put on the top-level entity named Player, if there is
+/// one.
 pub(crate) fn game_code(
     world: &World,
     actions: &[String],
     clips: std::collections::BTreeMap<String, Clips>,
+    tiles: &[String],
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
     let mut bridge =
-        game::bridge::Bridge::veer_with_clips(GAME_CODE, "scene.vr", SEED, actions, clips)?;
+        game::bridge::Bridge::veer_with_tiles(GAME_CODE, "scene.vr", SEED, actions, clips, tiles)?;
     let player = world
         .iter()
         .find(|(_, e)| e.parent().is_none() && e.name == PLAYER)

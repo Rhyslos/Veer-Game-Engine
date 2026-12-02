@@ -10,7 +10,7 @@ fn action_names() -> Vec<String> {
 /// for the first `held` of them.
 fn played(ticks: u64, keys: &[&str], held: u64) -> World {
     let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default()).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=ticks {
         for key in keys {
@@ -248,7 +248,7 @@ const AS_BEFORE: &[(u64, f32, f32, f32, bool)] = &[
 #[test]
 fn the_player_moves_exactly_as_the_luau_game_code_did() {
     let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default()).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
     let mut devices = Devices::default();
     let mut seen = Vec::new();
     for tick in 1..=240u64 {

@@ -2,8 +2,8 @@
 //! the language Veer's compiler turns `.vr` files into, and reaches the
 //! engine only through one fixed list of calls ([`CALLS`]), all in the
 //! `engine` table: its entities, their transforms and looks, the clips
-//! their looks play and the frame events heard, the input's actions, the
-//! game's clock, and seeded random numbers.
+//! their looks play and the frame events heard, the tiles of their tile
+//! maps, the input's actions, the game's clock, and seeded random numbers.
 //!
 //! Same inputs, same game: game code runs once a tick, never sees the
 //! computer's clock, gets its random numbers from a seed, and has none of
@@ -62,6 +62,11 @@ pub const CALLS: &[&str] = &[
     "facing",
     "set_facing",
     "heard",
+    // Tile maps: a cell's tile, read and painted, and the cell a world
+    // point is in.
+    "tile",
+    "set_tile",
+    "cell_at",
     // Input actions.
     "held",
     "pressed",
@@ -75,6 +80,9 @@ pub const CALLS: &[&str] = &[
     "random",
     "random_int",
 ];
+
+/// The game's pixels a world unit unless its settings say otherwise.
+const PIXELS_PER_UNIT: f32 = 16.0;
 
 /// The longest one tick's game code may take before it's stopped, so a
 /// loop that never ends can't freeze Veer.
@@ -141,6 +149,9 @@ struct Context {
     /// The frame events each entity heard this tick: those of the frames
     /// its clip came to show since the last tick.
     heard: BTreeMap<EntityId, Vec<String>>,
+    /// The game's pixels a world unit, which a tile map's cells are
+    /// measured against.
+    per_unit: f32,
 }
 
 impl Context {
@@ -279,16 +290,18 @@ fn facing_named(word: &str) -> Option<Facing> {
         .find(|f| facing_word(*f) == word)
 }
 
-/// Game code's library, `game.vr`, for a game with these `actions` and
-/// these names from its clips files: an entity's parts (its place, and
-/// the clip its look plays, the look it's shown in and the way it faces,
-/// and the frame events it heard), the game's actions, clips, looks and
-/// frame events as states, the ways to face, and `Input`. Its methods
+/// Game code's library, `game.vr`, for a game with these `actions`, these
+/// names from its clips files and these `tiles` (the pieces of its tile
+/// maps' pictures, by name): an entity's parts (its place, and the clip
+/// its look plays, the look it's shown in and the way it faces, the frame
+/// events it heard, and its tile map's tiles and cells), the game's
+/// actions, clips, looks, frame events and tiles as states, the ways to
+/// face, and `Input`. Its methods
 /// are stand-ins for running outside the engine; the engine's own take
 /// their place (`host.luau`). Names Veer can't use ([`usable_action`])
 /// are left out; every state and `Input` are there even when none is
 /// left.
-pub fn library(actions: &[String], clips: &ClipNames) -> String {
+pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> String {
     let facings: Vec<String> = Facing::of(Ways::Eight)
         .iter()
         .map(|f| facing_word(*f))
@@ -303,6 +316,9 @@ pub fn library(actions: &[String], clips: &ClipNames) -> String {
          export state FrameEvent = [{}];\n\
          export state Facing = [{}];\n\
          \n\
+         -- The game's tiles: the pieces of its tile maps' pictures, by name.\n\
+         export state Tile = [{}];\n\
+         \n\
          -- The entity a module is put on: every module's `entity`.\n\
          export module Entity {{\n\
          \x20   has {{\n\
@@ -315,6 +331,9 @@ pub fn library(actions: &[String], clips: &ClipNames) -> String {
          \x20       Facing facing: Facing.Right;\n\
          \x20   }}\n\
          \x20   method bool heard(FrameEvent frameEvent) {{ return false; }}\n\
+         \x20   method Tile tileAt(Vector2 cell) {{ return nothing; }}\n\
+         \x20   method setTile(Vector2 cell, Tile tile) {{ }}\n\
+         \x20   method Vector2 cellAt(Vector2 point) {{ return [0, 0]; }}\n\
          }}\n\
          \n\
          -- The game's actions, as named in the editor.\n\
@@ -331,6 +350,7 @@ pub fn library(actions: &[String], clips: &ClipNames) -> String {
         options(&clips.looks, NO_LOOKS),
         options(&clips.events, NO_EVENTS),
         facings.join(", "),
+        options(tiles, NO_TILES),
         options(actions, NO_ACTIONS),
     )
 }
@@ -340,6 +360,9 @@ pub fn library(actions: &[String], clips: &ClipNames) -> String {
 const NO_CLIPS: &str = "NoClipsYet";
 const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";
+/// The option standing in for the game's tiles when it has none Veer can
+/// use.
+const NO_TILES: &str = "NoTilesYet";
 
 /// Veer's side of the bridge, for game code written in Veer.
 struct Veer {
@@ -410,11 +433,25 @@ impl Bridge {
         actions: &[String],
         clips: BTreeMap<String, Clips>,
     ) -> Result<Self, ScriptError> {
+        Self::veer_with_tiles(source, name, seed, actions, clips, &[])
+    }
+
+    /// As [`Bridge::veer_with_clips`], for a game with these `tiles`: the
+    /// names of its tile maps' pictures' pieces, each once, which are in
+    /// game code's library as `Tile`.
+    pub fn veer_with_tiles(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+        clips: BTreeMap<String, Clips>,
+        tiles: &[String],
+    ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
         files
             .files
-            .insert(LIBRARY.to_string(), library(actions, &names));
+            .insert(LIBRARY.to_string(), library(actions, &names, tiles));
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = veer::project::Host {
             library: LIBRARY.to_string(),
@@ -444,9 +481,10 @@ impl Bridge {
             ));
         }
         let unusable = [
-            ("clip", &names.clips),
-            ("look", &names.looks),
-            ("frame event", &names.events),
+            ("clip", names.clips.as_slice()),
+            ("look", names.looks.as_slice()),
+            ("frame event", names.events.as_slice()),
+            ("tile", tiles),
         ];
         for (what, all) in unusable {
             for one in all.iter().filter(|n| !usable_action(n)) {
@@ -589,6 +627,7 @@ impl Bridge {
             ticks_per_second: TICKS_PER_SECOND,
             clips: BTreeMap::new(),
             heard: BTreeMap::new(),
+            per_unit: PIXELS_PER_UNIT,
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);
@@ -634,6 +673,19 @@ impl Bridge {
     pub fn set_ticks_per_second(&mut self, ticks_per_second: u32) {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.ticks_per_second = crate::ticks_a_second(ticks_per_second);
+        }
+    }
+
+    /// Measures tile maps' cells at `per_unit` of the game's pixels a world
+    /// unit (16 unless the game's settings say otherwise, kept from 1 to
+    /// 256), as they're drawn, so a world point finds the cell it's in.
+    pub fn set_pixels_per_unit(&mut self, per_unit: f32) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.per_unit = if per_unit.is_finite() {
+                per_unit.clamp(1.0, 256.0)
+            } else {
+                PIXELS_PER_UNIT
+            };
         }
     }
 
@@ -791,6 +843,14 @@ fn change_entity(
             c.changed.insert(id);
         }
     })
+}
+
+/// The cell `[x, y]` names, for the call `call`: the one the numbers fall
+/// in, or a plain problem for numbers that aren't real.
+fn cell(call: &str, [x, y]: [f64; 2]) -> mlua::Result<(i32, i32)> {
+    let [x, y] = real(call, [x, y])?;
+    let whole = |n: f64| n.floor().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+    Ok((whole(x), whole(y)))
 }
 
 /// The clips entity `e`'s look plays, if any.
@@ -981,6 +1041,48 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
             from_number(&c.world, id)
                 .and_then(|id| c.heard.get(&id))
                 .is_some_and(|names| names.contains(&event))
+        })
+    });
+
+    // Tile maps. Cells are whole numbers across and up from the map's
+    // place; a cell given in fractions is the one they fall in.
+    call!("tile", |lua, (id, x, y): (f64, f64, f64)| {
+        let at = cell("tile", [x, y])?;
+        Ok(on_entity(lua, id, |e| {
+            e.tiles.as_ref().and_then(|m| m.get(at)).map(str::to_string)
+        })?
+        .flatten())
+    });
+    call!("set_tile", |lua,
+                       (id, x, y, tile): (
+        f64,
+        f64,
+        f64,
+        Option<String>
+    )| {
+        let at = cell("set_tile", [x, y])?;
+        context(lua, |c| {
+            if let Some(id) = from_number(&c.world, id)
+                && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_mut())
+                && map.set(at, tile.as_deref())
+            {
+                c.changed.insert(id);
+            }
+        })
+    });
+    call!("cell_at", |lua, (id, x, y): (f64, f64, f64)| {
+        let [x, y] = real("cell_at", [x, y])?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let map = c.world.get(id)?.tiles.as_ref()?;
+            let seen = c.world.world_transform(id)?;
+            let size = map.cell.map(|n| n as f32 / c.per_unit);
+            let (cx, cy) = crate::tiles::cell_at(&seen, size, [x as f32, y as f32]);
+            Some((f64::from(cx), f64::from(cy)))
+        })
+        .map(|cell| match cell {
+            Some((x, y)) => (Some(x), Some(y)),
+            None => (None, None),
         })
     });
 

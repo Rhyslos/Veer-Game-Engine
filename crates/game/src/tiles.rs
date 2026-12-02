@@ -13,6 +13,7 @@
 //! and after each change, so a stroke costs only the chunks it touched,
 //! however big the map.
 
+use crate::world::Transform;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -41,6 +42,16 @@ type Chunk = BTreeMap<(i32, i32), u32>;
 /// The chunk cell `at` is in.
 fn chunk_of(at: (i32, i32)) -> (i32, i32) {
     (at.0.div_euclid(CHUNK), at.1.div_euclid(CHUNK))
+}
+
+/// The cell of a map standing as `seen`, with cells `cell` units each,
+/// that the world point `world` is in.
+pub fn cell_at(seen: &Transform, cell: [f32; 2], world: [f32; 2]) -> (i32, i32) {
+    let [x, y] = seen.into_local(world);
+    let cx = (x / cell[0].max(f32::EPSILON)).floor();
+    let cy = (y / cell[1].max(f32::EPSILON)).floor();
+    let clamp = |v: f32| v.clamp(-(FARTHEST as f32) - 1.0, FARTHEST as f32 + 1.0) as i32;
+    (clamp(cx), clamp(cy))
 }
 
 /// A tile map.

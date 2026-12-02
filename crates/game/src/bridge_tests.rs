@@ -432,13 +432,13 @@ end
 
 #[test]
 fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
-    let text = library(&action_names(), &ClipNames::default());
+    let text = library(&action_names(), &ClipNames::default(), &[]);
     assert!(
         text.contains("export state Action = [Jump, Move];"),
         "{text}"
     );
     assert!(
-        library(&["Not a name".to_string()], &ClipNames::default())
+        library(&["Not a name".to_string()], &ClipNames::default(), &[])
             .contains("export state Action = [NoActionsYet];")
     );
     let source = "import Input, Action from \"game\";\nbool b: Input.isHeld(Action.Jumpp);\nend\n";
@@ -539,7 +539,7 @@ fn walking(clip: &str) -> (World, EntityId) {
 fn veer_s_library_holds_the_game_s_clips_looks_and_frame_events() {
     let names = ClipNames::of(walker_clips().values());
     assert_eq!(names.clips, vec!["Idle", "Two words", "Walk"]);
-    let text = library(&action_names(), &names);
+    let text = library(&action_names(), &names, &[]);
     for line in [
         "export state Clip = [Idle, Walk];",
         "export state Look = [Red];",
@@ -548,7 +548,7 @@ fn veer_s_library_holds_the_game_s_clips_looks_and_frame_events() {
     ] {
         assert!(text.contains(line), "{text}");
     }
-    let none = library(&[], &ClipNames::default());
+    let none = library(&[], &ClipNames::default(), &[]);
     assert!(none.contains("export state Clip = [NoClipsYet];"), "{none}");
     let source = "import Clip from \"game\";\nClip c: Clip.Walkk;\nend\n";
     let error = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap_err();
@@ -683,4 +683,174 @@ end
         Bridge::veer_with_clips(source, "walker.vr", 1, &action_names(), walker_clips()).unwrap();
     bridge.put_on(hero, "Walker");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+}
+
+/// A world of one entity, Ground, at (2, 0) with a tile map of 16-pixel
+/// cells: grass at cells (0, 0) and (1, 0).
+fn garden() -> (World, EntityId) {
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::at([2.0, 0.0]));
+    let mut map = crate::tiles::TileMap::new("tiles", [16, 16]);
+    map.set((0, 0), Some("Grass"));
+    map.set((1, 0), Some("Grass"));
+    world.get_mut(ground).unwrap().tiles = Some(map);
+    (world, ground)
+}
+
+#[test]
+fn game_code_reads_and_paints_a_tile_map_s_cells() {
+    let (mut world, ground) = garden();
+    world.spawn("Nothing", Transform::default());
+    let source = "
+        function tick()
+            local g = engine.find('Ground')
+            local n = engine.find('Nothing')
+            seen = tostring(engine.tile(g, 0, 0)) .. ' ' .. tostring(engine.tile(g, 5, 5))
+                .. ' ' .. tostring(engine.tile(n, 0, 0))
+            engine.set_tile(g, 1.7, 0.2, 'Soil')
+            engine.set_tile(g, 0, 0, nil)
+            engine.set_tile(n, 0, 0, 'Soil')
+            local x, y = engine.cell_at(g, 3.5, 0.5)
+            local a, b = engine.cell_at(g, 1.9, -0.1)
+            local none = engine.cell_at(n, 0, 0)
+            cells = x .. ',' .. y .. ' ' .. a .. ',' .. b .. ' ' .. tostring(none)
+        end
+    ";
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    let changed = bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let seen: String = bridge.lua.globals().get("seen").unwrap();
+    assert_eq!(seen, "Grass nil nil");
+    let cells: String = bridge.lua.globals().get("cells").unwrap();
+    assert_eq!(
+        cells, "1,0 -1,-1 nil",
+        "a world point's cell, from the map's place"
+    );
+    let map = world.get(ground).unwrap().tiles.as_ref().unwrap();
+    assert_eq!(
+        map.get((1, 0)),
+        Some("Soil"),
+        "a cell in fractions is the one they fall in"
+    );
+    assert_eq!(map.get((0, 0)), None, "nothing empties a cell");
+    assert_eq!(changed, vec![ground], "only the painted map changed");
+    // At 8 pixels a unit, each 16-pixel cell is two units wide.
+    bridge.set_pixels_per_unit(8.0);
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    let cells: String = bridge.lua.globals().get("cells").unwrap();
+    assert_eq!(cells, "0,0 -1,-1 nil");
+    let error = run(
+        "function tick() engine.set_tile(engine.find('Ground'), 0/0, 0, 'Soil') end",
+        &mut world,
+        1,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("set_tile was given something that isn't a number"),
+        "{error}"
+    );
+}
+
+/// The tiles example in docs/game-code.md.
+const HOE: &str = r#"import Input, Action, Tile from "game";
+
+module Hoe {
+    update {
+        is Input.isPressed(Action.Jump)? then {
+            Vector2 cell: entity.cellAt([3.5, 0.5]);
+            is entity.tileAt(cell) == Tile.Grass? then {
+                entity.setTile(cell, Tile.Soil);  -- dug, ready for seeds
+            } or {
+                entity.setTile(cell, nothing);    -- anything else is cleared
+            }
+        }
+    }
+}
+end
+"#;
+
+#[test]
+fn a_veer_module_digs_its_tile_map_with_the_game_s_tiles() {
+    let tiles = vec![
+        "Grass".to_string(),
+        "Soil".to_string(),
+        "Two words".to_string(),
+    ];
+    let text = library(&action_names(), &ClipNames::default(), &tiles);
+    assert!(
+        text.contains("export state Tile = [Grass, Soil];"),
+        "{text}"
+    );
+    let none = library(&[], &ClipNames::default(), &[]);
+    assert!(none.contains("export state Tile = [NoTilesYet];"), "{none}");
+    let (mut world, ground) = garden();
+    let mut bridge =
+        Bridge::veer_with_tiles(HOE, "hoe.vr", 1, &action_names(), BTreeMap::new(), &tiles)
+            .unwrap();
+    assert!(
+        bridge
+            .take_printed()
+            .iter()
+            .any(|l| l.contains("The tile `Two words` is left out")),
+        "a tile Veer can't use is said so"
+    );
+    bridge.put_on(ground, "Hoe");
+    let mut devices = Devices::default();
+    let tile = |world: &World| {
+        world
+            .get(ground)
+            .unwrap()
+            .tiles
+            .as_ref()
+            .unwrap()
+            .get((1, 0))
+            .map(str::to_string)
+    };
+    let mut press = |world: &mut World, tick: u64| {
+        devices.set("Space", true);
+        bridge
+            .tick(world, &devices.sample(&Actions::default()), tick)
+            .unwrap();
+        devices.set("Space", false);
+        bridge
+            .tick(world, &devices.sample(&Actions::default()), tick + 1)
+            .unwrap();
+    };
+    press(&mut world, 1);
+    assert_eq!(tile(&world).as_deref(), Some("Soil"), "grass dug");
+    press(&mut world, 3);
+    assert_eq!(tile(&world), None, "soil cleared");
+    let misspelt = HOE.replace("Tile.Soil", "Tile.Sooil");
+    let error = Bridge::veer_with_tiles(
+        &misspelt,
+        "hoe.vr",
+        1,
+        &action_names(),
+        BTreeMap::new(),
+        &tiles,
+    )
+    .unwrap_err();
+    assert!(
+        error.0.contains("`Tile` has no option called `Sooil`"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_cell_asked_of_an_entity_with_no_tile_map_says_so() {
+    let source = "import Input, Action from \"game\";\n\nmodule Asker {\n    update {\n        \
+                  print(entity.tileAt([0, 0]));\n        entity.setTile([0, 0], nothing);\n        \
+                  print(entity.cellAt([0, 0]));\n    }\n}\nend\n";
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(source, "asker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Asker");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed().join("\n");
+    assert!(printed.contains("nothing"), "{printed}");
+    assert!(
+        printed.contains("entity.cellAt( … ) is for an entity with a tile map"),
+        "{printed}"
+    );
 }

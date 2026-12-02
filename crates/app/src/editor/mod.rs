@@ -1069,6 +1069,22 @@ impl Editor {
             .collect()
     }
 
+    /// The game's tiles, each name once, sorted: the pieces of every
+    /// picture the level's tile maps use, so game code can paint any of
+    /// them, not just those already painted.
+    pub(super) fn level_tiles(&self) -> Vec<String> {
+        let pictures: std::collections::BTreeSet<&str> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| Some(e.tiles.as_ref()?.picture.as_str()))
+            .collect();
+        let names: std::collections::BTreeSet<String> = pictures
+            .into_iter()
+            .flat_map(|picture| self.pieces_of(picture).iter().map(|p| p.name.clone()))
+            .collect();
+        names.into_iter().collect()
+    }
+
     /// The clips file with ID `key`, read, if a look plays it.
     fn clips_of(&self, key: &str) -> Option<&game::clips::Clips> {
         self.clips_files.get(key)?.0.as_ref()

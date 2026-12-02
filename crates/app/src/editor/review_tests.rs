@@ -39,6 +39,28 @@ fn only_the_edit_is_recorded_never_what_the_game_moved() {
 }
 
 #[test]
+fn tiles_the_game_paints_are_never_an_edit() {
+    let (mut world, ids) = level();
+    world.get_mut(ids[0]).unwrap().tiles = Some(TileMap::new("tiles", [16, 16]));
+    let mut review = Review::default();
+    review.start(&world);
+    let paint = |world: &mut World, at, tile| {
+        let map = world.get_mut(ids[0]).unwrap().tiles.as_mut().unwrap();
+        map.set(at, Some(tile));
+    };
+    paint(&mut world, (0, 0), "Soil");
+    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    review.record(&world, "Nothing");
+    assert!(
+        review.changes.is_empty(),
+        "the game's digging isn't a change"
+    );
+    paint(&mut world, (1, 0), "Grass");
+    review.record(&world, "Paint 1 tile");
+    assert_eq!(review.changes.len(), 1, "painting by hand is");
+}
+
+#[test]
 fn a_move_kept_after_stopping_moves_only_what_was_moved() {
     let (level, ids) = level();
     let mut world = level.clone();
