@@ -103,6 +103,43 @@ fn scale_game_code_moving_1000_units() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_veer_modules_moving_1000_units() {
+    // The way games are written: a Veer module on each of 1,000 units,
+    // reading the input and moving and turning its entity every tick.
+    let source = "
+import Input, Action from \"game\";
+
+module Unit {
+    update {
+        Vector2 move: Input.axis(Action.Move);
+        entity.position +: ([1, 0] + move) * delta;
+        entity.turn +: 1;
+    }
+}
+end
+";
+    let mut world = world(1_000, 0);
+    let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
+    let actions = vec!["Move".to_string()];
+    let mut bridge = game::bridge::Bridge::veer(source, "units.vr", 1, &actions).unwrap();
+    for id in ids {
+        bridge.put_on(id, "Unit");
+    }
+    let mut tick = 0;
+    report(
+        "Veer modules moving 1,000 units, a tick",
+        time(60, || {
+            tick += 1;
+            bridge
+                .tick(&mut world, &game::input::Frame::default(), tick)
+                .unwrap()
+                .len()
+        }),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_drawing_a_big_tile_map() {
     let world = world(0, 300);
     report(

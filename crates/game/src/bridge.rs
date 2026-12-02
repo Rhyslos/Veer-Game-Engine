@@ -70,6 +70,10 @@ pub const CALLS: &[&str] = &[
 /// loop that never ends can't freeze Veer.
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
+/// How many of Luau's stops (each call and loop round) go by between two
+/// looks at the clock for [`TIME_LIMIT`].
+const CLOCK_EVERY: u32 = 1024;
+
 /// The most memory game code may hold, in bytes.
 const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 
@@ -410,11 +414,29 @@ impl Bridge {
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);
-        lua.set_interrupt(move |_| match watch.get() {
-            Some(at) if Instant::now() > at => Err(mlua::Error::runtime(
-                "game code took longer than a second in one tick: does a loop never end?",
-            )),
-            _ => Ok(VmState::Continue),
+        // Luau stops here at every call and loop round. Reading the clock
+        // each time cost more than the game code itself, so it's read once
+        // every `CLOCK_EVERY` stops: a loop that never ends is still stopped
+        // a hair after its second.
+        // Once the time is up, it stays up until the tick ends, so game code
+        // that catches the stop (as Veer does a problem) can't carry on.
+        let stops = Cell::new(0u32);
+        let late = Cell::new(None::<Instant>);
+        lua.set_interrupt(move |_| {
+            let Some(at) = watch.get() else {
+                return Ok(VmState::Continue);
+            };
+            let n = stops.get().wrapping_add(1);
+            stops.set(n);
+            if late.get() != Some(at) && n.is_multiple_of(CLOCK_EVERY) && Instant::now() > at {
+                late.set(Some(at));
+            }
+            if late.get() == Some(at) {
+                return Err(mlua::Error::runtime(
+                    "game code took longer than a second in one tick: does a loop never end?",
+                ));
+            }
+            Ok(VmState::Continue)
         });
         // From here, the libraries and the engine table can't be changed.
         lua.sandbox(true)?;
