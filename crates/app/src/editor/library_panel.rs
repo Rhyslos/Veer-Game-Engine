@@ -58,10 +58,13 @@ pub(super) struct LibraryPanel {
 impl Editor {
     /// Looks at the Library's folder again once a second; pictures that
     /// changed are shown anew.
-    pub(super) fn keep_library_current(&mut self) {
+    pub(super) fn keep_library_current(&mut self, ctx: &egui::Context) {
         let Some(library) = &mut self.library else {
             return;
         };
+        // Look again even while nothing on screen moves, so a file added
+        // outside shows without the mouse having to move first.
+        ctx.request_repaint_after(LOOK_EVERY);
         let due = self
             .library_panel
             .looked

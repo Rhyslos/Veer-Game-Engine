@@ -132,9 +132,7 @@ impl eframe::App for Launcher {
         if self.in_editor
             && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
         {
-            if editor.ui(ui, gpu, self.logo.as_ref().map(egui::TextureHandle::id))
-                == Asked::Launcher
-            {
+            if editor.ui(ui, gpu) == Asked::Launcher {
                 self.in_editor = false;
             }
             self.project_outcome();
