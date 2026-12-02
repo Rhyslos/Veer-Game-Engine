@@ -179,6 +179,11 @@ impl Editor {
         false
     }
 
+    /// Whether a tile map is being painted: its handles step aside then.
+    fn painting_tiles(&self) -> bool {
+        self.painting.tool.is_some() && self.picked_map().is_some()
+    }
+
     /// The picked sprites' outlines in window points.
     fn picked_quads(&self, view: &View, shapes: &[(EntityId, Quad)]) -> Vec<[Pos2; 4]> {
         shapes
@@ -195,6 +200,9 @@ impl Editor {
         shapes: &[(EntityId, Quad)],
         at: Pos2,
     ) -> Option<Drag> {
+        if self.painting_tiles() {
+            return None;
+        }
         let gizmo = gizmo(&self.picked_quads(view, shapes))?;
         let handle = handle_at(self.tool, &gizmo, at)?;
         let ids = self.selection.ids().to_vec();
@@ -297,6 +305,9 @@ impl Editor {
 
     /// Draws the handles of the tool in hand round what's picked.
     pub(super) fn draw_gizmo(&self, ui: &egui::Ui, view: &View, shapes: &[(EntityId, Quad)]) {
+        if self.painting_tiles() {
+            return;
+        }
         let Some(gizmo) = gizmo(&self.picked_quads(view, shapes)) else {
             return;
         };
