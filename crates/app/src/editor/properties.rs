@@ -14,7 +14,6 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Response, vec2};
-use game::history::History;
 use game::world::{EntityId, Look, World};
 use render::{PixelSettings, Scaling};
 
@@ -68,9 +67,6 @@ impl Editor {
                     .id_salt("properties")
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
-                        if self.play.running() {
-                            ui.disable();
-                        }
                         let pictures = self.picture_choices();
                         let key = self
                             .world
@@ -86,7 +82,6 @@ impl Editor {
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
-                            &mut self.history,
                             &mut self.pending,
                             id,
                             &Choices {
@@ -97,8 +92,9 @@ impl Editor {
                         if self.pending.step.is_some() || kept.is_some() {
                             self.follow_player();
                         }
-                        if kept.is_some() {
-                            self.message = kept;
+                        if let Some(step) = kept {
+                            self.commit(&step);
+                            self.message = Some(step);
                         }
                         self.tile_map_card(ui, id);
                     });
@@ -168,12 +164,11 @@ impl Editor {
     }
 }
 
-/// An entity's cards: Transform and Look. Keeps a change as an undo step
-/// once its field lets go; the step's name, when one is kept.
+/// An entity's cards: Transform and Look. Once a field lets go, the name
+/// of the step its change makes, for the caller to keep.
 pub(super) fn entity_cards(
     ui: &mut egui::Ui,
     world: &mut World,
-    history: &mut History,
     pending: &mut Pending,
     id: EntityId,
     choices: &Choices<'_>,
@@ -294,9 +289,7 @@ pub(super) fn entity_cards(
     if holding {
         return None;
     }
-    let step = pending.step.take()?;
-    history.commit(world, &step);
-    Some(step)
+    pending.step.take()
 }
 
 /// What a look's dropdowns offer: the pictures, as their key and name, and

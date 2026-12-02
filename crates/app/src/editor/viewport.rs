@@ -248,7 +248,6 @@ impl Editor {
                 .then(|| selection::pick(shapes, from))
                 .flatten();
             self.dragging = Some(match hit {
-                Some(_) if self.running() => Drag::Boxing { from, ctrl },
                 Some(id) => {
                     if !self.selection.has(id) {
                         self.selection.click(Some(id), ctrl);
@@ -285,7 +284,7 @@ impl Editor {
                     });
                     if changed {
                         let name = selection::step_name(&self.world, "Move", &moved);
-                        self.history.commit(&self.world, &name);
+                        self.commit(&name);
                     }
                 }
                 Some(Drag::Boxing { from, ctrl }) => {

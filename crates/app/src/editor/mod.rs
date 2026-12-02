@@ -3,10 +3,12 @@
 //! name at the right), the ribbon (Edit, Create and, at the right end,
 //! Play), then the frame: the Level slot on the left, Properties on the
 //! right, the centre between them (the level's document tab over the
-//! viewport) with the bottom panel under it (Library and Problems), and
-//! the status bar along the foot. The level starts as the test scene, and
-//! every change can be undone and redone.
+//! viewport) with the bottom panel under it (Library, Problems and
+//! Changes), and the status bar along the foot. The level starts as the
+//! test scene, and every change can be undone and redone, or, made while
+//! playing, kept or thrown away.
 
+mod changes_panel;
 mod clips_page;
 mod cut_picture;
 mod level_panel;
@@ -14,6 +16,7 @@ mod library_panel;
 mod play;
 mod problems;
 mod properties;
+mod review;
 mod selection;
 mod tile_files;
 mod tile_paint;
@@ -99,6 +102,8 @@ pub(crate) struct Editor {
     sizes: Sizes,
     /// The bottom panel's tab in front.
     bottom_tab: BottomTab,
+    /// Changes made while playing, to keep or throw away.
+    review: review::Review,
     /// What's picked in the level.
     selection: selection::Selection,
     /// A drag with the left button in the view, while one is going on.
@@ -163,6 +168,8 @@ struct Shown {
 pub(super) enum BottomTab {
     Library,
     Problems,
+    /// Changes made while playing.
+    Changes,
 }
 
 impl Editor {
@@ -189,6 +196,7 @@ impl Editor {
             shown: None,
             sizes: Sizes::default(),
             bottom_tab: BottomTab::Library,
+            review: review::Review::default(),
             selection: selection::Selection::default(),
             dragging: None,
             level: level_panel::LevelPanel::default(),
@@ -225,6 +233,17 @@ impl Editor {
         self.selection.clear();
         self.dragging = None;
         self.level = level_panel::LevelPanel::default();
+        self.review.clear();
+    }
+
+    /// Keeps a change to the level called `step`: an undo step, or while
+    /// the game runs, a change in the review list.
+    fn commit(&mut self, step: &str) {
+        if self.running() {
+            self.review.record(&self.world, step);
+        } else {
+            self.history.commit(&self.world, step);
+        }
     }
 
     /// Finds the player again after the level changed under it (an undo,
@@ -256,6 +275,17 @@ impl Editor {
             }
             return;
         }
+        if back && let Some(name) = self.review.bring_back(self.history.steps_made()) {
+            self.bottom_tab = BottomTab::Changes;
+            self.message = Some(format!("Brought back: {name}"));
+            return;
+        }
+        if self.running() {
+            self.message = Some(
+                "Stop the game to undo: changes made while playing wait in Changes".to_string(),
+            );
+            return;
+        }
         let done = if back {
             self.history.undo(&mut self.world)
         } else {
@@ -272,24 +302,10 @@ impl Editor {
     }
 
     /// Does what the File menu, the ribbon or a key asked. While the game
-    /// runs, what would change the level, undo or save waits for Stop.
+    /// runs, saving waits for Stop, and Undo only brings back a change
+    /// thrown away.
     fn carry_out(&mut self, command: Command) {
-        let changes = matches!(
-            command,
-            Command::Undo
-                | Command::Redo
-                | Command::AddSlime
-                | Command::AddTileMap
-                | Command::Delete
-                | Command::Duplicate
-                | Command::Rename
-                | Command::Save
-                | Command::SaveAs
-        );
-        if changes
-            && self.running()
-            && !(self.front_clips && matches!(command, Command::Undo | Command::Redo))
-        {
+        if matches!(command, Command::Save | Command::SaveAs) && self.running() {
             self.message = Some(play::STOP_FIRST.to_string());
             return;
         }
@@ -440,7 +456,7 @@ impl Editor {
         if let Some(entity) = self.world.get_mut(slime) {
             entity.look = Some(scene::slime_look(n));
         }
-        self.history.commit(&self.world, "Add a slime");
+        self.commit("Add a slime");
         self.selection.only(slime);
     }
 
@@ -452,7 +468,7 @@ impl Editor {
         }
         let name = selection::step_name(&self.world, "Delete", &ids);
         selection::delete(&mut self.world, &ids);
-        self.history.commit(&self.world, &name);
+        self.commit(&name);
         self.selection.clear();
         self.follow_player();
         self.message = Some(name);
@@ -467,7 +483,7 @@ impl Editor {
         }
         let name = selection::step_name(&self.world, "Duplicate", &ids);
         let copies = selection::duplicate(&mut self.world, &ids);
-        self.history.commit(&self.world, &name);
+        self.commit(&name);
         self.selection.set(copies);
         self.message = Some(name);
     }
@@ -613,19 +629,26 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Min)),
         );
         row.spacing_mut().item_spacing.x = 0.0;
+        let bring_back = self.review.can_bring_back(self.history.steps_made());
         ribbon::group(&mut row, "Edit", |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 let undo = ui
                     .add_enabled_ui(
-                        self.history.next_undo().is_some() && !self.running(),
+                        bring_back.is_some()
+                            || (self.history.next_undo().is_some() && !self.running()),
                         |ui| ribbon::row(ui, Icon::Undo, "Undo"),
                     )
                     .inner;
                 if undo.clicked() {
                     *command = Some(Command::Undo);
                 }
-                undo.on_hover_text(hint("Undo", self.history.next_undo(), "Ctrl + Z"));
+                let undoes = bring_back.map(|name| format!("bringing back {name}"));
+                undo.on_hover_text(hint(
+                    "Undo",
+                    undoes.as_deref().or(self.history.next_undo()),
+                    "Ctrl + Z",
+                ));
                 let redo = ui
                     .add_enabled_ui(
                         self.history.next_redo().is_some() && !self.running(),
@@ -638,11 +661,7 @@ impl Editor {
                 redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
             });
         });
-        let editable = !self.running();
         ribbon::group(&mut row, "Create", |ui| {
-            if !editable {
-                ui.disable();
-            }
             let slime = ribbon::big(ui, Icon::Sprite, "Slime", false);
             if slime.clicked() {
                 *command = Some(Command::AddSlime);
@@ -711,9 +730,14 @@ impl Editor {
             0 => String::new(),
             n => n.to_string(),
         };
+        let waiting = match self.review.changes.len() {
+            0 => String::new(),
+            n => n.to_string(),
+        };
         for (tab, icon, name, count) in [
             (BottomTab::Library, Icon::Library, "Library", String::new()),
             (BottomTab::Problems, Icon::WarningOutline, "Problems", count),
+            (BottomTab::Changes, Icon::Check, "Changes", waiting),
         ] {
             if frame::bottom_tab(&mut strip, icon, name, &count, self.bottom_tab == tab).clicked() {
                 self.bottom_tab = tab;
@@ -728,6 +752,7 @@ impl Editor {
         match self.bottom_tab {
             BottomTab::Library => self.library_panel(ui, under),
             BottomTab::Problems => self.problems_panel(ui, under),
+            BottomTab::Changes => self.changes_panel(ui, under),
         }
     }
 

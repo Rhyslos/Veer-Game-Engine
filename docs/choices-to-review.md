@@ -9,7 +9,7 @@
 - **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`. Done.
 - **Step 16, unsaved changes:** Veer always warns before changes are lost. Done.
 - **Step 17, the name:** the window that marks out a picture's pieces is the **Atlas** window (right-click › Atlas…), and such a picture is an atlas. Done.
-- **Step 21, while playing:** changes made while playing are kept in a review list, each kept or thrown away on its own; throwing one away can be undone; picking one in the list lights it up in the game.
+- **Step 21, while playing:** changes made while playing are kept in a review list, each kept or thrown away on its own; throwing one away can be undone; picking one in the list lights it up in the game. Done; the choices it took are under "Changes made while playing" below.
 
 The rest below were the builder's choices, and stand unless the project lead says otherwise.
 
@@ -147,4 +147,14 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 4. **A map whose file has gone is kept inside the level when saved**, so nothing painted is lost, and Problems says the file is missing. A level whose map file is missing or damaged still opens, with the map empty. *Alternatives:* refuse to save; make the file again.
 5. **A map file changed outside Veer is read when a level using it opens**, not while it's open. *Alternatives:* follow it live, as the open clips file is.
 6. **A map without a file is still read and written inside its level**, for levels that have no Library around them. Veer itself always makes the file.
+
+## Changes made while playing (after stage B)
+
+1. **The list is a Changes tab in the bottom panel**, beside Library and Problems, with a count, and it opens by itself on Stop when changes wait. *Alternatives:* a pop-up on Stop; a panel of its own.
+2. **A change is one edit as Undo would name it** ("Move Rider", "Paint Ground"), keeping only what that edit changed, field by field, and a position across and up apart. So keeping a move never keeps where the game had moved something. *Alternatives:* a change per entity, merging every edit to it.
+3. **Keeping waits for Stop**, since the game's level is put back then; throwing away and picking work while playing too. Each Keep is an undo step; Keep all is one. *Alternatives:* keep while playing, made on Stop.
+4. **Undo brings back the last change thrown away** while no undo step has been made since, one at a time; otherwise Undo does as ever. While playing, Undo does nothing else. *Alternatives:* a "Bring back" button.
+5. **Picking a row picks what it changed** (outlined in the view, shown in Properties). Once stopped, something the change added can't be picked until it's kept: it isn't in the level yet. *Alternatives:* a light of its own, apart from the selection.
+6. **Saving waits for Stop**, and changes not yet kept count as unsaved: leaving the level asks first and says they'd be lost.
+7. **A tile map added while playing makes its file at once**, as when stopped, so throwing the change away leaves the file in the Library, unused.
 

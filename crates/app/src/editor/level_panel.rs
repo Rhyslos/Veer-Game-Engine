@@ -281,12 +281,11 @@ impl Editor {
         if response.clicked() {
             self.selection.click(Some(row.id), ctrl);
         }
-        let running = self.running();
-        if response.double_clicked() && !running {
+        if response.double_clicked() {
             self.selection.only(row.id);
             self.level.rename(row.id, &name);
         }
-        if response.drag_started_by(egui::PointerButton::Primary) && !running {
+        if response.drag_started_by(egui::PointerButton::Primary) {
             self.level.dragged = Some(row.id);
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
@@ -320,10 +319,6 @@ impl Editor {
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
             }
-            if running {
-                widgets::label(ui, super::play::STOP_FIRST, text::row(), colour::TEXT_META);
-                return;
-            }
             if widgets::menu_row(ui, "Rename", "F2").clicked() {
                 self.level.rename(row.id, &name);
                 ui.close();
@@ -349,7 +344,7 @@ impl Editor {
         };
         let was = std::mem::replace(&mut entity.name, name.to_string());
         let step = format!("Rename {was} to {name}");
-        self.history.commit(&self.world, &step);
+        self.commit(&step);
         self.follow_player();
         self.message = Some(step);
     }
@@ -381,7 +376,7 @@ impl Editor {
         if let Some(parent) = parent {
             self.level.folded.remove(&parent);
         }
-        self.history.commit(&self.world, &step);
+        self.commit(&step);
         self.follow_player();
         self.message = Some(step);
     }

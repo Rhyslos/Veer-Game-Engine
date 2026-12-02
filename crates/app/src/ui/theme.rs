@@ -218,6 +218,8 @@ pub(crate) mod size {
     /// A problem's row: its height, its room on the left, its icon.
     pub(crate) const PROBLEM_ROW_H: f32 = 26.0;
     pub(crate) const PROBLEM_ROW_PAD: f32 = 14.0;
+    /// A row of the Changes tab: tall enough for its buttons.
+    pub(crate) const CHANGE_ROW_H: f32 = 36.0;
     pub(crate) const PROBLEM_ICON: f32 = 13.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;

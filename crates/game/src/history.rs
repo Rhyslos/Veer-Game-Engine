@@ -53,6 +53,12 @@ impl History {
         self.saved = self.top();
     }
 
+    /// How many steps have been made, ever: a number that changes with
+    /// each new step, so others can tell whether one was made since.
+    pub fn steps_made(&self) -> u64 {
+        self.count
+    }
+
     /// Whether the world is as it was when last saved (or made, if it never
     /// was): no step done since, or every one undone again.
     pub fn is_saved(&self) -> bool {
