@@ -34,7 +34,7 @@ pub(super) enum Edit {
         name: String,
         local: Transform,
         look: Option<Look>,
-        tiles: Option<TileMap>,
+        tiles: Option<Box<TileMap>>,
         parent: Option<EntityId>,
     },
     Removed,
@@ -62,7 +62,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     name: now.name.clone(),
                     local: now.local,
                     look: now.look.clone(),
-                    tiles: now.tiles.clone(),
+                    tiles: now.tiles.clone().map(Box::new),
                     parent: now.parent(),
                 },
             ));
@@ -230,7 +230,7 @@ impl Review {
                     let made = level.spawn(name, *local);
                     if let Some(entity) = level.get_mut(made) {
                         entity.look = look.clone();
-                        entity.tiles = tiles.clone();
+                        entity.tiles = tiles.as_deref().cloned();
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);

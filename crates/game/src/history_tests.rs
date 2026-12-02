@@ -244,3 +244,34 @@ fn the_steps_made_count_every_new_step_but_not_undoing() {
     history.commit(&world, "Nothing");
     assert_eq!(history.steps_made(), 1, "nothing changed is no step");
 }
+
+#[test]
+fn undoing_strokes_on_a_big_tile_map_keeps_only_what_they_touched() {
+    use crate::tiles::TileMap;
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("0123456789abcdef", [16, 16]);
+    for x in 0..300 {
+        for y in 0..300 {
+            map.set((x, y), Some("grass"));
+        }
+    }
+    world.get_mut(ground).unwrap().tiles = Some(map);
+    let mut history = History::new(&world);
+    let started = std::time::Instant::now();
+    for stroke in 0..200 {
+        let tiles = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+        for x in 0..8 {
+            tiles.set((x + stroke, stroke), Some("path"));
+        }
+        history.commit(&world, "Paint Ground");
+    }
+    let took = started.elapsed();
+    while history.undo(&mut world).is_some() {}
+    let tiles = world.get(ground).unwrap().tiles.as_ref().unwrap();
+    assert_eq!(tiles.cells().filter(|(_, t)| *t == "path").count(), 0);
+    assert_eq!(tiles.len(), 90_000);
+    // 200 strokes over a 90,000-cell map: quick, since only the touched
+    // chunks are copied and compared.
+    assert!(took.as_secs_f64() < 5.0, "{took:?}");
+}
