@@ -103,8 +103,11 @@ fn the_player_stands_where_its_level_put_it_and_saves_where_it_went() {
 fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
     let world = test_level();
     let picture = |name: &str| (name == SLIME).then(render_picture);
-    let sprites = sprites(&world, None, 0.0, picture);
-    assert_eq!(sprites.len(), world.len());
+    let shown = sprites(&world, None, 0.0, picture);
+    assert_eq!(shown.len(), world.len());
+    let player_id = find_player(&world).unwrap();
+    assert!(shown.iter().any(|(id, _)| *id == player_id));
+    let sprites: Vec<Sprite> = shown.into_iter().map(|(_, s)| s).collect();
     let rider = sprites.last().unwrap();
     let player = &sprites[sprites.len() - 2];
     assert!(rider.depth > player.depth);
@@ -122,7 +125,11 @@ fn the_player_is_drawn_as_high_as_it_jumped_with_its_rider() {
         height: 1.0,
         ..Player::default()
     };
-    let sprites = sprites(&world, Some((id, &player)), 0.0, |_| Some(render_picture()));
+    let sprites: Vec<Sprite> =
+        sprites(&world, Some((id, &player)), 0.0, |_| Some(render_picture()))
+            .into_iter()
+            .map(|(_, s)| s)
+            .collect();
     let drawn = &sprites[sprites.len() - 2];
     assert_eq!(drawn.position, [0.0, 0.5]);
     assert!((sprites.last().unwrap().position[1] - 1.25).abs() < 1e-5);
@@ -132,6 +139,6 @@ fn render_picture() -> PictureId {
     PictureId::nth(0)
 }
 
-fn sprites_of_unknown(world: &World) -> Vec<Sprite> {
+fn sprites_of_unknown(world: &World) -> Vec<(EntityId, Sprite)> {
     sprites(world, None, 0.0, |_| None)
 }

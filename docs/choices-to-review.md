@@ -19,3 +19,14 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 3. **A number box's number sits in the middle of its box**, as egui's draggable number does, where the design draws it at the left. The whole box can be dragged across. *Alternatives:* at the left, with only the number itself draggable.
 4. **Renaming in place keeps the new name on Enter or a click elsewhere, and leaves it on Esc**, as in Solis. An empty name, or the same one, changes nothing.
 5. **Typed numbers are read leniently**: a comma for the point, spaces, and a unit after it ("16 px") are fine; words aren't, and leave the number as it was.
+
+## Step 13: the viewport, selecting and moving
+
+1. **The mouse, as Solis:** a left click picks the sprite under the pointer (the one in front); `Ctrl` + click adds it or takes it away; a click on nothing unpicks everything. A left drag on a sprite moves what's picked (picking it first if it wasn't); a left drag on nothing draws a box that picks what's *wholly* inside it, `Ctrl` adding to what's picked. The middle and right buttons still move the view, the wheel still zooms.
+2. **The keys, as Solis:** `Delete` deletes what's picked, with its children; `Ctrl + D` duplicates it and picks the copies; `F` frames it. **`Esc` unpicks** (Solis's keys have no single owner for Esc; this is the builder's choice). None act while a field is being typed in. *Alternatives:* `Backspace` for delete too.
+3. **`F` only centres the view** on what's picked; it doesn't zoom to fit. *Alternatives:* Solis's frame, which also zooms. *Why:* the zoom steps are whole numbers for pixel art; picking one that fits can come later.
+4. **A left click no longer adds a slime.** Create › Slime does, and picks the new one.
+5. **Pixel-perfect moves land on whole game pixels**; smooth ones don't. *Why:* pixel art stays crisp; Solis does the same in 2D views.
+6. **Copies are named with the next free number** ("Slime 4" → "Slime 153" if 5 to 152 are taken; "Player" → "Player 2"), and stay under the same parent. Children keep their names.
+7. **No tool bar, gizmo or hover highlight yet.** Dragging moves directly; what's picked is outlined in the accent (the picture's whole box). *Alternatives:* Solis's floating tool bar (select, move, turn, size) with its gizmos. *Why:* moving is the one tool a 2D level needs first; turning and sizing are typed in Properties (step 15).
+8. **Picking and moving work while the game plays**; moving the player sets it down where it's dropped.
