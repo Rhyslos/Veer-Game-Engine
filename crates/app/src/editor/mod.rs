@@ -765,13 +765,13 @@ impl Editor {
         }
         if let Some(page) = &self.clips_page {
             let name = page.name().to_string();
-            let tab = frame::doc_tab(&mut tabs, Icon::Clips, &name, self.front_clips);
-            if tab.clicked() {
-                self.front_clips = true;
-            }
-            if crate::ui::fields::icon_button(&mut tabs, Icon::Close, "Close the clips").clicked() {
+            let (tab, closed) =
+                frame::closable_doc_tab(&mut tabs, Icon::Clips, &name, self.front_clips);
+            if closed {
                 self.clips_page = None;
                 self.front_clips = false;
+            } else if tab.clicked() {
+                self.front_clips = true;
             }
         }
         Rect::from_min_max(pos2(centre.left(), strip.bottom()), centre.max)
