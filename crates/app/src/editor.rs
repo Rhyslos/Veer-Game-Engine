@@ -2,7 +2,7 @@
 //! whose menu opens and saves levels, then the tabs), and the viewport
 //! under it: the level's entities drawn by the `render` crate into a
 //! picture the window shows. The level starts as the test scene; a click
-//! adds a slime to it.
+//! adds a slime to it, and every change can be undone and redone.
 
 use crate::gamepad::Gamepads;
 use crate::level_file::{self, FileWindow, Purpose};
@@ -11,6 +11,7 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use game::Clock;
+use game::history::History;
 use game::input::{Actions, Devices, PAD_BUTTONS};
 use game::world::{EntityId, Transform, World};
 use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Target};
@@ -44,6 +45,8 @@ pub(crate) struct Editor {
     slime: PictureId,
     /// The level being edited.
     world: World,
+    /// Its undo and redo.
+    history: History,
     /// Its file, once it's been saved or opened.
     path: Option<PathBuf>,
     /// The Open or Save window, while one is open.
@@ -85,6 +88,7 @@ impl Editor {
             renderer,
             slime,
             world: World::default(),
+            history: History::new(&World::default()),
             path: None,
             file_window: FileWindow::default(),
             message: None,
@@ -109,12 +113,36 @@ impl Editor {
             let local = world.get(id)?.local;
             Some((id, Player::standing(&local)))
         });
+        self.history = History::new(&world);
         self.world = world;
+    }
+
+    /// Undoes or redoes the last step, saying which; the player then
+    /// stands where the level now puts it.
+    fn step(&mut self, back: bool) {
+        let done = if back {
+            self.history.undo(&mut self.world)
+        } else {
+            self.history.redo(&mut self.world)
+        };
+        self.message = Some(match (done, back) {
+            (Some(name), true) => format!("Undid: {name}"),
+            (Some(name), false) => format!("Redid: {name}"),
+            (None, true) => "Nothing to undo".to_string(),
+            (None, false) => "Nothing to redo".to_string(),
+        });
+        if let Some((id, player)) = &mut self.player
+            && let Some(entity) = self.world.get(*id)
+        {
+            *player = Player::standing(&entity.local);
+        }
     }
 
     /// Opens, saves or saves as, as the File menu or a key asked.
     fn carry_out(&mut self, command: Command) {
         match (command, &self.path) {
+            (Command::Undo, _) => self.step(true),
+            (Command::Redo, _) => self.step(false),
             (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
             (Command::Save, Some(path)) => self.save(path.clone()),
             (Command::Save | Command::SaveAs, _) => {
@@ -162,13 +190,19 @@ impl Editor {
         if let Some(entity) = self.world.get_mut(slime) {
             entity.look = Some(scene::slime_look(n));
         }
+        self.history.commit(&self.world, "Add a slime");
     }
 
     /// Draws the editor; what the person asked the window to do.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
         let mut command = ui.input_mut(|i| {
-            if i.consume_shortcut(&SAVE_AS) {
+            // The longer keys first: Ctrl + Z would also take Ctrl + Shift + Z.
+            if i.consume_shortcut(&REDO_SHIFT) || i.consume_shortcut(&REDO) {
+                Some(Command::Redo)
+            } else if i.consume_shortcut(&UNDO) {
+                Some(Command::Undo)
+            } else if i.consume_shortcut(&SAVE_AS) {
                 Some(Command::SaveAs)
             } else if i.consume_shortcut(&SAVE) {
                 Some(Command::Save)
@@ -293,6 +327,9 @@ impl Editor {
                 if let Some(entity) = self.world.get_mut(*id) {
                     player.write_into(&mut entity.local);
                 }
+                // Walking between other changes is one step.
+                self.history
+                    .commit_slots(&self.world, "Walk the player", &[id.slot()]);
             }
         }
         if !self.clock.paused {
@@ -463,6 +500,8 @@ enum Command {
     Open,
     Save,
     SaveAs,
+    Undo,
+    Redo,
 }
 
 /// The keys for the File menu's rows.
@@ -473,6 +512,15 @@ const SAVE: egui::KeyboardShortcut =
 const SAVE_AS: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
     egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT),
     egui::Key::S,
+);
+
+const UNDO: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z);
+const REDO: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Y);
+const REDO_SHIFT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
+    egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT),
+    egui::Key::Z,
 );
 
 /// The File menu, opened by its tab: opening and saving the level, going

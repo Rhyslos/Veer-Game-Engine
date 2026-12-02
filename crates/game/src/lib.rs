@@ -1,9 +1,10 @@
 //! The running game: the clock that drives it, its input as named
-//! actions, its entities, and levels saved as text.
+//! actions, its entities, levels saved as text, and undo and redo.
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
 
 mod clock;
+pub mod history;
 pub mod input;
 pub mod level;
 pub mod world;
@@ -25,3 +26,7 @@ mod world_tests;
 #[cfg(test)]
 #[path = "level_tests.rs"]
 mod level_tests;
+
+#[cfg(test)]
+#[path = "history_tests.rs"]
+mod history_tests;

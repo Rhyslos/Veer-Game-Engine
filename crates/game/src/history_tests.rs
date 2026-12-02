@@ -1,0 +1,183 @@
+use crate::history::*;
+use crate::world::*;
+
+fn names(world: &World) -> Vec<String> {
+    let mut all: Vec<String> = world.iter().map(|(_, e)| e.name.clone()).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn adding_is_undone_and_redone() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    world.spawn("Tree", Transform::default());
+    history.commit(&world, "Add a tree");
+    assert_eq!(history.next_undo(), Some("Add a tree"));
+    assert_eq!(history.undo(&mut world).as_deref(), Some("Add a tree"));
+    assert!(world.is_empty());
+    assert_eq!(history.redo(&mut world).as_deref(), Some("Add a tree"));
+    assert_eq!(names(&world), ["Tree"]);
+}
+
+#[test]
+fn removing_a_family_is_undone_with_the_same_numbers() {
+    let mut world = World::default();
+    let knight = world.spawn("Knight", Transform::at([1.0, 0.0]));
+    let sword = world.spawn_child(knight, "Sword", Transform::at([0.5, 0.0]));
+    let mut history = History::new(&world);
+    world.despawn(knight);
+    history.commit(&world, "Remove the knight");
+    assert!(world.get(sword).is_none());
+    history.undo(&mut world);
+    // The same numbers find them again, parent and child.
+    assert_eq!(world.get(sword).unwrap().parent(), Some(knight));
+    assert_eq!(world.world_transform(sword).unwrap().position, [1.5, 0.0]);
+}
+
+#[test]
+fn a_new_entity_after_undo_never_takes_an_old_number() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    let tree = world.spawn("Tree", Transform::default());
+    history.commit(&world, "Add");
+    world.despawn(tree);
+    history.commit(&world, "Remove");
+    history.undo(&mut world);
+    history.undo(&mut world);
+    let rock = world.spawn("Rock", Transform::default());
+    history.commit(&world, "Add a rock");
+    assert!(world.get(rock).is_some());
+    assert_eq!(world.len(), 1);
+    assert_eq!(
+        history.next_redo(),
+        None,
+        "doing something new forgets redo"
+    );
+}
+
+#[test]
+fn moving_is_undone() {
+    let mut world = World::default();
+    let tree = world.spawn("Tree", Transform::at([0.0, 0.0]));
+    let mut history = History::new(&world);
+    world.get_mut(tree).unwrap().local.position = [3.0, 4.0];
+    history.commit(&world, "Move");
+    history.undo(&mut world);
+    assert_eq!(world.get(tree).unwrap().local.position, [0.0, 0.0]);
+}
+
+#[test]
+fn nothing_changed_is_no_step() {
+    let mut world = World::default();
+    world.spawn("Tree", Transform::default());
+    let mut history = History::new(&world);
+    history.commit(&world, "Nothing");
+    assert_eq!(history.next_undo(), None);
+    assert_eq!(history.undo(&mut world), None);
+    assert_eq!(history.redo(&mut world), None);
+}
+
+#[test]
+fn a_walk_of_many_ticks_is_one_step() {
+    let mut world = World::default();
+    let walker = world.spawn("Walker", Transform::at([0.0, 0.0]));
+    let mut history = History::new(&world);
+    let slot = walker.slot();
+    for tick in 1..=60 {
+        world.get_mut(walker).unwrap().local.position = [tick as f32, 0.0];
+        history.commit_slots(&world, "Walk", &[slot]);
+    }
+    history.undo(&mut world);
+    assert_eq!(world.get(walker).unwrap().local.position, [0.0, 0.0]);
+    assert_eq!(history.next_undo(), None);
+    history.redo(&mut world);
+    assert_eq!(world.get(walker).unwrap().local.position, [60.0, 0.0]);
+}
+
+#[test]
+fn many_steps_undo_back_to_the_start_and_redo_to_the_end() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    let mut states = vec![names(&world)];
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        // Children go with their parents: only the living are removed.
+        ids.retain(|id| world.get(*id).is_some());
+        if n % 4 == 3 {
+            world.despawn(ids.remove(0));
+        } else {
+            let parent = ids.last().copied().filter(|_| n % 3 == 0);
+            let id = match parent {
+                Some(p) => world.spawn_child(p, &format!("E{n}"), Transform::default()),
+                None => world.spawn(&format!("E{n}"), Transform::default()),
+            };
+            ids.push(id);
+        }
+        history.commit(&world, &format!("Step {n}"));
+        states.push(names(&world));
+    }
+    for state in states.iter().rev().skip(1) {
+        history.undo(&mut world);
+        assert_eq!(&names(&world), state);
+    }
+    for state in states.iter().skip(1) {
+        history.redo(&mut world);
+        assert_eq!(&names(&world), state);
+    }
+}
+
+#[test]
+fn only_the_newest_steps_are_kept() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    for n in 0..MOST_STEPS + 10 {
+        world.spawn(&format!("E{n}"), Transform::default());
+        history.commit(&world, "Add");
+    }
+    let mut undone = 0;
+    while history.undo(&mut world).is_some() {
+        undone += 1;
+    }
+    assert_eq!(undone, MOST_STEPS);
+    assert_eq!(world.len(), 10);
+}
+
+mod random {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn undoing_everything_gives_back_the_world_exactly(ops in prop::collection::vec((0u8..4, 0usize..8), 1..40)) {
+            let mut world = World::default();
+            for n in 0..3 {
+                world.spawn(&format!("Start {n}"), Transform::default());
+            }
+            let start = world.clone();
+            let mut history = History::new(&world);
+            for (n, (op, pick)) in ops.iter().enumerate() {
+                let living: Vec<EntityId> = world.iter().map(|(id, _)| id).collect();
+                let target = living.get(pick % living.len().max(1)).copied();
+                match (op, target) {
+                    (0, _) | (_, None) => {
+                        world.spawn(&format!("E{n}"), Transform::default());
+                    }
+                    (1, Some(id)) => world.despawn(id),
+                    (2, Some(id)) => {
+                        world.spawn_child(id, &format!("C{n}"), Transform::default());
+                    }
+                    (_, Some(id)) => world.get_mut(id).unwrap().local.position = [n as f32, 1.0],
+                }
+                history.commit(&world, "Step");
+            }
+            let end = world.clone();
+            while history.undo(&mut world).is_some() {}
+            prop_assert_eq!(&world.slots, &start.slots);
+            prop_assert_eq!(&world.free, &start.free);
+            while history.redo(&mut world).is_some() {}
+            prop_assert_eq!(&world.slots, &end.slots);
+            prop_assert_eq!(&world.free, &end.free);
+        }
+    }
+}
