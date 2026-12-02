@@ -27,7 +27,7 @@ pub(crate) const MOST_ENTRIES: usize = 20_000;
 /// How deep folders are looked into.
 const DEEPEST: usize = 24;
 /// A sidecar's most bytes: anything longer isn't one.
-const SIDECAR_MAX: u64 = 1 << 20;
+const SIDECAR_MAX: usize = 1 << 20;
 /// The most pieces a picture may be cut into, and a piece's longest name.
 pub(crate) const MOST_PIECES: usize = 4096;
 pub(crate) const PIECE_NAME_MAX: usize = 100;
@@ -680,15 +680,13 @@ fn walk(root: &Path) -> Vec<Entry> {
 
 /// The sidecar at `path`, if it reads as one.
 fn read_sidecar(path: &Path) -> Option<Sidecar> {
-    let file = std::fs::File::open(path).ok()?;
-    let mut text = String::new();
-    file.take(SIDECAR_MAX + 1).read_to_string(&mut text).ok()?;
+    let text = crate::files::read_text(path, SIDECAR_MAX).ok()?;
     read_sidecar_text(&text)
 }
 
 /// A sidecar's text read, if it is one.
 fn read_sidecar_text(text: &str) -> Option<Sidecar> {
-    if text.len() as u64 > SIDECAR_MAX {
+    if text.len() > SIDECAR_MAX {
         return None;
     }
     let mut sidecar: Sidecar = toml::from_str(text).ok()?;

@@ -614,7 +614,7 @@ fn shortened(ui: &egui::Ui, name: &str, width: f32) -> String {
 /// bytes, or why it can't be: not a picture, damaged, or bigger than
 /// [`PICTURE_MOST`] pixels a side.
 pub(super) fn read_picture(path: &std::path::Path) -> Result<image::RgbaImage, String> {
-    let bytes = read_limited(path, 64 << 20)?;
+    let bytes = crate::files::read_bytes(path, 64 << 20)?;
     read_picture_bytes(&bytes)
 }
 
@@ -633,20 +633,6 @@ pub(super) fn read_picture_bytes(bytes: &[u8]) -> Result<image::RgbaImage, Strin
     image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
         .map(|p| p.to_rgba8())
         .map_err(|e| format!("it's damaged ({e})"))
-}
-
-/// A file's bytes, refusing one longer than `most`.
-fn read_limited(path: &std::path::Path, most: u64) -> Result<Vec<u8>, String> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(most + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > most {
-        return Err(format!("it's bigger than {} MB", most >> 20));
-    }
-    Ok(bytes)
 }
 
 #[cfg(test)]

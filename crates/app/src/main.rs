@@ -7,6 +7,7 @@
 
 mod branding;
 mod editor;
+mod files;
 mod gamepad;
 mod launcher;
 mod level_file;
