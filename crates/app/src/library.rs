@@ -640,6 +640,77 @@ impl Library {
         self.rescan();
         Ok(to)
     }
+
+    /// Moves the file or folder at `path` into the folder `into` (empty
+    /// for the top), its sidecar with it. Its new place, or why it can't
+    /// move: already there, a folder into itself, or a name taken.
+    pub(crate) fn move_into(&mut self, path: &str, into: &str) -> Result<String, String> {
+        let entry = self.at(path).ok_or("it's not there any more")?.clone();
+        if entry.folder() == into {
+            return Ok(path.to_string());
+        }
+        if !into.is_empty() && self.at(into).is_none_or(|e| e.kind != Kind::Folder) {
+            return Err("that isn't a folder".to_string());
+        }
+        if entry.kind == Kind::Folder && (into == path || into.starts_with(&format!("{path}/"))) {
+            return Err("a folder can't go inside itself".to_string());
+        }
+        let to = if into.is_empty() {
+            entry.name().to_string()
+        } else {
+            format!("{into}/{}", entry.name())
+        };
+        if self.at(&to).is_some() || self.root.join(&to).exists() {
+            return Err(format!("{} is there already", entry.name()));
+        }
+        std::fs::rename(self.full_path(&entry), self.root.join(&to)).map_err(|e| e.to_string())?;
+        if entry.kind.has_id() {
+            let _ = std::fs::rename(
+                self.root.join(format!("{path}.{SIDECAR}")),
+                self.root.join(format!("{to}.{SIDECAR}")),
+            );
+        }
+        self.rescan();
+        Ok(to)
+    }
+
+    /// Makes a new folder inside `into` (empty for the top), named "New
+    /// folder", or "New folder 2" and on if that's taken. Its place.
+    pub(crate) fn new_folder(&mut self, into: &str) -> Result<String, String> {
+        let place = |n: usize| {
+            let name = if n == 1 {
+                "New folder".to_string()
+            } else {
+                format!("New folder {n}")
+            };
+            if into.is_empty() {
+                name
+            } else {
+                format!("{into}/{name}")
+            }
+        };
+        let path = (1..10_000)
+            .map(place)
+            .find(|p| !self.root.join(p).exists())
+            .ok_or("too many new folders")?;
+        std::fs::create_dir(self.root.join(&path)).map_err(|e| e.to_string())?;
+        self.rescan();
+        Ok(path)
+    }
+
+    /// Moves the file or folder at `path` to the system's Recycle Bin,
+    /// its sidecar with it, so it can be brought back from there.
+    pub(crate) fn delete(&mut self, path: &str) -> Result<(), String> {
+        let entry = self.at(path).ok_or("it's not there any more")?.clone();
+        let mut items = vec![self.full_path(&entry)];
+        let sidecar = self.root.join(format!("{path}.{SIDECAR}"));
+        if entry.kind.has_id() && sidecar.exists() {
+            items.push(sidecar);
+        }
+        trash::delete_all(&items).map_err(|e| format!("it couldn't go to the Recycle Bin: {e}"))?;
+        self.rescan();
+        Ok(())
+    }
 }
 
 /// Whether `name` works as a file's name on every system.

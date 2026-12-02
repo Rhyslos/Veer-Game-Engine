@@ -355,3 +355,92 @@ fn a_sidecar_changed_outside_is_read_again() {
     library.rescan();
     assert_eq!(library.pieces_of(&id).len(), 1);
 }
+
+#[test]
+fn a_file_moved_into_a_folder_takes_its_sidecar_and_keeps_its_id() {
+    let folder = Folder::new("move-into");
+    folder.write("hero.png", b"hero");
+    std::fs::create_dir_all(folder.0.join("art")).unwrap();
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "hero.png");
+    assert_eq!(
+        library.move_into("hero.png", "art").unwrap(),
+        "art/hero.png"
+    );
+    assert!(folder.0.join("art/hero.png.vmeta").exists());
+    assert!(!folder.0.join("hero.png.vmeta").exists());
+    assert_eq!(id_at(&library, "art/hero.png"), id);
+    // And back to the top.
+    assert_eq!(library.move_into("art/hero.png", "").unwrap(), "hero.png");
+    assert_eq!(id_at(&library, "hero.png"), id);
+}
+
+#[test]
+fn moving_is_refused_into_itself_onto_a_name_taken_or_into_a_file() {
+    let folder = Folder::new("move-refused");
+    std::fs::create_dir_all(folder.0.join("a/b")).unwrap();
+    folder.write("hero.png", b"hero");
+    folder.write("a/hero.png", b"other hero");
+    let mut library = Library::open(&folder.0);
+    assert!(
+        library
+            .move_into("a", "a/b")
+            .unwrap_err()
+            .contains("inside itself")
+    );
+    assert!(
+        library
+            .move_into("a", "a")
+            .unwrap_err()
+            .contains("inside itself")
+    );
+    assert!(
+        library
+            .move_into("hero.png", "a")
+            .unwrap_err()
+            .contains("there already")
+    );
+    assert!(
+        library
+            .move_into("a/hero.png", "hero.png")
+            .unwrap_err()
+            .contains("isn't a folder")
+    );
+    assert!(library.move_into("missing.png", "a").is_err());
+    // Moving where it already is changes nothing.
+    assert_eq!(library.move_into("a/hero.png", "a").unwrap(), "a/hero.png");
+}
+
+#[test]
+fn new_folders_take_the_next_free_name() {
+    let folder = Folder::new("new-folder");
+    let mut library = Library::open(&folder.0);
+    assert_eq!(library.new_folder("").unwrap(), "New folder");
+    assert_eq!(library.new_folder("").unwrap(), "New folder 2");
+    assert_eq!(
+        library.new_folder("New folder").unwrap(),
+        "New folder/New folder"
+    );
+    assert!(
+        library
+            .at("New folder 2")
+            .is_some_and(|e| e.kind == Kind::Folder)
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_deleted_file_leaves_the_folder_with_its_sidecar() {
+    let folder = Folder::new("delete");
+    folder.write("old.png", b"old");
+    let mut library = Library::open(&folder.0);
+    if library.delete("old.png").is_err() {
+        // A machine with no Recycle Bin for its temporary folder: nothing
+        // to check here.
+        return;
+    }
+    assert!(!folder.0.join("old.png").exists());
+    assert!(!folder.0.join("old.png.vmeta").exists());
+    assert!(library.at("old.png").is_none());
+    assert!(library.delete("old.png").is_err(), "gone already");
+}

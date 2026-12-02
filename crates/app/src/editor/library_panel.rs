@@ -26,13 +26,16 @@ pub(super) const PICTURE_MOST: u32 = 8192;
 /// A thumbnail's side, in pixels.
 const THUMBNAIL: u32 = 96;
 
-/// A picture tile being dragged towards the view.
+/// A Library tile being dragged: towards the view to place it (a picture
+/// or a tile map), or onto a folder to move it there (anything).
 #[derive(Debug, Clone)]
 pub(super) struct Dragged {
-    pub(super) id: AssetId,
+    /// Its ID, if it has one (a folder doesn't).
+    pub(super) id: Option<AssetId>,
     pub(super) name: String,
-    /// What's dragged: a picture or a tile map.
     pub(super) kind: Kind,
+    /// Its place in the Library.
+    pub(super) path: String,
 }
 
 /// What the Library remembers between frames.
@@ -164,6 +167,8 @@ impl Editor {
             egui::Stroke::new(size::LINE, colour::LINE),
         );
         let mut open_folder: Option<String> = None;
+        let mut folder_drop: Option<(String, String)> = None;
+        let mut folder_new = false;
         let root_name = library.root().file_name().map_or_else(
             || library.root().display().to_string(),
             |n| n.to_string_lossy().into_owned(),
@@ -192,9 +197,34 @@ impl Editor {
                 );
                 for (path, name, depth) in rows {
                     let front = path == self.library_panel.folder;
-                    if folder_row(ui, &name, depth, front).clicked() {
-                        open_folder = Some(path);
+                    let row = folder_row(ui, &name, depth, front);
+                    if row.clicked() {
+                        open_folder = Some(path.clone());
                     }
+                    // A folder row takes what's dragged onto it too.
+                    if let Some(dragged) = egui::DragAndDrop::payload::<Dragged>(ui.ctx())
+                        && dragged.path != path
+                        && row.contains_pointer()
+                    {
+                        ui.painter().rect_stroke(
+                            row.rect.shrink(1.0),
+                            3.0,
+                            egui::Stroke::new(1.0, colour::ACCENT),
+                            egui::StrokeKind::Inside,
+                        );
+                        if ui.input(|i| i.pointer.any_released()) {
+                            egui::DragAndDrop::clear_payload(ui.ctx());
+                            folder_drop = Some((dragged.path.clone(), path.clone()));
+                        }
+                    }
+                    row.context_menu(|ui| {
+                        ui.set_width(size::FILE_MENU_W);
+                        if widgets::menu_row(ui, "New folder", "").clicked() {
+                            open_folder = Some(path.clone());
+                            folder_new = true;
+                            ui.close();
+                        }
+                    });
                 }
             });
         let inside: Vec<Entry> = library
@@ -238,6 +268,10 @@ impl Editor {
         let mut opened: Option<Entry> = None;
         let mut make_clips: Option<String> = None;
         let mut renamed: Option<(String, String)> = None;
+        let mut deleted: Option<String> = None;
+        let mut moved: Option<(String, String)> = None;
+        let mut new_folder = false;
+        let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
             .id_salt("library tiles")
             .auto_shrink([false, false])
@@ -256,13 +290,52 @@ impl Editor {
                             TileOutcome::Renamed(name) => {
                                 renamed = Some((entry.path.clone(), name))
                             }
+                            TileOutcome::Delete => deleted = Some(entry.path.clone()),
+                            TileOutcome::MoveHere(what) => moved = Some((what, entry.path.clone())),
                             TileOutcome::Nothing => {}
                         }
                     }
                 });
             });
+        // The room round the tiles: a right-click makes a folder. Made
+        // under the tiles, so a tile's own menu wins over it.
+        room.context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "New folder", "").clicked() {
+                new_folder = true;
+                ui.close();
+            }
+        });
         if let Some(path) = open_folder {
             self.library_panel.folder = path;
+        }
+        let moved = moved.or(folder_drop);
+        let new_folder = new_folder || folder_new;
+        // Delete takes the picked file away while the Library is under the
+        // pointer and nothing is typed into.
+        if deleted.is_none()
+            && ui.rect_contains_pointer(area)
+            && !ui.ctx().text_edit_focused()
+            && ui.input(|i| i.key_pressed(egui::Key::Delete) && i.modifiers.is_none())
+        {
+            deleted = self.library_panel.picked.clone();
+        }
+        if new_folder && let Some(library) = &mut self.library {
+            self.message = Some(match library.new_folder(&self.library_panel.folder) {
+                Ok(path) => {
+                    let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+                    self.library_panel.renaming = Some((path.clone(), name.clone(), true));
+                    self.library_panel.picked = Some(path);
+                    format!("Made {name}")
+                }
+                Err(why) => format!("Couldn't make a folder: {why}"),
+            });
+        }
+        if let Some(path) = deleted {
+            self.delete_file(&path);
+        }
+        if let Some((what, into)) = moved {
+            self.move_file(&what, &into);
         }
         if let Some(path) = make_clips {
             self.make_clips(&path);
@@ -419,18 +492,33 @@ impl Editor {
         if response.double_clicked() {
             outcome = TileOutcome::Open;
         }
-        if matches!(entry.kind, Kind::Picture | Kind::TileMap)
-            && response.drag_started_by(egui::PointerButton::Primary)
-            && let Some(id) = &entry.id
-        {
+        if response.drag_started_by(egui::PointerButton::Primary) {
             egui::DragAndDrop::set_payload(
                 ui.ctx(),
                 Dragged {
-                    id: id.clone(),
+                    id: entry.id.clone(),
                     name: entry.stem().to_string(),
                     kind: entry.kind,
+                    path: entry.path.clone(),
                 },
             );
+        }
+        // A folder takes what's dragged onto it.
+        if entry.kind == Kind::Folder
+            && let Some(dragged) = egui::DragAndDrop::payload::<Dragged>(ui.ctx())
+            && dragged.path != entry.path
+            && response.contains_pointer()
+        {
+            ui.painter().rect_stroke(
+                rect,
+                egui::CornerRadius::same(size::radius::CARD),
+                egui::Stroke::new(2.0, colour::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+            if ui.input(|i| i.pointer.any_released()) {
+                egui::DragAndDrop::clear_payload(ui.ctx());
+                outcome = TileOutcome::MoveHere(dragged.path.clone());
+            }
         }
         response.on_hover_text(&entry.path).context_menu(|ui| {
             ui.set_width(size::FILE_MENU_W);
@@ -456,6 +544,10 @@ impl Editor {
             if widgets::menu_row(ui, "Rename", "").clicked() {
                 self.library_panel.renaming =
                     Some((entry.path.clone(), entry.name().to_string(), true));
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Delete", "Delete").clicked() {
+                outcome = TileOutcome::Delete;
                 ui.close();
             }
         });
@@ -552,9 +644,58 @@ impl Editor {
         Some(shown)
     }
 
+    /// Moves the file or folder at `path` to the Recycle Bin, saying so.
+    /// An open level stays open, and is written again when saved.
+    fn delete_file(&mut self, path: &str) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let name = path.rsplit('/').next().unwrap_or(path).to_string();
+        self.message = Some(match library.delete(path) {
+            Ok(()) => {
+                if self.library_panel.picked.as_deref() == Some(path) {
+                    self.library_panel.picked = None;
+                }
+                format!("Moved {name} to the Recycle Bin")
+            }
+            Err(why) => format!("Couldn't delete {name}: {why}"),
+        });
+    }
+
+    /// Moves the file or folder at `what` into the folder `into`, saying
+    /// so. The open level follows if it was what moved, or inside it.
+    fn move_file(&mut self, what: &str, into: &str) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let from_full = library.root().join(what);
+        let name = what.rsplit('/').next().unwrap_or(what).to_string();
+        self.message = Some(match library.move_into(what, into) {
+            Ok(to) => {
+                let to_full = library.root().join(&to);
+                if let Some(path) = &self.path
+                    && let Ok(rest) = path.strip_prefix(&from_full)
+                {
+                    self.path = Some(to_full.join(rest));
+                }
+                self.library_panel.picked = Some(to);
+                let place = if into.is_empty() {
+                    "the top folder"
+                } else {
+                    into
+                };
+                format!("Moved {name} into {place}")
+            }
+            Err(why) => format!("Couldn't move {name}: {why}"),
+        });
+    }
+
     /// Places the picture `dragged` was dragged from at `place` in the
     /// world, as a new entity named after it, picked: one undo step.
     pub(super) fn place_picture(&mut self, dragged: &Dragged, place: [f32; 2]) {
+        let Some(key) = &dragged.id else {
+            return;
+        };
         let name = selection::next_free_name(&self.world, &dragged.name);
         let name = if self.world.iter().any(|(_, e)| e.name == dragged.name) {
             name
@@ -563,7 +704,7 @@ impl Editor {
         };
         let id = self.world.spawn(&name, Transform::at(place));
         if let Some(entity) = self.world.get_mut(id) {
-            entity.look = Some(Look::new(dragged.id.as_str()));
+            entity.look = Some(Look::new(key.as_str()));
         }
         let step = format!("Add {name}");
         self.commit(&step);
@@ -591,6 +732,10 @@ enum TileOutcome {
     Open,
     MakeClips,
     Renamed(String),
+    /// Moved to the Recycle Bin.
+    Delete,
+    /// The file or folder at this place was dropped onto this folder.
+    MoveHere(String),
 }
 
 /// A row of the folder column, `depth` folders in, lit while `front`.
