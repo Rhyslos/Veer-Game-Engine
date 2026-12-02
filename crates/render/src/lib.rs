@@ -46,7 +46,9 @@ pub struct Sprite {
     /// for something that must be in front of what stands beside it, such
     /// as a hat on a head.
     pub depth: f32,
-    /// Mirrored left to right.
+    /// Turned about its feet, in radians, anticlockwise.
+    pub rotation: f32,
+    /// Mirrored left to right (before it's turned).
     pub flip_x: bool,
     /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
     pub tint: [f32; 4],
@@ -61,6 +63,7 @@ impl Sprite {
             scale: 1.0,
             layer: 0,
             depth: 0.0,
+            rotation: 0.0,
             flip_x: false,
             tint: [1.0; 4],
         }
@@ -81,8 +84,9 @@ impl Sprite {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct Instance {
-    corner: [f32; 2],
+    feet: [f32; 2],
     size: [f32; 2],
+    turn: [f32; 2],
     part: [f32; 4],
     tint: [f32; 4],
 }
@@ -92,7 +96,7 @@ impl Instance {
         array_stride: std::mem::size_of::<Instance>() as wgpu::BufferAddress,
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &wgpu::vertex_attr_array![
-            0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4
+            0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4
         ],
     };
 }
@@ -432,8 +436,13 @@ impl Renderer {
             [0.0, 0.0, 1.0, 1.0]
         };
         Instance {
-            corner: [sprite.position[0] - width / 2.0, sprite.position[1]],
+            feet: sprite.position,
             size: [width, height],
+            turn: if sprite.rotation.is_finite() {
+                [sprite.rotation.cos(), sprite.rotation.sin()]
+            } else {
+                [1.0, 0.0]
+            },
             part,
             tint: sprite.tint,
         }

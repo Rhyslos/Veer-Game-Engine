@@ -1,0 +1,257 @@
+//! The game's entities: things in the world, each with a place, a turn, a
+//! size and a facing, and perhaps a parent. A child's place is kept
+//! relative to its parent, so it moves, turns, grows and flips with it: a
+//! hat on a head, a sword in a hand.
+
+/// An entity, by its number. A number is never handed out again while
+/// something might still hold it: one for a removed entity finds nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EntityId {
+    index: u32,
+    generation: u32,
+}
+
+/// Where something is, how it's turned, how big and which way it faces:
+/// relative to its parent for a child, to the world otherwise.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transform {
+    /// Its place, in units, y up.
+    pub position: [f32; 2],
+    /// Its turn, in radians, anticlockwise.
+    pub rotation: f32,
+    /// Its size: 1 as made.
+    pub scale: f32,
+    /// Mirrored left to right.
+    pub flip_x: bool,
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self::at([0.0, 0.0])
+    }
+}
+
+impl Transform {
+    /// At `position`, unturned, as made, facing right.
+    pub fn at(position: [f32; 2]) -> Self {
+        Self {
+            position,
+            rotation: 0.0,
+            scale: 1.0,
+            flip_x: false,
+        }
+    }
+
+    /// `child`, given relative to this, as the world sees it: mirrored if
+    /// this is, then grown, turned and moved with it.
+    pub fn then(&self, child: &Transform) -> Transform {
+        let (x, rotation) = if self.flip_x {
+            (-child.position[0], -child.rotation)
+        } else {
+            (child.position[0], child.rotation)
+        };
+        let (x, y) = (x * self.scale, child.position[1] * self.scale);
+        let (sin, cos) = self.rotation.sin_cos();
+        Transform {
+            position: [
+                self.position[0] + x * cos - y * sin,
+                self.position[1] + x * sin + y * cos,
+            ],
+            rotation: self.rotation + rotation,
+            scale: self.scale * child.scale,
+            flip_x: self.flip_x != child.flip_x,
+        }
+    }
+}
+
+/// One entity.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entity {
+    /// Its name, as people see it.
+    pub name: String,
+    /// Where it is, relative to its parent if it has one.
+    pub local: Transform,
+    parent: Option<EntityId>,
+    children: Vec<EntityId>,
+}
+
+impl Entity {
+    /// Its parent, if it has one.
+    pub fn parent(&self) -> Option<EntityId> {
+        self.parent
+    }
+
+    /// Its children, in the order they were given it.
+    pub fn children(&self) -> &[EntityId] {
+        &self.children
+    }
+}
+
+/// Why a parent can't be set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParentError {
+    /// One of the two isn't in the world.
+    Missing,
+    /// The parent is the child, or one of its children's children: it
+    /// would be its own grandparent.
+    Loop,
+}
+
+/// Every entity in the game.
+#[derive(Debug, Clone, Default)]
+pub struct World {
+    slots: Vec<Slot>,
+    /// Slots emptied, to reuse.
+    free: Vec<u32>,
+}
+
+#[derive(Debug, Clone)]
+struct Slot {
+    generation: u32,
+    entity: Option<Entity>,
+}
+
+impl World {
+    /// Adds an entity named `name` at `local` with no parent.
+    pub fn spawn(&mut self, name: &str, local: Transform) -> EntityId {
+        let entity = Entity {
+            name: name.to_string(),
+            local,
+            parent: None,
+            children: Vec::new(),
+        };
+        if let Some(index) = self.free.pop() {
+            let slot = &mut self.slots[index as usize];
+            slot.entity = Some(entity);
+            return EntityId {
+                index,
+                generation: slot.generation,
+            };
+        }
+        let index = u32::try_from(self.slots.len()).unwrap_or(u32::MAX);
+        self.slots.push(Slot {
+            generation: 0,
+            entity: Some(entity),
+        });
+        EntityId {
+            index,
+            generation: 0,
+        }
+    }
+
+    /// Adds an entity as `parent`'s child, at `local` relative to it; with
+    /// no parent if `parent` isn't in the world.
+    pub fn spawn_child(&mut self, parent: EntityId, name: &str, local: Transform) -> EntityId {
+        let child = self.spawn(name, local);
+        // Only fails if the parent is missing: the child is then left alone.
+        let _ = self.set_parent(child, Some(parent));
+        child
+    }
+
+    /// The entity `id`, if it's in the world.
+    pub fn get(&self, id: EntityId) -> Option<&Entity> {
+        let slot = self.slots.get(id.index as usize)?;
+        (slot.generation == id.generation).then_some(slot.entity.as_ref()?)
+    }
+
+    /// The entity `id` to change, if it's in the world.
+    pub fn get_mut(&mut self, id: EntityId) -> Option<&mut Entity> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation != id.generation {
+            return None;
+        }
+        slot.entity.as_mut()
+    }
+
+    /// How many entities there are.
+    pub fn len(&self) -> usize {
+        self.slots.len() - self.free.len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Every entity, with its number.
+    pub fn iter(&self) -> impl Iterator<Item = (EntityId, &Entity)> {
+        self.slots.iter().enumerate().filter_map(|(index, slot)| {
+            let entity = slot.entity.as_ref()?;
+            Some((
+                EntityId {
+                    index: index as u32,
+                    generation: slot.generation,
+                },
+                entity,
+            ))
+        })
+    }
+
+    /// Gives `child` a new parent, or none. It keeps its local transform,
+    /// so it jumps to the same place relative to the new parent.
+    pub fn set_parent(
+        &mut self,
+        child: EntityId,
+        parent: Option<EntityId>,
+    ) -> Result<(), ParentError> {
+        if self.get(child).is_none() {
+            return Err(ParentError::Missing);
+        }
+        if let Some(parent) = parent {
+            if self.get(parent).is_none() {
+                return Err(ParentError::Missing);
+            }
+            let mut up = Some(parent);
+            while let Some(at) = up {
+                if at == child {
+                    return Err(ParentError::Loop);
+                }
+                up = self.get(at).and_then(Entity::parent);
+            }
+        }
+        let old = self.get(child).and_then(Entity::parent);
+        if let Some(old) = old.and_then(|old| self.get_mut(old)) {
+            old.children.retain(|c| *c != child);
+        }
+        if let Some(new) = parent.and_then(|p| self.get_mut(p)) {
+            new.children.push(child);
+        }
+        if let Some(entity) = self.get_mut(child) {
+            entity.parent = parent;
+        }
+        Ok(())
+    }
+
+    /// Removes `id` and all its children, and their children. Their
+    /// numbers then find nothing.
+    pub fn despawn(&mut self, id: EntityId) {
+        let _ = self.set_parent(id, None);
+        let mut going = vec![id];
+        while let Some(at) = going.pop() {
+            let Some(slot) = self.slots.get_mut(at.index as usize) else {
+                continue;
+            };
+            if slot.generation != at.generation {
+                continue;
+            }
+            if let Some(entity) = slot.entity.take() {
+                going.extend(entity.children);
+                slot.generation = slot.generation.wrapping_add(1);
+                self.free.push(at.index);
+            }
+        }
+    }
+
+    /// Where `id` is as the world sees it: its local transform, carried
+    /// through each of its parents in turn.
+    pub fn world_transform(&self, id: EntityId) -> Option<Transform> {
+        let entity = self.get(id)?;
+        let mut transform = entity.local;
+        let mut up = entity.parent;
+        while let Some(parent) = up.and_then(|p| self.get(p)) {
+            transform = parent.local.then(&transform);
+            up = parent.parent;
+        }
+        Some(transform)
+    }
+}
