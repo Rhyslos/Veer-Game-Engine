@@ -169,3 +169,20 @@ fn a_look_s_piece_is_saved_and_read_back_and_left_out_when_whole() {
         .collect();
     assert_eq!(looks, vec![Some("knight 3".to_string()), None]);
 }
+
+#[test]
+fn a_tile_map_is_saved_and_read_back() {
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::default());
+    let mut map = crate::tiles::TileMap::new("0123456789abcdef", [16, 16]);
+    map.set((0, 0), Some("grass 1"));
+    map.set((-1, 2), Some("stone 2"));
+    world.get_mut(id).unwrap().tiles = Some(map.clone());
+    let text = write(&world);
+    assert!(text.contains("cells"), "{text}");
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(entity.tiles.as_ref(), Some(&map));
+    let damaged = text.replace("cells = [[", "cells = [[9, 9, 7], [");
+    assert!(read(&damaged).unwrap_err().to_string().contains("tile map"));
+}

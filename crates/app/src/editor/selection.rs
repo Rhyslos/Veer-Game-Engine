@@ -190,6 +190,21 @@ fn into_parent(world: &World, id: EntityId, by: [f32; 2]) -> [f32; 2] {
     if seen.flip_x { [-x, y] } else { [x, y] }
 }
 
+/// `world`, a point in the world, as something standing as `seen` sees
+/// it: moved, turned, shrunk and mirrored back.
+pub(crate) fn into_local(seen: &game::world::Transform, world: [f32; 2]) -> [f32; 2] {
+    let (sin, cos) = (-seen.rotation).sin_cos();
+    let scale = if seen.scale.abs() > f32::EPSILON {
+        seen.scale
+    } else {
+        1.0
+    };
+    let (dx, dy) = (world[0] - seen.position[0], world[1] - seen.position[1]);
+    let x = (dx * cos - dy * sin) / scale;
+    let y = (dx * sin + dy * cos) / scale;
+    if seen.flip_x { [-x, y] } else { [x, y] }
+}
+
 /// Where each of `ids` started a move: its own place, relative to its
 /// parent.
 pub(crate) fn starts(world: &World, ids: &[EntityId]) -> Vec<(EntityId, [f32; 2])> {

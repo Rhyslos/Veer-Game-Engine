@@ -102,8 +102,8 @@ fn the_player_stands_where_its_level_put_it_and_saves_where_it_went() {
 #[test]
 fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
     let world = test_level();
-    let picture = |look: &Look| (look.picture == SLIME).then(|| (render_picture(), None));
-    let shown = sprites(&world, None, 0.0, picture);
+    let picture = |name: &str, _: Option<&str>| (name == SLIME).then(|| (render_picture(), None));
+    let shown = sprites(&world, None, 0.0, 16.0, picture);
     assert_eq!(shown.len(), world.len());
     let player_id = find_player(&world).unwrap();
     assert!(shown.iter().any(|(id, _)| *id == player_id));
@@ -125,7 +125,7 @@ fn the_player_is_drawn_as_high_as_it_jumped_with_its_rider() {
         height: 1.0,
         ..Player::default()
     };
-    let sprites: Vec<Sprite> = sprites(&world, Some((id, &player)), 0.0, |_| {
+    let sprites: Vec<Sprite> = sprites(&world, Some((id, &player)), 0.0, 16.0, |_, _| {
         Some((render_picture(), None))
     })
     .into_iter()
@@ -141,5 +141,28 @@ fn render_picture() -> PictureId {
 }
 
 fn sprites_of_unknown(world: &World) -> Vec<(EntityId, Sprite)> {
-    sprites(world, None, 0.0, |_| None)
+    sprites(world, None, 0.0, 16.0, |_, _| None)
+}
+
+#[test]
+fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::at([10.0, 5.0]));
+    let mut map = game::tiles::TileMap::new("tiles", [16, 16]);
+    map.set((0, 0), Some("grass"));
+    map.set((-2, 1), Some("stone"));
+    map.set((3, 3), Some("lost"));
+    world.get_mut(id).unwrap().tiles = Some(map);
+    let shown = sprites(&world, None, 0.0, 16.0, |name, piece| {
+        (name == "tiles" && piece != Some("lost")).then(|| (render_picture(), Some([0, 0, 16, 16])))
+    });
+    assert_eq!(shown.len(), 2, "a tile whose piece isn't known isn't drawn");
+    assert!(
+        shown
+            .iter()
+            .all(|(owner, s)| *owner == id && s.layer == TILE_LAYER)
+    );
+    let places: Vec<[f32; 2]> = shown.iter().map(|(_, s)| s.position).collect();
+    assert!(places.contains(&[10.5, 5.0]));
+    assert!(places.contains(&[8.5, 6.0]));
 }

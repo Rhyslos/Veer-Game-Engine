@@ -105,6 +105,8 @@ pub struct Entity {
     pub local: Transform,
     /// What it looks like, if it's seen.
     pub look: Option<Look>,
+    /// Its tile map, if it has one: a grid of tiles from its place.
+    pub tiles: Option<crate::tiles::TileMap>,
     parent: Option<EntityId>,
     children: Vec<EntityId>,
 }
@@ -154,6 +156,7 @@ impl World {
             name: name.to_string(),
             local,
             look: None,
+            tiles: None,
             parent: None,
             children: Vec::new(),
         };

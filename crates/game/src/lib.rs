@@ -1,6 +1,6 @@
 //! The running game: the clock that drives it, its input as named
-//! actions, its entities, levels saved as text, undo and redo, and
-//! sprites' clips.
+//! actions, its entities, levels saved as text, undo and redo,
+//! sprites' clips, and tile maps.
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
 
@@ -9,6 +9,7 @@ mod clock;
 pub mod history;
 pub mod input;
 pub mod level;
+pub mod tiles;
 pub mod world;
 
 pub use clock::{Clock, MOST_TICKS_A_FRAME, TICKS_PER_SECOND};

@@ -69,6 +69,20 @@ struct Saved {
     flip_x: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<SavedLook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tiles: Option<SavedTiles>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedTiles {
+    picture: String,
+    cell: [u32; 2],
+    #[serde(default)]
+    names: Vec<String>,
+    /// Each painted cell: across, up, and its tile's place in `names`.
+    #[serde(default)]
+    cells: Vec<[i32; 3]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -150,6 +164,15 @@ pub fn write(world: &World) -> String {
                 tint: look.tint.map(written),
                 piece: look.piece.clone(),
             }),
+            tiles: entity.tiles.as_ref().map(|map| {
+                let (names, cells) = map.packed();
+                SavedTiles {
+                    picture: map.picture.clone(),
+                    cell: map.cell,
+                    names,
+                    cells,
+                }
+            }),
         })
         .collect();
     toml::to_string(&File {
@@ -202,6 +225,16 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                 tint,
                 piece: look.piece.clone(),
             });
+        }
+        if let (Some(tiles), Some(entity)) = (&saved.tiles, world.get_mut(id)) {
+            let map = crate::tiles::TileMap::unpacked(
+                &tiles.picture,
+                tiles.cell,
+                tiles.names.clone(),
+                &tiles.cells,
+            )
+            .map_err(|why| LevelError(format!("entity {n}'s tile map: {why}")))?;
+            entity.tiles = Some(map);
         }
         ids.push(id);
     }
