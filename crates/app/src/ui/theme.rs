@@ -101,6 +101,8 @@ pub(crate) mod colour {
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.
     pub(crate) const SELECT_ROW: Color32 = mix(ACCENT, PANEL, 0.22);
+    /// The outline of what a click in the view would pick.
+    pub(crate) const HOVER_OUTLINE: Color32 = mix(ACCENT, VIEWPORT, 0.5);
     /// The accent mixed over the ribbon: a ribbon button that's on.
     pub(crate) const ACTIVE_BUTTON: Color32 = mix(ACCENT, RIBBON, 0.22);
     /// "Up to date", as words.
