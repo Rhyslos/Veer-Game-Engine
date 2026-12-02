@@ -6,6 +6,7 @@
 //! keys, mouse and gamepad are handed to it.
 
 use super::selection::{self, Quad};
+use super::transform_tools::Tool;
 use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::scene;
 use crate::ui::theme::{colour, size, text};
@@ -129,9 +130,11 @@ impl Editor {
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.outlines(ui, &view, &shapes);
+        self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
         self.scaling_switch(ui, area);
         self.game_clock(ui, area);
+        self.tool_bar(ui, area);
     }
 
     /// The camera the game is drawn through: on whole pixels when
@@ -261,25 +264,44 @@ impl Editor {
                 .contains(origin)
                 .then(|| selection::pick(shapes, from))
                 .flatten();
-            self.dragging = Some(match hit {
-                Some(id) => {
+            // A tool's handle first; then, unless only picking, what's
+            // under the pointer moves; otherwise a box.
+            let on_handle = self.start_on_handle(view, shapes, origin);
+            self.dragging = Some(match (on_handle, hit) {
+                (Some(drag), _) => drag,
+                (None, Some(id)) if self.tool != Tool::Select => {
                     if !self.selection.has(id) {
                         self.selection.click(Some(id), ctrl);
                     }
                     Drag::Moving {
                         from,
                         starts: selection::starts(&self.world, self.selection.ids()),
+                        axis: None,
                     }
                 }
-                None => Drag::Boxing { from, ctrl },
+                _ => Drag::Boxing { from, ctrl },
             });
         }
+        if response.dragged_by(egui::PointerButton::Primary)
+            && let Some(now) = pointer
+        {
+            self.turn_or_size(now, ctrl);
+            if matches!(
+                self.dragging,
+                Some(Drag::Turning { .. } | Drag::Sizing { .. })
+            ) {
+                self.follow_player();
+            }
+        }
         match (&self.dragging, pointer) {
-            (Some(Drag::Moving { from, starts }), Some(now))
+            (Some(Drag::Moving { from, starts, axis }), Some(now))
                 if response.dragged_by(egui::PointerButton::Primary) =>
             {
                 let to = view.world_at(now);
-                let by = [to[0] - from[0], to[1] - from[1]];
+                let mut by = [to[0] - from[0], to[1] - from[1]];
+                if let Some(axis) = axis {
+                    by[1 - axis] = 0.0;
+                }
                 let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
                     .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
                 selection::move_from(&mut self.world, starts, by, pixel);
@@ -298,6 +320,30 @@ impl Editor {
                     });
                     if changed {
                         let name = selection::step_name(&self.world, "Move", &moved);
+                        self.commit(&name);
+                    }
+                }
+                Some(Drag::Turning { starts, .. }) => {
+                    let ids: Vec<EntityId> = starts.iter().map(|s| s.id).collect();
+                    let changed = starts.iter().any(|s| {
+                        self.world
+                            .get(s.id)
+                            .is_some_and(|e| e.local.rotation != s.rotation)
+                    });
+                    if changed {
+                        let name = selection::step_name(&self.world, "Turn", &ids);
+                        self.commit(&name);
+                    }
+                }
+                Some(Drag::Sizing { starts, .. }) => {
+                    let ids: Vec<EntityId> = starts.iter().map(|s| s.id).collect();
+                    let changed = starts.iter().any(|s| {
+                        self.world
+                            .get(s.id)
+                            .is_some_and(|e| e.local.scale != s.scale)
+                    });
+                    if changed {
+                        let name = selection::step_name(&self.world, "Resize", &ids);
                         self.commit(&name);
                     }
                 }

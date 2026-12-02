@@ -19,6 +19,7 @@ mod review;
 mod selection;
 mod tile_files;
 mod tile_paint;
+mod transform_tools;
 mod unsaved;
 
 pub(crate) use unsaved::Leaving;
@@ -107,6 +108,8 @@ pub(crate) struct Editor {
     selection: selection::Selection,
     /// What a click in the view would pick, while the mouse rests on it.
     hovered: Option<EntityId>,
+    /// The tool in hand for what's picked.
+    tool: transform_tools::Tool,
     /// Every sprite's outline in the world as last drawn, for framing.
     shapes: Vec<(EntityId, selection::Quad)>,
     /// A drag with the left button in the view, while one is going on.
@@ -146,11 +149,30 @@ pub(crate) struct Editor {
 
 /// A drag with the left button in the view.
 enum Drag {
-    /// Moving what's picked: where in the world the drag started, and
-    /// where each moved entity started.
+    /// Moving what's picked: where in the world the drag started, where
+    /// each moved entity started, and the axis it's kept to, if any (0
+    /// across, 1 up).
     Moving {
         from: [f32; 2],
         starts: Vec<(EntityId, [f32; 2])>,
+        axis: Option<usize>,
+    },
+    /// Turning what's picked round `centre` (window points; `pivot` in
+    /// the world), from where the drag started, with each turned entity
+    /// as it was then.
+    Turning {
+        centre: egui::Pos2,
+        pivot: [f32; 2],
+        from: egui::Pos2,
+        starts: Vec<transform_tools::Start>,
+    },
+    /// Sizing what's picked from `centre` (`pivot` in the world), with
+    /// each one as it was then.
+    Sizing {
+        centre: egui::Pos2,
+        pivot: [f32; 2],
+        from: egui::Pos2,
+        starts: Vec<transform_tools::Start>,
     },
     /// Drawing a box that picks what's wholly inside it, from a corner in
     /// the world; adding to what's picked if Ctrl was held.
@@ -202,6 +224,7 @@ impl Editor {
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
+            tool: transform_tools::Tool::default(),
             shapes: Vec::new(),
             dragging: None,
             level: level_panel::LevelPanel::default(),
@@ -524,7 +547,7 @@ impl Editor {
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
         let typing = ui.ctx().text_edit_focused() || self.front_clips;
-        let painted = !typing && ui.input(|input| self.paint_keys(input));
+        let painted = !typing && ui.input(|input| self.paint_keys(input) || self.tool_keys(input));
         let mut command = ui.input_mut(|input| keys(input, typing || painted));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);

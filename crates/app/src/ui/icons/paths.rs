@@ -161,6 +161,21 @@ icons! {
             "M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3",
         ];
     /// A cross: close, remove.
+    /// A mouse pointer: the Select tool.
+    Select = "select", Line,
+        lines: ["M3 2l9 5-4 1.2L6.2 12z"];
+    /// A cross of four arrows: the Move tool.
+    Move = "move", Line,
+        lines: ["M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"];
+    /// Most of a ring, ending in an arrow: the Turn tool.
+    Rotate = "rotate", Line,
+        lines: ["M13 8a5 5 0 11-1.5-3.6M13 2.5v3h-3"];
+    /// A square with an arrow leaving its corner: the Size tool.
+    Scale = "scale", Line,
+        lines: [
+            "M3 6h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z",
+            "M9 2h5v5M14 2L8.5 7.5",
+        ];
     Close = "close", Mark,
         lines: ["M4 4l8 8M12 4l-8 8"];
     /// A plus: add.

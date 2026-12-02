@@ -43,7 +43,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 4. **A left click no longer adds a slime.** Create › Slime does, and picks the new one.
 5. **Pixel-perfect moves land on whole game pixels**; smooth ones don't. *Why:* pixel art stays crisp; Solis does the same in 2D views.
 6. **Copies are named with the next free number** ("Slime 4" → "Slime 153" if 5 to 152 are taken; "Player" → "Player 2"), and stay under the same parent. Children keep their names.
-7. **No tool bar, gizmo or hover highlight yet.** Dragging moves directly; what's picked is outlined in the accent (the picture's whole box). *Alternatives:* Solis's floating tool bar (select, move, turn, size) with its gizmos. *Why:* moving is the one tool a 2D level needs first; turning and sizing are typed in Properties (step 15).
+7. **The tools float in a bar at the foot of the view, as Solis's** (added after the review of stage B): Select `Q` (picks only: a drag draws a box), Move `W` (the first tool in hand: dragging moves, freely or along the across and up arrows), Turn `R` (a ring; `Ctrl` keeps to 15° steps) and Size `S` (a corner handle). Turning and sizing go round the middle of what's picked, so several turn as one. The keys rest while the game runs, as they're the game's then. What a click would pick is outlined faintly while the mouse rests on it.
 8. **Picking and moving work while the game plays**; moving the player sets it down where it's dropped.
 
 ## Step 14: the Level list
