@@ -231,14 +231,9 @@ impl Editor {
         };
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
         let before = page.clips.clone();
-        let list = Rect::from_min_max(
-            area.min,
-            pos2(area.left() + size::CLIPS_LIST_W, area.bottom()),
-        );
-        let settings = Rect::from_min_max(
-            pos2(area.right() - size::CLIPS_SETTINGS_W, area.top()),
-            area.max,
-        );
+        let (list_w, settings_w) = column_widths(area.width());
+        let list = Rect::from_min_max(area.min, pos2(area.left() + list_w, area.bottom()));
+        let settings = Rect::from_min_max(pos2(area.right() - settings_w, area.top()), area.max);
         let middle = Rect::from_min_max(
             pos2(list.right() + size::LINE, area.top()),
             pos2(settings.left() - size::LINE, area.bottom()),
@@ -781,7 +776,11 @@ fn clip_settings(
                             &Number::whole(1.0, most as f64),
                             56.0,
                         );
-                        fields::text_box(ui, "Event name", &mut page.event_name, "step", 110.0);
+                        // The name takes what the frame and Add leave, so
+                        // the row fits however narrow the column is.
+                        let gaps = 2.0 * ui.spacing().item_spacing.x;
+                        let name_w = (ui.available_width() - 56.0 - gaps - widgets::plain_width(ui, "Add")).max(60.0);
+                        fields::text_box(ui, "Event name", &mut page.event_name, "step", name_w);
                         let name = page.event_name.trim().to_string();
                         let can = !name.is_empty() && clip.events.len() < clips::MOST_EVENTS;
                         if ui
@@ -873,6 +872,24 @@ fn paint_piece(
     egui::Image::new((texture, shown.size()))
         .uv(uv)
         .paint_at(ui, shown);
+}
+
+/// The widths of the clip list and the settings on a page `width` wide.
+/// They're their full widths while the frames between them keep room;
+/// in a narrower window they give way, down to their narrowest, so the
+/// frames always show.
+fn column_widths(width: f32) -> (f32, f32) {
+    let full = size::CLIPS_LIST_W + size::CLIPS_SETTINGS_W;
+    let room = (width - size::CLIPS_MIDDLE_MIN_W).max(0.0);
+    if room >= full {
+        return (size::CLIPS_LIST_W, size::CLIPS_SETTINGS_W);
+    }
+    let least = size::CLIPS_LIST_MIN_W + size::CLIPS_SETTINGS_MIN_W;
+    let share = ((room - least) / (full - least)).clamp(0.0, 1.0);
+    (
+        size::CLIPS_LIST_MIN_W + share * (size::CLIPS_LIST_W - size::CLIPS_LIST_MIN_W),
+        size::CLIPS_SETTINGS_MIN_W + share * (size::CLIPS_SETTINGS_W - size::CLIPS_SETTINGS_MIN_W),
+    )
 }
 
 #[cfg(test)]

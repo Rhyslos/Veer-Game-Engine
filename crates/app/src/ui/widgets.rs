@@ -29,6 +29,11 @@ pub(crate) fn primary(ui: &mut Ui, label: &str) -> Response {
     button(ui, label, Kind::Primary)
 }
 
+/// How wide a plain button saying `label` is.
+pub(crate) fn plain_width(ui: &Ui, label: &str) -> f32 {
+    width_of(ui, label, text::tab_active()) + 2.0 * size::PAGE_BUTTON_PAD
+}
+
 fn button(ui: &mut Ui, label: &str, kind: Kind) -> Response {
     let font = match kind {
         Kind::Plain => text::tab_active(),

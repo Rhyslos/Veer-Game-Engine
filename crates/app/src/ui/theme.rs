@@ -208,6 +208,11 @@ pub(crate) mod size {
     /// frames' height, and a frame's tile.
     pub(crate) const CLIPS_LIST_W: f32 = 200.0;
     pub(crate) const CLIPS_SETTINGS_W: f32 = 300.0;
+    /// The narrowest the Clips page's three columns become, in a narrow
+    /// window: the clip list, the settings, and the frames between them.
+    pub(crate) const CLIPS_LIST_MIN_W: f32 = 120.0;
+    pub(crate) const CLIPS_SETTINGS_MIN_W: f32 = 220.0;
+    pub(crate) const CLIPS_MIDDLE_MIN_W: f32 = 200.0;
     pub(crate) const CLIP_STRIP_H: f32 = 80.0;
     pub(crate) const CLIP_FRAME: f32 = 56.0;
     /// A tile to paint with in Properties.
