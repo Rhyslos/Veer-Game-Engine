@@ -15,6 +15,30 @@ local V = ...
 local ids = setmetatable({}, { __mode = "k" })
 local meta = { __shown = "Entity" }
 
+-- The option of the library's state `state` (`Clip`, `Look`, `Facing`) named `name`, or
+-- nothing when there's no name, or it's one Veer can't use (left out of the state).
+local function option(state: string, name)
+	if name == nil then
+		return nil
+	end
+	local options = V.states[state]
+	return if options == nil then nil else options[name]
+end
+
+-- A state's option given to the engine, or a plain problem when it's nothing.
+local function named(value, tool: string, like: string)
+	if value == nil then
+		V.stop(tool .. " was given nothing: give it one of the game's " .. like .. ".")
+	end
+	return value.path
+end
+
+-- `entity.heard(event)`: whether the clip its look plays showed a frame with that event
+-- since the last tick.
+local function heard(e, event)
+	return engine.heard(ids[e], named(event, "entity.heard( … )", "frame events, like `FrameEvent.Step`"))
+end
+
 meta.__index = function(e, key)
 	local id = ids[e]
 	if key == "__gone" then
@@ -32,6 +56,14 @@ meta.__index = function(e, key)
 		return engine.scale(id)
 	elseif key == "v_mirrored" then
 		return engine.flipped(id)
+	elseif key == "v_clip" then
+		return option("Clip", engine.clip(id))
+	elseif key == "v_look" then
+		return option("Look", engine.clip_look(id))
+	elseif key == "v_facing" then
+		return option("Facing", engine.facing(id))
+	elseif key == "v_heard" then
+		return heard
 	end
 	return nil
 end
@@ -46,6 +78,18 @@ meta.__newindex = function(e, key, value)
 		engine.set_scale(id, value)
 	elseif key == "v_mirrored" then
 		engine.set_flipped(id, value)
+	elseif key == "v_clip" then
+		-- `nothing` changes nothing: the clip playing carries on.
+		if value ~= nil then
+			engine.set_clip(id, value.path)
+		end
+	elseif key == "v_look" then
+		-- `nothing` is the clips' own picture.
+		engine.set_clip_look(id, if value == nil then nil else value.path)
+	elseif key == "v_facing" then
+		if value ~= nil then
+			engine.set_facing(id, value.path)
+		end
 	end
 end
 
@@ -60,30 +104,21 @@ local function entity(id: number)
 	return e
 end
 
--- An action's name (an option's path is its name), or a plain problem when it's nothing.
-local function named(action, tool: string): string
-	if action == nil then
-		V.stop(
-			"Input." .. tool .. "( … ) was given nothing: give it one of the game's actions, like `Action.Jump`."
-		)
-	end
-	return action.path
-end
-
--- `Input`: the game's actions.
+-- `Input`: the game's actions; and the entity's `heard`, for a module that's an `Entity`.
 V.hosted = {
+	Entity = { heard = heard },
 	Input = {
 		isPressed = function(_, action)
-			return engine.pressed(named(action, "isPressed"))
+			return engine.pressed(named(action, "Input.isPressed( … )", "actions, like `Action.Jump`"))
 		end,
 		isHeld = function(_, action)
-			return engine.held(named(action, "isHeld"))
+			return engine.held(named(action, "Input.isHeld( … )", "actions, like `Action.Jump`"))
 		end,
 		isReleased = function(_, action)
-			return engine.released(named(action, "isReleased"))
+			return engine.released(named(action, "Input.isReleased( … )", "actions, like `Action.Jump`"))
 		end,
 		axis = function(_, action)
-			local x, y = engine.axis(named(action, "axis"))
+			local x, y = engine.axis(named(action, "Input.axis( … )", "actions, like `Action.Jump`"))
 			return V.v2(x, y)
 		end,
 	},

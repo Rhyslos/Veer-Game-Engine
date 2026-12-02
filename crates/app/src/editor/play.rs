@@ -61,7 +61,8 @@ impl Editor {
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
         let actions: Vec<String> = self.actions.0.keys().cloned().collect();
-        match scene::game_code(&self.world, &actions) {
+        let clips = self.project_clips();
+        match scene::game_code(&self.world, &actions, clips) {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 self.game = Some(bridge);

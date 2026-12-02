@@ -1019,16 +1019,23 @@ impl Editor {
     /// that aren't read yet, or changed since. One that can't be read
     /// shows the placeholder; Problems says why.
     fn load_clips(&mut self) {
+        let wanted: std::collections::BTreeSet<String> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| Some(e.look.as_ref()?.clips.as_ref()?.file.clone()))
+            .collect();
+        self.read_clips(wanted.iter().map(String::as_str));
+    }
+
+    /// Reads the clips files with IDs `keys` that aren't read yet.
+    fn read_clips<'a>(&mut self, keys: impl Iterator<Item = &'a str>) {
         let Some(library) = &self.library else {
             return;
         };
-        let wanted: std::collections::HashSet<&str> = self
-            .world
-            .iter()
-            .filter_map(|(_, e)| Some(e.look.as_ref()?.clips.as_ref()?.file.as_str()))
-            .filter(|key| !self.clips_files.contains_key(*key))
-            .collect();
-        for key in wanted {
+        for key in keys {
+            if self.clips_files.contains_key(key) {
+                continue;
+            }
             let Some(entry) = crate::library::AssetId::parse(key).and_then(|id| library.get(&id))
             else {
                 continue;
@@ -1039,6 +1046,27 @@ impl Editor {
             self.clips_files
                 .insert(key.to_string(), (read, entry.modified));
         }
+    }
+
+    /// Every clips file in the project that can be read, by ID: their
+    /// names are game code's, and the looks playing them are heard. Each
+    /// is read once, then again only when it changes.
+    pub(super) fn project_clips(
+        &mut self,
+    ) -> std::collections::BTreeMap<String, game::clips::Clips> {
+        let keys: Vec<String> = self
+            .library
+            .iter()
+            .flat_map(|library| library.clips_files())
+            .filter_map(|e| Some(e.id.as_ref()?.as_str().to_string()))
+            .collect();
+        self.read_clips(keys.iter().map(String::as_str));
+        keys.into_iter()
+            .filter_map(|key| {
+                let clips = self.clips_of(&key)?.clone();
+                Some((key, clips))
+            })
+            .collect()
     }
 
     /// The clips file with ID `key`, read, if a look plays it.
