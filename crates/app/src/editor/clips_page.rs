@@ -143,10 +143,10 @@ impl Editor {
             return;
         };
         let folder = entry.folder().to_string();
-        let mut name = format!("{}.clips", entry.stem());
+        let mut name = format!("{}.{}", entry.stem(), clips::EXTENSION);
         let mut n = 2;
         while library.root().join(&folder).join(&name).exists() {
-            name = format!("{} {n}.clips", entry.stem());
+            name = format!("{} {n}.{}", entry.stem(), clips::EXTENSION);
             n += 1;
         }
         let frames: Vec<String> = entry.pieces.iter().map(|p| p.name.clone()).collect();

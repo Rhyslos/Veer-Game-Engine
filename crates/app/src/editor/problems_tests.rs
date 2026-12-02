@@ -150,13 +150,13 @@ fn a_tile_map_s_missing_uncut_picture_or_lost_tiles_are_problems() {
 fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     let folder = Folder::new("files");
     let (_, knight, whole) = library(&folder);
-    std::fs::write(folder.0.join("broken.vge"), "this isn't a level").unwrap();
+    std::fs::write(folder.0.join("broken.vlevel"), "this isn't a level").unwrap();
     std::fs::write(
-        folder.0.join("good.vge"),
+        folder.0.join("good.vlevel"),
         game::level::write(&World::default()),
     )
     .unwrap();
-    std::fs::write(folder.0.join("broken.clips"), "format = 99").unwrap();
+    std::fs::write(folder.0.join("broken.vclips"), "format = 99").unwrap();
     let mut clips = game::clips::Clips::new(&knight);
     clips.clips.push(Clip::new(
         "Walk",
@@ -171,10 +171,10 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
         name: "Gone".into(),
         picture: "0000000000000000".into(),
     });
-    std::fs::write(folder.0.join("knight.clips"), game::clips::write(&clips)).unwrap();
+    std::fs::write(folder.0.join("knight.vclips"), game::clips::write(&clips)).unwrap();
     let mut orphan = game::clips::Clips::new("0000000000000000");
     orphan.clips.push(Clip::new("A", vec!["a".into()]));
-    std::fs::write(folder.0.join("orphan.clips"), game::clips::write(&orphan)).unwrap();
+    std::fs::write(folder.0.join("orphan.vclips"), game::clips::write(&orphan)).unwrap();
     let library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
     let found = in_files(&library, &mut |entry| read.text(&library, entry));
@@ -188,21 +188,21 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     said.sort();
     let expected = [
         (
-            "broken.clips",
-            "broken.clips can't be read: it was made by a newer Veer",
+            "broken.vclips",
+            "broken.vclips can't be read: it was made by a newer Veer",
         ),
-        ("broken.vge", "broken.vge can't be opened:"),
-        ("knight.clips", "The clip Empty has no frames"),
+        ("broken.vlevel", "broken.vlevel can't be opened:"),
+        ("knight.vclips", "The clip Empty has no frames"),
         (
-            "knight.clips",
+            "knight.vclips",
             "The clip Walk shows pieces that aren't in knight.png: knight 7",
         ),
-        ("knight.clips", "The look Gone's picture is missing"),
+        ("knight.vclips", "The look Gone's picture is missing"),
         (
-            "knight.clips",
+            "knight.vclips",
             "The look Plain's picture, whole.png, isn't cut the same way",
         ),
-        ("orphan.clips", "Its picture is missing"),
+        ("orphan.vclips", "Its picture is missing"),
     ];
     assert_eq!(said.len(), expected.len(), "{said:?}");
     for ((path, words), (want_path, want_words)) in said.iter().zip(expected) {
@@ -220,18 +220,18 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
 #[test]
 fn a_file_is_read_again_only_when_it_changes() {
     let folder = Folder::new("read-again");
-    std::fs::write(folder.0.join("a.vge"), "first").unwrap();
+    std::fs::write(folder.0.join("a.vlevel"), "first").unwrap();
     let mut library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
-    let entry = library.at("a.vge").unwrap().clone();
+    let entry = library.at("a.vlevel").unwrap().clone();
     assert_eq!(read.text(&library, &entry).as_deref(), Ok("first"));
-    std::fs::write(folder.0.join("a.vge"), "second, longer").unwrap();
+    std::fs::write(folder.0.join("a.vlevel"), "second, longer").unwrap();
     assert_eq!(
         read.text(&library, &entry).as_deref(),
         Ok("first"),
         "unchanged as far as the Library knows"
     );
     library.rescan();
-    let entry = library.at("a.vge").unwrap().clone();
+    let entry = library.at("a.vlevel").unwrap().clone();
     assert_eq!(read.text(&library, &entry).as_deref(), Ok("second, longer"));
 }

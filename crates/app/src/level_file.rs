@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
 /// The extension of level files.
-pub(crate) const EXTENSION: &str = "vge";
+pub(crate) const EXTENSION: &str = "vlevel";
 
 /// What a file window was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +74,7 @@ impl FileWindow {
     }
 }
 
-/// `path` ending in `.vge`.
+/// `path` ending in `.vlevel`.
 pub(crate) fn with_extension(path: &Path) -> PathBuf {
     let has = path
         .extension()

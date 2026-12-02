@@ -257,7 +257,7 @@ impl Editor {
                 }
                 Kind::Picture => self.start_cutting(ui.ctx(), &entry),
                 Kind::Clips => self.open_clips(&entry.path),
-                Kind::Other => {}
+                Kind::Project | Kind::Other => {}
             }
         }
     }
@@ -306,6 +306,7 @@ impl Editor {
                     Kind::Folder => Icon::Library,
                     Kind::Level => Icon::LevelFile,
                     Kind::Clips => Icon::Clips,
+                    Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
                 };
                 let spot = Rect::from_center_size(
@@ -403,7 +404,7 @@ impl Editor {
                 Kind::Level => Some("Open the level"),
                 Kind::Picture => Some("Cut into pieces…"),
                 Kind::Clips => Some("Open the clips"),
-                Kind::Other => None,
+                Kind::Project | Kind::Other => None,
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()
@@ -535,6 +536,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Picture => colour::KIND_PICTURE,
         Kind::Level => colour::KIND_LEVEL,
         Kind::Clips => colour::KIND_CLIPS,
+        Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,
     }
 }

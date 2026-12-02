@@ -33,7 +33,7 @@ fn id_at(library: &Library, path: &str) -> AssetId {
 fn files_are_listed_folders_first_with_ids_for_pictures_and_levels() {
     let folder = Folder::new("list");
     folder.write("b.png", b"picture b");
-    folder.write("a.vge", b"format = 1");
+    folder.write("a.vlevel", b"format = 1");
     folder.write("notes.txt", b"words");
     folder.write("art/slime.png", b"slime");
     folder.write(".hidden/x.png", b"x");
@@ -41,13 +41,13 @@ fn files_are_listed_folders_first_with_ids_for_pictures_and_levels() {
     let paths: Vec<&str> = library.entries().iter().map(|e| e.path.as_str()).collect();
     assert_eq!(
         paths,
-        vec!["art", "a.vge", "b.png", "notes.txt", "art/slime.png"]
+        vec!["art", "a.vlevel", "b.png", "notes.txt", "art/slime.png"]
     );
     assert!(library.at("b.png").unwrap().id.is_some());
-    assert!(library.at("a.vge").unwrap().id.is_some());
+    assert!(library.at("a.vlevel").unwrap().id.is_some());
     assert!(library.at("notes.txt").unwrap().id.is_none());
-    assert!(folder.0.join("b.png.meta").exists(), "a sidecar is made");
-    assert!(!folder.0.join("notes.txt.meta").exists());
+    assert!(folder.0.join("b.png.vmeta").exists(), "a sidecar is made");
+    assert!(!folder.0.join("notes.txt.vmeta").exists());
     assert_eq!(library.inside("art").count(), 1);
     assert_eq!(library.pictures().count(), 2);
     assert_eq!(library.at("art/slime.png").unwrap().stem(), "slime");
@@ -81,8 +81,8 @@ fn a_file_renamed_outside_keeps_its_id_and_its_sidecar_follows() {
         vec![("hero.png".to_string(), "art/knight.png".to_string())]
     );
     assert!(changes.removed.iter().all(|p| p != "hero.png"));
-    assert!(folder.0.join("art/knight.png.meta").exists());
-    assert!(!folder.0.join("hero.png.meta").exists());
+    assert!(folder.0.join("art/knight.png.vmeta").exists());
+    assert!(!folder.0.join("hero.png.vmeta").exists());
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn a_copy_with_its_sidecar_gets_a_new_id_and_the_original_keeps_its_own() {
     let id = id_at(&library, "hero.png");
     std::fs::copy(folder.0.join("hero.png"), folder.0.join("a copy.png")).unwrap();
     std::fs::copy(
-        folder.0.join("hero.png.meta"),
-        folder.0.join("a copy.png.meta"),
+        folder.0.join("hero.png.vmeta"),
+        folder.0.join("a copy.png.vmeta"),
     )
     .unwrap();
     let changes = library.rescan();
@@ -136,7 +136,7 @@ fn new_and_removed_files_are_noticed() {
     let changes = library.rescan();
     assert_eq!(changes.removed, vec!["new.png".to_string()]);
     assert!(
-        folder.0.join("new.png.meta").exists(),
+        folder.0.join("new.png.vmeta").exists(),
         "sidecars are never deleted"
     );
 }
@@ -152,7 +152,7 @@ fn renaming_in_the_library_takes_the_sidecar_and_keeps_the_id() {
         Ok("art/knight.png".to_string())
     );
     assert_eq!(id_at(&library, "art/knight.png"), id);
-    assert!(folder.0.join("art/knight.png.meta").exists());
+    assert!(folder.0.join("art/knight.png.vmeta").exists());
     folder.write("art/taken.png", b"taken");
     library.rescan();
     assert!(library.rename("art/knight.png", "taken.png").is_err());
@@ -165,7 +165,7 @@ fn renaming_in_the_library_takes_the_sidecar_and_keeps_the_id() {
 fn a_damaged_sidecar_is_replaced_with_a_new_id() {
     let folder = Folder::new("damaged");
     folder.write("hero.png", b"hero");
-    folder.write("hero.png.meta", b"this isn't = [ a sidecar");
+    folder.write("hero.png.vmeta", b"this isn't = [ a sidecar");
     let library = Library::open(&folder.0);
     let id = id_at(&library, "hero.png");
     let again = Library::open(&folder.0);
@@ -174,11 +174,11 @@ fn a_damaged_sidecar_is_replaced_with_a_new_id() {
 
 #[test]
 fn names_that_won_t_work_everywhere_are_refused() {
-    for good in ["hero.png", "Level 2.vge", "a b c"] {
+    for good in ["hero.png", "Level 2.vlevel", "a b c"] {
         assert!(valid_name(good), "{good}");
     }
     for bad in [
-        "", ".", "..", ".hidden", "a/b", "a\\b", "what?", "con.png", "nul", "x.meta", "ends.",
+        "", ".", "..", ".hidden", "a/b", "a\\b", "what?", "con.png", "nul", "x.vmeta", "ends.",
         "space ",
     ] {
         assert!(!valid_name(bad), "{bad}");
