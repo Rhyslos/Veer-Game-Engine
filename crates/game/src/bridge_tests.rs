@@ -274,3 +274,83 @@ fn numbers_that_aren_t_real_are_refused_by_the_call_s_name() {
         assert!(crate::level::read(&crate::level::write(&world)).is_ok());
     }
 }
+
+/// Runs Veer `source` for `ticks` ticks, giving what it printed.
+fn run_veer(source: &str, seed: u64, ticks: u64) -> Result<Vec<String>, ScriptError> {
+    let mut bridge = Bridge::veer(source, "test.vr", seed)?;
+    let mut world = World::default();
+    for tick in 1..=ticks {
+        bridge.tick(&mut world, &Frame::default(), tick)?;
+    }
+    Ok(bridge.take_printed())
+}
+
+#[test]
+fn veer_runs_its_top_first_then_a_frame_each_tick() {
+    let source = r#"
+print("ready");
+module Counter {
+    has {
+        int ticks: 0;
+        float seconds: 0.0;
+    }
+    update {
+        ticks +: 1;
+        seconds +: delta;
+        is ticks == 60? then {
+            print("a second:", ticks, seconds);
+        }
+    }
+}
+end
+"#;
+    let printed = run_veer(source, 1, 60).unwrap();
+    assert_eq!(printed.first().map(String::as_str), Some("ready"));
+    let last = printed.last().unwrap();
+    assert!(last.starts_with("a second: 60 1.0"), "{printed:?}");
+}
+
+#[test]
+fn veer_timers_run_on_the_game_s_ticks() {
+    let source = r#"
+after 0.5 {
+    print("half a second");
+}
+end
+"#;
+    assert!(run_veer(source, 1, 29).unwrap().is_empty());
+    assert_eq!(run_veer(source, 1, 30).unwrap(), ["half a second"]);
+}
+
+#[test]
+fn veer_s_random_numbers_are_the_engine_s_seeded_ones() {
+    let source = r#"
+print(Random.int(1, 1000000), Random.int(1, 1000000));
+end
+"#;
+    let first = run_veer(source, 7, 0).unwrap();
+    assert_eq!(
+        first,
+        run_veer(source, 7, 0).unwrap(),
+        "the same seed, the same game"
+    );
+    assert_ne!(first, run_veer(source, 8, 0).unwrap(), "the seed is used");
+}
+
+#[test]
+fn veer_mistakes_are_all_found_before_anything_runs() {
+    let source = "print(\"never\");\nint x: \"words\";\nprint(y);\nend\n";
+    let error = Bridge::veer(source, "test.vr", 1).unwrap_err();
+    assert!(error.0.contains("test.vr, line 2"), "{error}");
+    assert!(error.0.contains("test.vr, line 3"), "{error}");
+}
+
+#[test]
+fn veer_that_quits_or_never_ends_is_stopped() {
+    let quits = "after 0.1 {\n    quit;\n}\nend\n";
+    let error = run_veer(quits, 1, 10).unwrap_err();
+    assert!(error.0.contains("quit"), "{error}");
+    let forever = "module Spin {\n    update {\n        loop {\n        }\n    }\n}\nend\n";
+    let error = run_veer(forever, 1, 1).unwrap_err();
+    assert!(error.0.contains("longer than a second"), "{error}");
+}
