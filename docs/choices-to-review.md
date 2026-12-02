@@ -4,11 +4,13 @@
 
 - **Step 16, IDs in sidecars:** kept.
 - **Step 17, pieces in the picture's sidecar:** kept. Cutting never changes the picture; it only marks out rectangles.
-- **Step 18, clips in a file of their own:** to think about.
+- **Step 18, clips in a file of their own:** kept.
 - **Step 19, tile maps inside levels:** change: tile maps become files of their own, so several levels can use one. Done; the choices it took are under "Tile map files" below.
 - **Step 16 and 22, file names:** every Veer file gets its own extension: the project file `<game name>.vge` (renamed with the game), levels `.vlevel`, clips `.vclips`, sidecars `.vmeta`, tile maps `.vmap`; Veer code stays `.vr`. Done.
 - **Step 16, unsaved changes:** Veer always warns before changes are lost. Done.
 - **Step 17, the name:** the window that marks out a picture's pieces is the **Atlas** window (right-click › Atlas…), and such a picture is an atlas. Done.
+- **Step 21, keys for Play, Stop, Pause and Step:** none; they stay buttons.
+- **Step 11, the logo:** never in the editor's tab bar (asked on 1 December, before stage B): the window's title bar already shows it. Taken out again.
 - **Step 21, while playing:** changes made while playing are kept in a review list, each kept or thrown away on its own; throwing one away can be undone; picking one in the list lights it up in the game. Done; the choices it took are under "Changes made while playing" below.
 
 The rest below were the builder's choices, and stand unless the project lead says otherwise.
@@ -66,7 +68,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 ## Step 16: the Library
 
 1. **The Library shows the open level's folder** (or one chosen with **Choose a folder…**) until projects arrive (step 22), when it becomes the project's folder. Before a level is saved or opened it says so and offers the button.
-2. **IDs live in a sidecar beside each picture and level, `<file>.meta`**, as Solis's `.solmeta`: TOML with the ID and a hash of the content. A file renamed or moved outside the editor is found by its content and its sidecar moves after it; a copy that brought its sidecar gets a new ID; sidecars are never deleted. *Alternatives:* one list of IDs for the whole folder. *Why:* Solis's way, proven, and a file and its sidecar travel together in version control.
+2. **IDs live in a sidecar beside each picture and level, `<file>.vmeta`**, as Solis's `.solmeta`: TOML with the ID and a hash of the content. A file renamed or moved outside the editor is found by its content and its sidecar moves after it; a copy that brought its sidecar gets a new ID; sidecars are never deleted. *Alternatives:* one list of IDs for the whole folder. *Why:* Solis's way, proven, and a file and its sidecar travel together in version control.
 3. **The folder is looked at again once a second** instead of being watched by the system. *Alternatives:* Solis's watching through the system's notifications. *Why:* no new library, and a game's folder is small; watching can replace it when folders get big.
 4. **Only PNG pictures for now**, up to 8,192 pixels a side; at most 20,000 files and folders are listed.
 5. **What the Library does now:** a click picks a tile, a double-click opens a folder or a level, a right-click offers Open and Rename. **Left for later:** deleting (Solis sends files to the Recycle Bin), new folders, moving files by dragging, search and the kinds filter. *Why:* renaming is what proves the IDs; the rest when asked.
@@ -78,18 +80,18 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 
 ## Step 17: cutting pictures from a sheet
 
-1. **A picture's pieces are kept in its sidecar** (`<picture>.meta`), as Solis keeps a file's import settings in its sidecar, rather than in a file of their own (Solis's atlas files). *Why:* they travel with the picture whatever it's renamed to, and there's one less kind of file. *Alternatives:* a `.cuts` file beside the picture, shown in the Library.
+1. **A picture's pieces are kept in its sidecar** (`<picture>.vmeta`), as Solis keeps a file's import settings in its sidecar, rather than in a file of their own (Solis's atlas files). *Why:* they travel with the picture whatever it's renamed to, and there's one less kind of file. *Alternatives:* a `.cuts` file beside the picture, shown in the Library.
 2. **Cutting is on a grid only**: each cell's size, where the first starts, the gap between cells, and whether empty cells (wholly see-through) are left out. **Free cropping** (drawing a box for each piece, Solis's second way) is left for when a game needs pieces of different sizes.
 3. **Pieces are named after the picture in reading order** ("knight_walk 1", "knight_walk 2"…), and aren't renamed one by one yet.
 4. **A look names its piece by its name**, kept in the level file (`piece = "knight_walk 3"`). Cutting again keeps looks working while their names still exist; a look whose piece is gone shows the whole picture, and Properties says "A missing piece" (Problems will list it, step 20).
 5. **Cutting isn't an undo step**: it changes the picture's sidecar, not the level. The pop-up has Cancel, and **Not cut** makes a picture whole again.
-6. **Opened from the Library**: double-click a picture, or right-click › Cut into pieces…; a pop-up in the design's dialog card, as Solis's Cut picture….
+6. **Opened from the Library**: double-click a picture, or right-click › Atlas…; a pop-up in the design's dialog card, as Solis's Cut picture….
 7. **The pop-up's picture is shown as large as fits, in whole steps when it can be**; it can't be zoomed or moved yet (Solis's picture board can).
 8. **The first grid is 16-pixel cells** when the picture is a whole number of them, otherwise the whole picture as one cell; once cut, the picture's own grid is offered again.
 
 ## Step 18: clips and frames
 
-1. **Clips live in a clips file of their own** (`.clips`, TOML), beside its picture and with an ID in the Library, as Solis's clips files sit beside their pictures. **Make clips** on a cut picture's right-click menu makes one with a clip, Idle, of all its pieces, and opens it. *Alternatives:* clips in the picture's sidecar with its pieces. *Why:* a file of clips can name looks from other pictures, and it's the thing a sprite will point at.
+1. **Clips live in a clips file of their own** (`.vclips`, TOML), beside its picture and with an ID in the Library, as Solis's clips files sit beside their pictures. **Make clips** on a cut picture's right-click menu makes one with a clip, Idle, of all its pieces, and opens it. *Alternatives:* clips in the picture's sidecar with its pieces. *Why:* a file of clips can name looks from other pictures, and it's the thing a sprite will point at.
 2. **A clip's frames are the picture's pieces, by name.** It faces one, four or eight ways, each with its own frames; a facing without frames of its own shows the nearest direction's. **The way shown is chosen from a dropdown** where Solis has its facing pad (the pad comes with the first game that needs eight ways).
 3. **Every frame shows for the same time**, the clip's speed in frames a second (0.1 to 120); frames can't have lengths of their own yet.
 4. **Frame events are a frame number and a name** ("step" on frame 2); the game will hear them when clips play (stage C).
@@ -125,15 +127,15 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 2. **Play keeps a copy of the level and Stop puts it back**, as Solis does: whatever the game moved, made or removed is gone after Stop, and the game's time goes back to 0. The game's moves are no longer undo steps.
 3. **While the game runs, the level can't be changed**: adding, deleting, duplicating, renaming, moving, painting, dropping pictures, undo and saving all wait, saying "Stop the game to change the level". Picking still works, and Properties shows the live values, greyed. *Alternatives:* Solis's way, where changes made while playing wait for a Keep or Undo all question at Stop. *Why:* the smallest version that can't lose work by surprise; Keep can come when a game needs tuning while it runs.
 4. **The Play group as the approved pictures draw it**: Play, then while running Stop (still the light button) with Pause (lit while paused) and Step (one tick, while paused). No tint over the editor while playing (the design's choice).
-5. **No keys for Play, Stop, Pause or Step**, as Solis has none. *Alternatives:* a key for Play and Stop. *Worth deciding.*
+5. **No keys for Play, Stop, Pause or Step**, as Solis has none. *Decided: no keys.*
 6. **The clips page's undo still works while the game runs**: clips aren't the level.
 7. **Opening another level stops the game first.**
 
 ## Step 22: projects
 
-1. **A project is a folder with a project file at its top, `project.toml`**: its name, its first level, and the game's pixels (resolution, pixels a unit, scaling), as Solis keeps a project file. The game's pixels, which step 12 put in Properties without saving, are now kept in it whenever they change.
-2. **New project asks only a name and where**: the name makes its folder, holding the project file and an empty first level, `main.vge`. New projects go in a "Veer projects" folder in the home folder until another is chosen; the choice is remembered. **No templates or kinds** (Solis asks 2D, 3D or both): Veer is 2D.
-3. **Open… picks a project's folder** with the system's window; `veer <folder>` opens one too. A folder without `project.toml` says it isn't a project.
+1. **A project is a folder with a project file at its top, named after the game (`Meadow.vge`)**: its name, its first level, and the game's pixels (resolution, pixels a unit, scaling), as Solis keeps a project file. The game's pixels, which step 12 put in Properties without saving, are now kept in it whenever they change.
+2. **New project asks only a name and where**: the name makes its folder, holding the project file and an empty first level, `main.vlevel`. New projects go in a "Veer projects" folder in the home folder until another is chosen; the choice is remembered. **No templates or kinds** (Solis asks 2D, 3D or both): Veer is 2D.
+3. **Open… picks a project's folder** with the system's window; `veer <folder>` opens one too. A folder without a project file says it isn't a project.
 4. **The projects opened last are cards on the launcher's Projects page**, newest first, at most twelve, remembered; a right-click forgets one; one that can't be opened says why on its card. **No search, sorting, pictures on cards, renaming or deleting projects yet.**
 5. **The Library shows the whole project's folder.** Levels saved or opened inside it keep the project; a level opened from outside leaves it, and the Library shows that level's folder.
 6. **Test scene stays on the launcher**, opening the editor on the test scene without a project, for trying things.

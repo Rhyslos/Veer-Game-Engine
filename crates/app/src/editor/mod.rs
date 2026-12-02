@@ -1,5 +1,4 @@
-//! The editor, laid out as the project lead's design: the tab bar (the
-//! logo, File, whose menu opens and saves levels, and Home; the level's
+//! The editor, laid out as the project lead's design: the tab bar (File, whose menu opens and saves levels, and Home; the level's
 //! name at the right), the ribbon (Edit, Create and, at the right end,
 //! Play), then the frame: the Level slot on the left, Properties on the
 //! right, the centre between them (the level's document tab over the
@@ -514,24 +513,18 @@ impl Editor {
         )
     }
 
-    /// Draws the editor; what the person asked the window to do. `logo`
-    /// is the logo's picture, for the tab bar's corner.
-    pub(crate) fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        gpu: &egui_wgpu::RenderState,
-        logo: Option<egui::TextureId>,
-    ) -> Asked {
+    /// Draws the editor; what the person asked the window to do.
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
         let typing = ui.ctx().text_edit_focused() || self.front_clips;
         let painted = !typing && ui.input(|input| self.paint_keys(input));
         let mut command = ui.input_mut(|input| keys(input, typing || painted));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
-        self.keep_library_current();
+        self.keep_library_current(ui.ctx());
         self.find_problems();
         let places = frame::place(room, &self.sizes);
-        self.tab_bar(ui, places.tab_bar, logo, &mut asked, &mut command);
+        self.tab_bar(ui, places.tab_bar, &mut asked, &mut command);
         self.ribbon(ui, places.ribbon, &mut command);
         self.level_panel(ui, places.left, &mut command);
         self.slots(ui, &places);
@@ -569,23 +562,19 @@ impl Editor {
         asked
     }
 
-    /// The tab bar: the logo, the tabs, and the level's name at the right.
+    /// The tab bar: the tabs, and the level's name at the right. No logo:
+    /// the window's own title bar shows it just above (the project lead,
+    /// 2 December 2026).
     fn tab_bar(
         &self,
         ui: &mut egui::Ui,
         bar: Rect,
-        logo: Option<egui::TextureId>,
         asked: &mut Asked,
         command: &mut Option<Command>,
     ) {
         let inner = bar.shrink2(vec2(size::TAB_BAR_PAD, 0.0));
-        let tile = pos2(inner.left(), bar.center().y - size::LOGO_TILE / 2.0);
-        widgets::logo_tile(ui, tile, size::LOGO_TILE, logo);
         let tabs = Rect::from_min_max(
-            pos2(
-                tile.x + size::LOGO_TILE + size::LOGO_GAP,
-                bar.bottom() - size::TAB_H,
-            ),
+            pos2(inner.left(), bar.bottom() - size::TAB_H),
             inner.right_bottom(),
         );
         let mut strip = ui.new_child(

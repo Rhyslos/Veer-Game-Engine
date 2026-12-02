@@ -147,9 +147,6 @@ pub(crate) mod size {
     pub(crate) const BOTTOM_TAB_PAD: f32 = 10.0;
     /// The room inside a column, at its sides.
     pub(crate) const ROW_PAD: f32 = 12.0;
-    /// The logo's tile in the tab bar, and the gap after it.
-    pub(crate) const LOGO_TILE: f32 = 20.0;
-    pub(crate) const LOGO_GAP: f32 = 8.0;
     /// The ribbon: the room over its buttons, a group's room at each
     /// side, the gap between buttons, a group's label's height.
     pub(crate) const RIBBON_TOP_PAD: f32 = 4.0;
