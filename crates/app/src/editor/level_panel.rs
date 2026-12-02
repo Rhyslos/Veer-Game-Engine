@@ -281,11 +281,12 @@ impl Editor {
         if response.clicked() {
             self.selection.click(Some(row.id), ctrl);
         }
-        if response.double_clicked() {
+        let running = self.running();
+        if response.double_clicked() && !running {
             self.selection.only(row.id);
             self.level.rename(row.id, &name);
         }
-        if response.drag_started_by(egui::PointerButton::Primary) {
+        if response.drag_started_by(egui::PointerButton::Primary) && !running {
             self.level.dragged = Some(row.id);
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
@@ -318,6 +319,10 @@ impl Editor {
             ui.set_width(size::FILE_MENU_W);
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
+            }
+            if running {
+                widgets::label(ui, super::play::STOP_FIRST, text::row(), colour::TEXT_META);
+                return;
             }
             if widgets::menu_row(ui, "Rename", "F2").clicked() {
                 self.level.rename(row.id, &name);

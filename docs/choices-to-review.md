@@ -105,3 +105,13 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 5. **The status bar counts them** after Ready, a red and an amber dot with numbers (as the design draws it); a click opens the Problems tab, which shows the count too.
 6. **Only the open level's entities are checked**; other levels are checked only for opening. *Alternatives:* check every level's looks, at the cost of reading them all.
 7. **No "fix it" links yet** (the design's "Bake now"), and no way to hide a problem.
+
+## Step 21: play and stop in the editor
+
+1. **The editor opens stopped**: nothing moves until Play. Before, the test scene's slimes hopped from the start. *Why:* a level being edited should hold still; the game runs only after Play.
+2. **Play keeps a copy of the level and Stop puts it back**, as Solis does: whatever the game moved, made or removed is gone after Stop, and the game's time goes back to 0. The game's moves are no longer undo steps.
+3. **While the game runs, the level can't be changed**: adding, deleting, duplicating, renaming, moving, painting, dropping pictures, undo and saving all wait, saying "Stop the game to change the level". Picking still works, and Properties shows the live values, greyed. *Alternatives:* Solis's way, where changes made while playing wait for a Keep or Undo all question at Stop. *Why:* the smallest version that can't lose work by surprise; Keep can come when a game needs tuning while it runs.
+4. **The Play group as the approved pictures draw it**: Play, then while running Stop (still the light button) with Pause (lit while paused) and Step (one tick, while paused). No tint over the editor while playing (the design's choice).
+5. **No keys for Play, Stop, Pause or Step**, as Solis has none. *Alternatives:* a key for Play and Stop. *Worth deciding.*
+6. **The clips page's undo still works while the game runs**: clips aren't the level.
+7. **Opening another level stops the game first.**

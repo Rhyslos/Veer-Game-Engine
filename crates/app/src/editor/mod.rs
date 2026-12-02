@@ -11,6 +11,7 @@ mod clips_page;
 mod cut_picture;
 mod level_panel;
 mod library_panel;
+mod play;
 mod problems;
 mod properties;
 mod selection;
@@ -114,6 +115,8 @@ pub(crate) struct Editor {
     front_clips: bool,
     /// The painting tool in hand and the tile it paints with.
     painting: tile_paint::Painting,
+    /// The level as it was when Play was pressed, while the game runs.
+    play: play::PlayState,
     /// The problems found last, when, and the files' texts read for them.
     problems: Vec<problems::Problem>,
     problems_found: Option<std::time::Instant>,
@@ -165,7 +168,7 @@ impl Editor {
             path: None,
             file_window: FileWindow::default(),
             message: None,
-            clock: Clock::default(),
+            clock: play::stopped_clock(),
             devices: Devices::default(),
             gamepads: Gamepads::default(),
             actions: Actions::default(),
@@ -186,6 +189,7 @@ impl Editor {
             clips_page: None,
             front_clips: false,
             painting: tile_paint::Painting::default(),
+            play: play::PlayState::default(),
             problems: Vec::new(),
             problems_found: None,
             read_files: problems::ReadFiles::default(),
@@ -196,8 +200,9 @@ impl Editor {
     }
 
     /// Makes `world` the level being edited, its player standing where
-    /// the level puts it.
+    /// the level puts it. A running game stops first.
     fn show_level(&mut self, world: World) {
+        self.stop();
         self.player = scene::find_player(&world).and_then(|id| {
             let local = world.get(id)?.local;
             Some((id, Player::standing(&local)))
@@ -253,14 +258,37 @@ impl Editor {
         self.selection.keep_in(&self.world);
     }
 
-    /// Does what the File menu, the ribbon or a key asked.
+    /// Does what the File menu, the ribbon or a key asked. While the game
+    /// runs, what would change the level, undo or save waits for Stop.
     fn carry_out(&mut self, command: Command) {
+        let changes = matches!(
+            command,
+            Command::Undo
+                | Command::Redo
+                | Command::AddSlime
+                | Command::AddTileMap
+                | Command::Delete
+                | Command::Duplicate
+                | Command::Rename
+                | Command::Save
+                | Command::SaveAs
+        );
+        if changes
+            && self.running()
+            && !(self.front_clips && matches!(command, Command::Undo | Command::Redo))
+        {
+            self.message = Some(play::STOP_FIRST.to_string());
+            return;
+        }
         match (command, &self.path) {
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddSlime, _) => self.add_slime(self.camera.centre),
             (Command::AddTileMap, _) => self.add_tile_map(),
-            (Command::PlayPause, _) => self.clock.paused = !self.clock.paused,
+            (Command::Play, _) => self.play(),
+            (Command::Stop, _) => self.stop(),
+            (Command::Pause, _) => self.pause(),
+            (Command::Step, _) => self.step_once(),
             (Command::Delete, _) => self.delete_selection(),
             (Command::Duplicate, _) => self.duplicate_selection(),
             (Command::Frame, _) => self.frame_selection(),
@@ -488,18 +516,20 @@ impl Editor {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 let undo = ui
-                    .add_enabled_ui(self.history.next_undo().is_some(), |ui| {
-                        ribbon::row(ui, Icon::Undo, "Undo")
-                    })
+                    .add_enabled_ui(
+                        self.history.next_undo().is_some() && !self.running(),
+                        |ui| ribbon::row(ui, Icon::Undo, "Undo"),
+                    )
                     .inner;
                 if undo.clicked() {
                     *command = Some(Command::Undo);
                 }
                 undo.on_hover_text(hint("Undo", self.history.next_undo(), "Ctrl + Z"));
                 let redo = ui
-                    .add_enabled_ui(self.history.next_redo().is_some(), |ui| {
-                        ribbon::row(ui, Icon::Redo, "Redo")
-                    })
+                    .add_enabled_ui(
+                        self.history.next_redo().is_some() && !self.running(),
+                        |ui| ribbon::row(ui, Icon::Redo, "Redo"),
+                    )
                     .inner;
                 if redo.clicked() {
                     *command = Some(Command::Redo);
@@ -507,7 +537,11 @@ impl Editor {
                 redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
             });
         });
+        let editable = !self.running();
         ribbon::group(&mut row, "Create", |ui| {
+            if !editable {
+                ui.disable();
+            }
             let slime = ribbon::big(ui, Icon::Sprite, "Slime", false);
             if slime.clicked() {
                 *command = Some(Command::AddSlime);
@@ -520,15 +554,37 @@ impl Editor {
             map.on_hover_text("Add a tile map to paint, in the middle of the view");
         });
         self.paint_group(&mut row);
-        let (icon, label) = if self.clock.paused {
-            (Icon::Play, "Play")
+        let running = self.running();
+        let paused = self.clock.paused;
+        let width = if running {
+            ribbon::light_width(ui, "Stop") + 2.0 * (size::RIBBON_BIG[0] + size::RIBBON_GAP)
         } else {
-            (Icon::Pause, "Pause")
+            ribbon::light_width(ui, "Play")
         };
-        let width = ribbon::light_width(ui, "Pause").max(ribbon::light_width(ui, "Play"));
         ribbon::end_group(ui, band, "Play", width, |ui| {
-            if ribbon::light(ui, icon, label).clicked() {
-                *command = Some(Command::PlayPause);
+            if !running {
+                if ribbon::light(ui, Icon::Play, "Play")
+                    .on_hover_text("Play the level; Stop puts it back")
+                    .clicked()
+                {
+                    *command = Some(Command::Play);
+                }
+                return;
+            }
+            if ribbon::light(ui, Icon::Stop, "Stop")
+                .on_hover_text("Stop, putting the level back as it was")
+                .clicked()
+            {
+                *command = Some(Command::Stop);
+            }
+            if ribbon::big(ui, Icon::Pause, "Pause", paused).clicked() {
+                *command = Some(Command::Pause);
+            }
+            let step = ui
+                .add_enabled_ui(paused, |ui| ribbon::big(ui, Icon::Step, "Step", false))
+                .inner;
+            if step.on_hover_text("Run one tick").clicked() {
+                *command = Some(Command::Step);
             }
         });
     }
@@ -632,6 +688,23 @@ impl Editor {
             colour::TEXT_LABEL,
         );
         let mut left = after_dot + widgets::width_of(ui, "Ready", font.clone()) + size::STATUS_GAP;
+        if self.running() {
+            let state = if self.clock.paused {
+                "Paused"
+            } else {
+                "Playing"
+            };
+            let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
+            widgets::words(
+                ui,
+                room,
+                Align2::LEFT_CENTER,
+                state,
+                font.clone(),
+                colour::TEXT_PRIMARY,
+            );
+            left += widgets::width_of(ui, state, font.clone()) + size::STATUS_GAP;
+        }
         let (errors, warnings) = self.problem_counts();
         for (n, ink) in [(errors, colour::ERROR), (warnings, colour::WARNING)] {
             if n == 0 {
@@ -796,7 +869,10 @@ enum Command {
     Redo,
     AddSlime,
     AddTileMap,
-    PlayPause,
+    Play,
+    Stop,
+    Pause,
+    Step,
     Delete,
     Duplicate,
     Frame,
