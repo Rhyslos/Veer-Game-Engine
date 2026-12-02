@@ -512,7 +512,7 @@ pub(crate) fn colour_box(
     let (rect, response) =
         ui.allocate_exact_size(vec2(width.max(0.0), size::FIELD_H), Sense::click());
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let mut shown =
+    let shown =
         Color32::from_rgba_unmultiplied(byte(rgba[0]), byte(rgba[1]), byte(rgba[2]), byte(rgba[3]));
     let hex = if mixed {
         "Mixed".to_string()
@@ -546,16 +546,13 @@ pub(crate) fn colour_box(
         .id(popup_id)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            changed = egui::color_picker::color_picker_color32(
-                ui,
-                &mut shown,
-                egui::color_picker::Alpha::OnlyBlend,
-            );
+            // Room round the picker, so the rings at its edges show whole.
+            egui::Frame::new()
+                .inner_margin(egui::Margin::same(size::PICKER_PAD as i8))
+                .show(ui, |ui| {
+                    changed = super::colour_picker::picker(ui, popup_id, rgba);
+                });
         });
-    if changed {
-        let [r, g, b, a] = shown.to_srgba_unmultiplied();
-        *rgba = [r, g, b, a].map(|v| f32::from(v) / 255.0);
-    }
     (changed, egui::Popup::is_id_open(ui.ctx(), popup_id))
 }
 
