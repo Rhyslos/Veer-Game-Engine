@@ -42,7 +42,8 @@ fn paused_runs_nothing_and_time_stands_still() {
 #[test]
 fn a_long_stall_is_dropped_not_raced() {
     let mut clock = Clock::default();
-    assert_eq!(clock.advance(30.0), MOST_TICKS_A_FRAME);
+    assert_eq!(clock.advance(30.0), clock.most_ticks_a_frame());
+    assert_eq!(clock.most_ticks_a_frame(), 5, "5 ticks at 60 a second");
     // The next frame doesn't owe the other 1,795 ticks.
     assert!(clock.advance(1.0 / 60.0) <= 2);
 }
@@ -88,4 +89,23 @@ fn a_game_can_ask_for_another_number_of_ticks_a_second() {
         TICKS_A_SECOND_RANGE.1
     );
     assert_eq!(Clock::default().ticks_per_second(), TICKS_PER_SECOND);
+}
+
+#[test]
+fn many_ticks_a_second_still_keep_up_with_a_slow_screen() {
+    for ticks in [10, 30, 60, 120, 240] {
+        let mut clock = Clock::new(ticks);
+        // A screen drawing 20 times a second: each drawing must run all of
+        // its game time, whatever the ticks a second.
+        let mut ran = 0;
+        for _ in 0..20 {
+            ran += clock.advance(1.0 / 20.0);
+        }
+        assert!(
+            ran + 1 >= ticks,
+            "{ticks} ticks a second ran {ran} in a second at 20 drawings"
+        );
+    }
+    assert_eq!(Clock::new(240).most_ticks_a_frame(), 20);
+    assert_eq!(Clock::new(10).most_ticks_a_frame(), 1);
 }

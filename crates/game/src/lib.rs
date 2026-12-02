@@ -15,9 +15,7 @@ pub mod random;
 pub mod tiles;
 pub mod world;
 
-pub use clock::{
-    Clock, MOST_TICKS_A_FRAME, TICKS_A_SECOND_RANGE, TICKS_PER_SECOND, ticks_a_second,
-};
+pub use clock::{Clock, MOST_CATCH_UP, TICKS_A_SECOND_RANGE, TICKS_PER_SECOND, ticks_a_second};
 pub use world::World;
 
 #[cfg(test)]
