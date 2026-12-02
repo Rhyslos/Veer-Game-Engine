@@ -74,6 +74,8 @@ pub(crate) mod colour {
     pub(crate) const TEXT_META: Color32 = grey(0x8c);
     /// Words that can't be used now.
     pub(crate) const TEXT_FAINT: Color32 = grey(0x6e);
+    /// The slash between a project and its level.
+    pub(crate) const TEXT_SEPARATOR: Color32 = grey(0x5a);
     /// The accent: the main button, the tab in front's underline.
     pub(crate) const ACCENT: Color32 = Color32::from_rgb(0x5c, 0x9c, 0xff);
     /// Words on the accent.
@@ -201,6 +203,8 @@ pub(crate) mod size {
     /// A pop-up's width and the room inside it; Cut picture's board.
     pub(crate) const DIALOG_W: f32 = 560.0;
     pub(crate) const DIALOG_PAD: f32 = 20.0;
+    /// The New project pop-up's width.
+    pub(crate) const NEW_PROJECT_W: f32 = 480.0;
     pub(crate) const CUT_BOARD_H: f32 = 300.0;
     /// The Clips page: its list's and settings' widths, the strip of
     /// frames' height, and a frame's tile.
@@ -250,6 +254,8 @@ pub(crate) mod size {
         pub(crate) const MENU: u8 = 7;
         /// A card.
         pub(crate) const CARD: u8 = 8;
+        /// A project's card.
+        pub(crate) const PROJECT_CARD: u8 = 10;
     }
 
     /// The launcher's own sizes.
@@ -266,6 +272,10 @@ pub(crate) mod size {
         pub(crate) const LOGO: f32 = 30.0;
         pub(crate) const LOGO_GAP: f32 = 10.0;
         pub(crate) const BRAND_GAP: f32 = 22.0;
+        /// A recent project's card, and the gap between cards.
+        pub(crate) const PROJECT_CARD_W: f32 = 260.0;
+        pub(crate) const PROJECT_CARD_H: f32 = 96.0;
+        pub(crate) const CARD_GAP: f32 = 16.0;
         /// The page's padding: top and bottom, then left and right.
         pub(crate) const PAGE_PAD: [f32; 2] = [24.0, 28.0];
     }

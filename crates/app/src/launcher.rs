@@ -11,8 +11,22 @@ use crate::ui::widgets;
 use crate::updates::{State, Updates};
 use eframe::egui::{self, Align, Layout, Ui, pos2, vec2};
 
+#[path = "launcher_projects.rs"]
+mod projects;
+
 /// The settings key the skipped build is kept under.
 const SKIPPED_BUILD_KEY: &str = "skipped_build";
+
+/// What to open in the editor.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Opening {
+    /// The editor as it was, or on the test scene the first time.
+    TestScene,
+    /// A level's file.
+    Level(std::path::PathBuf),
+    /// A project, by its folder or its project file.
+    Project(std::path::PathBuf),
+}
 
 /// The launcher's pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,9 +49,11 @@ pub(crate) struct Launcher {
     in_editor: bool,
     /// Why the editor couldn't open, if it couldn't.
     problem: Option<String>,
-    /// A level named when Veer was started, opened in the editor on the
+    /// What was named when Veer was started, opened in the editor on the
     /// first frame.
-    level_to_open: Option<std::path::PathBuf>,
+    to_open: Option<Opening>,
+    /// The Projects page: recent projects and making new ones.
+    projects: projects::ProjectsPage,
 }
 
 impl Launcher {
@@ -45,13 +61,20 @@ impl Launcher {
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         pending: crate::updates::PendingSlot,
-        level_to_open: Option<std::path::PathBuf>,
+        to_open: Option<Opening>,
     ) -> Self {
         theme::apply(&cc.egui_ctx);
         let skipped = cc
             .storage
             .and_then(|s| eframe::get_value::<Option<u64>>(s, SKIPPED_BUILD_KEY))
             .flatten();
+        let recent = cc
+            .storage
+            .and_then(|s| eframe::get_value::<crate::project::Recent>(s, projects::RECENT_KEY))
+            .unwrap_or_default();
+        let folder = cc
+            .storage
+            .and_then(|s| eframe::get_value::<std::path::PathBuf>(s, projects::FOLDER_KEY));
         let mut updates = Updates::new(crate::updates::this_copy(), skipped, pending);
         updates.check(&cc.egui_ctx, false);
         Self {
@@ -61,7 +84,8 @@ impl Launcher {
             editor: None,
             in_editor: false,
             problem: None,
-            level_to_open,
+            to_open,
+            projects: projects::ProjectsPage::new(recent, folder),
         }
     }
 }
@@ -83,11 +107,16 @@ impl eframe::App for Launcher {
             eframe::set_value(storage, SKIPPED_BUILD_KEY, &skipped);
             storage.flush();
         }
-        if let Some(level) = self.level_to_open.take() {
-            self.open_editor(frame);
-            if let Some(editor) = &mut self.editor {
-                editor.open_level(level);
-            }
+        if let Some(opening) = self.to_open.take() {
+            self.open(opening, frame);
+        }
+        if self.projects.changed
+            && let Some(storage) = frame.storage_mut()
+        {
+            eframe::set_value(storage, projects::RECENT_KEY, &self.projects.recent);
+            eframe::set_value(storage, projects::FOLDER_KEY, &self.projects.folder);
+            storage.flush();
+            self.projects.changed = false;
         }
         if self.in_editor
             && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
@@ -109,7 +138,11 @@ impl eframe::App for Launcher {
                     .inner_margin(egui::Margin::symmetric(pad_x as i8, pad_y as i8)),
             )
             .show(ui, |ui| match self.page {
-                Page::Projects => self.projects_page(ui, &mut open),
+                Page::Projects => {
+                    if let Some(opening) = self.projects_page(ui) {
+                        self.to_open = Some(opening);
+                    }
+                }
                 Page::Updates => self.updates_page(ui),
             });
         if open {
@@ -197,21 +230,39 @@ impl Launcher {
         );
     }
 
-    /// Projects: none yet, so it opens the editor on its test viewport.
-    fn projects_page(&mut self, ui: &mut Ui, open: &mut bool) {
-        widgets::page_head(
-            ui,
-            "Projects",
-            "Projects come soon. Until then, the editor opens on a test viewport.",
-            |ui| {
-                if widgets::primary(ui, "Open the editor").clicked() {
-                    *open = true;
+    /// Opens `opening` in the editor; a project opened is remembered first
+    /// among the recent ones, one that can't be is said on the page.
+    fn open(&mut self, opening: Opening, frame: &eframe::Frame) {
+        let fresh = self.editor.is_none();
+        self.open_editor(frame);
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        match opening {
+            Opening::TestScene => {
+                if fresh {
+                    return;
+                }
+                editor.open_test_scene();
+            }
+            Opening::Level(level) => editor.open_level(level),
+            Opening::Project(path) => match editor.open_project(&path) {
+                Ok(_) => {
+                    let root = if path.file_name().is_some_and(|n| n == crate::project::FILE) {
+                        path.parent()
+                            .map(std::path::Path::to_path_buf)
+                            .unwrap_or(path)
+                    } else {
+                        path
+                    };
+                    self.projects.recent.opened(&root);
+                    self.projects.changed = true;
+                }
+                Err(why) => {
+                    self.problem = Some(format!("That project can't be opened: {why}."));
+                    self.in_editor = false;
                 }
             },
-        );
-        if let Some(problem) = &self.problem {
-            ui.add_space(size::PAGE_BLOCK_GAP);
-            widgets::label(ui, problem, text::setting_hint(), colour::ERROR_TEXT);
         }
     }
 

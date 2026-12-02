@@ -37,7 +37,7 @@ Built properly from the start: everything stands on them.
 19. ✅ Painting tile maps.
 20. ✅ Problems: mistakes in the project, each pointing at its cause.
 21. ✅ Play and stop in the editor.
-22. 🔨 Projects: making a new one and opening one.
+22. ✅ Projects: making a new one and opening one.
 
 ### Stage B½: Veer, plugged in early (2 features)
 

@@ -1,0 +1,252 @@
+//! Projects: a game's folder, holding its pictures, levels and clips, and
+//! a project file at its top, `project.toml`: the game's name, its first
+//! level, and its pixels (resolution, pixels a unit, scaling). Making one
+//! (`create`) makes the folder, the file and an empty first level;
+//! opening one reads the file (`open`). The launcher remembers the
+//! projects opened last (`Recent`).
+
+use render::{PixelSettings, Scaling};
+use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+/// The project file's name, at the top of its folder.
+pub(crate) const FILE: &str = "project.toml";
+/// The format it's written in: a newer one is refused.
+pub(crate) const FORMAT: u32 = 1;
+/// A project file's most bytes.
+const MAX_BYTES: u64 = 64 * 1024;
+/// How many recent projects are remembered.
+pub(crate) const MOST_RECENT: usize = 12;
+
+/// A project file's content.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProjectFile {
+    #[serde(default = "format")]
+    pub(crate) format: u32,
+    /// The game's name.
+    pub(crate) name: String,
+    /// The level opened first, by its place in the folder.
+    #[serde(default = "main")]
+    pub(crate) main: String,
+    #[serde(default)]
+    pub(crate) game: Game,
+}
+
+fn format() -> u32 {
+    FORMAT
+}
+
+fn main() -> String {
+    format!("main.{}", crate::level_file::EXTENSION)
+}
+
+/// The game's pixels, as kept in the project file.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Game {
+    pub(crate) resolution: [u32; 2],
+    pub(crate) per_unit: f32,
+    pub(crate) scaling: SavedScaling,
+}
+
+/// How the game's picture fills the view, as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SavedScaling {
+    PixelPerfect,
+    Smooth,
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Self::from(&PixelSettings::default())
+    }
+}
+
+impl From<&PixelSettings> for Game {
+    fn from(pixels: &PixelSettings) -> Self {
+        Self {
+            resolution: pixels.resolution,
+            per_unit: pixels.per_unit,
+            scaling: match pixels.scaling {
+                Scaling::PixelPerfect => SavedScaling::PixelPerfect,
+                Scaling::Smooth => SavedScaling::Smooth,
+            },
+        }
+    }
+}
+
+impl Game {
+    /// The pixels these settings make, each kept to what the editor
+    /// allows.
+    pub(crate) fn pixels(&self) -> PixelSettings {
+        let clamp = |v: u32| v.clamp(16, 3840);
+        let per_unit = if self.per_unit.is_finite() {
+            self.per_unit.clamp(1.0, 256.0)
+        } else {
+            16.0
+        };
+        PixelSettings {
+            resolution: self.resolution.map(clamp),
+            per_unit,
+            scaling: match self.scaling {
+                SavedScaling::PixelPerfect => Scaling::PixelPerfect,
+                SavedScaling::Smooth => Scaling::Smooth,
+            },
+        }
+    }
+}
+
+/// An open project: its folder and what its file says.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Project {
+    pub(crate) root: PathBuf,
+    pub(crate) file: ProjectFile,
+}
+
+impl Project {
+    /// Its first level's place on disk.
+    pub(crate) fn main_level(&self) -> PathBuf {
+        let mut path = self.root.clone();
+        for part in self.file.main.split('/') {
+            path.push(part);
+        }
+        path
+    }
+
+    /// Writes its file again (after its pixels changed, say): beside it
+    /// first, then swapped in.
+    pub(crate) fn save(&self) -> Result<(), String> {
+        write_file(&self.root.join(FILE), &write(&self.file))
+    }
+}
+
+/// A project file's text.
+pub(crate) fn write(file: &ProjectFile) -> String {
+    toml::to_string(file).unwrap_or_default()
+}
+
+/// A project file's text read, or why it can't be: damaged, newer, a
+/// name that's empty, or a first level outside the project.
+pub(crate) fn read(text: &str) -> Result<ProjectFile, String> {
+    let file: ProjectFile = toml::from_str(text)
+        .map_err(|e| format!("its project file is damaged: {}", e.message()))?;
+    if file.format > FORMAT {
+        return Err("it was made by a newer Veer".to_string());
+    }
+    if file.name.trim().is_empty() || file.name.chars().count() > 100 {
+        return Err("its name must be 1 to 100 letters long".to_string());
+    }
+    let outside = file
+        .main
+        .split('/')
+        .any(|part| part.is_empty() || part == "." || part == "..")
+        || file.main.contains('\\')
+        || file.main.contains(':');
+    if outside {
+        return Err("its first level isn't inside it".to_string());
+    }
+    Ok(file)
+}
+
+/// The project at `path`: its folder, or its project file.
+pub(crate) fn open(path: &Path) -> Result<Project, String> {
+    let root = if path.file_name().is_some_and(|n| n == FILE) {
+        path.parent()
+            .map(Path::to_path_buf)
+            .ok_or("it has no folder")?
+    } else {
+        path.to_path_buf()
+    };
+    let file = std::fs::File::open(root.join(FILE))
+        .map_err(|_| format!("{} has no {FILE}: it isn't a project", root.display()))?;
+    let mut text = String::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| "its project file isn't text".to_string())?;
+    if text.len() as u64 > MAX_BYTES {
+        return Err("its project file is too big".to_string());
+    }
+    Ok(Project {
+        root,
+        file: read(&text)?,
+    })
+}
+
+/// Makes a project called `name` in a new folder of that name inside
+/// `inside`: its project file and an empty first level. Refuses a name
+/// that won't work as a folder's, or a folder that's there already.
+pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
+    let name = name.trim();
+    if !crate::library::valid_name(name) {
+        return Err(format!("\"{name}\" can't be a folder's name"));
+    }
+    if !inside.is_dir() {
+        return Err(format!("{} isn't a folder", inside.display()));
+    }
+    let root = inside.join(name);
+    if root.exists() {
+        return Err(format!("{} is there already", root.display()));
+    }
+    std::fs::create_dir(&root).map_err(|e| format!("its folder couldn't be made: {e}"))?;
+    let project = Project {
+        root,
+        file: ProjectFile {
+            format: FORMAT,
+            name: name.to_string(),
+            main: main(),
+            game: Game::default(),
+        },
+    };
+    project.save()?;
+    crate::level_file::save(&project.main_level(), &game::World::default())?;
+    Ok(project)
+}
+
+/// Writes `text` to `path`: beside it first, then swapped in.
+fn write_file(path: &Path, text: &str) -> Result<(), String> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".saving");
+    let temporary = PathBuf::from(temporary);
+    std::fs::write(&temporary, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&temporary, path).map_err(|e| {
+        let _ = std::fs::remove_file(&temporary);
+        e.to_string()
+    })
+}
+
+/// The projects opened last, newest first, as the launcher remembers
+/// them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Recent {
+    pub(crate) projects: Vec<PathBuf>,
+}
+
+impl Recent {
+    /// Puts `root` first, once, keeping at most [`MOST_RECENT`].
+    pub(crate) fn opened(&mut self, root: &Path) {
+        self.projects.retain(|p| p != root);
+        self.projects.insert(0, root.to_path_buf());
+        self.projects.truncate(MOST_RECENT);
+    }
+
+    /// Forgets `root`.
+    pub(crate) fn forget(&mut self, root: &Path) {
+        self.projects.retain(|p| p != root);
+    }
+}
+
+/// The folder new projects are made in until another is chosen: a
+/// "Veer projects" folder in the person's home.
+pub(crate) fn first_folder() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map_or_else(std::env::temp_dir, PathBuf::from);
+    home.join(format!("{} projects", crate::branding::NAME))
+}
+
+#[cfg(test)]
+#[path = "project_tests.rs"]
+mod tests;

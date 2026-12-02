@@ -1,4 +1,5 @@
-//! The Library, in the bottom panel: the files of the level's folder. Its
+//! The Library, in the bottom panel: the files of the project's folder
+//! (or, without a project, of the level's). Its
 //! folders down the left, and the folder in front as tiles, each a
 //! picture's thumbnail or a kind's icon over its name and kind. A
 //! double-click opens a folder or a level, or cuts a picture into pieces;
