@@ -149,8 +149,8 @@ impl Player {
     }
 }
 
-/// The sprites showing every entity with a look whose picture is known,
-/// each with its entity,
+/// The sprites showing every entity with a look whose picture is known
+/// (`picture_of` says which, and which part of it), each with its entity,
 /// at game time `time`. The player is drawn as high as it's jumped and
 /// leaning; other entities without a parent hop; children ride along.
 /// Each is sorted by where the entity at the top of its family stands,
@@ -159,7 +159,7 @@ pub(crate) fn sprites(
     world: &World,
     player: Option<(EntityId, &Player)>,
     time: f64,
-    picture_of: impl Fn(&str) -> Option<PictureId>,
+    picture_of: impl Fn(&Look) -> Option<(PictureId, Option<[u32; 4]>)>,
 ) -> Vec<(EntityId, Sprite)> {
     let numbers: HashMap<EntityId, u32> = world
         .iter()
@@ -171,7 +171,7 @@ pub(crate) fn sprites(
         let Some(look) = &entity.look else {
             continue;
         };
-        let Some(picture) = picture_of(&look.picture) else {
+        let Some((picture, part)) = picture_of(look) else {
             continue;
         };
         let mut family = vec![id];
@@ -218,6 +218,7 @@ pub(crate) fn sprites(
                 scale: seen.scale,
                 flip_x: seen.flip_x,
                 tint: look.tint,
+                part,
                 depth: -ground + (family.len() - 1) as f32 * 0.001,
                 ..Sprite::new(picture, seen.position)
             },

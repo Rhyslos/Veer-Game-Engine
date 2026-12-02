@@ -7,6 +7,7 @@
 //! the status bar along the foot. The level starts as the test scene, and
 //! every change can be undone and redone.
 
+mod cut_picture;
 mod level_panel;
 mod library_panel;
 mod properties;
@@ -102,6 +103,8 @@ pub(crate) struct Editor {
     library: Option<crate::library::Library>,
     /// What the Library panel remembers.
     library_panel: library_panel::LibraryPanel,
+    /// A picture being cut into pieces, while its pop-up is open.
+    cutting: Option<cut_picture::Cutting>,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
@@ -166,6 +169,7 @@ impl Editor {
             pending: properties::Pending::default(),
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
+            cutting: None,
             pictures: HashMap::new(),
         };
         editor.show_level(scene::test_level());
@@ -376,6 +380,7 @@ impl Editor {
         self.status_bar(ui, places.status);
         frame::lines(ui, &places);
         frame::drag_edges(ui, &places, &mut self.sizes);
+        self.cut_picture(ui.ctx());
         if let Some(command) = command {
             self.carry_out(command);
         }
@@ -619,6 +624,15 @@ impl Editor {
             );
         }
         choices
+    }
+
+    /// The pieces the picture with look key `key` is cut into, by name and
+    /// place; none for the test slime or a picture that isn't cut.
+    fn pieces_of(&self, key: &str) -> &[crate::library::Piece] {
+        match (&self.library, crate::library::AssetId::parse(key)) {
+            (Some(library), Some(id)) => library.pieces_of(&id),
+            _ => &[],
+        }
     }
 
     /// Uploads the project's pictures that the level's looks show and

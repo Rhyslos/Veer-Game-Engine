@@ -4,7 +4,8 @@
 //! can point at a picture and still find it after.
 //!
 //! Each such file has a small sidecar beside it, `<file>.meta` (TOML: its
-//! ID and a hash of its content). A file renamed or moved outside the
+//! ID, a hash of its content, and for a picture cut into pieces, how it
+//! was cut and its pieces). A file renamed or moved outside the
 //! editor leaves its sidecar behind; the next look finds the file again by
 //! its content and moves the sidecar after it. A copy that brought its
 //! sidecar gets a new ID, the original keeping its own. Sidecars are never
@@ -26,7 +27,10 @@ pub(crate) const MOST_ENTRIES: usize = 20_000;
 /// How deep folders are looked into.
 const DEEPEST: usize = 24;
 /// A sidecar's most bytes: anything longer isn't one.
-const SIDECAR_MAX: u64 = 4 * 1024;
+const SIDECAR_MAX: u64 = 1 << 20;
+/// The most pieces a picture may be cut into, and a piece's longest name.
+pub(crate) const MOST_PIECES: usize = 4096;
+pub(crate) const PIECE_NAME_MAX: usize = 100;
 /// Files longer than this aren't hashed: they're found by name only.
 const HASH_MAX: u64 = 256 << 20;
 
@@ -116,6 +120,37 @@ impl Kind {
     }
 }
 
+/// How a picture was cut into a grid: each cell's size, where the first
+/// starts, and the gap between cells, in the picture's pixels.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Grid {
+    pub(crate) cell: [u32; 2],
+    #[serde(default)]
+    pub(crate) offset: [u32; 2],
+    #[serde(default)]
+    pub(crate) gap: [u32; 2],
+}
+
+/// One piece cut from a picture: its name, and its place and size in the
+/// picture's pixels.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Piece {
+    pub(crate) name: String,
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+}
+
+impl Piece {
+    /// Its place and size: left, top, width, height.
+    pub(crate) fn rect(&self) -> [u32; 4] {
+        [self.x, self.y, self.w, self.h]
+    }
+}
+
 /// One file or folder.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Entry {
@@ -127,6 +162,9 @@ pub(crate) struct Entry {
     /// Its size and when it last changed, to notice a change.
     pub(crate) size: u64,
     pub(crate) modified: Option<SystemTime>,
+    /// For a picture cut into pieces: how it was cut, and its pieces.
+    pub(crate) grid: Option<Grid>,
+    pub(crate) pieces: Vec<Piece>,
 }
 
 impl Entry {
@@ -178,6 +216,22 @@ struct Sidecar {
     id: String,
     #[serde(default)]
     hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grid: Option<Grid>,
+    #[serde(default, rename = "piece", skip_serializing_if = "Vec::is_empty")]
+    pieces: Vec<Piece>,
+}
+
+impl Sidecar {
+    /// A new file's sidecar: its ID and hash, not cut.
+    fn new(id: &AssetId, hash: String) -> Self {
+        Self {
+            id: id.as_str().to_string(),
+            hash,
+            grid: None,
+            pieces: Vec::new(),
+        }
+    }
 }
 
 /// Everything in one folder, by path and by ID.
@@ -280,6 +334,10 @@ impl Library {
                     .contains(&sidecar_path)
                     .then(|| read_sidecar(&self.root.join(&sidecar_path)))
                     .flatten();
+                if let Some(sidecar) = &read {
+                    entry.grid = sidecar.grid;
+                    entry.pieces.clone_from(&sidecar.pieces);
+                }
                 match read.and_then(|s| AssetId::parse(&s.id)) {
                     Some(id) if !taken.contains(&id) => {
                         taken.insert(id.clone());
@@ -321,19 +379,21 @@ impl Library {
             .collect();
         let mut moved = Vec::new();
         for n in without {
-            let Some(entry) = entries.get(n) else {
+            let Some(entry) = entries.get(n).cloned() else {
                 continue;
             };
-            let full = self.full_path(entry);
+            let full = self.full_path(&entry);
             let hash = hash_of(&full);
             let found = hash.as_ref().and_then(|hash| {
                 orphans
                     .iter()
                     .position(|(_, s)| !s.hash.is_empty() && s.hash == *hash)
             });
+            let mut cut = (None, Vec::new());
             let id = match found {
                 Some(o) => {
                     let (old_sidecar, sidecar) = orphans.remove(o);
+                    cut = (sidecar.grid, sidecar.pieces.clone());
                     let id =
                         AssetId::parse(&sidecar.id).unwrap_or_else(|| AssetId::new(&full, &taken));
                     let new_sidecar = format!("{}.{SIDECAR}", entry.path);
@@ -349,10 +409,7 @@ impl Library {
                     let id = AssetId::new(&full, &taken);
                     write_sidecar(
                         &self.root.join(format!("{}.{SIDECAR}", entry.path)),
-                        &Sidecar {
-                            id: id.as_str().to_string(),
-                            hash: hash.unwrap_or_default(),
-                        },
+                        &Sidecar::new(&id, hash.unwrap_or_default()),
                     );
                     id
                 }
@@ -360,6 +417,7 @@ impl Library {
             taken.insert(id.clone());
             if let Some(entry) = entries.get_mut(n) {
                 entry.id = Some(id);
+                (entry.grid, entry.pieces) = cut;
             }
         }
         sort(&mut entries);
@@ -418,11 +476,65 @@ impl Library {
             write_sidecar(
                 &self.root.join(format!("{}.{SIDECAR}", entry.path)),
                 &Sidecar {
-                    id: id.as_str().to_string(),
                     hash,
+                    grid: entry.grid,
+                    pieces: entry.pieces.clone(),
+                    ..Sidecar::new(id, String::new())
                 },
             );
         }
+    }
+
+    /// The pieces the picture with `id` is cut into: none if it isn't.
+    pub(crate) fn pieces_of(&self, id: &AssetId) -> &[Piece] {
+        self.get(id).map_or(&[], |e| e.pieces.as_slice())
+    }
+
+    /// Keeps how the picture at `path` is cut, `grid` and its `pieces`, in
+    /// its sidecar. Refuses more than [`MOST_PIECES`] pieces, two with the
+    /// same name, or a name that's empty or too long.
+    pub(crate) fn set_cut(
+        &mut self,
+        path: &str,
+        grid: Option<Grid>,
+        pieces: Vec<Piece>,
+    ) -> Result<(), String> {
+        if pieces.len() > MOST_PIECES {
+            return Err(format!(
+                "a picture can be cut into at most {MOST_PIECES} pieces"
+            ));
+        }
+        let mut names = HashSet::new();
+        for piece in &pieces {
+            if piece.name.trim().is_empty() || piece.name.len() > PIECE_NAME_MAX {
+                return Err("a piece's name must be 1 to 100 letters long".to_string());
+            }
+            if !names.insert(piece.name.as_str()) {
+                return Err(format!("two pieces are called {}", piece.name));
+            }
+        }
+        let entry = self.at(path).ok_or("it's not there any more")?.clone();
+        let id = entry.id.clone().ok_or("it isn't a picture Veer knows")?;
+        let sidecar_path = self.root.join(format!("{path}.{SIDECAR}"));
+        let hash = read_sidecar(&sidecar_path)
+            .map(|s| s.hash)
+            .or_else(|| hash_of(&self.full_path(&entry)))
+            .unwrap_or_default();
+        let sidecar = Sidecar {
+            grid,
+            pieces,
+            ..Sidecar::new(&id, hash)
+        };
+        if !write_sidecar(&sidecar_path, &sidecar) {
+            return Err("its sidecar couldn't be written".to_string());
+        }
+        if let Some(n) = self.by_id.get(&id).copied()
+            && let Some(entry) = self.entries.get_mut(n)
+        {
+            entry.grid = sidecar.grid;
+            entry.pieces = sidecar.pieces;
+        }
+        Ok(())
     }
 
     /// Renames the file or folder at `path` to `name` in the same folder,
@@ -533,6 +645,8 @@ fn walk(root: &Path) -> Vec<Entry> {
                     id: None,
                     size: 0,
                     modified: None,
+                    grid: None,
+                    pieces: Vec::new(),
                 });
             } else if kind.is_file() {
                 let meta = item.metadata().ok();
@@ -542,6 +656,8 @@ fn walk(root: &Path) -> Vec<Entry> {
                     id: None,
                     size: meta.as_ref().map_or(0, |m| m.len()),
                     modified: meta.and_then(|m| m.modified().ok()),
+                    grid: None,
+                    pieces: Vec::new(),
                 });
             }
         }
@@ -562,22 +678,33 @@ fn read_sidecar_text(text: &str) -> Option<Sidecar> {
     if text.len() as u64 > SIDECAR_MAX {
         return None;
     }
-    let sidecar: Sidecar = toml::from_str(text).ok()?;
+    let mut sidecar: Sidecar = toml::from_str(text).ok()?;
     AssetId::parse(&sidecar.id)?;
+    // Pieces past the most, or with no size, are left out.
+    sidecar.pieces.truncate(MOST_PIECES);
+    sidecar
+        .pieces
+        .retain(|p| p.w > 0 && p.h > 0 && !p.name.is_empty() && p.name.len() <= PIECE_NAME_MAX);
     Some(sidecar)
 }
 
-/// Writes `sidecar` to `path`: beside it first, then swapped in.
-fn write_sidecar(path: &Path, sidecar: &Sidecar) {
+/// Writes `sidecar` to `path`: beside it first, then swapped in. Whether
+/// it was written.
+fn write_sidecar(path: &Path, sidecar: &Sidecar) -> bool {
     let Ok(text) = toml::to_string(sidecar) else {
-        return;
+        return false;
     };
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".writing");
     let temporary = PathBuf::from(temporary);
-    if std::fs::write(&temporary, text).is_ok() && std::fs::rename(&temporary, path).is_err() {
-        let _ = std::fs::remove_file(&temporary);
+    if std::fs::write(&temporary, text).is_err() {
+        return false;
     }
+    if std::fs::rename(&temporary, path).is_err() {
+        let _ = std::fs::remove_file(&temporary);
+        return false;
+    }
+    true
 }
 
 /// The hash of the file at `path`'s content, as hexadecimal; none for a

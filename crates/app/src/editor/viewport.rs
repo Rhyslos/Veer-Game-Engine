@@ -74,12 +74,20 @@ impl Editor {
             &self.world,
             self.player.as_ref().map(|(id, player)| (*id, player)),
             self.clock.time(),
-            |name| {
-                if name == scene::SLIME {
-                    Some(slime)
-                } else {
-                    pictures.get(name).and_then(|(picture, _)| *picture)
+            |look| {
+                if look.picture == scene::SLIME {
+                    return Some((slime, None));
                 }
+                let picture = pictures
+                    .get(&look.picture)
+                    .and_then(|(picture, _)| *picture)?;
+                let part = look.piece.as_ref().and_then(|name| {
+                    self.pieces_of(&look.picture)
+                        .iter()
+                        .find(|p| p.name == *name)
+                        .map(crate::library::Piece::rect)
+                });
+                Some((picture, part))
             },
         );
         let per_unit = self.pixels.per_unit;
@@ -87,8 +95,9 @@ impl Editor {
             shown
                 .iter()
                 .filter_map(|(id, sprite)| {
-                    let size = self.renderer.picture_size(sprite.picture)?;
-                    Some((*id, *sprite, selection::quad(sprite, size, per_unit)))
+                    let whole = self.renderer.picture_size(sprite.picture)?;
+                    let [_, _, w, h] = render::shown_part(sprite.part, whole);
+                    Some((*id, *sprite, selection::quad(sprite, [w, h], per_unit)))
                 })
                 .collect(),
         );

@@ -1,7 +1,8 @@
 //! The Library, in the bottom panel: the files of the level's folder. Its
 //! folders down the left, and the folder in front as tiles, each a
 //! picture's thumbnail or a kind's icon over its name and kind. A
-//! double-click opens a folder or a level; a right-click renames; a picture
+//! double-click opens a folder or a level, or cuts a picture into pieces;
+//! a right-click renames; a picture
 //! dragged into the view is placed there, picked, as one undo step. Changes
 //! made outside the editor show within a second.
 
@@ -238,7 +239,8 @@ impl Editor {
                         self.open(full);
                     }
                 }
-                Kind::Picture | Kind::Other => {}
+                Kind::Picture => self.start_cutting(ui.ctx(), &entry),
+                Kind::Other => {}
             }
         }
     }
@@ -381,7 +383,8 @@ impl Editor {
             let open = match entry.kind {
                 Kind::Folder => Some("Open the folder"),
                 Kind::Level => Some("Open the level"),
-                Kind::Picture | Kind::Other => None,
+                Kind::Picture => Some("Cut into pieces…"),
+                Kind::Other => None,
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()
