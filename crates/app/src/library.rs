@@ -257,7 +257,25 @@ pub(crate) struct Library {
     by_id: HashMap<AssetId, usize>,
     /// Goes up by one each time something changes.
     revision: u64,
+    /// Each sidecar as last read, by its path, with its size and time of
+    /// change then: a sidecar is read again only once either changes, so
+    /// looking at a big folder again costs little.
+    sidecars: HashMap<String, SidecarRead>,
+    /// A short sum of the files found last time (their paths, sizes and
+    /// times of change): when a new look sums the same, nothing changed.
+    last_walk: u64,
 }
+
+/// What a look over a folder found: every file and folder under it, as
+/// entries without IDs. Made by [`Library::walk_folder`], which can run on
+/// a thread of its own, and taken in by [`Library::take_in`].
+pub(crate) struct Walk {
+    root: PathBuf,
+    found: Vec<Entry>,
+}
+
+/// A sidecar as read, and the size and time of change it had then.
+type SidecarRead = (u64, Option<SystemTime>, Option<Sidecar>);
 
 impl Library {
     /// The Library of the folder at `root`, looked at once.
@@ -267,6 +285,8 @@ impl Library {
             entries: Vec::new(),
             by_id: HashMap::new(),
             revision: 0,
+            sidecars: HashMap::new(),
+            last_walk: 0,
         };
         library.rescan();
         library
@@ -326,12 +346,55 @@ impl Library {
     /// IDs, and follow files renamed outside.
     pub(crate) fn rescan(&mut self) -> Changes {
         let found = walk(&self.root);
-        let before: HashMap<AssetId, Entry> = self
-            .entries
+        self.take_in_found(found)
+    }
+
+    /// Looks over the folder at `root`: the slow part of looking again,
+    /// reading only the folders, never sidecars, so it can run on a thread
+    /// of its own while the editor keeps drawing.
+    pub(crate) fn walk_folder(root: &Path) -> Walk {
+        Walk {
+            root: root.to_path_buf(),
+            found: walk(root),
+        }
+    }
+
+    /// Takes in what a look over the folder found, if it's of this
+    /// Library's folder and anything changed since the last look; nothing
+    /// otherwise. What changed is given back.
+    pub(crate) fn take_in(&mut self, walk: Walk) -> Changes {
+        if walk.root != self.root || sum_of(&walk.found) == self.last_walk {
+            return Changes::default();
+        }
+        self.take_in_found(walk.found)
+    }
+
+    fn take_in_found(&mut self, found: Vec<Entry>) -> Changes {
+        self.last_walk = sum_of(&found);
+        // Sidecars read before, kept while their size and time of change
+        // are the same; those gone are forgotten.
+        let mut cache = std::mem::take(&mut self.sidecars);
+        let stamps: HashMap<String, (u64, Option<SystemTime>)> = found
             .iter()
-            .filter_map(|e| Some((e.id.clone()?, e.clone())))
+            .filter(|f| is_sidecar(&f.path))
+            .map(|f| (f.path.clone(), (f.size, f.modified)))
             .collect();
-        let before_paths: HashSet<String> = self.entries.iter().map(|e| e.path.clone()).collect();
+        cache.retain(|path, (size, when, _)| stamps.get(path) == Some(&(*size, *when)));
+        let root = self.root.clone();
+        let mut sidecar_at = |path: &str| -> Option<Sidecar> {
+            let (size, when) = *stamps.get(path)?;
+            cache
+                .entry(path.to_string())
+                .or_insert_with(|| (size, when, read_sidecar(&root.join(path))))
+                .2
+                .clone()
+        };
+        let old = std::mem::take(&mut self.entries);
+        let before: HashMap<&AssetId, &Entry> = old
+            .iter()
+            .filter_map(|e| Some((e.id.as_ref()?, e)))
+            .collect();
+        let before_paths: HashSet<&str> = old.iter().map(|e| e.path.as_str()).collect();
         let sidecars: HashSet<String> = found
             .iter()
             .filter(|f| is_sidecar(&f.path))
@@ -345,10 +408,7 @@ impl Library {
             let mut entry = file;
             if entry.kind.has_id() {
                 let sidecar_path = format!("{}.{SIDECAR}", entry.path);
-                let read = sidecars
-                    .contains(&sidecar_path)
-                    .then(|| read_sidecar(&self.root.join(&sidecar_path)))
-                    .flatten();
+                let read = sidecar_at(&sidecar_path);
                 if let Some(sidecar) = &read {
                     entry.grid = sidecar.grid;
                     entry.pieces.clone_from(&sidecar.pieces);
@@ -381,17 +441,17 @@ impl Library {
             entries.push(entry);
         }
         // Sidecars left without their file: the files may have moved.
+        let files: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
         let mut orphans: Vec<(String, Sidecar)> = sidecars
             .iter()
-            .filter(|s| {
-                let file = s.trim_end_matches(&format!(".{SIDECAR}"));
-                !entries.iter().any(|e| e.path == file)
-            })
-            .filter_map(|s| Some((s.clone(), read_sidecar(&self.root.join(s))?)))
+            .filter(|s| !files.contains(s.trim_end_matches(&format!(".{SIDECAR}"))))
+            .filter_map(|s| Some((s.clone(), sidecar_at(s)?)))
             .filter(|(_, sidecar)| {
                 AssetId::parse(&sidecar.id).is_some_and(|id| !taken.contains(&id))
             })
             .collect();
+        drop(files);
+        self.sidecars = cache;
         let mut moved = Vec::new();
         for n in without {
             let Some(entry) = entries.get(n).cloned() else {
@@ -455,7 +515,7 @@ impl Library {
                         self.refresh_hash(entry);
                     }
                 }
-                None if !before_paths.contains(&entry.path) => {
+                None if !before_paths.contains(entry.path.as_str()) => {
                     changes.added.push(entry.path.clone())
                 }
                 None => {}
@@ -464,8 +524,8 @@ impl Library {
         let now: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
         for path in &before_paths {
             let moved_away = changes.moved.iter().any(|(from, _)| from == path);
-            if !now.contains(path.as_str()) && !moved_away {
-                changes.removed.push(path.clone());
+            if !now.contains(*path) && !moved_away {
+                changes.removed.push((*path).to_string());
             }
         }
         changes.removed.sort();
@@ -538,6 +598,7 @@ impl Library {
             pieces,
             ..Sidecar::new(&id, hash)
         };
+        self.sidecars.remove(&format!("{path}.{SIDECAR}"));
         if !write_sidecar(&sidecar_path, &sidecar) {
             return Err("its sidecar couldn't be written".to_string());
         }
@@ -608,18 +669,24 @@ fn is_sidecar(path: &str) -> bool {
 
 /// Folders first, then names, ignoring case.
 fn sort(entries: &mut [Entry]) {
-    entries.sort_by(|a, b| {
+    entries.sort_by_cached_key(|e| {
         (
-            a.folder().to_lowercase(),
-            a.kind != Kind::Folder,
-            a.name().to_lowercase(),
+            e.folder().to_lowercase(),
+            e.kind != Kind::Folder,
+            e.name().to_lowercase(),
         )
-            .cmp(&(
-                b.folder().to_lowercase(),
-                b.kind != Kind::Folder,
-                b.name().to_lowercase(),
-            ))
     });
+}
+
+/// A short sum of what a look found: each entry's path, size and time of
+/// change. Two looks that sum the same found the same.
+fn sum_of(found: &[Entry]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for entry in found {
+        (&entry.path, entry.size, entry.modified).hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// Every file and folder under `root`, as entries without IDs, at most
