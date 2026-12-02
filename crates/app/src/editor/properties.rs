@@ -246,7 +246,7 @@ pub(super) fn entity_cards(
                         pending.step = Some(whose("picture"));
                     }
                 });
-                if !choices.pieces.is_empty() {
+                if !choices.pieces.is_empty() || shown.piece.is_some() {
                     fields::row(ui, "Piece", |ui| {
                         let (names, now) = piece_names(choices.pieces, shown.piece.as_deref());
                         let mut chosen = now;
