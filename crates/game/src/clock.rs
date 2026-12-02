@@ -1,0 +1,81 @@
+//! The game's clock: the game moves in fixed steps, ticks, the same number
+//! every second however fast the screen draws. A fast screen draws between
+//! ticks; a slow one runs several ticks before drawing. So the game plays
+//! at the same speed on every computer, and the same way every time.
+
+/// Ticks a second.
+pub const TICKS_PER_SECOND: u32 = 60;
+
+/// The most ticks run before one drawing. After a long stall (the window
+/// dragged, the computer asleep) the game drops the rest rather than
+/// racing to catch up, which would make it stall again.
+pub const MOST_TICKS_A_FRAME: u32 = 5;
+
+/// The game's clock.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clock {
+    /// Ticks run since the game started.
+    ticks: u64,
+    /// Real seconds waiting to become ticks, times the speed.
+    waiting: f64,
+    /// How fast the game runs: 1 as usual, 0.5 half speed.
+    pub speed: f64,
+    /// Whether the game is paused: no ticks run.
+    pub paused: bool,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            ticks: 0,
+            waiting: 0.0,
+            speed: 1.0,
+            paused: false,
+        }
+    }
+}
+
+impl Clock {
+    /// One tick's length, in seconds of game time.
+    pub fn delta(&self) -> f64 {
+        1.0 / f64::from(TICKS_PER_SECOND)
+    }
+
+    /// Game time since the start, in seconds: ticks run times a tick's
+    /// length. It stands still while paused.
+    pub fn time(&self) -> f64 {
+        self.ticks as f64 * self.delta()
+    }
+
+    /// Ticks run since the start.
+    pub fn ticks(&self) -> u64 {
+        self.ticks
+    }
+
+    /// How far into the next tick the clock is, from 0 to 1: drawing can
+    /// place things that far between their last two ticks, for smoothness.
+    pub fn between(&self) -> f64 {
+        (self.waiting / self.delta()).clamp(0.0, 1.0)
+    }
+
+    /// Moves the clock on by `real` seconds of the computer's time, and
+    /// gives how many ticks to run now: none while paused, at most
+    /// [`MOST_TICKS_A_FRAME`].
+    pub fn advance(&mut self, real: f64) -> u32 {
+        if self.paused || !real.is_finite() || real <= 0.0 {
+            return 0;
+        }
+        self.waiting += real * self.speed.max(0.0);
+        let mut due = 0;
+        while self.waiting >= self.delta() && due < MOST_TICKS_A_FRAME {
+            self.waiting -= self.delta();
+            due += 1;
+        }
+        if due == MOST_TICKS_A_FRAME {
+            // Behind: drop the rest rather than race to catch up.
+            self.waiting = self.waiting.min(self.delta());
+        }
+        self.ticks += u64::from(due);
+        due
+    }
+}

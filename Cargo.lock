@@ -198,6 +198,7 @@ name = "app"
 version = "0.0.1"
 dependencies = [
  "eframe",
+ "game",
  "image",
  "proptest",
  "render",
@@ -1277,6 +1278,10 @@ dependencies = [
  "pin-project-lite",
  "slab",
 ]
+
+[[package]]
+name = "game"
+version = "0.0.1"
 
 [[package]]
 name = "gethostname"
