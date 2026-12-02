@@ -95,3 +95,13 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 6. **A stroke is one undo step**, and a fast drag paints every cell between.
 7. **A fill on an empty cell stays within the painted cells' bounds**, so it never runs off forever; at most 100,000 cells a fill, a million a map, 100,000 cells each way.
 8. **While a tool is in hand the left and right buttons paint**; the middle button still moves the view.
+
+## Step 20: Problems
+
+1. **What's checked now** (only what Veer can get wrong so far): in the open level, a look's picture missing or unreadable, a look's piece gone, a tile map's picture missing or not cut, tiles not in its picture any more; in the project's files, a level or clips file that can't be read, and in clips a missing picture, frames naming missing pieces, a look's missing picture, a look not cut the same way, a clip with no frames. Parent loops can't happen (the level refuses them), so they aren't checked.
+2. **Two weights**: a clip with no frames and a look not cut the same way are warnings (amber); everything else is an error (red). Each always has its words beside its colour.
+3. **Problems are found again twice a second**; a file is read again only when it changes, so a big project doesn't keep reading its files.
+4. **A click goes to the cause**: an entity's problem picks it and centres the view on it; a clips file opens on its page; another file is shown, picked, in the Library.
+5. **The status bar counts them** after Ready, a red and an amber dot with numbers (as the design draws it); a click opens the Problems tab, which shows the count too.
+6. **Only the open level's entities are checked**; other levels are checked only for opening. *Alternatives:* check every level's looks, at the cost of reading them all.
+7. **No "fix it" links yet** (the design's "Bake now"), and no way to hide a problem.

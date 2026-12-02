@@ -187,4 +187,10 @@ icons! {
             "M2.5 6.2h11M2.5 9.8h11",
             "M6.2 2.5v11M9.8 2.5v11",
         ];
+    /// A cross in a ring: an error.
+    Error = "error", Mark,
+        lines: ["M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z", "M5.5 5.5l5 5M10.5 5.5l-5 5"];
+    /// A warning sign: a warning.
+    Warning = "warning", Mark,
+        lines: ["M8 2l6.5 11.5h-13z", "M8 6.5v3M8 11.5v.5"];
 }

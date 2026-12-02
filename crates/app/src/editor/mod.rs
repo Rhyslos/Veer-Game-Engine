@@ -11,6 +11,7 @@ mod clips_page;
 mod cut_picture;
 mod level_panel;
 mod library_panel;
+mod problems;
 mod properties;
 mod selection;
 mod tile_paint;
@@ -113,6 +114,10 @@ pub(crate) struct Editor {
     front_clips: bool,
     /// The painting tool in hand and the tile it paints with.
     painting: tile_paint::Painting,
+    /// The problems found last, when, and the files' texts read for them.
+    problems: Vec<problems::Problem>,
+    problems_found: Option<std::time::Instant>,
+    read_files: problems::ReadFiles,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
@@ -142,7 +147,7 @@ struct Shown {
 
 /// The bottom panel's tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BottomTab {
+pub(super) enum BottomTab {
     Library,
     Problems,
 }
@@ -181,6 +186,9 @@ impl Editor {
             clips_page: None,
             front_clips: false,
             painting: tile_paint::Painting::default(),
+            problems: Vec::new(),
+            problems_found: None,
+            read_files: problems::ReadFiles::default(),
             pictures: HashMap::new(),
         };
         editor.show_level(scene::test_level());
@@ -397,6 +405,7 @@ impl Editor {
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
         self.keep_library_current();
+        self.find_problems();
         let places = frame::place(room, &self.sizes);
         self.tab_bar(ui, places.tab_bar, logo, &mut asked, &mut command);
         self.ribbon(ui, places.ribbon, &mut command);
@@ -541,11 +550,15 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         strip.spacing_mut().item_spacing.x = 2.0;
-        for (tab, icon, name) in [
-            (BottomTab::Library, Icon::Library, "Library"),
-            (BottomTab::Problems, Icon::WarningOutline, "Problems"),
+        let count = match self.problems.len() {
+            0 => String::new(),
+            n => n.to_string(),
+        };
+        for (tab, icon, name, count) in [
+            (BottomTab::Library, Icon::Library, "Library", String::new()),
+            (BottomTab::Problems, Icon::WarningOutline, "Problems", count),
         ] {
-            if frame::bottom_tab(&mut strip, icon, name, "", self.bottom_tab == tab).clicked() {
+            if frame::bottom_tab(&mut strip, icon, name, &count, self.bottom_tab == tab).clicked() {
                 self.bottom_tab = tab;
             }
         }
@@ -557,11 +570,7 @@ impl Editor {
         let under = Rect::from_min_max(pos2(bar.left(), bar.bottom()), places.bottom.max);
         match self.bottom_tab {
             BottomTab::Library => self.library_panel(ui, under),
-            BottomTab::Problems => frame::empty_note(
-                ui,
-                under,
-                "Mistakes in the project will be listed here, each pointing at its cause.",
-            ),
+            BottomTab::Problems => self.problems_panel(ui, under),
         }
     }
 
@@ -602,7 +611,7 @@ impl Editor {
 
     /// The status bar: Ready with its dot and what the last step said; the
     /// game's resolution and Veer's version at the right.
-    fn status_bar(&self, ui: &egui::Ui, bar: Rect) {
+    fn status_bar(&mut self, ui: &egui::Ui, bar: Rect) {
         let painter = ui.painter();
         painter.rect_filled(bar, 0.0, colour::STATUS);
         painter.hline(
@@ -623,6 +632,39 @@ impl Editor {
             colour::TEXT_LABEL,
         );
         let mut left = after_dot + widgets::width_of(ui, "Ready", font.clone()) + size::STATUS_GAP;
+        let (errors, warnings) = self.problem_counts();
+        for (n, ink) in [(errors, colour::ERROR), (warnings, colour::WARNING)] {
+            if n == 0 {
+                continue;
+            }
+            let words_at = frame::status_dot(ui, left, bar.center().y, ink);
+            let count = n.to_string();
+            let room = Rect::from_min_max(pos2(words_at, bar.top()), inner.max);
+            widgets::words(
+                ui,
+                room,
+                Align2::LEFT_CENTER,
+                &count,
+                font.clone(),
+                colour::TEXT_LABEL,
+            );
+            left = words_at + widgets::width_of(ui, &count, font.clone()) + size::GAP;
+        }
+        if errors + warnings > 0 {
+            let counts = Rect::from_min_max(pos2(after_dot, bar.top()), pos2(left, bar.bottom()));
+            if ui
+                .interact(
+                    counts,
+                    egui::Id::new("problem counts"),
+                    egui::Sense::click(),
+                )
+                .on_hover_text("Show the problems")
+                .clicked()
+            {
+                self.bottom_tab = BottomTab::Problems;
+            }
+            left += size::STATUS_GAP - size::GAP;
+        }
         if let Some(picked) = self.picked_words() {
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
             widgets::words(
