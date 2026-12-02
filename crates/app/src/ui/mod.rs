@@ -1,0 +1,7 @@
+//! The interface's look and its shared parts: the theme, the icons and the
+//! widgets every window is built from. Remade from the earlier engine's,
+//! a piece at a time as features need them.
+
+pub(crate) mod icons;
+pub(crate) mod theme;
+pub(crate) mod widgets;

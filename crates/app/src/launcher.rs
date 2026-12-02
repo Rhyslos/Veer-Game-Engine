@@ -1,17 +1,33 @@
-//! The launcher: the window Veer opens on. It keeps Veer up to date and
-//! opens the editor; projects come later.
+//! The launcher: the window Veer opens on, laid out as the earlier engine's
+//! launcher (the design's File page). A column down the left with the logo
+//! and the pages, and the page in front beside it. The editor opens in the
+//! same window; its File tab comes back here.
 
+use crate::branding;
 use crate::editor::{Asked, Editor};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{self, colour, size, text};
+use crate::ui::widgets;
 use crate::updates::{State, Updates};
-use crate::{branding, theme, widgets};
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, Align, Layout, Ui, pos2, vec2};
 
 /// The settings key the skipped build is kept under.
 const SKIPPED_BUILD_KEY: &str = "skipped_build";
 
+/// The launcher's pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Projects,
+    Updates,
+}
+
 /// The launcher window, and the editor it opens in the same window.
 pub(crate) struct Launcher {
     updates: Updates,
+    page: Page,
+    /// The logo, for the column's top and the editor's tab bar. Kept here:
+    /// the picture is freed when this goes.
+    logo: Option<egui::TextureHandle>,
     /// The editor, once opened: kept while the launcher shows, so going
     /// back to it is instant.
     editor: Option<Editor>,
@@ -36,11 +52,21 @@ impl Launcher {
         updates.check(&cc.egui_ctx, false);
         Self {
             updates,
+            page: Page::Projects,
+            logo: load_logo(&cc.egui_ctx),
             editor: None,
             in_editor: false,
             problem: None,
         }
     }
+}
+
+/// The logo as a picture the window can draw.
+fn load_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let icon = eframe::icon_data::from_png_bytes(branding::LOGO_PNG).ok()?;
+    let size = [icon.width as usize, icon.height as usize];
+    let picture = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
+    Some(ctx.load_texture("logo", picture, egui::TextureOptions::LINEAR))
 }
 
 impl eframe::App for Launcher {
@@ -55,53 +81,129 @@ impl eframe::App for Launcher {
         if self.in_editor
             && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
         {
-            if editor.ui(ui, gpu) == Asked::Launcher {
+            if editor.ui(ui, gpu, self.logo.as_ref().map(egui::TextureHandle::id))
+                == Asked::Launcher
+            {
                 self.in_editor = false;
             }
             return;
         }
         let mut open = false;
-        egui::Panel::left("side")
-            .exact_size(260.0)
-            .resizable(false)
-            .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(24))
-            .show(ui, |ui| open = side(ui, self.problem.as_deref()));
-        if open {
-            self.open_editor(frame);
-        }
+        self.side(ui, &mut open);
+        let [pad_y, pad_x] = size::launcher::PAGE_PAD;
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(theme::APP)
-                    .inner_margin(theme::PAGE_PAD as i8),
+                    .fill(colour::APP)
+                    .inner_margin(egui::Margin::symmetric(pad_x as i8, pad_y as i8)),
             )
-            .show(ui, |ui| self.page(ui));
+            .show(ui, |ui| match self.page {
+                Page::Projects => self.projects_page(ui, &mut open),
+                Page::Updates => self.updates_page(ui),
+            });
+        if open {
+            self.open_editor(frame);
+        }
     }
-}
-
-/// The side panel: the program's name, Open the editor, and the pages.
-/// Whether Open the editor was pressed.
-fn side(ui: &mut Ui, problem: Option<&str>) -> bool {
-    widgets::strong(ui, branding::NAME, 22.0);
-    ui.add_space(20.0);
-    let open = widgets::primary(ui, "Open the editor").clicked();
-    if let Some(problem) = problem {
-        ui.add_space(8.0);
-        widgets::words(ui, problem, 13.0, theme::ERROR);
-    }
-    ui.add_space(20.0);
-    let row = egui::Frame::new()
-        .fill(theme::CARD)
-        .corner_radius(egui::CornerRadius::same(theme::BUTTON_RADIUS))
-        .inner_margin(egui::Margin::symmetric(12, 8));
-    row.show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        widgets::strong(ui, "Updates", 15.0);
-    });
-    open
 }
 
 impl Launcher {
+    /// The column down the left: the logo and name, Back to the editor
+    /// while it's open, and the pages.
+    fn side(&mut self, ui: &mut Ui, open: &mut bool) {
+        let [pad_y, pad_x] = size::launcher::SIDE_PAD;
+        egui::Panel::left("launcher side")
+            .exact_size(size::launcher::SIDE_W)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(colour::RIBBON)
+                    .inner_margin(egui::Margin::symmetric(pad_x as i8, pad_y as i8)),
+            )
+            .show(ui, |ui| {
+                let whole = ui.max_rect().expand2(vec2(pad_x, pad_y));
+                ui.painter().vline(
+                    whole.right() - size::LINE / 2.0,
+                    whole.y_range(),
+                    egui::Stroke::new(size::LINE, colour::LINE),
+                );
+                self.brand(ui);
+                ui.add_space(size::launcher::BRAND_GAP);
+                ui.spacing_mut().item_spacing = vec2(0.0, size::MENU_GAP);
+                if self.editor.is_some()
+                    && widgets::menu_item(ui, Icon::ChevronLeft, "Back to the editor", false)
+                        .clicked()
+                {
+                    *open = true;
+                }
+                for (icon, label, page) in [
+                    (Icon::FourSquares, "Projects", Page::Projects),
+                    (Icon::Import, "Updates", Page::Updates),
+                ] {
+                    if widgets::menu_item(ui, icon, label, self.page == page).clicked() {
+                        self.page = page;
+                    }
+                }
+            });
+    }
+
+    /// The logo, the program's name, and which build this is.
+    fn brand(&self, ui: &mut Ui) {
+        let side = size::launcher::LOGO;
+        let (row, _) =
+            ui.allocate_exact_size(vec2(ui.available_width(), side), egui::Sense::hover());
+        let corner = pos2(row.left() + size::GAP, row.top());
+        widgets::logo_tile(
+            ui,
+            corner,
+            side,
+            self.logo.as_ref().map(egui::TextureHandle::id),
+        );
+        let left = corner.x + side + size::launcher::LOGO_GAP;
+        let name =
+            egui::Rect::from_min_max(pos2(left, row.top()), pos2(row.right(), row.center().y));
+        widgets::words(
+            ui,
+            name,
+            egui::Align2::LEFT_BOTTOM,
+            branding::NAME,
+            text::card_name(),
+            colour::TEXT_EMPHASIS,
+        );
+        let build = match self.updates.copy.build {
+            Some(build) => format!("build {build}"),
+            None => "built from the code".to_string(),
+        };
+        let below = egui::Rect::from_min_max(pos2(left, row.center().y), row.max);
+        widgets::words(
+            ui,
+            below,
+            egui::Align2::LEFT_TOP,
+            &build,
+            text::small(),
+            colour::TEXT_META,
+        );
+    }
+
+    /// Projects: none yet, so it opens the editor on its test viewport.
+    fn projects_page(&mut self, ui: &mut Ui, open: &mut bool) {
+        widgets::page_head(
+            ui,
+            "Projects",
+            "Projects come soon. Until then, the editor opens on a test viewport.",
+            |ui| {
+                if widgets::primary(ui, "Open the editor").clicked() {
+                    *open = true;
+                }
+            },
+        );
+        if let Some(problem) = &self.problem {
+            ui.add_space(size::PAGE_BLOCK_GAP);
+            widgets::label(ui, problem, text::setting_hint(), colour::ERROR_TEXT);
+        }
+    }
+
     /// Opens the editor in this window, the first time making it on the
     /// window's GPU.
     fn open_editor(&mut self, frame: &eframe::Frame) {
@@ -122,8 +224,10 @@ impl Launcher {
         self.in_editor = true;
     }
 
-    fn page(&mut self, ui: &mut Ui) {
-        ui.set_max_width(720.0);
+    /// Updates: a newer build's offer, this copy and the newest build.
+    fn updates_page(&mut self, ui: &mut Ui) {
+        let busy = matches!(self.updates.state, State::Checking | State::Downloading(_));
+        let mut check = false;
         widgets::page_head(
             ui,
             "Updates",
@@ -131,8 +235,19 @@ impl Launcher {
                 "New builds of {} come from GitHub. Your projects are kept through every update.",
                 branding::NAME
             ),
+            |ui| {
+                check = ui
+                    .add_enabled_ui(!busy, |ui| widgets::plain(ui, "Check now"))
+                    .inner
+                    .clicked();
+            },
         );
-        ui.add_space(24.0);
+        if check {
+            let ctx = ui.ctx().clone();
+            self.updates.check(&ctx, true);
+        }
+        ui.add_space(size::PAGE_BLOCK_GAP);
+        ui.set_max_width(640.0);
         self.offer(ui);
         widgets::card(ui, |ui| self.rows(ui));
     }
@@ -140,101 +255,97 @@ impl Launcher {
     /// The card offering a newer build, when there is one.
     fn offer(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        let may_update = self.updates.copy.may_update().is_ok();
         let (title, sentence) = match &self.updates.state {
-            State::Available(r) if self.updates.copy.may_update().is_ok() => (
+            State::Available(r) if may_update => (
                 format!("Build {} is out", r.build),
-                "Download it now; it installs when you close Veer, or straight away with Restart to update.".to_string(),
+                "Download it now. It installs when you close Veer, or straight away with Restart to update.",
             ),
             State::Available(r) => (
                 format!("Build {} is out", r.build),
-                "This copy wasn't installed with the installer, so it can't update itself. Get the new build from the releases page.".to_string(),
+                "This copy wasn't installed with the installer, so it can't update itself. Get the new build from the releases page.",
             ),
-            State::Downloading(b) => (format!("Build {b}"), "Downloading…".to_string()),
+            State::Downloading(b) => (format!("Build {b}"), "Downloading…"),
             State::Ready { build, .. } => (
                 format!("Build {build} is ready"),
-                "Downloaded and checked. It installs when you close Veer, or now with Restart to update.".to_string(),
+                "Downloaded and checked. It installs when you close Veer, or now with Restart to update.",
             ),
             _ => return,
         };
         widgets::card(ui, |ui| {
-            widgets::strong(ui, &title, 18.0);
+            widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS);
             ui.add_space(4.0);
-            widgets::words(ui, &sentence, 14.0, theme::TEXT_WEAK);
-            ui.add_space(14.0);
-            ui.horizontal(|ui| match &self.updates.state {
-                State::Available(_) if self.updates.copy.may_update().is_ok() => {
-                    if widgets::primary(ui, "Update now").clicked() {
-                        self.updates.update_now(&ctx);
+            widgets::sentence(ui, sentence);
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
+                match &self.updates.state {
+                    State::Available(_) if may_update => {
+                        if widgets::primary(ui, "Update now").clicked() {
+                            self.updates.update_now(&ctx);
+                        }
+                        if widgets::plain(ui, "Skip this version").clicked() {
+                            self.updates.skip();
+                        }
                     }
-                    if widgets::plain(ui, "Skip this version").clicked() {
-                        self.updates.skip();
+                    State::Available(_) => {
+                        if widgets::plain(ui, "Open the releases page").clicked() {
+                            ctx.open_url(egui::OpenUrl::new_tab(crate::updates::releases_page()));
+                        }
                     }
-                }
-                State::Available(_) => {
-                    if widgets::plain(ui, "Open the releases page").clicked() {
-                        ctx.open_url(egui::OpenUrl::new_tab(crate::updates::releases_page()));
+                    State::Ready { .. } if widgets::primary(ui, "Restart to update").clicked() => {
+                        self.updates.restart_to_update(&ctx);
                     }
+                    _ => {}
                 }
-                State::Ready { .. } if widgets::primary(ui, "Restart to update").clicked() => {
-                    self.updates.restart_to_update(&ctx);
-                }
-                _ => {}
             });
         });
-        ui.add_space(16.0);
+        ui.add_space(size::PAGE_BLOCK_GAP / 2.0);
     }
 
-    /// This copy and the newest build, with Check now.
+    /// This copy and the newest build.
     fn rows(&mut self, ui: &mut Ui) {
         let this = match self.updates.copy.build {
             Some(build) => format!("Build {build}"),
             None => "Built from the code".to_string(),
         };
-        let (newest, colour) = match &self.updates.state {
-            State::NotChecked => ("Not checked yet.".to_string(), theme::TEXT_WEAK),
-            State::Checking => ("Checking…".to_string(), theme::TEXT_WEAK),
-            State::UpToDate(b) => (format!("Build {b}: you have it."), theme::SUCCESS),
+        let (newest, ink) = match &self.updates.state {
+            State::NotChecked => ("Not checked yet.".to_string(), colour::TEXT_META),
+            State::Checking => ("Checking…".to_string(), colour::TEXT_META),
+            State::UpToDate(b) => (format!("Build {b}: you have it."), colour::SUCCESS_TEXT),
             State::Available(r) => (
                 format!("Build {}: newer than this copy.", r.build),
-                theme::TEXT,
+                colour::TEXT_BODY,
             ),
             State::Skipped(b) => (
                 format!("Build {b}: skipped. Check now offers it again."),
-                theme::TEXT_WEAK,
+                colour::TEXT_META,
             ),
             State::Downloading(b) | State::Ready { build: b, .. } => {
-                (format!("Build {b}"), theme::TEXT)
+                (format!("Build {b}"), colour::TEXT_BODY)
             }
             State::FromSource => (
                 "Copies built from the code don't update themselves; installed copies do."
                     .to_string(),
-                theme::TEXT_WEAK,
+                colour::TEXT_META,
             ),
-            State::Failed(why) => (format!("Couldn't check: {why}"), theme::ERROR),
+            State::Failed(why) => (format!("Couldn't check: {why}"), colour::ERROR_TEXT),
         };
         egui::Grid::new("builds")
             .num_columns(2)
             .spacing([32.0, 12.0])
             .show(ui, |ui| {
-                row(ui, "This copy", &this, theme::TEXT);
-                row(ui, "Newest build", &newest, colour);
+                row(ui, "This copy", &this, colour::TEXT_BODY);
+                row(ui, "Newest build", &newest, ink);
             });
-        ui.add_space(16.0);
-        let busy = matches!(self.updates.state, State::Checking | State::Downloading(_));
-        if ui
-            .add_enabled_ui(!busy, |ui| widgets::plain(ui, "Check now"))
-            .inner
-            .clicked()
-        {
-            let ctx = ui.ctx().clone();
-            self.updates.check(&ctx, true);
-        }
     }
 }
 
-/// A label and its value, as one row of a two-column grid.
-fn row(ui: &mut Ui, label: &str, value: &str, colour: egui::Color32) {
-    widgets::words(ui, label, 14.0, theme::TEXT_WEAK);
-    widgets::words(ui, value, 14.0, colour);
+/// A setting's name and its value, as one row of a two-column grid.
+fn row(ui: &mut Ui, name: &str, value: &str, ink: egui::Color32) {
+    widgets::label(ui, name, text::setting_name(), colour::TEXT_BODY);
+    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        widgets::label(ui, value, text::setting_hint(), ink);
+    });
     ui.end_row();
 }

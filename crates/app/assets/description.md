@@ -4,5 +4,5 @@ Files built into the program.
 
 | File or folder | What it's for |
 | --- | --- |
-| `test-sprite.png` | A 16 by 16 pixel character, Veer's own, drawn in the editor's viewport until projects have pictures of their own. |
-| `fonts/` | The interface's font, Inter, at two weights: regular for words, semibold for headings and buttons. Its licence is `licenses/Inter-OFL-1.1.txt`. |
+| `test-sprite.png` | The little green slime, Veer's first mascot: drawn in the editor's viewport for now, and later the placeholder for a sprite with no picture. |
+| `fonts/` | The interface's font, Inter, at four weights. Its licence is `licenses/Inter-OFL-1.1.txt`. |

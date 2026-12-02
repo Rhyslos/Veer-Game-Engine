@@ -7,9 +7,8 @@
 mod branding;
 mod editor;
 mod launcher;
-mod theme;
+mod ui;
 mod updates;
-mod widgets;
 
 use eframe::egui;
 
@@ -19,8 +18,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(branding::NAME)
-            .with_inner_size([1100.0, 700.0])
-            .with_min_inner_size([760.0, 480.0])
+            .with_inner_size(ui::theme::size::launcher::WINDOW)
+            .with_min_inner_size(ui::theme::size::launcher::MIN_WINDOW)
             .with_icon(window_icon()),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()

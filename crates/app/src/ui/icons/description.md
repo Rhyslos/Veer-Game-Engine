@@ -1,0 +1,10 @@
+# app/src/ui/icons
+
+The icons: small line drawings on a 16 by 16 grid, kept as path text and drawn by Veer's own reader, so they stay sharp at any size and take any colour. No image files and no drawing library. The reader and the painter come from the earlier engine unchanged; the table holds only the icons Veer uses.
+
+| File | What it's for |
+| --- | --- |
+| `mod.rs` | Paints an icon (`icon`) in the design's line style, its line weight following the size drawn; a test reads every icon in the table. |
+| `paths.rs` | The table: each icon's name and its drawing. So far: the chevron (Back to the editor), four tiles (Projects) and an arrow into a tray (Updates). |
+| `reader.rs` | Reads an icon's path text into straight lines: moves, lines, curves and arcs. Text that isn't a path is an error with its place, never a crash. |
+| `reader_tests.rs` | The reader's tests, including damaged paths fed to it by the thousand. |

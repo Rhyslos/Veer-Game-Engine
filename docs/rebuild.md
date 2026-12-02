@@ -12,7 +12,7 @@ Each stage lists its features in order. The sizes are rough, about 20 to 40 minu
 
 Built properly from the start: everything stands on them.
 1. The workspace and a window.
-2. A picture loaded and drawn as a sprite.
+2. A picture loaded and drawn as a sprite. *Done:* the test sprite is the little green slime, Veer's first mascot.
 3. Many sprites drawn in batches, with layers and depth (Z), and sorting by feet for walking behind things.
 4. The coordinate system: pixels per unit, the game's resolution, and how it scales to fill the window (pixel-perfect or smooth).
 5. The camera: moving and zooming.
@@ -39,7 +39,7 @@ Built properly from the start: everything stands on them.
 
 ### Stage C: what games are made of (about 13 features)
 
-23. Sprite animation while playing: clips, looks and frame events.
+23. Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
 24. Tile maps and tilesets while playing.
 25. 2D colliders: boxes and tiles, solid or one-way.
 26. Moving characters against colliders, with knowing when they're on the ground.

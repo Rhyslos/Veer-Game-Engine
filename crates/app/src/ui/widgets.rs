@@ -1,0 +1,232 @@
+//! The interface's shared parts, remade from the earlier engine's: every
+//! window uses these, never its own version, so each kind of element looks
+//! and behaves the same everywhere. A part comes over when a feature first
+//! needs it.
+
+use super::icons::{self, Icon};
+use super::theme::{colour, size, text};
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Margin, Rect, Response,
+    RichText, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
+};
+
+/// What a button looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A grey fill with a border: for most actions.
+    Plain,
+    /// The accent's fill: for the one main step of a page.
+    Primary,
+}
+
+/// A button for an ordinary action.
+pub(crate) fn plain(ui: &mut Ui, label: &str) -> Response {
+    button(ui, label, Kind::Plain)
+}
+
+/// The button for a page's one main step.
+pub(crate) fn primary(ui: &mut Ui, label: &str) -> Response {
+    button(ui, label, Kind::Primary)
+}
+
+fn button(ui: &mut Ui, label: &str, kind: Kind) -> Response {
+    let font = match kind {
+        Kind::Plain => text::tab_active(),
+        Kind::Primary => text::button_primary(),
+    };
+    let width = width_of(ui, label, font.clone()) + 2.0 * size::PAGE_BUTTON_PAD;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::PAGE_BUTTON_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let (fill, ink) = match kind {
+        Kind::Plain if response.is_pointer_button_down_on() => {
+            (colour::STRONG_LINE, colour::TEXT_PRIMARY)
+        }
+        Kind::Plain if response.hovered() => (colour::PRESSED, colour::TEXT_PRIMARY),
+        Kind::Plain => (colour::LINE, colour::TEXT_PRIMARY),
+        Kind::Primary if response.hovered() => (lifted(colour::ACCENT), colour::ON_ACCENT),
+        Kind::Primary => (colour::ACCENT, colour::ON_ACCENT),
+    };
+    let ink = if ui.is_enabled() {
+        ink
+    } else {
+        colour::TEXT_FAINT
+    };
+    let radius = CornerRadius::same(size::radius::TAB);
+    ui.painter().rect_filled(rect, radius, fill);
+    if kind == Kind::Plain {
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(size::LINE, colour::STRONG_LINE),
+            StrokeKind::Inside,
+        );
+    }
+    words(ui, rect, Align2::CENTER_CENTER, label, font, ink);
+    response
+}
+
+/// A filled button's colour under the pointer: a touch lighter.
+fn lifted(fill: Color32) -> Color32 {
+    let lift = |c: u8| c.saturating_add(((255 - u16::from(c)) * 12 / 100) as u8);
+    Color32::from_rgb(lift(fill.r()), lift(fill.g()), lift(fill.b()))
+}
+
+/// A row of a menu down the side: an icon and a word, lit while `front`
+/// (its page shows) or under the pointer.
+pub(crate) fn menu_item(ui: &mut Ui, icon: Icon, label: &str, front: bool) -> Response {
+    let wanted = vec2(ui.available_width(), size::MENU_ITEM_H);
+    let (rect, response) = ui.allocate_exact_size(wanted, Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, label));
+    if ui.is_rect_visible(rect) {
+        if front || response.hovered() {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(size::radius::MENU),
+                colour::GROUP_GAP,
+            );
+        }
+        let ink = if front {
+            colour::TEXT_EMPHASIS
+        } else if response.hovered() {
+            colour::TEXT_PRIMARY
+        } else if icon == Icon::ChevronLeft {
+            // Back to the editor is a shade brighter than the rows under it.
+            colour::TEXT_BODY
+        } else {
+            colour::TEXT_LABEL
+        };
+        let spot = Rect::from_min_size(
+            pos2(
+                rect.left() + size::MENU_ITEM_PAD,
+                rect.center().y - size::TOOL_ICON / 2.0,
+            ),
+            vec2(size::TOOL_ICON, size::TOOL_ICON),
+        );
+        icons::icon(ui.painter(), spot, icon, ink);
+        let room = Rect::from_min_max(
+            pos2(spot.right() + size::MENU_ITEM_GAP, rect.top()),
+            rect.right_bottom(),
+        );
+        words(ui, room, Align2::LEFT_CENTER, label, text::menu_item(), ink);
+    }
+    response
+}
+
+/// A page's heading: its title, the line under it, and `tools` (its
+/// buttons) at the right.
+pub(crate) fn page_head(ui: &mut Ui, title: &str, subtitle: &str, tools: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = size::GAP;
+            label(ui, title, text::page_title(), colour::TEXT_EMPHASIS);
+            label(ui, subtitle, text::page_subtitle(), colour::TEXT_META);
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0 * size::GAP;
+            tools(ui);
+        });
+    });
+}
+
+/// A card: a raised, bordered box holding `add`.
+pub(crate) fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(colour::CARD)
+        .stroke(Stroke::new(size::LINE, colour::CARD_BORDER))
+        .corner_radius(CornerRadius::same(size::radius::CARD))
+        .inner_margin(Margin::same(size::CARD_PAD as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// Words that can't be selected, in `font` and `ink`.
+pub(crate) fn label(ui: &mut Ui, words: &str, font: FontId, ink: Color32) -> Response {
+    ui.add(egui::Label::new(RichText::new(words).font(font).color(ink)).selectable(false))
+}
+
+/// Quiet words that wrap: a card's or a section's sentence.
+pub(crate) fn sentence(ui: &mut Ui, words: &str) {
+    ui.add(
+        egui::Label::new(
+            RichText::new(words)
+                .font(text::setting_hint())
+                .line_height(Some(11.5 * 1.45))
+                .color(colour::TEXT_META),
+        )
+        .selectable(false)
+        .wrap(),
+    );
+}
+
+/// The logo in its light tile, `side` points square, at `corner`.
+pub(crate) fn logo_tile(ui: &Ui, corner: egui::Pos2, side: f32, logo: Option<egui::TextureId>) {
+    let tile = Rect::from_min_size(corner, vec2(side, side));
+    ui.painter().rect_filled(
+        tile,
+        CornerRadius::same(size::radius::CONTROL),
+        colour::LOGO_TILE,
+    );
+    if let Some(logo) = logo {
+        let inside = tile.shrink(size::LOGO_INSET);
+        egui::Image::new((logo, inside.size())).paint_at(ui, inside);
+    }
+}
+
+/// A tab in the editor's tab bar: lit, with the accent under it, while
+/// `front`.
+pub(crate) fn tab(ui: &mut Ui, name: &str, front: bool) -> Response {
+    let font = if front {
+        text::tab_active()
+    } else {
+        text::tab()
+    };
+    let width = width_of(ui, name, text::tab()) + 2.0 * size::TAB_PAD;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::TAB_H), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
+    if ui.is_rect_visible(rect) {
+        let ink = if front {
+            let round = CornerRadius {
+                nw: size::radius::TAB,
+                ne: size::radius::TAB,
+                sw: 0,
+                se: 0,
+            };
+            let foot = Rect::from_min_max(
+                pos2(rect.left(), rect.bottom() - size::TAB_UNDERLINE),
+                rect.right_bottom(),
+            );
+            ui.painter().add(Shape::Vec(vec![
+                Shape::rect_filled(rect, round, colour::RIBBON),
+                Shape::rect_filled(foot, CornerRadius::ZERO, colour::ACCENT),
+            ]));
+            colour::TEXT_EMPHASIS
+        } else if response.hovered() {
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_LABEL
+        };
+        let room = rect.with_max_y(rect.bottom() - size::TAB_UNDERLINE);
+        words(ui, room, Align2::CENTER_CENTER, name, font, ink);
+    }
+    response
+}
+
+/// How wide `words` is in `font`.
+pub(crate) fn width_of(ui: &Ui, words: &str, font: FontId) -> f32 {
+    ui.painter()
+        .layout_no_wrap(words.to_string(), font, Color32::WHITE)
+        .size()
+        .x
+}
+
+/// Paints `words` in `room`, placed by `align`.
+pub(crate) fn words(ui: &Ui, room: Rect, align: Align2, words: &str, font: FontId, ink: Color32) {
+    let at = align.pos_in_rect(&room);
+    ui.painter().text(at, align, words, font, ink);
+}

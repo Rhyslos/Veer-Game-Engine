@@ -199,6 +199,7 @@ version = "0.0.1"
 dependencies = [
  "eframe",
  "image",
+ "proptest",
  "render",
  "updater",
  "winresource",
