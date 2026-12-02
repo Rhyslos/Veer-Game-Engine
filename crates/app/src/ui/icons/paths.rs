@@ -143,4 +143,11 @@ icons! {
     /// An arrow round to its start: put back as made.
     Reset = "reset", Line,
         lines: ["M3 8a5 5 0 101.5-3.6", "M3 2.5v3h3"];
+    /// A chevron pointing right: a folded family.
+    ChevronRight = "chevron-right", Mark,
+        lines: ["M6 4l4 4-4 4"];
+    /// A point with three spokes: an entity with nothing to see.
+    Empty = "empty", Line,
+        lines: ["M8 9V2.5", "M8 9l-5.5 3.5", "M8 9l5.5 3.5"],
+        fills: ["M6.7 9a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z"];
 }

@@ -7,6 +7,7 @@
 //! the status bar along the foot. The level starts as the test scene, and
 //! every change can be undone and redone.
 
+mod level_panel;
 mod properties;
 mod selection;
 mod viewport;
@@ -91,6 +92,8 @@ pub(crate) struct Editor {
     selection: selection::Selection,
     /// A drag with the left button in the view, while one is going on.
     dragging: Option<Drag>,
+    /// What the Level slot remembers: folded families, a rename.
+    level: level_panel::LevelPanel,
 }
 
 /// A drag with the left button in the view.
@@ -148,6 +151,7 @@ impl Editor {
             bottom_tab: BottomTab::Library,
             selection: selection::Selection::default(),
             dragging: None,
+            level: level_panel::LevelPanel::default(),
         };
         editor.show_level(scene::test_level());
         Ok(editor)
@@ -164,6 +168,7 @@ impl Editor {
         self.world = world;
         self.selection.clear();
         self.dragging = None;
+        self.level = level_panel::LevelPanel::default();
     }
 
     /// Finds the player again after the level changed under it (an undo,
@@ -205,6 +210,14 @@ impl Editor {
             (Command::Duplicate, _) => self.duplicate_selection(),
             (Command::Frame, _) => self.frame_selection(),
             (Command::Deselect, _) => self.selection.clear(),
+            (Command::Rename, _) => {
+                if let Some(id) = self.selection.ids().first().copied()
+                    && let Some(entity) = self.world.get(id)
+                {
+                    let name = entity.name.clone();
+                    self.level.rename(id, &name);
+                }
+            }
             (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
             (Command::Save, Some(path)) => self.save(path.clone()),
             (Command::Save | Command::SaveAs, _) => {
@@ -319,13 +332,14 @@ impl Editor {
         logo: Option<egui::TextureId>,
     ) -> Asked {
         let mut asked = Asked::Nothing;
-        let typing = ui.ctx().egui_wants_keyboard_input();
+        let typing = ui.ctx().text_edit_focused();
         let mut command = ui.input_mut(|input| keys(input, typing));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
         let places = frame::place(room, &self.sizes);
         self.tab_bar(ui, places.tab_bar, logo, &mut asked, &mut command);
         self.ribbon(ui, places.ribbon, &mut command);
+        self.level_panel(ui, places.left, &mut command);
         self.slots(ui, &places);
         let view = self.document_strip(ui, places.centre);
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
@@ -436,17 +450,9 @@ impl Editor {
         });
     }
 
-    /// The side slots and the bottom panel: each a header, and for now a
-    /// note of what will be there.
+    /// The bottom panel: its bar of tabs, and for now a note of what will
+    /// be there.
     fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
-        let level = self.level_name();
-        let count = self.world.len().to_string();
-        let under = frame::column_head(ui, places.left, "Level", &level, &count);
-        frame::empty_note(
-            ui,
-            under,
-            "The level's entities will be listed here, with their parents and children.",
-        );
         self.properties(ui, places.right);
         ui.painter().rect_filled(places.bottom, 0.0, colour::PANEL);
         let bar = Rect::from_min_size(
@@ -595,6 +601,7 @@ enum Command {
     Duplicate,
     Frame,
     Deselect,
+    Rename,
 }
 
 /// The editor's keys, taken from this frame's input: the longer keys
@@ -611,6 +618,9 @@ fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command> {
         }
         if plain(input, egui::Key::Escape) {
             return Some(Command::Deselect);
+        }
+        if plain(input, egui::Key::F2) {
+            return Some(Command::Rename);
         }
         if input.consume_shortcut(&DUPLICATE) {
             return Some(Command::Duplicate);

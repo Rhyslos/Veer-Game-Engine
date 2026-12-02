@@ -44,6 +44,8 @@ pub(crate) mod colour {
     /// A row of the launcher's column under the pointer, or the page in
     /// front.
     pub(crate) const GROUP_GAP: Color32 = grey(0x1e);
+    /// A row of a list under the pointer.
+    pub(crate) const ROW_HOVER: Color32 = grey(0x22);
     /// A dropdown menu's row or a ribbon button under the pointer.
     pub(crate) const HOVER: Color32 = grey(0x24);
     /// A card.
@@ -87,6 +89,8 @@ pub(crate) mod colour {
     pub(crate) const AXIS_Y_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0x7a);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
+    /// A picked row of a list: the accent mixed into the column.
+    pub(crate) const SELECT_ROW: Color32 = mix(ACCENT, PANEL, 0.22);
     /// The accent mixed over the ribbon: a ribbon button that's on.
     pub(crate) const ACTIVE_BUTTON: Color32 = mix(ACCENT, RIBBON, 0.22);
     /// "Up to date", as words.
@@ -168,6 +172,13 @@ pub(crate) mod size {
     /// Inside a card in Properties, and between its rows.
     pub(crate) const PANEL_CARD_PAD: f32 = 10.0;
     pub(crate) const ROW_GAP: f32 = 4.0;
+    /// A tree's row: its height, how far in each level of children
+    /// goes, the fold arrow's room and size, and a row's icon.
+    pub(crate) const TREE_ROW_H: f32 = 24.0;
+    pub(crate) const TREE_LEVEL: f32 = 18.0;
+    pub(crate) const TREE_FOLD_W: f32 = 14.0;
+    pub(crate) const FOLD_ICON: f32 = 9.0;
+    pub(crate) const ROW_ICON: f32 = 12.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.

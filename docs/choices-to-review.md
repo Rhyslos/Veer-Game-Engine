@@ -30,3 +30,12 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 6. **Copies are named with the next free number** ("Slime 4" → "Slime 153" if 5 to 152 are taken; "Player" → "Player 2"), and stay under the same parent. Children keep their names.
 7. **No tool bar, gizmo or hover highlight yet.** Dragging moves directly; what's picked is outlined in the accent (the picture's whole box). *Alternatives:* Solis's floating tool bar (select, move, turn, size) with its gizmos. *Why:* moving is the one tool a 2D level needs first; turning and sizing are typed in Properties (step 15).
 8. **Picking and moving work while the game plays**; moving the player sets it down where it's dropped.
+
+## Step 14: the Level list
+
+1. **The mouse and keys, as Solis:** a click picks a row (`Ctrl` adds or takes away), a double-click or `F2` renames it in place, and a right-click offers Rename, Duplicate and Delete. The arrow before a parent folds its children away.
+2. **Dragging a row onto another makes it that one's child**, staying where it is in the world (as Solis's "reparent keeping the world position"); dropping it in the empty room under the rows takes it out of its parent. Everything picked goes with it. *Alternatives:* a line between rows to also reorder; a parent's place kept relative instead.
+3. **Rows are in the order entities were made**, children in the order they were given. There's no reordering among brothers and sisters yet. *Why:* nothing in Veer depends on the order yet.
+4. **No `Shift` + click to pick a run of rows, and no search box yet.** *Why:* smallest version; both come when lists get long in real levels.
+5. **A row's icon** is the sprite mark for an entity with a picture and a plain point for one without.
+6. **Folded families aren't saved, and picking in the view doesn't scroll the list to the row.** *Alternatives:* scroll to it, as Solis does. *Why:* kept small; worth adding once levels are long.
