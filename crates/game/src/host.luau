@@ -39,6 +39,35 @@ local function heard(e, event)
 	return engine.heard(ids[e], named(event, "entity.heard( … )", "frame events, like `FrameEvent.Step`"))
 end
 
+-- `entity.tileAt(cell)`: the tile its tile map shows at a cell, or nothing for an empty
+-- cell or an entity with no tile map.
+local function tileAt(e, cell)
+	if cell == nil then
+		V.stop("entity.tileAt( … ) was given nothing: give it a cell, like `[3, 0]`.")
+	end
+	return option("Tile", engine.tile(ids[e], cell.x, cell.y))
+end
+
+-- `entity.setTile(cell, tile)`: paints a cell of its tile map, or empties it with nothing.
+local function setTile(e, cell, tile)
+	if cell == nil then
+		V.stop("entity.setTile( … ) was given nothing for its cell: give it one, like `[3, 0]`.")
+	end
+	engine.set_tile(ids[e], cell.x, cell.y, if tile == nil then nil else tile.path)
+end
+
+-- `entity.cellAt(point)`: the cell of its tile map a point in the world is in.
+local function cellAt(e, point)
+	if point == nil then
+		V.stop("entity.cellAt( … ) was given nothing: give it a point in the world.")
+	end
+	local x, y = engine.cell_at(ids[e], point.x, point.y)
+	if x == nil then
+		V.stop("entity.cellAt( … ) is for an entity with a tile map, and this one has none.")
+	end
+	return V.v2(x, y)
+end
+
 meta.__index = function(e, key)
 	local id = ids[e]
 	if key == "__gone" then
@@ -64,6 +93,12 @@ meta.__index = function(e, key)
 		return option("Facing", engine.facing(id))
 	elseif key == "v_heard" then
 		return heard
+	elseif key == "v_tileAt" then
+		return tileAt
+	elseif key == "v_setTile" then
+		return setTile
+	elseif key == "v_cellAt" then
+		return cellAt
 	end
 	return nil
 end
@@ -104,9 +139,9 @@ local function entity(id: number)
 	return e
 end
 
--- `Input`: the game's actions; and the entity's `heard`, for a module that's an `Entity`.
+-- `Input`: the game's actions; and the entity's methods, for a module that's an `Entity`.
 V.hosted = {
-	Entity = { heard = heard },
+	Entity = { heard = heard, tileAt = tileAt, setTile = setTile, cellAt = cellAt },
 	Input = {
 		isPressed = function(_, action)
 			return engine.pressed(named(action, "Input.isPressed( … )", "actions, like `Action.Jump`"))

@@ -71,6 +71,34 @@ module Walker {
 - `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Veer can't use is left out, with a note saying so.
 - An entity whose look plays no clips has no clip: reading gives `nothing`, and setting changes nothing. A clip that isn't in the entity's own clips file shows the placeholder slime.
 
+## Tiles
+
+An entity with a tile map reads and paints its cells by the game's own tile names, brought in with `import Tile from "game";`:
+
+```
+import Input, Action, Tile from "game";
+
+module Hoe {
+    update {
+        is Input.isPressed(Action.Jump)? then {
+            Vector2 cell: entity.cellAt([3.5, 0.5]);
+            is entity.tileAt(cell) == Tile.Grass? then {
+                entity.setTile(cell, Tile.Soil);  -- dug, ready for seeds
+            } or {
+                entity.setTile(cell, nothing);    -- anything else is cleared
+            }
+        }
+    }
+}
+```
+
+- **A cell is a `Vector2` of whole numbers,** across and up from the map's place: `[0, 0]` is the cell at its place, `[-1, 0]` the one to its left. A cell given in fractions is the one they fall in.
+- **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell.
+- **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`.
+- **`entity.cellAt(point)`**: the cell a point in the world is in, however the map is moved, turned or sized: the cell under a player's feet, or where the mouse points. Asked of an entity with no tile map, it's a mistake that says so.
+- `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Veer can't use is left out, with a note saying so, as with `Clip`.
+- An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
+
 ## Ticks
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings say otherwise,** for a particular feel. `delta` is always one tick's length.

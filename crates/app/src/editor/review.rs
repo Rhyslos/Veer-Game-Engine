@@ -144,12 +144,13 @@ impl Review {
         self.seen = None;
     }
 
-    /// Game code changed `id`'s transform or look to `now`'s: not an
-    /// edit.
+    /// Game code changed `id`'s transform, look or tiles to `now`'s: not
+    /// an edit.
     pub(super) fn game_changed(&mut self, id: EntityId, now: &Entity) {
         if let Some(entity) = self.seen.as_mut().and_then(|w| w.get_mut(id)) {
             entity.local = now.local;
             entity.look.clone_from(&now.look);
+            entity.tiles.clone_from(&now.tiles);
         }
     }
 

@@ -102,20 +102,7 @@ pub(super) fn cell_units(map: &TileMap, per_unit: f32) -> [f32; 2] {
     [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit]
 }
 
-/// The cell of a map standing as `seen`, with cells `cell` units each,
-/// that the world point `world` is in.
-pub(super) fn cell_at(seen: &Transform, cell: [f32; 2], world: [f32; 2]) -> (i32, i32) {
-    let [x, y] = selection::into_local(seen, world);
-    let cx = (x / cell[0].max(f32::EPSILON)).floor();
-    let cy = (y / cell[1].max(f32::EPSILON)).floor();
-    let clamp = |v: f32| {
-        v.clamp(
-            -(game::tiles::FARTHEST as f32) - 1.0,
-            game::tiles::FARTHEST as f32 + 1.0,
-        ) as i32
-    };
-    (clamp(cx), clamp(cy))
-}
+pub(super) use game::tiles::cell_at;
 
 /// Every cell on the straight line from cell `from` to cell `to`, both
 /// ends among them, each once, in order: so a fast drag leaves no gaps.

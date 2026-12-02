@@ -240,3 +240,14 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 2. **The box is worked out from the chunk's four corners however the map stands** (moved, turned, sized, mirrored, as a child), so a turned map is culled correctly; each chunk out of view costs four corners, never its cells. *Alternatives:* turning the view into the map's cells and asking only for those chunks (cheaper for a world of millions of cells, more code; waits for maps kept in pieces on disk).
 3. **Only tile maps are culled for now;** entities are all drawn, as before, until the grid of what's where (step 27), as rebuild.md plans. Picking in the editor sees only the tiles drawn, so a tile off screen can't be clicked, as you'd expect.
 4. **The scale check now measures the map's drawing by the view** (the game's 320 by 180 pixels over the map's middle), keeps the old measure (every cell) beside it, and adds a million-cell map.
+
+## Step 26: tile maps in game code
+
+1. **Game code reaches its tile map through its entity,** with three methods in the engine's library (docs/game-code.md): `entity.tileAt(cell)`, `entity.setTile(cell, tile)` and `entity.cellAt(point)`, through three new calls in the bridge's list (`tile`, `set_tile`, `cell_at`). Nothing is added to the Veer language. *Alternatives:* a `Tiles` module like `Input` (`Tiles.at(entity, cell)`), or fields.
+2. **A cell is a `Vector2`,** floored to whole numbers by the engine, since the library has no whole-number pair. *Alternatives:* two numbers (`tileAt(3, 0)`).
+3. **`Tile` holds every piece of every picture the open level's tile maps use** (its tilesets), each name once, sorted, so a game can paint a tile that no cell shows yet (soil on grass). Other levels' tiles join when a game has more than one level to play. A name Veer can't use is left out with a note, as with clips.
+4. **`setTile` paints any of the game's tiles,** even one that isn't a piece of this map's picture; it's then drawn empty, as a missing tile is when painted by hand. *Alternatives:* refuse it with a mistake (the engine would need each picture's pieces while running).
+5. **`cellAt` takes a point in the world,** and a cell's size in units follows the game's pixels a unit, as the map is drawn. Asked of an entity with no tile map, it stops the module with a plain mistake (there's no cell to give); `tileAt` gives `nothing` and `setTile` changes nothing, as clips do on an entity without them.
+6. **What game code paints is never a change in the Changes list,** and Stop puts the map back, as with everything the game does. A map kept in a tile map file is painted only on the entity game code asked about, not on other entities showing the same file, and the file is never written while playing.
+7. **The "which cell is this point in" arithmetic moved from the editor's painting into the game crate** (`game::tiles::cell_at`, with `Transform::into_local`), so painting by hand and game code share one copy.
+

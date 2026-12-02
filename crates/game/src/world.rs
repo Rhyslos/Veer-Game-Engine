@@ -84,6 +84,22 @@ impl Transform {
             flip_x: self.flip_x != child.flip_x,
         }
     }
+
+    /// `world`, a point in the world, as something standing as this sees
+    /// it: moved, turned, shrunk and mirrored back; [`Self::then`]'s
+    /// position turned round.
+    pub fn into_local(&self, world: [f32; 2]) -> [f32; 2] {
+        let (sin, cos) = (-self.rotation).sin_cos();
+        let scale = if self.scale.abs() > f32::EPSILON {
+            self.scale
+        } else {
+            1.0
+        };
+        let (dx, dy) = (world[0] - self.position[0], world[1] - self.position[1]);
+        let x = (dx * cos - dy * sin) / scale;
+        let y = (dx * sin + dy * cos) / scale;
+        if self.flip_x { [-x, y] } else { [x, y] }
+    }
 }
 
 /// A look's picture when it has none yet: the placeholder, the green

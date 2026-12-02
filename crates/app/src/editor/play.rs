@@ -62,9 +62,11 @@ impl Editor {
         );
         let actions: Vec<String> = self.actions.0.keys().cloned().collect();
         let clips = self.project_clips();
-        match scene::game_code(&self.world, &actions, clips) {
+        let tiles = self.level_tiles();
+        match scene::game_code(&self.world, &actions, clips, &tiles) {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
+                bridge.set_pixels_per_unit(self.pixels.per_unit);
                 self.game = Some(bridge);
             }
             Err(error) => self.game_code_failed(&error),
