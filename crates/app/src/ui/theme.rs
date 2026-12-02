@@ -182,6 +182,16 @@ pub(crate) mod size {
     pub(crate) const CARD_GAP: f32 = 10.0;
     /// A colour's swatch in its box.
     pub(crate) const SWATCH: f32 = 14.0;
+    /// The colour picker: its width, its square's height, its strips'
+    /// height, the see-through box's width, and its swatches and the gap
+    /// between them.
+    pub(crate) const PICKER_W: f32 = 228.0;
+    pub(crate) const PICKER_SQUARE_H: f32 = 140.0;
+    pub(crate) const PICKER_STRIP_H: f32 = 12.0;
+    pub(crate) const PICKER_ALPHA_W: f32 = 72.0;
+    pub(crate) const PICKER_SWATCH: f32 = 15.0;
+    pub(crate) const PICKER_SWATCH_GAP: f32 = 4.0;
+    pub(crate) const PICKER_PAD: f32 = 6.0;
     /// A tree's row: its height, how far in each level of children
     /// goes, the fold arrow's room and size, and a row's icon.
     pub(crate) const TREE_ROW_H: f32 = 24.0;
