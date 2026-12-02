@@ -286,7 +286,8 @@ pub(crate) mod size {
     }
 }
 
-/// The type: Inter at four weights.
+/// The type: Inter at four weights for words, and JetBrains Mono for
+/// numbers, keys and versions, as the design has them.
 pub(crate) mod text {
     use super::{FontFamily, FontId};
 
@@ -386,6 +387,11 @@ pub(crate) mod text {
     pub(crate) fn small() -> FontId {
         regular(11.0)
     }
+
+    /// Numbers, keys, times and versions: mono, 11.
+    pub(crate) fn mono() -> FontId {
+        FontId::monospace(11.0)
+    }
 }
 
 fn add_font(fonts: &mut FontDefinitions, name: &str, data: &'static [u8]) {
@@ -418,6 +424,16 @@ fn fonts() -> FontDefinitions {
         text::BOLD,
         include_bytes!("../../assets/fonts/Inter-Bold.ttf"),
     );
+    add_font(
+        &mut fonts,
+        "JetBrains Mono",
+        include_bytes!("../../assets/fonts/JetBrainsMonoNL-Regular.ttf"),
+    );
+    fonts
+        .families
+        .entry(FontFamily::Monospace)
+        .or_default()
+        .insert(0, "JetBrains Mono".into());
     let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
     proportional.insert(0, "Inter".into());
     let fallbacks: Vec<String> = proportional.iter().skip(1).cloned().collect();

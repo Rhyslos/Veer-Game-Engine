@@ -880,7 +880,7 @@ impl Editor {
             inner,
             Align2::RIGHT_CENTER,
             &right,
-            font,
+            text::mono(),
             colour::TEXT_LABEL,
         );
     }

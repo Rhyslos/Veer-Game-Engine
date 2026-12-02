@@ -254,7 +254,62 @@ pub(crate) fn number_box<N: egui::emath::Numeric>(
         } else {
             drag.suffix(number.unit)
         };
-        let response = ui.add_sized(vec2(ui.available_width(), size::FIELD_H - 4.0), drag);
+        // The number sits at the left, as the design draws it; the room
+        // after it drags the number too, so the whole box can be dragged.
+        // Typing after a click in the room selects the number first, as a
+        // click on the number itself does, so what's typed replaces it.
+        ui.style_mut().override_font_id = Some(text::mono());
+        let drag_id = ui.next_auto_id();
+        let select_id = drag_id.with("select all");
+        if ui.data_mut(|d| d.remove_temp::<bool>(select_id)).is_some() {
+            let mut state =
+                egui::text_edit::TextEditState::load(ui.ctx(), drag_id).unwrap_or_default();
+            state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(0),
+                    egui::text::CCursor::new(usize::MAX),
+                )));
+            state.store(ui.ctx(), drag_id);
+        }
+        let mut response = ui.add(drag);
+        let rest = ui.available_rect_before_wrap();
+        if rest.width() > 0.0 {
+            let room = ui
+                .interact(rest, response.id.with("rest"), Sense::CLICK | Sense::DRAG)
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            if room.clicked() {
+                // A click anywhere in the box types into it, as a click
+                // on the number does.
+                ui.memory_mut(|m| m.request_focus(response.id));
+                ui.data_mut(|d| d.insert_temp(select_id, true));
+            }
+            if room.dragged() && !response.has_focus() {
+                // Small moves add up until they make a whole step, so a slow
+                // drag still changes a whole number.
+                let carry_id = response.id.with("carry");
+                let mut carry = if room.drag_started() {
+                    0.0
+                } else {
+                    ui.data(|d| d.get_temp::<f64>(carry_id)).unwrap_or(0.0)
+                };
+                carry += f64::from(room.drag_delta().x) * number.speed;
+                let step = 10f64.powi(-i32::try_from(number.decimals).unwrap_or(0));
+                let whole_steps = (carry / step).trunc() * step;
+                if whole_steps != 0.0 {
+                    let was = value.to_f64();
+                    let moved =
+                        (was + whole_steps).clamp(*number.range.start(), *number.range.end());
+                    carry -= whole_steps;
+                    if moved != was {
+                        *value = N::from_f64(moved);
+                        response.mark_changed();
+                    }
+                }
+                ui.data_mut(|d| d.insert_temp(carry_id, carry));
+            }
+            response = response.union(room);
+        }
         named(
             &response,
             WidgetType::DragValue,
