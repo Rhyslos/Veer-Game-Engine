@@ -9,10 +9,12 @@ pub const TICKS_PER_SECOND: u32 = 60;
 /// The fewest and most ticks a second a game's settings can ask for.
 pub const TICKS_A_SECOND_RANGE: (u32, u32) = (10, 240);
 
-/// The most ticks run before one drawing. After a long stall (the window
+/// The most game time run before one drawing, in seconds: 5 ticks at 60
+/// a second, 20 at 240. A game of many ticks a second still keeps up on a
+/// screen drawing 12 times a second. After a long stall (the window
 /// dragged, the computer asleep) the game drops the rest rather than
 /// racing to catch up, which would make it stall again.
-pub const MOST_TICKS_A_FRAME: u32 = 5;
+pub const MOST_CATCH_UP: f64 = 1.0 / 12.0;
 
 /// The game's clock.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +58,12 @@ impl Clock {
         self.ticks_per_second
     }
 
+    /// The most ticks run before one drawing: [`MOST_CATCH_UP`] of game
+    /// time, at least one.
+    pub fn most_ticks_a_frame(&self) -> u32 {
+        ((f64::from(self.ticks_per_second) * MOST_CATCH_UP).ceil() as u32).max(1)
+    }
+
     /// One tick's length, in seconds of game time.
     pub fn delta(&self) -> f64 {
         1.0 / f64::from(self.ticks_per_second)
@@ -88,18 +96,19 @@ impl Clock {
 
     /// Moves the clock on by `real` seconds of the computer's time, and
     /// gives how many ticks to run now: none while paused, at most
-    /// [`MOST_TICKS_A_FRAME`].
+    /// [`Clock::most_ticks_a_frame`].
     pub fn advance(&mut self, real: f64) -> u32 {
         if self.paused || !real.is_finite() || real <= 0.0 {
             return 0;
         }
         self.waiting += real * self.speed.max(0.0);
+        let most = self.most_ticks_a_frame();
         let mut due = 0;
-        while self.waiting >= self.delta() && due < MOST_TICKS_A_FRAME {
+        while self.waiting >= self.delta() && due < most {
             self.waiting -= self.delta();
             due += 1;
         }
-        if due == MOST_TICKS_A_FRAME {
+        if due == most {
             // Behind: drop the rest rather than race to catch up.
             self.waiting = self.waiting.min(self.delta());
         }
