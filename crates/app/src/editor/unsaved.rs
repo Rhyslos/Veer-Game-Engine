@@ -109,11 +109,7 @@ impl Editor {
         };
         let name = self.level_name();
         let mut answer = None;
-        let frame = egui::Frame::new()
-            .fill(colour::RIBBON)
-            .stroke(egui::Stroke::new(size::LINE, colour::STRONG_LINE))
-            .corner_radius(egui::CornerRadius::same(size::radius::CARD))
-            .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8));
+        let frame = widgets::dialog_frame();
         let waiting = match self.review.changes.len() {
             0 => "If you don't save them, they're lost.".to_string(),
             1 => "If you don't save them, they're lost, and so is the change made while playing that waits in Changes: Cancel to keep it first.".to_string(),
