@@ -130,3 +130,19 @@ fn a_closable_document_tab_closes_from_the_cross_inside_it() {
     click(&mut window, cross.center(), &mut draw);
     assert!(closed.get());
 }
+
+#[test]
+fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
+    let damaged = Sizes {
+        left: f32::NAN,
+        right: -40.0,
+        bottom: f32::INFINITY,
+    };
+    assert_eq!(damaged.sane(), Sizes::default());
+    let dragged = Sizes {
+        left: 300.0,
+        right: 280.0,
+        bottom: 200.0,
+    };
+    assert_eq!(dragged.sane(), dragged);
+}

@@ -15,8 +15,9 @@ use eframe::egui::{
 };
 
 /// How wide the side slots are and how tall the bottom panel is, in
-/// points, as dragged. Each is kept within its limits when placed.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// points, as dragged. Each is kept within its limits when placed, and
+/// they're remembered between runs.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Sizes {
     /// The Level slot, on the left.
     pub(crate) left: f32,
@@ -34,6 +35,25 @@ impl Default for Sizes {
             left: LEFT,
             right: RIGHT,
             bottom: BOTTOM,
+        }
+    }
+}
+
+impl Sizes {
+    /// These sizes, with any that isn't a number fit to use (as from a
+    /// damaged settings file) put back to the standard one.
+    pub(crate) fn sane(self) -> Self {
+        let fit = |v: f32, standard: f32| {
+            if v.is_finite() && v > 0.0 && v < 100_000.0 {
+                v
+            } else {
+                standard
+            }
+        };
+        Self {
+            left: fit(self.left, LEFT),
+            right: fit(self.right, RIGHT),
+            bottom: fit(self.bottom, BOTTOM),
         }
     }
 }

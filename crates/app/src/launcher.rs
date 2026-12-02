@@ -5,6 +5,7 @@
 
 use crate::branding;
 use crate::editor::{Asked, Editor, Leaving};
+use crate::ui::frame::Sizes;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, colour, size, text};
 use crate::ui::widgets;
@@ -16,6 +17,8 @@ mod projects;
 
 /// The settings key the skipped build is kept under.
 const SKIPPED_BUILD_KEY: &str = "skipped_build";
+/// Where the editor's slot sizes are kept between runs.
+const SIZES_KEY: &str = "frame_sizes";
 
 /// What to open in the editor.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +57,9 @@ pub(crate) struct Launcher {
     to_open: Option<Opening>,
     /// The Projects page: recent projects and making new ones.
     projects: projects::ProjectsPage,
+    /// The editor's slot sizes as last kept, to keep them again when
+    /// they change.
+    saved_sizes: Option<Sizes>,
 }
 
 impl Launcher {
@@ -86,6 +92,7 @@ impl Launcher {
             problem: None,
             to_open,
             projects: projects::ProjectsPage::new(recent, folder),
+            saved_sizes: None,
         }
     }
 }
@@ -128,6 +135,16 @@ impl eframe::App for Launcher {
             eframe::set_value(storage, projects::FOLDER_KEY, &self.projects.folder);
             storage.flush();
             self.projects.changed = false;
+        }
+        // The slots' sizes are kept once a drag of an edge has let go.
+        if let Some(editor) = &self.editor
+            && Some(editor.sizes()) != self.saved_sizes
+            && !ui.ctx().input(|i| i.pointer.any_down())
+            && let Some(storage) = frame.storage_mut()
+        {
+            eframe::set_value(storage, SIZES_KEY, &editor.sizes());
+            storage.flush();
+            self.saved_sizes = Some(editor.sizes());
         }
         if self.in_editor
             && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
@@ -286,7 +303,16 @@ impl Launcher {
                 None => Err("the window has no GPU to draw with".to_string()),
             };
             match made {
-                Ok(editor) => self.editor = Some(editor),
+                Ok(mut editor) => {
+                    if let Some(sizes) = frame
+                        .storage()
+                        .and_then(|s| eframe::get_value::<Sizes>(s, SIZES_KEY))
+                    {
+                        editor.set_sizes(sizes);
+                    }
+                    self.saved_sizes = Some(editor.sizes());
+                    self.editor = Some(editor);
+                }
                 Err(why) => {
                     self.problem = Some(format!("The editor couldn't open: {why}."));
                     return;
