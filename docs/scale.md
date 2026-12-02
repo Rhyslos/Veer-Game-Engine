@@ -37,8 +37,8 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 
 None of these hold up making a game today. Each says when it's likely to matter; it's fixed then, when a game needs it, not before.
 
-1. **Every tile cell is turned into a sprite every frame, on screen or not.** A 300 × 300 map takes almost a whole frame. A 100 × 100 map, more typical, takes about a tenth of that. *When it matters:* when a game's map is big enough to feel it; the fix is to draw only the chunks in view, which chunked tile maps already allow.
-2. **Everything is sorted and sent to the graphics card every frame.** Fine at thousands, not at a big world's hundreds of thousands. *Fixed with 1:* only what's in view is sorted and sent.
+1. **Every tile cell is turned into a sprite every frame, on screen or not.** A 300 × 300 map takes almost a whole frame. A 100 × 100 map, more typical, takes about a tenth of that. *Done with step 26:* only the chunks in the camera's view are drawn (view culling), which chunked tile maps already allow.
+2. **Everything is sorted and sent to the graphics card every frame.** Fine at thousands, not at a big world's hundreds of thousands. *With steps 26 and 27:* only what's in view is sorted and sent, tiles first, then entities through the grid of what's where.
 3. **The thing under the mouse is found by trying every entity.** Fine in the editor at today's sizes. *With the colliders (step 27):* a grid of what's where, shared by picking, colliders, rays and "what's near".
 4. **The Level list is drawn whole every frame.** *Before levels hold thousands of entities:* only the rows in view.
 5. **A level is one file, read and written whole.** Opening 10,000 entities and 90,000 tiles takes a tenth of a second, fine for a level, not for an open world. *With rooms (after Firefight):* a big world is saved as chunks, loaded around the player.

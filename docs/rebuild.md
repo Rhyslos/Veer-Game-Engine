@@ -51,8 +51,8 @@ So games are written in Veer from here on, and each feature after this gets its 
 ### Stage C: what games are made of (about 13 features)
 
 25. ⬜ Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
-26. ⬜ Tile maps and tilesets while playing.
-27. ⬜ 2D colliders: boxes and tiles, solid or one-way.
+26. ⬜ Tile maps and tilesets while playing, with only the chunks in the camera's view drawn (view culling).
+27. ⬜ 2D colliders: boxes and tiles, solid or one-way, found through a grid of what's where, which also lets the view skip entities out of sight.
 28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
