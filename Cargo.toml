@@ -20,6 +20,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "_ring", "platform-verifier"] }
+# Builds the logo into the Windows program file.
+winresource = { version = "0.1", default-features = false }
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]

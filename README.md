@@ -1,5 +1,7 @@
 # Veer Game Engine
 
+<img src="branding/logo.svg" width="96" alt="Veer's logo">
+
 A small game engine for making 2D games, written in Rust, with its own scripting language, Veer.
 
 Veer is built one small feature at a time. [PLAN.md](PLAN.md) says what it's for and the order of work, and [CLAUDE.md](CLAUDE.md) holds the rules for working on it.

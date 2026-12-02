@@ -12,6 +12,7 @@
 | `rust-toolchain.toml` | The version of Rust everyone builds with. |
 | `clippy.toml` | Lets tests stop loudly on a failure, which the code itself may not. |
 | `about.toml` | Which licences Veer's libraries may have, for the notices the build writes. |
+| `branding/` | Veer's logo, and the picture and icon made from it. |
 | `crates/` | Veer's code, one crate for each job. |
 | `installer/` | The Windows installer's script. |
 | `licenses/` | Licences of what Veer ships besides its own code. |
