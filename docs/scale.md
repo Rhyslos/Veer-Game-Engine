@@ -24,6 +24,12 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 | Saving a level of 10,000 entities and 90,000 tiles | 18.35 ms |
 | Opening it | 107.35 ms |
 
+### Step 23, the bridge (2026-12-02)
+
+| What | Time |
+| --- | --- |
+| Game code reading and moving 1,000 units through the bridge, a tick | 0.68 ms |
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
@@ -32,6 +38,8 @@ Each number is the middle of several runs, on the build machine (2 cores, no gra
 - **Tile maps are kept in 16 × 16 chunks,** shared until changed: an undo step on a big map costs only the chunks it touched.
 - **The Library reads the project's folder on its own thread,** and Problems checks a file only when it changes.
 - **Drawing 1,000 units** takes a fifth of a millisecond.
+- **Game code moving 1,000 units** through the bridge takes under a millisecond a tick.
+- **Game code is the same every run:** it moves in ticks, gets its random numbers from a seed, and can't read the computer's clock.
 
 ## What will need work
 
@@ -46,5 +54,6 @@ None of these hold up making a game today. Each says when it's likely to matter;
 7. **Some undo steps compare the whole world** rather than naming what changed. 0.35 ms at 10,000: fine; steps from big tools should name their slots, as painting does.
 8. **Same inputs, same game:**
    - the level file numbers entities through an unordered map; the written file comes out the same, but game code mustn't come to depend on such orders;
-   - game code has no random numbers yet. *With the bridge (step 23):* random numbers come from the engine, seeded, and game code never reads the wall clock.
-9. **1,000 units moving and fighting** can't be measured yet: there's no game code, collision or path-finding. *Added to the scale check* as each arrives (steps 23, 27, 28, 42).
+   - game code gets its random numbers from the engine, seeded, and has no way to read the computer's clock (done with the bridge, step 23);
+   - Luau's tables of mixed keys can be walked in any order. *With the Veer language (step 24):* game code mustn't come to depend on it.
+9. **1,000 units moving and fighting** can't be measured whole yet: there's no collision or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23); the rest is *added* as each arrives (steps 27, 28, 42).

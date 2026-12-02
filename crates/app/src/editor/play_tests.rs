@@ -12,7 +12,11 @@ fn stopping_gives_back_the_level_exactly_as_it_was_when_play_was_pressed() {
     play.start(&world);
     assert!(play.running());
     // The game moves things, adds and removes them.
-    let player = scene::find_player(&world).unwrap();
+    let player = world
+        .iter()
+        .find(|(_, e)| e.name == scene::PLAYER)
+        .unwrap()
+        .0;
     world.get_mut(player).unwrap().local = Transform::at([9.0, 9.0]);
     world.spawn("Made by the game", Transform::default());
     let first = world.iter().next().unwrap().0;

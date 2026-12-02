@@ -1,12 +1,16 @@
-//! Play and stop in the editor. Play keeps a copy of the level and starts
-//! the game's clock from nothing; the game then runs in the view (the
-//! slimes hop, the player walks and jumps). Pause holds it, Step runs one
+//! Play and stop in the editor. Play keeps a copy of the level, starts
+//! the game's clock from nothing and reads the game code; the game then
+//! runs in the view, game code changing the level through the bridge each
+//! tick (in the test scene, the player walks and jumps). A mistake in game
+//! code holds the game and says where it is. Pause holds it, Step runs one
 //! tick while it's held, and Stop puts the copy back, so nothing the game
 //! did is kept, and the clock goes back to nothing. The level can be
 //! changed while the game runs: each change is kept in the review list
 //! (`review.rs`), to keep or throw away once stopped.
 
 use super::Editor;
+use crate::scene;
+use game::bridge::{Bridge, ScriptError};
 use game::world::World;
 
 /// The level as it was when Play was pressed, while the game runs.
@@ -53,10 +57,13 @@ impl Editor {
         self.dragging = None;
         self.painting.tool = None;
         self.clock = game::Clock::default();
-        self.follow_player();
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
+        match Bridge::new(scene::GAME_CODE, "test scene", scene::SEED) {
+            Ok(bridge) => self.game = Some(bridge),
+            Err(error) => self.game_code_failed(&error),
+        }
     }
 
     /// Holds the running game, or lets it go on.
@@ -81,11 +88,11 @@ impl Editor {
             return;
         };
         self.world = before;
+        self.game = None;
         self.review.stop();
         self.clock = stopped_clock();
         self.devices.release_all();
         self.selection.keep_in(&self.world);
-        self.follow_player();
         let waiting = self.review.changes.len();
         self.message = Some(match waiting {
             0 => "Stopped: the level is back as it was".to_string(),
@@ -100,19 +107,39 @@ impl Editor {
         }
     }
 
-    /// Runs `ticks` ticks of the game: each one, the player walks and
-    /// jumps on the game's actions. Nothing it does is an undo step.
+    /// Runs `ticks` ticks of the game, the last of them the clock's
+    /// latest: game code runs once each, on that tick's input. What it
+    /// changes isn't an undo step, nor a change to review.
     pub(super) fn run_ticks(&mut self, ticks: u32) {
-        for _ in 0..ticks {
+        let last = self.clock.ticks();
+        for n in 0..u64::from(ticks) {
             let frame = self.devices.sample(&self.actions);
-            if let Some((id, player)) = &mut self.player {
-                player.tick(&frame, self.clock.delta() as f32);
-                if let Some(entity) = self.world.get_mut(*id) {
-                    player.write_into(&mut entity.local);
-                    self.review.game_moved(*id, entity.local);
+            let Some(bridge) = &mut self.game else {
+                continue;
+            };
+            let tick = last + 1 + n - u64::from(ticks);
+            match bridge.tick(&mut self.world, &frame, tick) {
+                Ok(changed) => {
+                    for id in changed {
+                        if let Some(entity) = self.world.get(id) {
+                            self.review.game_changed(id, entity);
+                        }
+                    }
+                }
+                Err(error) => {
+                    self.game_code_failed(&error);
+                    return;
                 }
             }
         }
+    }
+
+    /// Game code made a mistake: it stops, the game is held, and the
+    /// status bar says what and where.
+    fn game_code_failed(&mut self, error: &ScriptError) {
+        self.game = None;
+        self.clock.paused = true;
+        self.message = Some(format!("Game code stopped: {error}"));
     }
 }
 

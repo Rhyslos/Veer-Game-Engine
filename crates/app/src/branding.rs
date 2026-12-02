@@ -1,12 +1,12 @@
 //! The program's name and everything spelled from it, in one place, so
-//! renaming Veer means changing only this file.
+//! renaming the program means changing only this file.
 
 /// The program's name, as people read it.
-pub(crate) const NAME: &str = "Veer";
+pub(crate) const NAME: &str = "Veer Game Engine";
 
-/// The name in lower case: the program's file, its settings folder and
-/// the start of its installer's name.
-pub(crate) const APP_ID: &str = "veer";
+/// The name in lower case, words joined by dashes: the program's file,
+/// its settings folder and the start of its installer's name.
+pub(crate) const APP_ID: &str = "veer-game-engine";
 
 /// The logo, for the window's corner and the taskbar.
 pub(crate) const LOGO_PNG: &[u8] = include_bytes!("../../../branding/logo-256.png");
@@ -15,7 +15,7 @@ pub(crate) const LOGO_PNG: &[u8] = include_bytes!("../../../branding/logo-256.pn
 pub(crate) const UPDATE_REPO: &str = "Rhyslos/Veer-Game-Engine";
 
 /// The installer each release carries.
-pub(crate) const INSTALLER_NAME: &str = "veer-setup.exe";
+pub(crate) const INSTALLER_NAME: &str = "veer-game-engine-setup.exe";
 
 #[cfg(test)]
 mod tests {
@@ -23,7 +23,7 @@ mod tests {
 
     #[test]
     fn the_names_agree() {
-        assert_eq!(APP_ID, NAME.to_lowercase());
+        assert_eq!(APP_ID, NAME.to_lowercase().replace(' ', "-"));
         assert_eq!(INSTALLER_NAME, format!("{APP_ID}-setup.exe"));
         assert_eq!(UPDATE_REPO.matches('/').count(), 1);
     }

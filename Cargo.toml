@@ -28,6 +28,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 pollster = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# Game code runs on Luau, Veer's language underneath (built in, no system
+# libraries).
+mlua = { version = "0.12", features = ["luau"] }
 # Level files are TOML.
 toml = "1.1"
 # Deleting files to the Recycle Bin.

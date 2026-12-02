@@ -1,6 +1,6 @@
-# Working on Veer
+# Working on Veer Game Engine
 
-Veer is a 2D game engine written in Rust, with its own scripting language, also called Veer. Read [PLAN.md](PLAN.md) before any change: it says what Veer is for and how work is done. These rules apply to every change.
+Veer Game Engine (Veer for short) is a 2D game engine written in Rust, with its own scripting language, also called Veer. Read [PLAN.md](PLAN.md) before any change: it says what Veer is for and how work is done. These rules apply to every change.
 
 ## 1. No name-dropping
 

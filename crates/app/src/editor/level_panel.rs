@@ -376,7 +376,6 @@ impl Editor {
         let was = std::mem::replace(&mut entity.name, name.to_string());
         let step = format!("Rename {was} to {name}");
         self.commit(&step);
-        self.follow_player();
         self.message = Some(step);
     }
 
@@ -408,7 +407,6 @@ impl Editor {
             self.level.folded.remove(&parent);
         }
         self.commit(&step);
-        self.follow_player();
         self.message = Some(step);
     }
 }

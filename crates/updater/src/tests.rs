@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 const REPO: &str = "Rhyslos/Veer-Game-Engine";
-const SETUP: &str = "veer-setup.exe";
+const SETUP: &str = "veer-game-engine-setup.exe";
 
 fn url(tag: &str, name: &str) -> String {
     format!("https://github.com/{REPO}/releases/download/{tag}/{name}")
@@ -16,11 +16,11 @@ fn url(tag: &str, name: &str) -> String {
 fn release_text(tag: &str) -> String {
     format!(
         r#"{{"tag_name":"{tag}","draft":false,"prerelease":false,"assets":[
-            {{"name":"veer.exe","browser_download_url":"{}","size":10}},
+            {{"name":"veer-game-engine.exe","browser_download_url":"{}","size":10}},
             {{"name":"{SETUP}","browser_download_url":"{}","size":1234}},
             {{"name":"{SETUP}.sha256","browser_download_url":"{}","size":82}}
         ]}}"#,
-        url(tag, "veer.exe"),
+        url(tag, "veer-game-engine.exe"),
         url(tag, SETUP),
         url(tag, &format!("{SETUP}.sha256")),
     )
@@ -101,7 +101,7 @@ fn missing_files_are_named() {
     let text = release_text("build-9").replace(&format!("\"{SETUP}.sha256\""), "\"other\"");
     let err = read_release(&text, REPO, SETUP).unwrap_err();
     assert!(
-        err.contains("build 9 has no veer-setup.exe.sha256"),
+        err.contains("build 9 has no veer-game-engine-setup.exe.sha256"),
         "{err}"
     );
     let err = read_release(&release_text("build-9"), REPO, "other.exe").unwrap_err();
@@ -110,8 +110,10 @@ fn missing_files_are_named() {
 
 #[test]
 fn downloads_from_anywhere_else_are_refused() {
-    let elsewhere = release_text("build-4")
-        .replace(&url("build-4", SETUP), "https://example.com/veer-setup.exe");
+    let elsewhere = release_text("build-4").replace(
+        &url("build-4", SETUP),
+        "https://example.com/veer-game-engine-setup.exe",
+    );
     let err = read_release(&elsewhere, REPO, SETUP).unwrap_err();
     assert!(
         err.contains("isn't on Rhyslos/Veer-Game-Engine's releases"),
@@ -233,21 +235,24 @@ fn a_copy_built_here_has_no_build_number() {
 #[test]
 fn installed_copies_have_the_marker_beside_them() {
     let folder = temp_folder("installed");
-    let exe = folder.join("veer.exe");
+    let exe = folder.join("veer-game-engine.exe");
     assert!(!is_installed(&exe));
     std::fs::write(folder.join(INSTALLED_MARKER), "").unwrap();
     assert!(is_installed(&exe));
     // A folder of that name doesn't count.
     let other = temp_folder("installed-dir");
     std::fs::create_dir(other.join(INSTALLED_MARKER)).unwrap();
-    assert!(!is_installed(&other.join("veer.exe")));
-    assert!(!is_installed(Path::new("veer.exe")));
+    assert!(!is_installed(&other.join("veer-game-engine.exe")));
+    assert!(!is_installed(Path::new("veer-game-engine.exe")));
 }
 
 #[test]
 fn updates_go_in_a_folder_of_their_own() {
-    let folder = updates_folder("veer");
-    assert!(folder.ends_with("veer/updates") || folder.ends_with("veer\\updates"));
+    let folder = updates_folder("veer-game-engine");
+    assert!(
+        folder.ends_with("veer-game-engine/updates")
+            || folder.ends_with("veer-game-engine\\updates")
+    );
     assert!(folder.is_absolute());
 }
 

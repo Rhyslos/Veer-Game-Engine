@@ -92,9 +92,6 @@ impl Editor {
                                 pieces: &pieces,
                             },
                         );
-                        if self.pending.step.is_some() || kept.is_some() {
-                            self.follow_player();
-                        }
                         if let Some(step) = kept {
                             self.commit(&step);
                             self.message = Some(step);

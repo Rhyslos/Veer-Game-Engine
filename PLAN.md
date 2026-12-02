@@ -2,7 +2,7 @@
 
 ## What Veer is
 
-Veer is a game engine for making 2D games, written in Rust. Games are written in **Veer**, its own scripting language, made only for making games.
+Veer Game Engine (Veer for short) is a game engine for making 2D games, written in Rust. Games are written in **Veer**, its own scripting language, made only for making games.
 
 Veer is a fresh start after an earlier engine grew too big to follow. It's built so the project lead understands every part: one small feature at a time, each tried as soon as it's built.
 

@@ -1,0 +1,254 @@
+use super::*;
+use crate::input::{Actions, Devices};
+use crate::world::{Look, Transform};
+
+fn world_with(names: &[&str]) -> World {
+    let mut world = World::default();
+    for (n, name) in names.iter().enumerate() {
+        let id = world.spawn(name, Transform::at([n as f32, 0.0]));
+        world.get_mut(id).unwrap().look = Some(Look::new("slime"));
+    }
+    world
+}
+
+fn run(source: &str, world: &mut World, ticks: u64) -> Result<Vec<EntityId>, ScriptError> {
+    let mut bridge = Bridge::new(source, "test", 1)?;
+    let mut changed = Vec::new();
+    for tick in 1..=ticks {
+        changed = bridge.tick(world, &Frame::default(), tick)?;
+    }
+    Ok(changed)
+}
+
+#[test]
+fn the_engine_table_holds_the_list_and_nothing_else() {
+    let source = "
+        local names = {}
+        for name in engine do table.insert(names, name) end
+        table.sort(names)
+        found = table.concat(names, ' ')
+    ";
+    let bridge = Bridge::new(source, "test", 1).unwrap();
+    let found: String = bridge.lua.globals().get("found").unwrap();
+    let mut calls: Vec<&str> = CALLS.to_vec();
+    calls.sort();
+    assert_eq!(found, calls.join(" "));
+}
+
+#[test]
+fn start_runs_once_and_tick_every_tick() {
+    let source = "
+        local starts, ticks = 0, 0
+        function start() starts += 1 end
+        function tick()
+            ticks += 1
+            engine.set_position(engine.find('A'), starts, ticks)
+        end
+    ";
+    let mut world = world_with(&["A"]);
+    let changed = run(source, &mut world, 3).unwrap();
+    let (id, a) = world.iter().next().unwrap();
+    assert_eq!(a.local.position, [1.0, 3.0]);
+    assert_eq!(changed, vec![id]);
+}
+
+#[test]
+fn reading_leaves_nothing_changed() {
+    let source = "function tick() local x, y = engine.position(engine.find('A')) end";
+    let mut world = world_with(&["A"]);
+    assert!(run(source, &mut world, 2).unwrap().is_empty());
+}
+
+#[test]
+fn transforms_and_looks_are_read_and_set() {
+    let source = "
+        function tick()
+            local a = engine.find('A')
+            engine.set_rotation(a, 0.5)
+            engine.set_scale(a, 1000)
+            engine.set_flipped(a, not engine.flipped(a))
+            engine.set_tint(a, 0.5, 2, -1)
+            engine.set_piece(a, 'walk 2')
+            local r, g, b, alpha = engine.tint(a)
+            assert(r == 0.5 and g == 1 and b == 0 and alpha == 1)
+            assert(engine.piece(a) == 'walk 2')
+            assert(engine.scale(a) == 100)
+            assert(engine.name(a) == 'A')
+        end
+    ";
+    let mut world = world_with(&["A"]);
+    run(source, &mut world, 1).unwrap();
+    let (_, a) = world.iter().next().unwrap();
+    assert_eq!(a.local.rotation, 0.5);
+    assert!(a.local.flip_x);
+    assert_eq!(a.look.as_ref().unwrap().tint, [0.5, 1.0, 0.0, 1.0]);
+}
+
+#[test]
+fn families_are_seen() {
+    let mut world = World::default();
+    let parent = world.spawn("Parent", Transform::default());
+    world.spawn_child(parent, "Child", Transform::default());
+    let source = "
+        function tick()
+            local p = engine.find('Parent')
+            local kids = engine.children(p)
+            assert(#kids == 1)
+            assert(engine.parent(kids[1]) == p)
+            assert(engine.parent(p) == nil)
+            assert(#engine.entities() == 2)
+            assert(engine.find('Nobody') == nil)
+        end
+    ";
+    run(source, &mut world, 1).unwrap();
+}
+
+#[test]
+fn a_removed_entity_is_gone_even_when_its_slot_is_reused() {
+    let mut world = world_with(&["A"]);
+    let mut bridge = Bridge::new(
+        "function tick() if not kept then kept = engine.find('A') end end",
+        "test",
+        1,
+    )
+    .unwrap();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let a = world.iter().next().unwrap().0;
+    world.despawn(a);
+    world.spawn("B", Transform::default());
+    let check = "assert(not engine.exists(kept)); assert(engine.name(kept) == nil)
+                 engine.set_position(kept, 5, 5)";
+    bridge
+        .lua
+        .globals()
+        .set(
+            "tick",
+            bridge
+                .lua
+                .load(format!("return function() {check} end"))
+                .eval::<Function>()
+                .unwrap(),
+        )
+        .unwrap();
+    let changed = bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert!(changed.is_empty());
+    assert_eq!(world.iter().next().unwrap().1.local.position, [0.0, 0.0]);
+}
+
+#[test]
+fn nonsense_numbers_find_nothing() {
+    let source = "
+        function tick()
+            for _, n in {-1, 0.5, 1e300, 0/0, 12345678} do
+                assert(not engine.exists(n))
+            end
+        end
+    ";
+    run(source, &mut world_with(&["A"]), 1).unwrap();
+}
+
+#[test]
+fn the_input_is_seen_through_actions() {
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    devices.set("D", true);
+    devices.set("Space", true);
+    let frame = devices.sample(&actions);
+    let mut bridge = Bridge::new(
+        "function tick()
+            local x, y = engine.axis('Move')
+            assert(x == 1 and y == 0)
+            assert(engine.pressed('Jump') and engine.held('Jump'))
+            assert(not engine.released('Jump'))
+            assert(not engine.held('No such action'))
+        end",
+        "test",
+        1,
+    )
+    .unwrap();
+    bridge.tick(&mut World::default(), &frame, 1).unwrap();
+}
+
+#[test]
+fn the_clock_is_the_games() {
+    let source = "
+        function tick()
+            assert(engine.tick() == 30)
+            assert(engine.time() == 0.5)
+            assert(engine.delta() == 1 / 60)
+        end
+    ";
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    bridge
+        .tick(&mut World::default(), &Frame::default(), 30)
+        .unwrap();
+}
+
+#[test]
+fn the_same_seed_runs_the_same() {
+    let source = "
+        function tick()
+            for _, id in engine.entities() do
+                engine.set_position(id, engine.random() * 10, engine.random_int(1, 6))
+            end
+        end
+    ";
+    let once = |seed| {
+        let mut world = world_with(&["A", "B", "C"]);
+        let mut bridge = Bridge::new(source, "test", seed).unwrap();
+        for tick in 1..=10 {
+            bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        }
+        world
+            .iter()
+            .map(|(_, e)| e.local.position)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(once(42), once(42));
+    assert_ne!(once(42), once(43));
+}
+
+#[test]
+fn nothing_reaches_the_computer() {
+    for line in [
+        "local t = os.time()",
+        "local r = math.random()",
+        "math.randomseed(1)",
+        "local n = collectgarbage('count')",
+        "print('hi')",
+        "require('x')",
+        "io.write('x')",
+    ] {
+        let error = Bridge::new(line, "test", 1).unwrap_err();
+        assert!(!error.0.is_empty(), "{line}");
+    }
+}
+
+#[test]
+fn the_engine_table_cant_be_changed() {
+    assert!(Bridge::new("engine.random = function() return 4 end", "test", 1).is_err());
+    assert!(Bridge::new("math.floor = nil", "test", 1).is_err());
+}
+
+#[test]
+fn mistakes_say_where_they_are() {
+    let error = Bridge::new("local x = ", "player", 1).unwrap_err();
+    assert!(error.0.contains("player:1:"), "{error}");
+    let mut world = world_with(&["A"]);
+    let error = run(
+        "function tick()\n engine.set_position('A', 1, 2)\nend",
+        &mut world,
+        1,
+    )
+    .unwrap_err();
+    assert!(error.0.contains("test:2:"), "{error}");
+    assert_eq!(world.len(), 1, "the world comes back after a mistake");
+}
+
+#[test]
+fn a_loop_that_never_ends_is_stopped() {
+    let mut world = world_with(&["A"]);
+    let error = run("function tick() while true do end end", &mut world, 1).unwrap_err();
+    assert!(error.0.contains("longer than a second"), "{error}");
+    assert_eq!(world.len(), 1);
+}

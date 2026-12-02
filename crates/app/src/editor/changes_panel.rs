@@ -38,7 +38,6 @@ impl Editor {
         let step = format!("Keep: {}", change.name);
         self.commit(&step);
         self.selection.keep_in(&self.world);
-        self.follow_player();
         self.message = Some(step);
     }
 
@@ -57,7 +56,6 @@ impl Editor {
         };
         self.commit(&step);
         self.selection.keep_in(&self.world);
-        self.follow_player();
         self.message = Some(step);
     }
 

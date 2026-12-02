@@ -49,12 +49,11 @@ fn world(units: usize, side: i32) -> World {
 /// One frame's drawing work: the sprites built, then sorted as the
 /// renderer sorts them before uploading.
 fn frame(world: &World) -> usize {
-    let mut sprites: Vec<Sprite> = scene::sprites(world, None, 1.0, 16.0, |_, _| {
-        Some((PictureId::nth(0), None))
-    })
-    .into_iter()
-    .map(|(_, s)| s)
-    .collect();
+    let mut sprites: Vec<Sprite> =
+        scene::sprites(world, 1.0, 16.0, |_, _| Some((PictureId::nth(0), None)))
+            .into_iter()
+            .map(|(_, s)| s)
+            .collect();
     sprites.sort_by(|a, b| a.order(b));
     sprites.len()
 }
@@ -70,6 +69,35 @@ fn scale_drawing_1000_units() {
     report(
         "drawing 1,000 units, a frame",
         time(30, || black_box(frame(&world))),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_game_code_moving_1000_units() {
+    // Each unit read and moved through the bridge, every tick: what
+    // game code steering 1,000 units costs before it thinks at all.
+    let source = "
+        function tick()
+            local t = engine.time()
+            for _, id in engine.entities() do
+                local x, y = engine.position(id)
+                engine.set_position(id, x + math.sin(t) * 0.01, y + engine.random() * 0.01)
+            end
+        end
+    ";
+    let mut world = world(1_000, 0);
+    let mut bridge = game::bridge::Bridge::new(source, "scale", 1).unwrap();
+    let mut tick = 0;
+    report(
+        "game code moving 1,000 units, a tick",
+        time(60, || {
+            tick += 1;
+            bridge
+                .tick(&mut world, &game::input::Frame::default(), tick)
+                .unwrap()
+                .len()
+        }),
     );
 }
 

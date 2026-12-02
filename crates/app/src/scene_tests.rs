@@ -1,15 +1,58 @@
 use super::*;
+use game::bridge::Bridge;
 use game::input::{Actions, Devices};
 
-fn frame_with(keys: &[&str], devices: &mut Devices) -> Frame {
-    for key in keys {
-        devices.set(key, true);
+/// The test level after `ticks` ticks of its game code, with `keys` held
+/// for the first `held` of them.
+fn played(ticks: u64, keys: &[&str], held: u64) -> World {
+    let mut world = test_level();
+    let mut bridge = Bridge::new(GAME_CODE, "test scene", SEED).unwrap();
+    let mut devices = Devices::default();
+    for tick in 1..=ticks {
+        for key in keys {
+            devices.set(key, tick <= held);
+        }
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
     }
-    let frame = devices.sample(&Actions::default());
-    for key in keys {
-        devices.set(key, false);
-    }
-    frame
+    world
+}
+
+fn player(world: &World) -> &game::world::Entity {
+    world.iter().find(|(_, e)| e.name == PLAYER).unwrap().1
+}
+
+#[test]
+fn the_player_walks_a_unit_a_quarter_second() {
+    let world = played(15, &["D"], 15);
+    let [x, y] = player(&world).local.position;
+    assert!((x - 1.0).abs() < 1e-4, "{x}");
+    assert!((y + 0.5).abs() < 1e-5);
+    assert!(!player(&world).local.flip_x);
+    let world = played(15, &["A"], 15);
+    assert!(player(&world).local.flip_x, "faces the way it walks");
+}
+
+#[test]
+fn the_player_jumps_and_lands_and_cant_jump_in_the_air() {
+    let up = played(10, &["Space"], 10);
+    assert!(player(&up).local.position[1] > 0.0, "in the air");
+    let down = played(120, &["Space"], 1);
+    assert!(
+        (player(&down).local.position[1] + 0.5).abs() < 1e-5,
+        "landed"
+    );
+    // Held all along: one jump, landing, then (pressed only once) no more.
+    let held = played(120, &["Space"], 120);
+    assert!((player(&held).local.position[1] + 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn the_player_leans_into_its_walk_and_straightens_up() {
+    let leaning = played(30, &["D"], 30);
+    assert!((player(&leaning).local.rotation + 0.2).abs() < 0.01);
+    let straight = played(90, &["D"], 30);
+    assert!(player(&straight).local.rotation.abs() < 0.001);
 }
 
 #[test]
@@ -26,86 +69,42 @@ fn slimes_hop_off_the_ground_and_land() {
 }
 
 #[test]
-fn the_player_walks_a_unit_a_quarter_second() {
-    let mut devices = Devices::default();
-    let mut player = Player::default();
-    let start = player.ground;
-    for _ in 0..15 {
-        devices.set("D", true);
-        let frame = devices.sample(&Actions::default());
-        player.tick(&frame, 1.0 / 60.0);
-    }
-    assert!((player.ground[0] - start[0] - 1.0).abs() < 1e-4);
-    assert_eq!(player.facing, Some(1.0));
+fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
+    let world = test_level();
+    let at = |time| {
+        sprites(&world, time, 16.0, |_, _| Some((render_picture(), None)))
+            .into_iter()
+            .map(|(_, s)| s.position)
+            .collect::<Vec<_>>()
+    };
+    let (rest, later) = (at(0.0), at(0.25));
+    assert_ne!(rest, later, "the crowd hops");
+    let n = rest.len();
+    assert_eq!(rest[n - 2], later[n - 2], "the player stands still");
+    assert_eq!(rest[n - 1], later[n - 1], "and so does its rider");
 }
 
 #[test]
-fn the_player_jumps_and_lands_and_cant_jump_in_the_air() {
-    let mut devices = Devices::default();
-    let mut player = Player::default();
-    player.tick(&frame_with(&["Space"], &mut devices), 1.0 / 60.0);
-    assert!(player.height > 0.0);
-    let rising = player.rising;
-    player.tick(&frame_with(&["Space"], &mut devices), 1.0 / 60.0);
-    assert!(player.rising < rising, "no second jump in the air");
-    for _ in 0..120 {
-        player.tick(&frame_with(&[], &mut devices), 1.0 / 60.0);
-    }
-    assert_eq!(player.height, 0.0);
-    assert_eq!(player.feet(), player.ground);
-}
-
-#[test]
-fn the_player_leans_into_its_walk_and_straightens_up() {
-    let mut devices = Devices::default();
-    let mut player = Player::default();
-    for _ in 0..30 {
-        player.tick(&frame_with(&["D"], &mut devices), 1.0 / 60.0);
-    }
-    assert!(
-        (player.lean + LEAN).abs() < 0.01,
-        "leaning right: {}",
-        player.lean
-    );
-    for _ in 0..60 {
-        player.tick(&frame_with(&[], &mut devices), 1.0 / 60.0);
-    }
-    assert!(player.lean.abs() < 0.001);
+fn every_play_runs_the_same() {
+    let once = || game::level::write(&played(200, &["D", "Space"], 90));
+    assert_eq!(once(), once());
 }
 
 #[test]
 fn the_test_level_has_a_crowd_a_player_and_its_rider() {
     let world = test_level();
     assert_eq!(world.len(), CROWD as usize + 2);
-    let player = find_player(&world).unwrap();
-    let rider = world.get(player).unwrap().children()[0];
+    let rider = player(&world).children()[0];
     assert_eq!(world.get(rider).unwrap().name, "Rider");
-}
-
-#[test]
-fn the_player_stands_where_its_level_put_it_and_saves_where_it_went() {
-    let mut local = Transform {
-        flip_x: true,
-        ..Transform::at([3.0, 1.0])
-    };
-    let mut player = Player::standing(&local);
-    assert_eq!(player.ground, [3.0, 1.0]);
-    assert_eq!(player.facing, Some(-1.0));
-    player.ground = [4.0, 1.0];
-    player.facing = Some(1.0);
-    player.height = 2.0;
-    player.write_into(&mut local);
-    assert_eq!(local.position, [4.0, 1.0], "where it stands, not how high");
-    assert!(!local.flip_x);
 }
 
 #[test]
 fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
     let world = test_level();
     let picture = |name: &str, _: Option<&str>| (name == SLIME).then(|| (render_picture(), None));
-    let shown = sprites(&world, None, 0.0, 16.0, picture);
+    let shown = sprites(&world, 0.0, 16.0, picture);
     assert_eq!(shown.len(), world.len());
-    let player_id = find_player(&world).unwrap();
+    let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
     let sprites: Vec<Sprite> = shown.into_iter().map(|(_, s)| s).collect();
     let rider = sprites.last().unwrap();
@@ -117,22 +116,15 @@ fn every_entity_with_a_known_picture_gets_a_sprite_children_in_front() {
 }
 
 #[test]
-fn the_player_is_drawn_as_high_as_it_jumped_with_its_rider() {
-    let world = test_level();
-    let id = find_player(&world).unwrap();
-    let player = Player {
-        ground: [0.0, -0.5],
-        height: 1.0,
-        ..Player::default()
-    };
-    let sprites: Vec<Sprite> = sprites(&world, Some((id, &player)), 0.0, 16.0, |_, _| {
-        Some((render_picture(), None))
-    })
-    .into_iter()
-    .map(|(_, s)| s)
-    .collect();
-    let drawn = &sprites[sprites.len() - 2];
-    assert_eq!(drawn.position, [0.0, 0.5]);
+fn a_child_is_drawn_with_its_parent() {
+    let mut world = test_level();
+    let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
+    world.get_mut(id).unwrap().local.position = [0.0, 0.5];
+    let sprites: Vec<Sprite> = sprites(&world, 0.0, 16.0, |_, _| Some((render_picture(), None)))
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect();
+    assert_eq!(sprites[sprites.len() - 2].position, [0.0, 0.5]);
     assert!((sprites.last().unwrap().position[1] - 1.25).abs() < 1e-5);
 }
 
@@ -141,7 +133,7 @@ fn render_picture() -> PictureId {
 }
 
 fn sprites_of_unknown(world: &World) -> Vec<(EntityId, Sprite)> {
-    sprites(world, None, 0.0, 16.0, |_, _| None)
+    sprites(world, 0.0, 16.0, |_, _| None)
 }
 
 #[test]
@@ -153,7 +145,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     map.set((-2, 1), Some("stone"));
     map.set((3, 3), Some("lost"));
     world.get_mut(id).unwrap().tiles = Some(map);
-    let shown = sprites(&world, None, 0.0, 16.0, |name, piece| {
+    let shown = sprites(&world, 0.0, 16.0, |name, piece| {
         (name == "tiles" && piece != Some("lost")).then(|| (render_picture(), Some([0, 0, 16, 16])))
     });
     assert_eq!(shown.len(), 2, "a tile whose piece isn't known isn't drawn");

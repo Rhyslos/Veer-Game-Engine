@@ -1,9 +1,10 @@
 //! The test scene the editor opens on until projects exist: a crowd of
-//! slimes hopping on the game's clock, and a lime one, the player, steered
-//! with the game's Move and Jump actions and carrying a little one on its
-//! head. It's a level like any other: saved, opened and added to.
+//! slimes, and a lime one, the player, carrying a little one on its head.
+//! It's a level like any other: saved, opened and added to. Its game code
+//! (`scene.luau`, through the bridge) makes the player walk and jump with
+//! the game's Move and Jump actions; the crowd hops on the game's clock as
+//! it's drawn.
 
-use game::input::Frame;
 use game::world::{EntityId, Look, Transform, World};
 use render::{PictureId, Sprite};
 use std::collections::HashMap;
@@ -71,93 +72,22 @@ pub(crate) fn slime_look(n: u32) -> Look {
     }
 }
 
-/// The entity the game's actions steer, if the level has one.
-pub(crate) fn find_player(world: &World) -> Option<EntityId> {
-    world
-        .iter()
-        .find(|(_, e)| e.name == PLAYER && e.parent().is_none())
-        .map(|(id, _)| id)
-}
+/// The test scene's game code (Luau, until the Veer language arrives):
+/// the player walks, leans and jumps. See `scene.luau`.
+pub(crate) const GAME_CODE: &str = include_str!("scene.luau");
 
-/// How fast the player walks, in units a second.
-const WALK: f32 = 4.0;
-/// How fast it leaves the ground when it jumps, in units a second.
-const JUMP: f32 = 7.0;
-/// How fast it falls back, in units a second, each second.
-const FALL: f32 = 28.0;
-/// How far it leans into its walk, in radians.
-pub(crate) const LEAN: f32 = 0.2;
-
-/// The player as it moves: where it stands, how high it is off the
-/// ground, and how it leans. Only where it stands is part of the level.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct Player {
-    /// The spot on the ground under it.
-    pub(crate) ground: [f32; 2],
-    /// How high off the ground it is, and how fast that's changing.
-    pub(crate) height: f32,
-    pub(crate) rising: f32,
-    /// Which way it last walked across: below 0 left, above 0 right.
-    pub(crate) facing: Option<f32>,
-    /// How far it's leaning into its walk, in radians, anticlockwise.
-    pub(crate) lean: f32,
-}
-
-impl Player {
-    /// Standing still where `local` puts it, facing as it does.
-    pub(crate) fn standing(local: &Transform) -> Self {
-        Self {
-            ground: local.position,
-            facing: Some(if local.flip_x { -1.0 } else { 1.0 }),
-            ..Self::default()
-        }
-    }
-
-    /// One tick `dt` seconds long: walks by Move, jumps on Jump.
-    pub(crate) fn tick(&mut self, frame: &Frame, dt: f32) {
-        let [x, y] = frame.get("Move").axis;
-        self.ground = [
-            self.ground[0] + x * WALK * dt,
-            self.ground[1] + y * WALK * dt,
-        ];
-        if x != 0.0 {
-            self.facing = Some(x);
-        }
-        // Leans forward, the way it walks: clockwise going right.
-        let wanted = -x * LEAN;
-        self.lean += (wanted - self.lean) * (12.0 * dt).min(1.0);
-        if frame.get("Jump").pressed && self.height == 0.0 {
-            self.rising = JUMP;
-        }
-        self.rising -= FALL * dt;
-        self.height += self.rising * dt;
-        if self.height <= 0.0 {
-            self.height = 0.0;
-            self.rising = 0.0;
-        }
-    }
-
-    /// Where its feet are drawn: over its spot, as high as it is.
-    pub(crate) fn feet(&self) -> [f32; 2] {
-        [self.ground[0], self.ground[1] + self.height]
-    }
-
-    /// Puts what's saved of it into its entity's transform.
-    pub(crate) fn write_into(&self, local: &mut Transform) {
-        local.position = self.ground;
-        local.flip_x = self.facing.is_some_and(|way| way < 0.0);
-    }
-}
+/// The seed the game's random numbers start from on every Play, so every
+/// Play runs the same.
+pub(crate) const SEED: u64 = 1;
 
 /// The sprites showing every entity with a look whose picture is known
 /// (`picture_of` says which, and which part of it), each with its entity,
-/// at game time `time`. The player is drawn as high as it's jumped and
-/// leaning; other entities without a parent hop; children ride along.
-/// Each is sorted by where the entity at the top of its family stands,
-/// a child just in front of its parent.
+/// at game time `time`. Every top-level entity but the player hops, its
+/// children with it (the test scene's crowd; drawn only, not part of the
+/// level). Each is sorted by where the entity at the top of its family
+/// stands, a child just in front of its parent.
 pub(crate) fn sprites(
     world: &World,
-    player: Option<(EntityId, &Player)>,
     time: f64,
     per_unit: f32,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
@@ -178,43 +108,26 @@ pub(crate) fn sprites(
         let Some((picture, part)) = picture_of(&look.picture, look.piece.as_deref()) else {
             continue;
         };
-        let mut family = vec![id];
-        let mut up = entity.parent();
-        while let Some(parent) = up {
-            if family.len() > world.len() {
-                break;
-            }
-            family.push(parent);
-            up = world.get(parent).and_then(|e| e.parent());
-        }
-        let root = family[family.len() - 1];
-        let Some(root_local) = world.get(root).map(|e| e.local) else {
+        let Some(mut seen) = world.world_transform(id) else {
             continue;
         };
-        let mut seen = match player {
-            Some((player_id, player)) if player_id == root => Transform {
-                position: player.feet(),
-                rotation: root_local.rotation + player.lean,
-                ..root_local
-            },
-            _ => {
-                let n = numbers.get(&root).copied().unwrap_or(0);
-                let [x, y] = root_local.position;
-                Transform {
-                    position: [x, y + hop(time, n)],
-                    ..root_local
-                }
+        let (mut root_id, mut root) = (id, entity);
+        let mut depth = 0;
+        while let Some(parent_id) = root.parent() {
+            let Some(parent) = world.get(parent_id) else {
+                break;
+            };
+            if depth > world.len() {
+                break;
             }
-        };
-        for member in family.iter().rev().skip(1) {
-            if let Some(member) = world.get(*member) {
-                seen = seen.then(&member.local);
-            }
+            (root_id, root) = (parent_id, parent);
+            depth += 1;
         }
-        let ground = match player {
-            Some((player_id, player)) if player_id == root => player.ground[1],
-            _ => root_local.position[1],
-        };
+        if root.name != PLAYER {
+            let n = numbers.get(&root_id).copied().unwrap_or(0);
+            seen.position[1] += hop(time, n);
+        }
+        let ground = root.local.position[1];
         sprites.push((
             id,
             Sprite {
@@ -223,7 +136,7 @@ pub(crate) fn sprites(
                 flip_x: seen.flip_x,
                 tint: look.tint,
                 part,
-                depth: -ground + (family.len() - 1) as f32 * 0.001,
+                depth: -ground + depth as f32 * 0.001,
                 ..Sprite::new(picture, seen.position)
             },
         ));

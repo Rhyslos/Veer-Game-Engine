@@ -13,7 +13,7 @@ fn release(build: u64) -> Release {
     Release {
         build,
         installer: asset(branding::INSTALLER_NAME),
-        checksum: asset("veer-setup.exe.sha256"),
+        checksum: asset("veer-game-engine-setup.exe.sha256"),
         notes: String::new(),
         published: None,
     }
