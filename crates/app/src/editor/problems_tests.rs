@@ -203,7 +203,8 @@ fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
     std::fs::write(folder.0.join("orphan.vclips"), game::clips::write(&orphan)).unwrap();
     let library = Library::open(&folder.0);
     let mut read = ReadFiles::default();
-    let found = in_files(&library, &mut |entry| read.text(&library, entry));
+    let found =
+        CheckedFiles::default().find(&library, None, &mut |entry| read.text(&library, entry));
     let mut said: Vec<(String, String)> = found
         .iter()
         .map(|p| match &p.cause {
@@ -260,4 +261,63 @@ fn a_file_is_read_again_only_when_it_changes() {
     library.rescan();
     let entry = library.at("a.vlevel").unwrap().clone();
     assert_eq!(read.text(&library, &entry).as_deref(), Ok("second, longer"));
+}
+
+#[test]
+fn another_level_s_mistakes_point_at_its_file_and_the_open_level_is_left_to_the_live_check() {
+    let folder = Folder::new("other-levels");
+    let (_, _, _) = library(&folder);
+    let mut world = World::default();
+    let slime = world.spawn("Slime", Transform::default());
+    world.get_mut(slime).unwrap().look = Some(Look::new("0000000000000000"));
+    let text = game::level::write(&world);
+    std::fs::write(folder.0.join("meadow.vlevel"), &text).unwrap();
+    std::fs::write(folder.0.join("cave.vlevel"), &text).unwrap();
+    let library = Library::open(&folder.0);
+    let mut read = ReadFiles::default();
+    let found = CheckedFiles::default().find(&library, Some("cave.vlevel"), &mut |entry| {
+        read.text(&library, entry)
+    });
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].cause, Cause::File("meadow.vlevel".into()));
+    assert!(
+        found[0].words.starts_with("Slime's picture"),
+        "{}",
+        found[0].words
+    );
+    assert!(
+        found[0].words.ends_with(", in meadow.vlevel"),
+        "{}",
+        found[0].words
+    );
+}
+
+#[test]
+fn a_file_is_checked_again_only_when_it_or_the_library_changes() {
+    let folder = Folder::new("checked-once");
+    let (_, _, _) = library(&folder);
+    std::fs::write(folder.0.join("broken.vlevel"), "this isn't a level").unwrap();
+    let library = Library::open(&folder.0);
+    let mut checked = CheckedFiles::default();
+    let mut reads = 0;
+    let count = |library: &Library, checked: &mut CheckedFiles, reads: &mut usize| {
+        checked.find(library, None, &mut |entry| {
+            *reads += 1;
+            std::fs::read_to_string(library.root().join(&entry.path)).map_err(|e| e.to_string())
+        })
+    };
+    let first = count(&library, &mut checked, &mut reads);
+    let after_first = reads;
+    assert!(after_first > 0);
+    let second = count(&library, &mut checked, &mut reads);
+    assert_eq!(reads, after_first, "nothing changed, so nothing is read");
+    assert_eq!(first, second, "the same problems, from what's kept");
+    let opened_now = checked.find(&library, Some("broken.vlevel"), &mut |entry| {
+        std::fs::read_to_string(library.root().join(&entry.path)).map_err(|e| e.to_string())
+    });
+    assert_eq!(
+        opened_now.len(),
+        first.len(),
+        "opening a level checks it again"
+    );
 }

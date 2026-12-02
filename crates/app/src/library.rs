@@ -304,7 +304,6 @@ impl Library {
     }
 
     /// Goes up whenever something changes.
-    #[cfg(test)]
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
@@ -608,6 +607,7 @@ impl Library {
             entry.grid = sidecar.grid;
             entry.pieces = sidecar.pieces;
         }
+        self.revision += 1;
         Ok(())
     }
 

@@ -147,6 +147,8 @@ pub(crate) struct Editor {
     problems: Vec<problems::Problem>,
     problems_found: Option<std::time::Instant>,
     read_files: problems::ReadFiles,
+    /// Each file's problems as last found, kept until it changes.
+    checked_files: problems::CheckedFiles,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
@@ -249,6 +251,7 @@ impl Editor {
             problems: Vec::new(),
             problems_found: None,
             read_files: problems::ReadFiles::default(),
+            checked_files: problems::CheckedFiles::default(),
             pictures: HashMap::new(),
         };
         editor.show_level(scene::test_level());

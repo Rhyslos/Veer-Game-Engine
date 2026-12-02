@@ -118,7 +118,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 3. **Problems are found again twice a second**; a file is read again only when it changes, so a big project doesn't keep reading its files.
 4. **A click goes to the cause**: an entity's problem picks it and centres the view on it; a clips file opens on its page; another file is shown, picked, in the Library.
 5. **The status bar counts them** after Ready, a red and an amber dot with numbers (as the design draws it); a click opens the Problems tab, which shows the count too.
-6. **Only the open level's entities are checked**; other levels are checked only for opening. *Alternatives:* check every level's looks, at the cost of reading them all.
+6. ~~Only the open level's entities are checked.~~ **Done:** every level is checked; each file is read and checked again only when it changes, so it costs nothing while nothing changes.
 7. **No "fix it" links yet** (the design's "Bake now"), and no way to hide a problem.
 
 ## Step 21: play and stop in the editor

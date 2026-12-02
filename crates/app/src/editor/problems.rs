@@ -158,16 +158,19 @@ pub(crate) fn in_level(
     found
 }
 
-/// The project's files' problems: levels and clips files that can't be
-/// read, and clips whose pictures or pieces are missing, or that have no
-/// frames. `read` gives a file's text by its entry, so tests needn't
-/// touch the disk.
-pub(crate) fn in_files(
+/// One file's problems: a levels or clips file that can't be read, the
+/// mistakes in a level other than the open one (`open_level`, by its
+/// place in the Library, which is checked live instead), and clips whose
+/// pictures or pieces are missing, or that have no frames. `read` gives a
+/// file's text by its entry, so tests needn't touch the disk.
+pub(crate) fn file_problems(
+    entry: &crate::library::Entry,
     library: &Library,
+    open_level: Option<&str>,
     read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
 ) -> Vec<Problem> {
     let mut found = Vec::new();
-    for entry in library.entries() {
+    {
         let mut problem = |weight, words: String| {
             found.push(Problem {
                 weight,
@@ -178,15 +181,24 @@ pub(crate) fn in_files(
         };
         match entry.kind {
             Kind::Level => {
-                if let Err(why) = read(entry).and_then(|text| {
-                    game::level::read(&text)
-                        .map(|_| ())
-                        .map_err(|e| e.to_string())
-                }) {
-                    problem(
+                match read(entry)
+                    .and_then(|text| game::level::read(&text).map_err(|e| e.to_string()))
+                {
+                    Err(why) => problem(
                         Weight::Error,
                         format!("{} can't be opened: {why}", entry.name()),
-                    );
+                    ),
+                    // Another level's mistakes, found as the open level's
+                    // are, each pointing at the level's file.
+                    Ok(world) if open_level != Some(entry.path.as_str()) => {
+                        for found in in_level(&world, Some(library), &HashSet::new()) {
+                            problem(
+                                found.weight,
+                                format!("{}, in {}", found.words, entry.name()),
+                            );
+                        }
+                    }
+                    Ok(_) => {}
                 }
             }
             Kind::Clips => match read(entry)
@@ -206,6 +218,47 @@ pub(crate) fn in_files(
         }
     }
     found
+}
+
+/// Each file's problems as last found, with when the file last changed,
+/// its size then, and the Library's revision then: a file is checked
+/// again only when it or the Library changed, so a big project isn't
+/// read and checked whole twice a second.
+#[derive(Debug, Default)]
+pub(crate) struct CheckedFiles {
+    found: HashMap<String, (Option<SystemTime>, u64, u64, Vec<Problem>)>,
+}
+
+impl CheckedFiles {
+    /// Every file's problems, from what's kept where nothing changed.
+    pub(crate) fn find(
+        &mut self,
+        library: &Library,
+        open_level: Option<&str>,
+        read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
+    ) -> Vec<Problem> {
+        let revision = library.revision();
+        let open_key = |path: &str| if open_level == Some(path) { 1 } else { 0 };
+        let mut all = Vec::new();
+        let mut seen = HashSet::new();
+        for entry in library.entries() {
+            seen.insert(entry.path.as_str());
+            let stamp = (entry.modified, entry.size, revision + open_key(&entry.path));
+            match self.found.get(&entry.path) {
+                Some((when, size, rev, problems)) if (*when, *size, *rev) == stamp => {
+                    all.extend(problems.iter().cloned());
+                }
+                _ => {
+                    let problems = file_problems(entry, library, open_level, read);
+                    all.extend(problems.iter().cloned());
+                    self.found
+                        .insert(entry.path.clone(), (stamp.0, stamp.1, stamp.2, problems));
+                }
+            }
+        }
+        self.found.retain(|path, _| seen.contains(path.as_str()));
+        all
+    }
 }
 
 /// The mistakes inside one clips file.
@@ -333,10 +386,18 @@ impl super::Editor {
             .collect();
         let mut found = in_level(&self.world, self.library.as_ref(), &unreadable);
         if let Some(library) = &self.library {
+            let open_level = self
+                .path
+                .as_ref()
+                .and_then(|p| p.strip_prefix(library.root()).ok())
+                .map(|p| p.to_string_lossy().replace('\\', "/"));
             let read_files = &mut self.read_files;
-            found.extend(in_files(library, &mut |entry| {
-                read_files.text(library, entry)
-            }));
+            found.extend(
+                self.checked_files
+                    .find(library, open_level.as_deref(), &mut |entry| {
+                        read_files.text(library, entry)
+                    }),
+            );
         }
         found.sort_by_key(|p| p.weight);
         self.problems = found;
