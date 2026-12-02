@@ -29,6 +29,15 @@ So every part is built to these rules in its smallest version. They're about the
 4. **Worlds are kept in pieces** (chunks), so a big world is drawn, saved, loaded and sent a piece at a time.
 5. **Each stage ends with a scale check:** timed tests at these sizes, run on the same kind of machine each time, so a slow spot is seen early instead of found late. The numbers are kept in [docs/scale.md](docs/scale.md). A slow spot is written down with when it will matter; it's fixed only when a game is held up by it.
 
+## Things in a game: entities
+
+Decided by the project lead (2026-12-02). Everything in a game is an **entity**: a slime, a tree, a tile map, a house. There's one word for it, whether it's made in a level or saved to its own file.
+- **An entity** has a name, a place (position, turn, size, mirrored), children that move with it, and what it's made of (a look, a tile map, and later colliders, sounds and game code).
+- **Any entity can be saved to its own file,** children and all: a slime, or a house of walls, a door and a lamp.
+- **Placing a saved entity makes a copy linked to its file.** Change the file, and every copy changes, except for what a copy changed itself (one slime tinted red stays red).
+- **It's shown, never guessed:** a copy has a link icon in the Level list, and its children (from the file) are greyed there, edited in the file instead. A saved entity file has its own icon in the Library and opens to be edited like a level. In Properties, a copy's own changes are marked, each with a reset back to the file's value.
+- **"Module" is left to Veer code,** where it means a piece of code, so the two never get mixed up.
+
 ## How work is done
 
 1. **The project lead asks for one small feature,** such as "cut pictures from a sheet".
