@@ -4,7 +4,7 @@
 //! drawn by the `render` crate into a picture the window shows, with a
 //! crowd of test sprites, the lower ones standing in front.
 
-use crate::ui::theme::{colour, size};
+use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Sprite, Target};
@@ -37,6 +37,8 @@ pub(crate) struct Editor {
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
+    /// The wheel's notches not yet turned into a zoom step.
+    scrolled: f32,
     shown: Option<Shown>,
 }
 
@@ -59,6 +61,7 @@ impl Editor {
             sprites: crowd(picture),
             camera: Camera::default(),
             pixels: PixelSettings::default(),
+            scrolled: 0.0,
             shown: None,
         })
     }
@@ -98,27 +101,12 @@ impl Editor {
 
     /// Draws the game at its own resolution, then shows that picture
     /// scaled into the viewport as the pixel settings say, with bars
-    /// round it, and the scaling's switch in the corner.
+    /// round it, and the scaling's switch in the corner. Dragging with the
+    /// middle or right button moves the camera; the wheel zooms towards
+    /// the pointer.
     fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         let area = ui.max_rect();
         ui.painter().rect_filled(area, 0.0, colour::APP);
-        let filter = match self.pixels.scaling {
-            Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
-            Scaling::Smooth => wgpu::FilterMode::Linear,
-        };
-        self.prepare(gpu, self.pixels.resolution, filter);
-        let Some(shown) = &self.shown else {
-            return;
-        };
-        self.camera.pixels_per_unit = self.pixels.per_unit;
-        self.renderer.draw(
-            &gpu.device,
-            &gpu.queue,
-            &shown.target,
-            &self.camera,
-            &self.sprites,
-            BACKGROUND,
-        );
         let per_point = ui.ctx().pixels_per_point();
         let fit = self
             .pixels
@@ -127,11 +115,67 @@ impl Editor {
             area.min + egui::vec2(fit.offset[0], fit.offset[1]) / per_point,
             egui::vec2(fit.size[0], fit.size[1]) / per_point,
         );
+        self.camera.pixels_per_unit = self.pixels.per_unit;
+        self.steer(ui, area, picture, fit.scale / per_point);
+        let filter = match self.pixels.scaling {
+            Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
+            Scaling::Smooth => wgpu::FilterMode::Linear,
+        };
+        self.prepare(gpu, self.pixels.resolution, filter);
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let camera = match self.pixels.scaling {
+            Scaling::PixelPerfect => self.camera.snapped(),
+            Scaling::Smooth => self.camera,
+        };
+        self.renderer.draw(
+            &gpu.device,
+            &gpu.queue,
+            &shown.target,
+            &camera,
+            &self.sprites,
+            BACKGROUND,
+        );
         egui::Image::new((shown.texture, picture.size())).paint_at(ui, picture);
         self.scaling_switch(ui, area);
     }
 
-    /// Pixel-perfect or Smooth, in the viewport's top-right corner.
+    /// Moves and zooms the camera from the mouse over `area`. `picture` is
+    /// where the game's picture is drawn, `scale` how many points a game
+    /// pixel takes there.
+    fn steer(&mut self, ui: &egui::Ui, area: egui::Rect, picture: egui::Rect, scale: f32) {
+        let response = ui.interact(area, ui.id().with("viewport"), egui::Sense::drag());
+        let scale = scale.max(f32::EPSILON);
+        let held = response.dragged_by(egui::PointerButton::Middle)
+            || response.dragged_by(egui::PointerButton::Secondary);
+        if held {
+            let by = response.drag_delta() / scale;
+            self.camera.drag([by.x, by.y]);
+        }
+        if !response.hovered() {
+            self.scrolled = 0.0;
+            return;
+        }
+        self.scrolled += wheel_notches(ui);
+        if !self.scrolled.is_finite() {
+            self.scrolled = 0.0;
+        }
+        let steps = self.scrolled.trunc();
+        if steps == 0.0 {
+            return;
+        }
+        self.scrolled -= steps;
+        let pointer = ui
+            .input(|i| i.pointer.hover_pos())
+            .unwrap_or(picture.center());
+        let at = (pointer - picture.min) / scale;
+        self.camera
+            .zoom_at(steps as i32, [at.x, at.y], self.pixels.resolution);
+    }
+
+    /// Pixel-perfect or Smooth in the viewport's top-right corner, and the
+    /// camera's zoom beside it.
     fn scaling_switch(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
         let corner = egui::Rect::from_min_max(
             area.min + egui::vec2(8.0, 8.0),
@@ -151,6 +195,9 @@ impl Editor {
                 (Scaling::Smooth, "Smooth"),
             ],
         );
+        place.add_space(2.0 * size::GAP);
+        let zoom = format!("{}×", self.camera.zoom);
+        widgets::label(&mut place, &zoom, text::segment(), colour::TEXT_META);
     }
 
     /// The game's picture, made again when its size changes, and its
@@ -210,6 +257,27 @@ fn file_menu(tab: &egui::Response, asked: &mut Asked) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     });
+}
+
+/// How many points of smooth scrolling (a touchpad's) make one notch of a
+/// mouse wheel, which is one zoom step.
+const POINTS_PER_NOTCH: f32 = 50.0;
+
+/// The wheel's notches this frame, up positive, parts of a notch kept.
+fn wheel_notches(ui: &egui::Ui) -> f32 {
+    ui.input(|i| {
+        i.events
+            .iter()
+            .map(|event| match event {
+                egui::Event::MouseWheel { unit, delta, .. } => match unit {
+                    egui::MouseWheelUnit::Line => delta.y,
+                    egui::MouseWheelUnit::Point => delta.y / POINTS_PER_NOTCH,
+                    egui::MouseWheelUnit::Page => delta.y * 3.0,
+                },
+                _ => 0.0,
+            })
+            .sum()
+    })
 }
 
 /// How many slimes stand in the test crowd.

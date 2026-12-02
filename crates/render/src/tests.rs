@@ -255,3 +255,53 @@ fn a_space_of_nothing_doesnt_break_it() {
     let fit = smooth.fit([0.0, 0.0]);
     assert_eq!(fit.size, [0.0, 0.0]);
 }
+
+#[test]
+fn to_world_undoes_to_pixel() {
+    let camera = Camera {
+        centre: [2.5, -1.0],
+        pixels_per_unit: 16.0,
+        zoom: 3.0,
+    };
+    let pixel = camera.to_pixel([4.0, 1.5], [320, 180]);
+    assert_eq!(camera.to_world(pixel, [320, 180]), [4.0, 1.5]);
+}
+
+#[test]
+fn dragging_moves_the_world_with_the_hand() {
+    let mut camera = Camera::default();
+    // Dragging right by 16 pixels at 16 a unit shows what was 1 unit left.
+    camera.drag([16.0, 0.0]);
+    assert_eq!(camera.centre, [-1.0, 0.0]);
+    // Dragging down shows what's above.
+    camera.drag([0.0, 32.0]);
+    assert_eq!(camera.centre, [-1.0, 2.0]);
+}
+
+#[test]
+fn zooming_keeps_the_point_under_the_pointer() {
+    let mut camera = Camera::default();
+    let size = [320, 180];
+    let pointer = [250.0, 40.0];
+    let under = camera.to_world(pointer, size);
+    camera.zoom_at(2, pointer, size);
+    assert_eq!(camera.zoom, 3.0);
+    let after = camera.to_world(pointer, size);
+    assert!((after[0] - under[0]).abs() < 1e-4 && (after[1] - under[1]).abs() < 1e-4);
+    // It stops at the ends of the steps.
+    camera.zoom_at(99, pointer, size);
+    assert_eq!(camera.zoom, 8.0);
+    camera.zoom_at(-99, pointer, size);
+    assert_eq!(camera.zoom, 0.25);
+}
+
+#[test]
+fn a_snapped_camera_sits_on_a_whole_pixel() {
+    let camera = Camera {
+        centre: [0.51, -0.27],
+        pixels_per_unit: 16.0,
+        zoom: 2.0,
+    };
+    // 32 pixels a unit: 0.51 is 16.32 pixels, so 16; -0.27 is -8.64, so -9.
+    assert_eq!(camera.snapped().centre, [0.5, -9.0 / 32.0]);
+}
