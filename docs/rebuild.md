@@ -19,8 +19,8 @@ Built properly from the start: everything stands on them.
 4. ✅ The coordinate system: pixels per unit, the game's resolution, and how it scales to fill the window (pixel-perfect or smooth).
 5. ✅ The camera: moving and zooming.
 6. ✅ The frame loop and the game's time.
-7. 🔨 Input: keys, mouse, gamepads, and actions named by the game.
-8. ⬜ Entities with parents and children: a child moves, turns and flips with its parent.
+7. ✅ Input: keys, mouse, gamepads, and actions named by the game.
+8. 🔨 Entities with parents and children: a child moves, turns and flips with its parent.
 9. ⬜ Levels saved and opened as text.
 10. ⬜ Undo and redo of every change.
 

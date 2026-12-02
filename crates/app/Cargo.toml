@@ -20,6 +20,11 @@ game.workspace = true
 render.workspace = true
 updater.workspace = true
 
+# Gamepads, on Windows only: the system Veer is made for. On Linux gilrs
+# needs system libraries the checks don't have.
+[target.'cfg(windows)'.dependencies]
+gilrs.workspace = true
+
 [target.'cfg(windows)'.build-dependencies]
 winresource.workspace = true
 

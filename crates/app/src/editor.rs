@@ -3,12 +3,15 @@
 //! the tabs), and the viewport under it: the world
 //! drawn by the `render` crate into a picture the window shows, with a
 //! crowd of test sprites, the lower ones standing in front, hopping on
-//! the game's clock while it plays.
+//! the game's clock while it plays, and a lime one steered with the
+//! game's Move and Jump actions.
 
+use crate::gamepad::Gamepads;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
 use game::Clock;
+use game::input::{Actions, Devices, Frame, PAD_BUTTONS};
 use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Sprite, Target};
 
 /// The test sprite: a 16 by 16 pixel character.
@@ -40,6 +43,12 @@ pub(crate) struct Editor {
     homes: Vec<[f32; 2]>,
     /// The game's clock: it runs while playing, and the slimes hop on it.
     clock: Clock,
+    /// The keyboard, mouse and gamepad, fed while the game plays.
+    devices: Devices,
+    gamepads: Gamepads,
+    actions: Actions,
+    /// The lime slime the game's actions steer: the last sprite.
+    player: Player,
     camera: Camera,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
@@ -62,12 +71,22 @@ impl Editor {
     pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
         let mut renderer = Renderer::new(&gpu.device);
         let picture = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
-        let sprites = crowd(picture);
+        let mut sprites = crowd(picture);
+        let homes = sprites.iter().map(|sprite| sprite.position).collect();
+        let player = Player::default();
+        sprites.push(Sprite {
+            tint: [1.0, 1.0, 0.4, 1.0],
+            ..Sprite::new(picture, player.ground)
+        });
         Ok(Self {
             renderer,
-            homes: sprites.iter().map(|sprite| sprite.position).collect(),
+            homes,
             sprites,
             clock: Clock::default(),
+            devices: Devices::default(),
+            gamepads: Gamepads::default(),
+            actions: Actions::default(),
+            player,
             camera: Camera::default(),
             pixels: PixelSettings::default(),
             scrolled: 0.0,
@@ -156,16 +175,63 @@ impl Editor {
     /// runs the ticks it gives. Each tick, every slime hops a little.
     fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
+        self.feed(ui);
         let ticks = self.clock.advance(f64::from(real));
+        for _ in 0..ticks {
+            let frame = self.devices.sample(&self.actions);
+            self.player.tick(&frame, self.clock.delta() as f32);
+        }
         if ticks > 0 {
             let time = self.clock.time();
             for (n, (sprite, home)) in self.sprites.iter_mut().zip(&self.homes).enumerate() {
                 sprite.position = [home[0], home[1] + hop(time, n as u32)];
             }
+            if let Some(lime) = self.sprites.last_mut() {
+                lime.position = self.player.feet();
+                lime.depth = -self.player.ground[1];
+                if let Some(way) = self.player.facing {
+                    lime.flip_x = way < 0.0;
+                }
+            }
         }
         if !self.clock.paused {
             ui.ctx().request_repaint();
         }
+    }
+
+    /// Hands the game the keys, mouse buttons and gamepad while it plays
+    /// and the window has focus; otherwise lets everything go, so no key
+    /// stays stuck down.
+    fn feed(&mut self, ui: &egui::Ui) {
+        let (events, focused) = ui.input(|i| (i.events.clone(), i.focused));
+        if self.clock.paused || !focused {
+            self.devices.release_all();
+            return;
+        }
+        for event in events {
+            match event {
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    repeat: false,
+                    ..
+                } => self.devices.set(key.name(), pressed),
+                egui::Event::PointerButton {
+                    button, pressed, ..
+                } => {
+                    if let Some(name) = mouse_name(button) {
+                        self.devices.set(name, pressed);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let pad = self.gamepads.read().unwrap_or_default();
+        for button in PAD_BUTTONS {
+            self.devices
+                .set(&format!("Pad {button}"), pad.buttons.contains(button));
+        }
+        self.devices.set_sticks(pad.sticks);
     }
 
     /// Playing or Paused in the viewport's top-left corner, and the game's
@@ -318,6 +384,74 @@ fn wheel_notches(ui: &egui::Ui) -> f32 {
     })
 }
 
+/// A mouse button's input name.
+fn mouse_name(button: egui::PointerButton) -> Option<&'static str> {
+    match button {
+        egui::PointerButton::Primary => Some("Mouse Left"),
+        egui::PointerButton::Secondary => Some("Mouse Right"),
+        egui::PointerButton::Middle => Some("Mouse Middle"),
+        _ => None,
+    }
+}
+
+/// How fast the lime slime walks, in units a second.
+const WALK: f32 = 4.0;
+/// How fast it leaves the ground when it jumps, in units a second.
+const JUMP: f32 = 7.0;
+/// How fast it falls back, in units a second, each second.
+const FALL: f32 = 28.0;
+
+/// The lime slime: where it stands, and how high it is off the ground.
+#[derive(Debug, Clone, PartialEq)]
+struct Player {
+    /// The spot on the ground under it.
+    ground: [f32; 2],
+    /// How high off the ground it is, and how fast that's changing.
+    height: f32,
+    rising: f32,
+    /// Which way it last walked across: below 0 left, above 0 right.
+    facing: Option<f32>,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            ground: [0.0, -0.5],
+            height: 0.0,
+            rising: 0.0,
+            facing: None,
+        }
+    }
+}
+
+impl Player {
+    /// One tick `dt` seconds long: walks by Move, jumps on Jump.
+    fn tick(&mut self, frame: &Frame, dt: f32) {
+        let [x, y] = frame.get("Move").axis;
+        self.ground = [
+            self.ground[0] + x * WALK * dt,
+            self.ground[1] + y * WALK * dt,
+        ];
+        if x != 0.0 {
+            self.facing = Some(x);
+        }
+        if frame.get("Jump").pressed && self.height == 0.0 {
+            self.rising = JUMP;
+        }
+        self.rising -= FALL * dt;
+        self.height += self.rising * dt;
+        if self.height <= 0.0 {
+            self.height = 0.0;
+            self.rising = 0.0;
+        }
+    }
+
+    /// Where its feet are drawn: over its spot, as high as it is.
+    fn feet(&self) -> [f32; 2] {
+        [self.ground[0], self.ground[1] + self.height]
+    }
+}
+
 /// A row along the top of the viewport's `area`, as tall as a switch, for
 /// the controls in its corners: `layout` says which corner, and centres
 /// words against the switches.
@@ -365,7 +499,7 @@ fn crowd(picture: PictureId) -> Vec<Sprite> {
                 flip_x: n % 3 == 0,
                 // Sorted by where it stands, so it stays put in the crowd
                 // while it hops.
-                depth: (b - 0.5) * -10.0,
+                depth: -((b - 0.5) * 10.0 - 0.5),
                 tint: [shade, shade, shade, 1.0],
                 ..Sprite::new(picture, [(a - 0.5) * 18.0, (b - 0.5) * 10.0 - 0.5])
             }
