@@ -35,6 +35,8 @@ pub(crate) mod colour {
     pub(crate) const PRESSED: Color32 = grey(0x2e);
     /// A plain button's border.
     pub(crate) const STRONG_LINE: Color32 = grey(0x33);
+    /// The chosen part of a segmented switch.
+    pub(crate) const FIELD_BORDER: Color32 = grey(0x2c);
     /// The brightest words: titles, what's in front.
     pub(crate) const TEXT_EMPHASIS: Color32 = grey(0xff);
     /// Words on buttons and under the pointer.
@@ -87,6 +89,11 @@ pub(crate) mod size {
     pub(crate) const FILE_MENU_W: f32 = 220.0;
     /// Room kept at a menu row's right for its key.
     pub(crate) const MENU_AFTER_W: f32 = 24.0;
+    /// A segmented switch: a choice's height, the room each side of its
+    /// word, and the well's room round the choices.
+    pub(crate) const SEGMENT_H: f32 = 20.0;
+    pub(crate) const SEGMENT_PAD: f32 = 9.0;
+    pub(crate) const SEGMENT_WELL_PAD: f32 = 2.0;
     /// Inside a card.
     pub(crate) const CARD_PAD: f32 = 16.0;
     /// The editor's tab bar: its height, and its room at each end.
@@ -197,6 +204,11 @@ pub(crate) mod text {
     /// Quiet words under a name; a row's value: 11.5, regular.
     pub(crate) fn setting_hint() -> FontId {
         regular(11.5)
+    }
+
+    /// A segmented switch's words: 11, medium.
+    pub(crate) fn segment() -> FontId {
+        named(11.0, MEDIUM)
     }
 
     /// Small words: a version under a name.

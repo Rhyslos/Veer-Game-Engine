@@ -209,3 +209,49 @@ fn a_picture_of_the_wrong_size_is_refused() {
     );
     assert_eq!(renderer.add_picture(&device, &queue, [0, 2], &[]), None);
 }
+
+#[test]
+fn pixel_perfect_takes_the_largest_whole_scale_that_fits() {
+    let settings = PixelSettings::default();
+    // 320 by 180 in a space 1100 by 650: 3× (960 by 540), centred.
+    let fit = settings.fit([1100.0, 650.0]);
+    assert_eq!(fit.scale, 3.0);
+    assert_eq!(fit.size, [960.0, 540.0]);
+    assert_eq!(fit.offset, [70.0, 55.0]);
+}
+
+#[test]
+fn smooth_fills_as_much_as_it_can_keeping_its_shape() {
+    let settings = PixelSettings {
+        scaling: Scaling::Smooth,
+        ..PixelSettings::default()
+    };
+    let fit = settings.fit([1100.0, 650.0]);
+    // Limited by the width: 1100 / 320 is less than 650 / 180.
+    assert_eq!(fit.scale, 1100.0 / 320.0);
+    assert_eq!(fit.size, [1100.0, 618.75]);
+    assert_eq!(fit.offset, [0.0, 16.0]);
+}
+
+#[test]
+fn pixel_perfect_never_goes_below_one() {
+    let fit = PixelSettings::default().fit([200.0, 100.0]);
+    assert_eq!(fit.scale, 1.0);
+    assert_eq!(fit.size, [320.0, 180.0]);
+    assert_eq!(
+        fit.offset,
+        [-60.0, -40.0],
+        "cut at the edges, never blurred"
+    );
+}
+
+#[test]
+fn a_space_of_nothing_doesnt_break_it() {
+    let smooth = PixelSettings {
+        scaling: Scaling::Smooth,
+        resolution: [0, 0],
+        ..PixelSettings::default()
+    };
+    let fit = smooth.fit([0.0, 0.0]);
+    assert_eq!(fit.size, [0.0, 0.0]);
+}

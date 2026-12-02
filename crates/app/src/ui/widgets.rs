@@ -172,6 +172,66 @@ pub(crate) fn menu_line(ui: &mut Ui) {
     );
 }
 
+/// A segmented switch: a few choices side by side in a dark well, the
+/// chosen one lifted on a lighter fill. `name` tells it from others in the
+/// same place. Whether another choice was made.
+pub(crate) fn segmented<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    name: &str,
+    chosen: &mut T,
+    choices: &[(T, &str)],
+) -> bool {
+    let font = text::segment();
+    let widths: Vec<f32> = choices
+        .iter()
+        .map(|(_, word)| width_of(ui, word, font.clone()) + 2.0 * size::SEGMENT_PAD)
+        .collect();
+    let well = vec2(
+        widths.iter().sum::<f32>() + 2.0 * size::SEGMENT_WELL_PAD,
+        size::SEGMENT_H + 2.0 * size::SEGMENT_WELL_PAD,
+    );
+    let (rect, _) = ui.allocate_exact_size(well, Sense::hover());
+    let radius = CornerRadius::same(size::radius::TAB);
+    ui.painter().rect_filled(rect, radius, colour::APP);
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(size::LINE, colour::LINE),
+        StrokeKind::Inside,
+    );
+    let before = *chosen;
+    let mut left = rect.left() + size::SEGMENT_WELL_PAD;
+    for (index, ((value, word), width)) in choices.iter().zip(&widths).enumerate() {
+        let segment = Rect::from_min_size(
+            pos2(left, rect.top() + size::SEGMENT_WELL_PAD),
+            vec2(*width, size::SEGMENT_H),
+        );
+        left += width;
+        let response = ui.interact(segment, ui.id().with((name, index)), Sense::click());
+        if response.clicked() {
+            *chosen = *value;
+        }
+        let on = *chosen == *value;
+        response.widget_info(|| {
+            WidgetInfo::selected(WidgetType::RadioButton, ui.is_enabled(), on, *word)
+        });
+        let ink = if on {
+            ui.painter().rect_filled(
+                segment,
+                CornerRadius::same(size::radius::SMALL),
+                colour::FIELD_BORDER,
+            );
+            colour::TEXT_EMPHASIS
+        } else if response.hovered() {
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_LABEL
+        };
+        words(ui, segment, Align2::CENTER_CENTER, word, font.clone(), ink);
+    }
+    *chosen != before
+}
+
 /// A page's heading: its title, the line under it, and `tools` (its
 /// buttons) at the right.
 pub(crate) fn page_head(ui: &mut Ui, title: &str, subtitle: &str, tools: impl FnOnce(&mut Ui)) {

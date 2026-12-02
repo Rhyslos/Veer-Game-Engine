@@ -7,7 +7,7 @@
 use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
-use render::{Camera, PictureId, Renderer, Sprite, Target};
+use render::{Camera, PictureId, PixelSettings, Renderer, Scaling, Sprite, Target};
 
 /// The test sprite: a 16 by 16 pixel character.
 const TEST_SPRITE: &[u8] = include_bytes!("../assets/test-sprite.png");
@@ -35,13 +35,18 @@ pub(crate) struct Editor {
     renderer: Renderer,
     sprites: Vec<Sprite>,
     camera: Camera,
+    /// The game's pixels: drawn at its resolution, then scaled.
+    pixels: PixelSettings,
     shown: Option<Shown>,
 }
 
-/// The picture the viewport draws into, as the window knows it.
+/// The picture the game is drawn into, as the window knows it.
 struct Shown {
     target: Target,
     texture: egui::TextureId,
+    /// How the window samples it: nearest for pixel-perfect, smoothed
+    /// otherwise.
+    filter: wgpu::FilterMode,
 }
 
 impl Editor {
@@ -52,11 +57,8 @@ impl Editor {
         Ok(Self {
             renderer,
             sprites: crowd(picture),
-            camera: Camera {
-                centre: [0.0, 0.0],
-                pixels_per_unit: 16.0,
-                zoom: 3.0,
-            },
+            camera: Camera::default(),
+            pixels: PixelSettings::default(),
             shown: None,
         })
     }
@@ -94,19 +96,21 @@ impl Editor {
         asked
     }
 
-    /// Draws the world into the viewport's picture, sized to the space it
-    /// has in real pixels, and shows it.
+    /// Draws the game at its own resolution, then shows that picture
+    /// scaled into the viewport as the pixel settings say, with bars
+    /// round it, and the scaling's switch in the corner.
     fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
-        let room = ui.available_size();
-        let scale = ui.ctx().pixels_per_point();
-        let size = [
-            (room.x * scale).round().max(1.0) as u32,
-            (room.y * scale).round().max(1.0) as u32,
-        ];
-        self.prepare(gpu, size);
+        let area = ui.max_rect();
+        ui.painter().rect_filled(area, 0.0, colour::APP);
+        let filter = match self.pixels.scaling {
+            Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
+            Scaling::Smooth => wgpu::FilterMode::Linear,
+        };
+        self.prepare(gpu, self.pixels.resolution, filter);
         let Some(shown) = &self.shown else {
             return;
         };
+        self.camera.pixels_per_unit = self.pixels.per_unit;
         self.renderer.draw(
             &gpu.device,
             &gpu.queue,
@@ -115,37 +119,74 @@ impl Editor {
             &self.sprites,
             BACKGROUND,
         );
-        let texture = shown.texture;
-        ui.add(egui::Image::new((texture, room)));
+        let per_point = ui.ctx().pixels_per_point();
+        let fit = self
+            .pixels
+            .fit([area.width() * per_point, area.height() * per_point]);
+        let picture = egui::Rect::from_min_size(
+            area.min + egui::vec2(fit.offset[0], fit.offset[1]) / per_point,
+            egui::vec2(fit.size[0], fit.size[1]) / per_point,
+        );
+        egui::Image::new((shown.texture, picture.size())).paint_at(ui, picture);
+        self.scaling_switch(ui, area);
     }
 
-    /// The viewport's picture, made again when its size changes.
-    fn prepare(&mut self, gpu: &egui_wgpu::RenderState, size: [u32; 2]) {
-        let stale = self
+    /// Pixel-perfect or Smooth, in the viewport's top-right corner.
+    fn scaling_switch(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
+        let corner = egui::Rect::from_min_max(
+            area.min + egui::vec2(8.0, 8.0),
+            area.max - egui::vec2(8.0, 8.0),
+        );
+        let mut place = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(corner)
+                .layout(egui::Layout::right_to_left(egui::Align::Min)),
+        );
+        widgets::segmented(
+            &mut place,
+            "scaling",
+            &mut self.pixels.scaling,
+            &[
+                (Scaling::PixelPerfect, "Pixel-perfect"),
+                (Scaling::Smooth, "Smooth"),
+            ],
+        );
+    }
+
+    /// The game's picture, made again when its size changes, and its
+    /// sampling changed when the scaling does.
+    fn prepare(&mut self, gpu: &egui_wgpu::RenderState, size: [u32; 2], filter: wgpu::FilterMode) {
+        let same = self
             .shown
             .as_ref()
-            .is_none_or(|shown| shown.target.size() != size);
-        if stale {
-            let target = Target::new(&gpu.device, size);
-            let mut egui_renderer = gpu.renderer.write();
-            let texture = match &self.shown {
-                Some(old) => {
-                    egui_renderer.update_egui_texture_from_wgpu_texture(
-                        &gpu.device,
-                        target.view(),
-                        wgpu::FilterMode::Nearest,
-                        old.texture,
-                    );
-                    old.texture
-                }
-                None => egui_renderer.register_native_texture(
+            .is_some_and(|shown| shown.target.size() == size && shown.filter == filter);
+        if same {
+            return;
+        }
+        let old = self.shown.take();
+        let old_texture = old.as_ref().map(|o| o.texture);
+        let target = match old {
+            Some(Shown { target, .. }) if target.size() == size => target,
+            _ => Target::new(&gpu.device, size),
+        };
+        let mut egui_renderer = gpu.renderer.write();
+        let texture = match old_texture {
+            Some(texture) => {
+                egui_renderer.update_egui_texture_from_wgpu_texture(
                     &gpu.device,
                     target.view(),
-                    wgpu::FilterMode::Nearest,
-                ),
-            };
-            self.shown = Some(Shown { target, texture });
-        }
+                    filter,
+                    texture,
+                );
+                texture
+            }
+            None => egui_renderer.register_native_texture(&gpu.device, target.view(), filter),
+        };
+        self.shown = Some(Shown {
+            target,
+            texture,
+            filter,
+        });
     }
 }
 
@@ -174,7 +215,8 @@ fn file_menu(tab: &egui::Response, asked: &mut Asked) {
 /// How many slimes stand in the test crowd.
 const CROWD: u32 = 150;
 
-/// A crowd of slimes scattered over the viewport, some facing left, some a
+/// A crowd of slimes scattered over the game's picture (20 by 11 units at
+/// 320 by 180 pixels, 16 to a unit), some facing left, some a
 /// shade darker, all overlapping, so the ones lower down stand in front.
 /// The same crowd every time: each slime's place comes from its number.
 fn crowd(picture: PictureId) -> Vec<Sprite> {
@@ -186,7 +228,7 @@ fn crowd(picture: PictureId) -> Vec<Sprite> {
             Sprite {
                 flip_x: n % 3 == 0,
                 tint: [shade, shade, shade, 1.0],
-                ..Sprite::new(picture, [(a - 0.5) * 20.0, (b - 0.5) * 11.0])
+                ..Sprite::new(picture, [(a - 0.5) * 18.0, (b - 0.5) * 10.0 - 0.5])
             }
         })
         .collect()
