@@ -8,7 +8,6 @@
 
 use render::{PixelSettings, Scaling};
 use serde::{Deserialize, Serialize};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The project file's extension: for Veer Game Engine.
@@ -16,7 +15,7 @@ pub(crate) const EXTENSION: &str = "vge";
 /// The format it's written in: a newer one is refused.
 pub(crate) const FORMAT: u32 = 1;
 /// A project file's most bytes.
-const MAX_BYTES: u64 = 64 * 1024;
+const MAX_BYTES: usize = 64 * 1024;
 /// How many recent projects are remembered.
 pub(crate) const MOST_RECENT: usize = 12;
 
@@ -217,15 +216,8 @@ pub(crate) fn open(path: &Path) -> Result<Project, String> {
     } else {
         file_in(&root)?
     };
-    let file = std::fs::File::open(root.join(&file_name))
-        .map_err(|_| format!("{file_name} can't be opened"))?;
-    let mut text = String::new();
-    file.take(MAX_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|_| "its project file isn't text".to_string())?;
-    if text.len() as u64 > MAX_BYTES {
-        return Err("its project file is too big".to_string());
-    }
+    let text = crate::files::read_text(&root.join(&file_name), MAX_BYTES)
+        .map_err(|why| format!("its project file can't be read: {why}"))?;
     Ok(Project {
         root,
         file_name,

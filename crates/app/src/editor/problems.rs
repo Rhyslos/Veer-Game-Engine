@@ -295,8 +295,10 @@ impl ReadFiles {
         let read = if entry.size as usize > game::clips::MAX_BYTES.max(game::level::MAX_BYTES) {
             Err("it's too big".to_string())
         } else {
-            std::fs::read_to_string(library.full_path(entry))
-                .map_err(|_| "it isn't text".to_string())
+            crate::files::read_text(
+                &library.full_path(entry),
+                game::clips::MAX_BYTES.max(game::level::MAX_BYTES),
+            )
         };
         self.texts.insert(
             entry.path.clone(),

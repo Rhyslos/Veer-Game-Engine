@@ -3,7 +3,6 @@
 //! drawing while one is open.
 
 use game::World;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -90,18 +89,7 @@ pub(crate) fn with_extension(path: &Path) -> PathBuf {
 
 /// The level in the file at `path`, or why it can't be opened.
 pub(crate) fn read(path: &Path) -> Result<World, String> {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(game::level::MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > game::level::MAX_BYTES {
-        return Err(format!(
-            "it's bigger than {} MB",
-            game::level::MAX_BYTES >> 20
-        ));
-    }
-    let text = String::from_utf8(bytes).map_err(|_| "it isn't text".to_string())?;
+    let text = crate::files::read_text(path, game::level::MAX_BYTES)?;
     game::level::read(&text).map_err(|e| e.to_string())
 }
 

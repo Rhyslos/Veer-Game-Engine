@@ -54,7 +54,7 @@ fn path_of(library: &Library, file: &str) -> Option<PathBuf> {
 /// The map in the tile map file with ID `file`, if it's there and can be
 /// read.
 fn read_file(library: &Library, file: &str) -> Option<TileMap> {
-    let text = std::fs::read_to_string(path_of(library, file)?).ok()?;
+    let text = crate::files::read_text(&path_of(library, file)?, tiles::MAX_BYTES).ok()?;
     let mut map = tiles::read(&text).ok()?;
     map.file = file.to_string();
     Some(map)

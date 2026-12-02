@@ -114,13 +114,11 @@ impl Editor {
             return;
         };
         let full = library.full_path(entry);
-        let opened = std::fs::read_to_string(&full)
-            .map_err(|e| e.to_string())
-            .and_then(|text| {
-                clips::read(&text)
-                    .map(|c| (c, text))
-                    .map_err(|e| e.to_string())
-            });
+        let opened = crate::files::read_text(&full, clips::MAX_BYTES).and_then(|text| {
+            clips::read(&text)
+                .map(|c| (c, text))
+                .map_err(|e| e.to_string())
+        });
         match opened {
             Ok((clips, text)) => {
                 self.clips_page = Some(OpenClips::new(path, id, clips, text));
@@ -180,7 +178,7 @@ impl Editor {
             return;
         };
         page.path.clone_from(&entry.path);
-        let Ok(text) = std::fs::read_to_string(library.full_path(entry)) else {
+        let Ok(text) = crate::files::read_text(&library.full_path(entry), clips::MAX_BYTES) else {
             return;
         };
         if text != page.written
