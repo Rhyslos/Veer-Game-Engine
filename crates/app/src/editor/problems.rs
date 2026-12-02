@@ -1,0 +1,457 @@
+//! Problems: mistakes in the level and the project's files, each saying
+//! what's wrong in plain words and pointing at its cause, an entity or a
+//! file. They're found again twice a second (`find`); the Problems tab
+//! lists them, a click on one going to its cause, and the status bar
+//! counts them.
+
+use crate::library::{AssetId, Kind, Library, Piece};
+use crate::scene;
+use game::clips::Clips;
+use game::world::{EntityId, World};
+use std::collections::{HashMap, HashSet};
+use std::time::SystemTime;
+
+/// How bad a problem is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Weight {
+    /// Something won't work: a missing picture, a damaged file.
+    Error,
+    /// Something works but likely not as meant: a clip with no frames.
+    Warning,
+}
+
+/// What a problem points at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Cause {
+    /// An entity in the level.
+    Entity(EntityId),
+    /// A file, by its place in the Library.
+    File(String),
+}
+
+/// One mistake.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Problem {
+    pub(crate) weight: Weight,
+    /// What's wrong, in plain words.
+    pub(crate) words: String,
+    /// Where: the entity's or file's name, shown quietly after the words.
+    pub(crate) place: String,
+    pub(crate) cause: Cause,
+}
+
+/// The pieces of the picture with look key `key` in `library`, if it's a
+/// picture there.
+fn picture_in<'a>(library: Option<&'a Library>, key: &str) -> Option<&'a crate::library::Entry> {
+    let id = AssetId::parse(key)?;
+    library?.get(&id).filter(|e| e.kind == Kind::Picture)
+}
+
+/// The level's problems: looks and tile maps whose pictures are missing,
+/// can't be read (`unreadable`, by look key), or whose pieces are gone.
+pub(crate) fn in_level(
+    world: &World,
+    library: Option<&Library>,
+    unreadable: &HashSet<String>,
+) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for (id, entity) in world.iter() {
+        let mut problem = |weight, words: String| {
+            found.push(Problem {
+                weight,
+                words,
+                place: entity.name.clone(),
+                cause: Cause::Entity(id),
+            });
+        };
+        if let Some(look) = &entity.look
+            && look.picture != scene::SLIME
+        {
+            match picture_in(library, &look.picture) {
+                None => problem(
+                    Weight::Error,
+                    format!("{}'s picture is missing", entity.name),
+                ),
+                Some(picture) if unreadable.contains(&look.picture) => {
+                    problem(
+                        Weight::Error,
+                        format!(
+                            "{}'s picture, {}, can't be read",
+                            entity.name,
+                            picture.name()
+                        ),
+                    );
+                }
+                Some(picture) => {
+                    if let Some(piece) = &look.piece
+                        && !picture.pieces.iter().any(|p| p.name == *piece)
+                    {
+                        problem(
+                            Weight::Error,
+                            format!(
+                                "{}'s piece, {piece}, isn't in {} any more",
+                                entity.name,
+                                picture.name()
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        if let Some(map) = &entity.tiles {
+            match picture_in(library, &map.picture) {
+                None => problem(
+                    Weight::Error,
+                    format!("{}'s tiles' picture is missing", entity.name),
+                ),
+                Some(picture) if picture.pieces.is_empty() => {
+                    problem(
+                        Weight::Error,
+                        format!(
+                            "{}'s tiles' picture, {}, isn't cut into pieces",
+                            entity.name,
+                            picture.name()
+                        ),
+                    );
+                }
+                Some(picture) => {
+                    let names: HashSet<&str> =
+                        picture.pieces.iter().map(|p| p.name.as_str()).collect();
+                    let gone: HashSet<&str> = map
+                        .cells()
+                        .map(|(_, t)| t)
+                        .filter(|t| !names.contains(t))
+                        .collect();
+                    if !gone.is_empty() {
+                        let mut gone: Vec<&str> = gone.into_iter().collect();
+                        gone.sort_unstable();
+                        problem(
+                            Weight::Error,
+                            format!(
+                                "{} paints tiles that aren't in {} any more: {}",
+                                entity.name,
+                                picture.name(),
+                                gone.join(", ")
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The project's files' problems: levels and clips files that can't be
+/// read, and clips whose pictures or pieces are missing, or that have no
+/// frames. `read` gives a file's text by its entry, so tests needn't
+/// touch the disk.
+pub(crate) fn in_files(
+    library: &Library,
+    read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
+) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for entry in library.entries() {
+        let mut problem = |weight, words: String| {
+            found.push(Problem {
+                weight,
+                words,
+                place: entry.name().to_string(),
+                cause: Cause::File(entry.path.clone()),
+            });
+        };
+        match entry.kind {
+            Kind::Level => {
+                if let Err(why) = read(entry).and_then(|text| {
+                    game::level::read(&text)
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }) {
+                    problem(
+                        Weight::Error,
+                        format!("{} can't be opened: {why}", entry.name()),
+                    );
+                }
+            }
+            Kind::Clips => match read(entry)
+                .and_then(|text| game::clips::read(&text).map_err(|e| e.to_string()))
+            {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(clips) => {
+                    for (weight, words) in clip_problems(&clips, library) {
+                        problem(weight, words);
+                    }
+                }
+            },
+            Kind::Folder | Kind::Picture | Kind::Other => {}
+        }
+    }
+    found
+}
+
+/// The mistakes inside one clips file.
+fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
+    let mut found = Vec::new();
+    let Some(picture) = picture_in(Some(library), &clips.picture) else {
+        found.push((Weight::Error, "Its picture is missing".to_string()));
+        return found;
+    };
+    let has = |pieces: &[Piece], name: &str| pieces.iter().any(|p| p.name == name);
+    for clip in &clips.clips {
+        let frames: Vec<&String> = clip.directions.iter().flat_map(|d| &d.frames).collect();
+        if frames.is_empty() {
+            found.push((
+                Weight::Warning,
+                format!("The clip {} has no frames", clip.name),
+            ));
+        }
+        let mut gone: Vec<&str> = frames
+            .iter()
+            .filter(|f| !has(&picture.pieces, f))
+            .map(|f| f.as_str())
+            .collect();
+        gone.sort_unstable();
+        gone.dedup();
+        if !gone.is_empty() {
+            found.push((
+                Weight::Error,
+                format!(
+                    "The clip {} shows pieces that aren't in {}: {}",
+                    clip.name,
+                    picture.name(),
+                    gone.join(", ")
+                ),
+            ));
+        }
+    }
+    for look in &clips.looks {
+        match picture_in(Some(library), &look.picture) {
+            None => found.push((
+                Weight::Error,
+                format!("The look {}'s picture is missing", look.name),
+            )),
+            Some(other) => {
+                let lacks = picture.pieces.iter().any(|p| !has(&other.pieces, &p.name));
+                if lacks {
+                    found.push((
+                        Weight::Warning,
+                        format!(
+                            "The look {}'s picture, {}, isn't cut the same way",
+                            look.name,
+                            other.name()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Files' texts read for checking, kept until the file changes, so a
+/// file is read again only when it's new or changed.
+#[derive(Debug, Default)]
+pub(crate) struct ReadFiles {
+    texts: HashMap<String, Read>,
+}
+
+/// A file's text as read, or why it couldn't be, with when the file last
+/// changed and its size then.
+type Read = (Option<SystemTime>, u64, Result<String, String>);
+
+impl ReadFiles {
+    /// `entry`'s text, read from `library`'s folder unless it's known
+    /// already and unchanged.
+    pub(crate) fn text(
+        &mut self,
+        library: &Library,
+        entry: &crate::library::Entry,
+    ) -> Result<String, String> {
+        if let Some((when, size, text)) = self.texts.get(&entry.path)
+            && *when == entry.modified
+            && *size == entry.size
+        {
+            return text.clone();
+        }
+        let read = if entry.size as usize > game::clips::MAX_BYTES.max(game::level::MAX_BYTES) {
+            Err("it's too big".to_string())
+        } else {
+            std::fs::read_to_string(library.full_path(entry))
+                .map_err(|_| "it isn't text".to_string())
+        };
+        self.texts.insert(
+            entry.path.clone(),
+            (entry.modified, entry.size, read.clone()),
+        );
+        read
+    }
+}
+
+#[cfg(test)]
+#[path = "problems_tests.rs"]
+mod tests;
+
+/// How often problems are looked for again.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
+impl super::Editor {
+    /// Looks for problems again, twice a second.
+    pub(super) fn find_problems(&mut self) {
+        if self
+            .problems_found
+            .is_some_and(|at| at.elapsed() < LOOK_EVERY)
+        {
+            return;
+        }
+        self.problems_found = Some(std::time::Instant::now());
+        let unreadable: HashSet<String> = self
+            .pictures
+            .iter()
+            .filter(|(_, (picture, _))| picture.is_none())
+            .map(|(key, _)| key.clone())
+            .collect();
+        let mut found = in_level(&self.world, self.library.as_ref(), &unreadable);
+        if let Some(library) = &self.library {
+            let read_files = &mut self.read_files;
+            found.extend(in_files(library, &mut |entry| {
+                read_files.text(library, entry)
+            }));
+        }
+        found.sort_by_key(|p| p.weight);
+        self.problems = found;
+    }
+
+    /// How many errors and warnings there are.
+    pub(super) fn problem_counts(&self) -> (usize, usize) {
+        let errors = self
+            .problems
+            .iter()
+            .filter(|p| p.weight == Weight::Error)
+            .count();
+        (errors, self.problems.len() - errors)
+    }
+
+    /// The Problems tab over `area`: a row a problem, worst first; a click
+    /// goes to its cause.
+    pub(super) fn problems_panel(&mut self, ui: &mut eframe::egui::Ui, area: eframe::egui::Rect) {
+        use crate::ui::icons::{self, Icon};
+        use crate::ui::theme::{colour, size, text};
+        use crate::ui::widgets;
+        use eframe::egui::{self, Align2, Rect, Sense, pos2, vec2};
+        if self.problems.is_empty() {
+            let mut room =
+                ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(size::ROW_PAD)));
+            room.horizontal(|ui| {
+                let (dot, _) = ui
+                    .allocate_exact_size(vec2(size::STATUS_DOT, size::STATUS_DOT), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot.center(), size::STATUS_DOT / 2.0, colour::SUCCESS);
+                widgets::label(
+                    ui,
+                    "No problems: everything the project names is there.",
+                    text::row(),
+                    colour::TEXT_BODY,
+                );
+            });
+            return;
+        }
+        let mut chosen = None;
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        inside.set_clip_rect(area);
+        egui::ScrollArea::vertical()
+            .id_salt("problems")
+            .auto_shrink([false, false])
+            .show_rows(
+                &mut inside,
+                size::PROBLEM_ROW_H,
+                self.problems.len(),
+                |ui, range| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for problem in &self.problems[range] {
+                        let (row, response) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), size::PROBLEM_ROW_H),
+                            Sense::click(),
+                        );
+                        if response.hovered() {
+                            ui.painter().rect_filled(row, 0.0, colour::ROW_HOVER);
+                        }
+                        let (icon, ink) = match problem.weight {
+                            Weight::Error => (Icon::Error, colour::ERROR),
+                            Weight::Warning => (Icon::Warning, colour::WARNING),
+                        };
+                        let spot = Rect::from_center_size(
+                            pos2(
+                                row.left() + size::PROBLEM_ROW_PAD + size::PROBLEM_ICON / 2.0,
+                                row.center().y,
+                            ),
+                            vec2(size::PROBLEM_ICON, size::PROBLEM_ICON),
+                        );
+                        icons::icon(ui.painter(), spot, icon, ink);
+                        let words_at = Rect::from_min_max(
+                            pos2(spot.right() + size::GAP + 2.0, row.top()),
+                            row.max,
+                        );
+                        widgets::words(
+                            ui,
+                            words_at,
+                            Align2::LEFT_CENTER,
+                            &problem.words,
+                            text::row(),
+                            colour::TEXT_BODY,
+                        );
+                        let after =
+                            widgets::width_of(ui, &problem.words, text::row()) + size::GAP * 2.0;
+                        let place_at =
+                            Rect::from_min_max(pos2(words_at.left() + after, row.top()), row.max);
+                        let place = match problem.cause {
+                            Cause::Entity(_) => format!("in the level · {}", problem.place),
+                            Cause::File(_) => problem.place.clone(),
+                        };
+                        widgets::words(
+                            ui,
+                            place_at,
+                            Align2::LEFT_CENTER,
+                            &place,
+                            text::row(),
+                            colour::TEXT_META,
+                        );
+                        if response.on_hover_text("Go to its cause").clicked() {
+                            chosen = Some(problem.cause.clone());
+                        }
+                    }
+                },
+            );
+        if let Some(cause) = chosen {
+            self.go_to(&cause);
+        }
+    }
+
+    /// Goes to a problem's cause: picks its entity and shows it in the
+    /// view, or shows its file (opening a clips file on its page).
+    pub(super) fn go_to(&mut self, cause: &Cause) {
+        match cause {
+            Cause::Entity(id) => {
+                if self.world.get(*id).is_some() {
+                    self.front_clips = false;
+                    self.selection.only(*id);
+                    self.frame_selection();
+                }
+            }
+            Cause::File(path) => {
+                let kind = self
+                    .library
+                    .as_ref()
+                    .and_then(|l| l.at(path))
+                    .map(|e| e.kind);
+                if kind == Some(Kind::Clips) {
+                    self.open_clips(path);
+                } else {
+                    self.show_in_library(path);
+                }
+            }
+        }
+    }
+}

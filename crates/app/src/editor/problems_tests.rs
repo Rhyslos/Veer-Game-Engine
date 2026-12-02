@@ -1,0 +1,237 @@
+use super::*;
+use crate::library::{Grid, Piece};
+use game::clips::Clip;
+use game::tiles::TileMap;
+use game::world::{Look, Transform};
+use std::path::PathBuf;
+
+/// A folder of its own for one test, removed afterwards.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("veer-problems-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn pieces(stem: &str, n: u32) -> Vec<Piece> {
+    (0..n)
+        .map(|i| Piece {
+            name: format!("{stem} {}", i + 1),
+            x: i * 16,
+            y: 0,
+            w: 16,
+            h: 16,
+        })
+        .collect()
+}
+
+/// A Library with `knight.png` cut into three and `whole.png` not cut.
+fn library(folder: &Folder) -> (Library, String, String) {
+    std::fs::write(folder.0.join("knight.png"), b"knight").unwrap();
+    std::fs::write(folder.0.join("whole.png"), b"whole").unwrap();
+    let mut library = Library::open(&folder.0);
+    let grid = Grid {
+        cell: [16, 16],
+        offset: [0, 0],
+        gap: [0, 0],
+    };
+    library
+        .set_cut("knight.png", Some(grid), pieces("knight", 3))
+        .unwrap();
+    let id = |path: &str| {
+        library
+            .at(path)
+            .unwrap()
+            .id
+            .clone()
+            .unwrap()
+            .as_str()
+            .to_string()
+    };
+    let (knight, whole) = (id("knight.png"), id("whole.png"));
+    (library, knight, whole)
+}
+
+fn words(problems: &[Problem]) -> Vec<String> {
+    problems.iter().map(|p| p.words.clone()).collect()
+}
+
+#[test]
+fn a_level_with_nothing_wrong_has_no_problems() {
+    let folder = Folder::new("fine");
+    let (library, knight, _) = library(&folder);
+    let mut world = World::default();
+    let id = world.spawn("Knight", Transform::default());
+    world.get_mut(id).unwrap().look = Some(Look {
+        piece: Some("knight 2".to_string()),
+        ..Look::new(&knight)
+    });
+    let slime = world.spawn("Slime", Transform::default());
+    world.get_mut(slime).unwrap().look = Some(Look::new(scene::SLIME));
+    assert!(in_level(&world, Some(&library), &HashSet::new()).is_empty());
+}
+
+#[test]
+fn missing_and_unreadable_pictures_and_lost_pieces_point_at_their_entity() {
+    let folder = Folder::new("looks");
+    let (library, knight, _) = library(&folder);
+    let mut world = World::default();
+    let gone = world.spawn("Ghost", Transform::default());
+    world.get_mut(gone).unwrap().look = Some(Look::new("0000000000000000"));
+    let lost = world.spawn("Knight", Transform::default());
+    world.get_mut(lost).unwrap().look = Some(Look {
+        piece: Some("knight 9".to_string()),
+        ..Look::new(&knight)
+    });
+    let bad = world.spawn("Bad", Transform::default());
+    world.get_mut(bad).unwrap().look = Some(Look::new(&knight));
+    let unreadable: HashSet<String> = [knight.clone()].into();
+    let found = in_level(&world, Some(&library), &unreadable);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(found[0].cause, Cause::Entity(gone));
+    assert_eq!(found[0].words, "Ghost's picture is missing");
+    assert!(found.iter().all(|p| p.weight == Weight::Error));
+    assert!(words(&found).iter().any(|w| w.contains("can't be read")));
+    // Read again with the picture readable: only the lost piece is left.
+    let found = in_level(&world, Some(&library), &HashSet::new());
+    assert_eq!(
+        words(&found)[1],
+        "Knight's piece, knight 9, isn't in knight.png any more"
+    );
+    // With no Library at all, every picture is missing.
+    assert_eq!(in_level(&world, None, &HashSet::new()).len(), 3);
+}
+
+#[test]
+fn a_tile_map_s_missing_uncut_picture_or_lost_tiles_are_problems() {
+    let folder = Folder::new("tiles");
+    let (library, knight, whole) = library(&folder);
+    let mut world = World::default();
+    for (name, picture, tiles) in [
+        (
+            "Lost",
+            knight.as_str(),
+            vec!["knight 1", "rock 2", "rock 1", "rock 2"],
+        ),
+        ("Uncut", whole.as_str(), vec!["x"]),
+        ("Gone", "0000000000000000", vec!["x"]),
+        ("Fine", knight.as_str(), vec!["knight 3"]),
+    ] {
+        let id = world.spawn(name, Transform::default());
+        let mut map = TileMap::new(picture, [16, 16]);
+        for (n, tile) in tiles.iter().enumerate() {
+            map.set((n as i32, 0), Some(tile));
+        }
+        world.get_mut(id).unwrap().tiles = Some(map);
+    }
+    let found = words(&in_level(&world, Some(&library), &HashSet::new()));
+    assert_eq!(
+        found,
+        vec![
+            "Lost paints tiles that aren't in knight.png any more: rock 1, rock 2".to_string(),
+            "Uncut's tiles' picture, whole.png, isn't cut into pieces".to_string(),
+            "Gone's tiles' picture is missing".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn files_that_can_t_be_read_and_clips_with_missing_parts_point_at_their_file() {
+    let folder = Folder::new("files");
+    let (_, knight, whole) = library(&folder);
+    std::fs::write(folder.0.join("broken.vge"), "this isn't a level").unwrap();
+    std::fs::write(
+        folder.0.join("good.vge"),
+        game::level::write(&World::default()),
+    )
+    .unwrap();
+    std::fs::write(folder.0.join("broken.clips"), "format = 99").unwrap();
+    let mut clips = game::clips::Clips::new(&knight);
+    clips.clips.push(Clip::new(
+        "Walk",
+        vec!["knight 1".into(), "knight 7".into()],
+    ));
+    clips.clips.push(Clip::new("Empty", Vec::new()));
+    clips.looks.push(game::clips::ClipLook {
+        name: "Plain".into(),
+        picture: whole,
+    });
+    clips.looks.push(game::clips::ClipLook {
+        name: "Gone".into(),
+        picture: "0000000000000000".into(),
+    });
+    std::fs::write(folder.0.join("knight.clips"), game::clips::write(&clips)).unwrap();
+    let mut orphan = game::clips::Clips::new("0000000000000000");
+    orphan.clips.push(Clip::new("A", vec!["a".into()]));
+    std::fs::write(folder.0.join("orphan.clips"), game::clips::write(&orphan)).unwrap();
+    let library = Library::open(&folder.0);
+    let mut read = ReadFiles::default();
+    let found = in_files(&library, &mut |entry| read.text(&library, entry));
+    let mut said: Vec<(String, String)> = found
+        .iter()
+        .map(|p| match &p.cause {
+            Cause::File(path) => (path.clone(), p.words.clone()),
+            Cause::Entity(_) => panic!("a file's problem points at a file"),
+        })
+        .collect();
+    said.sort();
+    let expected = [
+        (
+            "broken.clips",
+            "broken.clips can't be read: it was made by a newer Veer",
+        ),
+        ("broken.vge", "broken.vge can't be opened:"),
+        ("knight.clips", "The clip Empty has no frames"),
+        (
+            "knight.clips",
+            "The clip Walk shows pieces that aren't in knight.png: knight 7",
+        ),
+        ("knight.clips", "The look Gone's picture is missing"),
+        (
+            "knight.clips",
+            "The look Plain's picture, whole.png, isn't cut the same way",
+        ),
+        ("orphan.clips", "Its picture is missing"),
+    ];
+    assert_eq!(said.len(), expected.len(), "{said:?}");
+    for ((path, words), (want_path, want_words)) in said.iter().zip(expected) {
+        assert_eq!(path, want_path);
+        assert!(words.starts_with(want_words), "{words}");
+    }
+    assert!(
+        found
+            .iter()
+            .filter(|p| p.words.contains("no frames"))
+            .all(|p| p.weight == Weight::Warning)
+    );
+}
+
+#[test]
+fn a_file_is_read_again_only_when_it_changes() {
+    let folder = Folder::new("read-again");
+    std::fs::write(folder.0.join("a.vge"), "first").unwrap();
+    let mut library = Library::open(&folder.0);
+    let mut read = ReadFiles::default();
+    let entry = library.at("a.vge").unwrap().clone();
+    assert_eq!(read.text(&library, &entry).as_deref(), Ok("first"));
+    std::fs::write(folder.0.join("a.vge"), "second, longer").unwrap();
+    assert_eq!(
+        read.text(&library, &entry).as_deref(),
+        Ok("first"),
+        "unchanged as far as the Library knows"
+    );
+    library.rescan();
+    let entry = library.at("a.vge").unwrap().clone();
+    assert_eq!(read.text(&library, &entry).as_deref(), Ok("second, longer"));
+}

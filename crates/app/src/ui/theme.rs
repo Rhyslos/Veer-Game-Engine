@@ -91,6 +91,9 @@ pub(crate) mod colour {
     pub(crate) const KIND_PICTURE: Color32 = Color32::from_rgb(0xe5, 0x7f, 0x6a);
     pub(crate) const KIND_LEVEL: Color32 = Color32::from_rgb(0x6c, 0xc2, 0x8a);
     pub(crate) const KIND_CLIPS: Color32 = Color32::from_rgb(0xb4, 0x8c, 0xff);
+    /// A warning, as a dot or an icon; an error.
+    pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
+    pub(crate) const ERROR: Color32 = Color32::from_rgb(0xf0, 0x6a, 0x6a);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.
@@ -207,6 +210,10 @@ pub(crate) mod size {
     pub(crate) const CLIP_FRAME: f32 = 56.0;
     /// A tile to paint with in Properties.
     pub(crate) const PALETTE_TILE: f32 = 30.0;
+    /// A problem's row: its height, its room on the left, its icon.
+    pub(crate) const PROBLEM_ROW_H: f32 = 26.0;
+    pub(crate) const PROBLEM_ROW_PAD: f32 = 14.0;
+    pub(crate) const PROBLEM_ICON: f32 = 13.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.

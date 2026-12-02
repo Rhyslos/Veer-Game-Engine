@@ -462,6 +462,15 @@ impl Editor {
         Some(shown)
     }
 
+    /// Shows the file at `path` in the Library, picked, its folder open.
+    pub(super) fn show_in_library(&mut self, path: &str) {
+        self.library_panel.folder = path
+            .rsplit_once('/')
+            .map_or(String::new(), |(folder, _)| folder.to_string());
+        self.library_panel.picked = Some(path.to_string());
+        self.bottom_tab = super::BottomTab::Library;
+    }
+
     /// The file picked in the Library, by its place there.
     pub(super) fn library_picked(&self) -> Option<&str> {
         self.library_panel.picked.as_deref()
