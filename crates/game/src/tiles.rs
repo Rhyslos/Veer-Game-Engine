@@ -7,9 +7,15 @@
 //! A map is kept in a tile map file of its own (`.vmap`, TOML), so several
 //! levels can show the same one; a level names the file by the Library's
 //! ID. A map without a file is kept in its level.
+//!
+//! The cells are kept in square chunks, each shared between copies of the
+//! map until one of them paints in it. Undo keeps a copy of the map before
+//! and after each change, so a stroke costs only the chunks it touched,
+//! however big the map.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// A tile map file's extension.
 pub const EXTENSION: &str = "vmap";
@@ -25,6 +31,18 @@ pub const FARTHEST: i32 = 100_000;
 /// The most cells one fill paints.
 pub const MOST_FILLED: usize = 100_000;
 
+/// A chunk's side, in cells.
+const CHUNK: i32 = 16;
+
+/// One chunk's painted cells, by their place, each its tile's place in the
+/// palette.
+type Chunk = BTreeMap<(i32, i32), u32>;
+
+/// The chunk cell `at` is in.
+fn chunk_of(at: (i32, i32)) -> (i32, i32) {
+    (at.0.div_euclid(CHUNK), at.1.div_euclid(CHUNK))
+}
+
 /// A tile map.
 #[derive(Debug, Clone, Default)]
 pub struct TileMap {
@@ -36,17 +54,34 @@ pub struct TileMap {
     /// Each cell's size, in the picture's pixels.
     pub cell: [u32; 2],
     palette: Vec<String>,
-    cells: BTreeMap<(i32, i32), u32>,
+    /// The painted cells, chunk by chunk; no chunk is ever empty.
+    chunks: BTreeMap<(i32, i32), Arc<Chunk>>,
+    /// How many cells are painted.
+    count: usize,
 }
 
 /// Two maps are the same when they're kept in the same file and show the
 /// same tiles in the same cells, however their palettes are ordered.
 impl PartialEq for TileMap {
     fn eq(&self, other: &Self) -> bool {
-        self.file == other.file
-            && self.picture == other.picture
-            && self.cell == other.cell
-            && self.cells().eq(other.cells())
+        if self.file != other.file
+            || self.picture != other.picture
+            || self.cell != other.cell
+            || self.count != other.count
+        {
+            return false;
+        }
+        // Copies share their untouched chunks: those are the same without
+        // looking inside.
+        if self.palette == other.palette {
+            return self.chunks.len() == other.chunks.len()
+                && self
+                    .chunks
+                    .iter()
+                    .zip(&other.chunks)
+                    .all(|((a, x), (b, y))| a == b && (Arc::ptr_eq(x, y) || x == y));
+        }
+        self.cells().eq(other.cells())
     }
 }
 
@@ -58,13 +93,14 @@ impl TileMap {
             picture: picture.to_string(),
             cell: [cell[0].max(1), cell[1].max(1)],
             palette: Vec::new(),
-            cells: BTreeMap::new(),
+            chunks: BTreeMap::new(),
+            count: 0,
         }
     }
 
     /// The tile at cell `at`, if it isn't empty.
     pub fn get(&self, at: (i32, i32)) -> Option<&str> {
-        let n = *self.cells.get(&at)?;
+        let n = *self.chunks.get(&chunk_of(at))?.get(&at)?;
         self.palette.get(n as usize).map(String::as_str)
     }
 
@@ -74,13 +110,28 @@ impl TileMap {
         if at.0.abs() > FARTHEST || at.1.abs() > FARTHEST {
             return false;
         }
+        let place = chunk_of(at);
         match tile {
-            None => self.cells.remove(&at).is_some(),
-            Some(name) => {
-                if self.get(at) == Some(name) {
+            None => {
+                let Some(chunk) = self.chunks.get_mut(&place) else {
+                    return false;
+                };
+                if !chunk.contains_key(&at) {
                     return false;
                 }
-                if !self.cells.contains_key(&at) && self.cells.len() >= MOST_CELLS {
+                Arc::make_mut(chunk).remove(&at);
+                if chunk.is_empty() {
+                    self.chunks.remove(&place);
+                }
+                self.count -= 1;
+                true
+            }
+            Some(name) => {
+                let was = self.get(at);
+                if was == Some(name) {
+                    return false;
+                }
+                if was.is_none() && self.count >= MOST_CELLS {
                     return false;
                 }
                 let n = match self.palette.iter().position(|p| p == name) {
@@ -90,7 +141,10 @@ impl TileMap {
                         self.palette.len() - 1
                     }
                 };
-                self.cells.insert(at, n as u32);
+                let chunk = self.chunks.entry(place).or_default();
+                if Arc::make_mut(chunk).insert(at, n as u32).is_none() {
+                    self.count += 1;
+                }
                 true
             }
         }
@@ -98,24 +152,26 @@ impl TileMap {
 
     /// How many cells are painted.
     pub fn len(&self) -> usize {
-        self.cells.len()
+        self.count
     }
 
     /// Whether no cell is painted.
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.count == 0
     }
 
-    /// Every painted cell and its tile, row by row from the bottom.
+    /// Every painted cell and its tile, chunk by chunk, always in the same
+    /// order for the same cells.
     pub fn cells(&self) -> impl Iterator<Item = ((i32, i32), &str)> {
-        self.cells
-            .iter()
+        self.chunks
+            .values()
+            .flat_map(|chunk| chunk.iter())
             .filter_map(|(at, n)| Some((*at, self.palette.get(*n as usize)?.as_str())))
     }
 
     /// The least and most cells painted, each way.
     pub fn bounds(&self) -> Option<((i32, i32), (i32, i32))> {
-        let mut cells = self.cells.keys();
+        let mut cells = self.chunks.values().flat_map(|chunk| chunk.keys());
         let first = *cells.next()?;
         Some(cells.fold((first, first), |(min, max), at| {
             (
@@ -171,7 +227,7 @@ impl TileMap {
     /// and its tile's place among them: what a level file keeps.
     pub fn packed(&self) -> (Vec<String>, Vec<[i32; 3]>) {
         let mut used: Vec<String> = Vec::new();
-        let mut cells = Vec::with_capacity(self.cells.len());
+        let mut cells = Vec::with_capacity(self.count);
         for (at, name) in self.cells() {
             let n = match used.iter().position(|u| u == name) {
                 Some(n) => n,

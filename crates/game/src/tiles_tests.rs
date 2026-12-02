@@ -191,3 +191,73 @@ proptest! {
         }
     }
 }
+
+/// How many of `a`'s chunks are the very same as `b`'s, not copies.
+fn shared_chunks(a: &TileMap, b: &TileMap) -> usize {
+    a.chunks
+        .iter()
+        .filter(|(at, chunk)| {
+            b.chunks
+                .get(at)
+                .is_some_and(|other| Arc::ptr_eq(chunk, other))
+        })
+        .count()
+}
+
+fn big_map() -> TileMap {
+    let mut big = map();
+    for x in 0..200 {
+        for y in 0..200 {
+            big.set(
+                (x, y),
+                Some(if (x + y) % 2 == 0 { "grass" } else { "dirt" }),
+            );
+        }
+    }
+    big
+}
+
+#[test]
+fn a_copy_shares_every_chunk_until_one_is_painted() {
+    let big = big_map();
+    assert_eq!(big.len(), 40_000);
+    let mut copy = big.clone();
+    let chunks = big.chunks.len();
+    assert_eq!(shared_chunks(&big, &copy), chunks);
+    // A short stroke across two chunks copies only those two.
+    for x in 14..18 {
+        copy.set((x, 3), Some("water"));
+    }
+    assert_eq!(shared_chunks(&big, &copy), chunks - 2);
+    assert_ne!(big, copy);
+    assert_eq!(
+        big.get((15, 3)),
+        Some(if 18 % 2 == 0 { "grass" } else { "dirt" })
+    );
+}
+
+#[test]
+fn emptying_a_whole_chunk_lets_it_go() {
+    let mut small = map();
+    small.set((-1, -1), Some("grass"));
+    small.set((0, 0), Some("grass"));
+    assert_eq!(small.chunks.len(), 2);
+    small.set((-1, -1), None);
+    assert_eq!(small.chunks.len(), 1);
+    assert_eq!(small.len(), 1);
+    assert_eq!(small.bounds(), Some(((0, 0), (0, 0))));
+}
+
+#[test]
+fn maps_with_the_same_cells_are_the_same_however_they_were_painted() {
+    let mut a = map();
+    let mut b = map();
+    a.set((0, 0), Some("grass"));
+    a.set((1, 0), Some("dirt"));
+    b.set((1, 0), Some("dirt"));
+    b.set((0, 0), Some("grass"));
+    assert_eq!(a, b, "palettes in different orders");
+    b.set((40, 40), Some("grass"));
+    b.set((40, 40), None);
+    assert_eq!(a, b);
+}
