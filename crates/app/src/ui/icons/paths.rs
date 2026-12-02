@@ -96,4 +96,42 @@ icons! {
     /// An arrow into a tray: Updates.
     Import = "import", Line,
         lines: ["M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 12.5v1h11v-1"];
+
+    /// An arrow bending back: Undo.
+    Undo = "undo", Line,
+        lines: ["M5.5 3.5l-3 3 3 3", "M2.5 6.5H10a3.5 3.5 0 010 7H6.5"];
+    /// An arrow bending forward: Redo.
+    Redo = "redo", Line,
+        lines: ["M10.5 3.5l3 3-3 3", "M13.5 6.5H6a3.5 3.5 0 000 7h3.5"];
+    /// A triangle: Play.
+    Play = "play", Line,
+        fills: ["M4 2.5l9 5.5-9 5.5z"];
+    /// Two bars: Pause.
+    Pause = "pause", Line,
+        lines: [
+            "M4.5 3h1.5a0.5 0.5 0 0 1 0.5 0.5v9a0.5 0.5 0 0 1 -0.5 0.5h-1.5a0.5 0.5 0 0 1 -0.5 -0.5v-9a0.5 0.5 0 0 1 0.5 -0.5z",
+            "M10 3h1.5a0.5 0.5 0 0 1 0.5 0.5v9a0.5 0.5 0 0 1 -0.5 0.5h-1.5a0.5 0.5 0 0 1 -0.5 -0.5v-9a0.5 0.5 0 0 1 0.5 -0.5z",
+        ];
+    /// A little ghost-like figure: a sprite.
+    Sprite = "sprite", Line,
+        lines: ["M4 13.5V7a4 4 0 018 0v6.5l-2-1.6-2 1.6-2-1.6z"],
+        fills: [
+            "M5.7 7a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z",
+            "M8.7 7a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z",
+        ];
+    /// A tree of rows: the Level panel.
+    Level = "level-tree", Line,
+        lines: ["M2.5 3h5", "M4 3v9.5h2.5", "M4 7.75h2.5", "M8.5 7.75h5", "M8.5 12.5h5"];
+    /// Hills and a sun: a level file.
+    LevelFile = "level", Line,
+        lines: ["M1.5 13L6 6.5l3 4 2-2.5 3.5 5z", "M10 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z"];
+    /// Three sliders: Properties.
+    Properties = "properties", Line,
+        lines: ["M2.5 4H5M7 4h6.5", "M2.5 8H5M7 8h6.5", "M2.5 12H5M7 12h6.5"];
+    /// A folder: the Library.
+    Library = "folder", Line,
+        lines: ["M1.5 4.5a1 1 0 011-1h3.5l1.5 1.5h6a1 1 0 011 1v6.5a1 1 0 01-1 1h-11a1 1 0 01-1-1z"];
+    /// A warning sign drawn as an outline: Problems.
+    WarningOutline = "warning-outline", Mark,
+        lines: ["M8 2l6.5 11.5h-13z", "M8 6.5v3"];
 }

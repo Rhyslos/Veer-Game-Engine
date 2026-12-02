@@ -1,0 +1,584 @@
+//! The editor, laid out as the project lead's design: the tab bar (the
+//! logo, File, whose menu opens and saves levels, and Home; the level's
+//! name at the right), the ribbon (Edit, Create and, at the right end,
+//! Play), then the frame: the Level slot on the left, Properties on the
+//! right, the centre between them (the level's document tab over the
+//! viewport) with the bottom panel under it (Library and Problems), and
+//! the status bar along the foot. The level starts as the test scene, and
+//! every change can be undone and redone.
+
+mod viewport;
+
+use crate::gamepad::Gamepads;
+use crate::level_file::{self, FileWindow, Purpose};
+use crate::scene::{self, Player};
+use crate::ui::frame::{self, Places, Sizes};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::{ribbon, widgets};
+use eframe::egui::{self, Align2, Rect, pos2, vec2};
+use eframe::{egui_wgpu, wgpu};
+use game::Clock;
+use game::history::History;
+use game::input::{Actions, Devices};
+use game::world::{EntityId, Transform, World};
+use render::{Camera, PictureId, PixelSettings, Renderer, Target};
+use std::path::PathBuf;
+
+/// The test sprite: a 16 by 16 pixel character.
+const TEST_SPRITE: &[u8] = include_bytes!("../../assets/test-sprite.png");
+
+/// The viewport's background, behind everything drawn: the theme's
+/// viewport grey.
+const BACKGROUND: [f32; 4] = [
+    colour::VIEWPORT.r() as f32 / 255.0,
+    colour::VIEWPORT.g() as f32 / 255.0,
+    colour::VIEWPORT.b() as f32 / 255.0,
+    1.0,
+];
+
+/// The level's name before it's saved or opened.
+const UNSAVED_NAME: &str = "Test scene";
+
+/// What the editor asks the window to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asked {
+    /// Nothing.
+    Nothing,
+    /// Go back to the launcher.
+    Launcher,
+}
+
+/// The editor: the level being edited, its history, the view onto it,
+/// and the frame round them.
+pub(crate) struct Editor {
+    renderer: Renderer,
+    /// The test sprite's picture: the only one there is yet.
+    slime: PictureId,
+    /// The level being edited.
+    world: World,
+    /// Its undo and redo.
+    history: History,
+    /// Its file, once it's been saved or opened.
+    path: Option<PathBuf>,
+    /// The Open or Save window, while one is open.
+    file_window: FileWindow,
+    /// What the last save, open, undo or redo said, shown in the status
+    /// bar.
+    message: Option<String>,
+    /// The game's clock: it runs while playing, and the slimes hop on it.
+    clock: Clock,
+    /// The keyboard, mouse and gamepad, fed while the game plays.
+    devices: Devices,
+    gamepads: Gamepads,
+    actions: Actions,
+    /// The level's entity the game's actions steer, if it has one, and
+    /// how it's moving.
+    player: Option<(EntityId, Player)>,
+    camera: Camera,
+    /// The game's pixels: drawn at its resolution, then scaled.
+    pixels: PixelSettings,
+    /// The wheel's notches not yet turned into a zoom step.
+    scrolled: f32,
+    shown: Option<Shown>,
+    /// How wide the side slots are and how tall the bottom panel is.
+    sizes: Sizes,
+    /// The bottom panel's tab in front.
+    bottom_tab: BottomTab,
+}
+
+/// The picture the game is drawn into, as the window knows it.
+struct Shown {
+    target: Target,
+    texture: egui::TextureId,
+    /// How the window samples it: nearest for pixel-perfect, smoothed
+    /// otherwise.
+    filter: wgpu::FilterMode,
+}
+
+/// The bottom panel's tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BottomTab {
+    Library,
+    Problems,
+}
+
+impl Editor {
+    /// Opens the editor on the window's GPU, or explains why it can't.
+    pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
+        let mut renderer = Renderer::new(&gpu.device);
+        let slime = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
+        let mut editor = Self {
+            renderer,
+            slime,
+            world: World::default(),
+            history: History::new(&World::default()),
+            path: None,
+            file_window: FileWindow::default(),
+            message: None,
+            clock: Clock::default(),
+            devices: Devices::default(),
+            gamepads: Gamepads::default(),
+            actions: Actions::default(),
+            player: None,
+            camera: Camera::default(),
+            pixels: PixelSettings::default(),
+            scrolled: 0.0,
+            shown: None,
+            sizes: Sizes::default(),
+            bottom_tab: BottomTab::Library,
+        };
+        editor.show_level(scene::test_level());
+        Ok(editor)
+    }
+
+    /// Makes `world` the level being edited, its player standing where
+    /// the level puts it.
+    fn show_level(&mut self, world: World) {
+        self.player = scene::find_player(&world).and_then(|id| {
+            let local = world.get(id)?.local;
+            Some((id, Player::standing(&local)))
+        });
+        self.history = History::new(&world);
+        self.world = world;
+    }
+
+    /// Undoes or redoes the last step, saying which; the player then
+    /// stands where the level now puts it.
+    fn step(&mut self, back: bool) {
+        let done = if back {
+            self.history.undo(&mut self.world)
+        } else {
+            self.history.redo(&mut self.world)
+        };
+        self.message = Some(match (done, back) {
+            (Some(name), true) => format!("Undid: {name}"),
+            (Some(name), false) => format!("Redid: {name}"),
+            (None, true) => "Nothing to undo".to_string(),
+            (None, false) => "Nothing to redo".to_string(),
+        });
+        if let Some((id, player)) = &mut self.player
+            && let Some(entity) = self.world.get(*id)
+        {
+            *player = Player::standing(&entity.local);
+        }
+    }
+
+    /// Does what the File menu, the ribbon or a key asked.
+    fn carry_out(&mut self, command: Command) {
+        match (command, &self.path) {
+            (Command::Undo, _) => self.step(true),
+            (Command::Redo, _) => self.step(false),
+            (Command::AddSlime, _) => self.add_slime(self.camera.centre),
+            (Command::PlayPause, _) => self.clock.paused = !self.clock.paused,
+            (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
+            (Command::Save, Some(path)) => self.save(path.clone()),
+            (Command::Save | Command::SaveAs, _) => {
+                let name = self
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.file_stem())
+                    .map_or_else(|| "Level".to_string(), |n| n.to_string_lossy().into_owned());
+                self.file_window.ask(Purpose::Save, &name);
+            }
+        }
+    }
+
+    /// Saves the level to `path`, saying how it went.
+    fn save(&mut self, path: PathBuf) {
+        self.message = Some(match level_file::save(&path, &self.world) {
+            Ok(()) => {
+                let said = format!("Saved {}", file_name(&path));
+                self.path = Some(path);
+                said
+            }
+            Err(why) => format!("Couldn't save {}: {why}", file_name(&path)),
+        });
+    }
+
+    /// Opens the level at `path`, saying how it went.
+    fn open(&mut self, path: PathBuf) {
+        self.message = Some(match level_file::read(&path) {
+            Ok(world) => {
+                self.show_level(world);
+                let said = format!("Opened {}", file_name(&path));
+                self.path = Some(path);
+                said
+            }
+            Err(why) => format!("Couldn't open {}: {why}", file_name(&path)),
+        });
+    }
+
+    /// Adds a slime to the level with its feet at `place`.
+    fn add_slime(&mut self, place: [f32; 2]) {
+        let n = self.world.len() as u32;
+        let slime = self
+            .world
+            .spawn(&format!("Slime {}", n + 1), Transform::at(place));
+        if let Some(entity) = self.world.get_mut(slime) {
+            entity.look = Some(scene::slime_look(n));
+        }
+        self.history.commit(&self.world, "Add a slime");
+    }
+
+    /// The level's name: its file's, or the test scene's.
+    fn level_name(&self) -> String {
+        self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(
+            || UNSAVED_NAME.to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    }
+
+    /// Draws the editor; what the person asked the window to do. `logo`
+    /// is the logo's picture, for the tab bar's corner.
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        gpu: &egui_wgpu::RenderState,
+        logo: Option<egui::TextureId>,
+    ) -> Asked {
+        let mut asked = Asked::Nothing;
+        let mut command = ui.input_mut(keys);
+        let room = ui.max_rect();
+        ui.painter().rect_filled(room, 0.0, colour::APP);
+        let places = frame::place(room, &self.sizes);
+        self.tab_bar(ui, places.tab_bar, logo, &mut asked, &mut command);
+        self.ribbon(ui, places.ribbon, &mut command);
+        self.slots(ui, &places);
+        let view = self.document_strip(ui, places.centre);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
+        inside.set_clip_rect(view);
+        self.viewport(&mut inside, gpu);
+        self.status_bar(ui, places.status);
+        frame::lines(ui, &places);
+        frame::drag_edges(ui, &places, &mut self.sizes);
+        if let Some(command) = command {
+            self.carry_out(command);
+        }
+        match self.file_window.chosen() {
+            Some((Purpose::Open, Some(path))) => self.open(path),
+            Some((Purpose::Save, Some(path))) => self.save(path),
+            _ => {}
+        }
+        asked
+    }
+
+    /// The tab bar: the logo, the tabs, and the level's name at the right.
+    fn tab_bar(
+        &self,
+        ui: &mut egui::Ui,
+        bar: Rect,
+        logo: Option<egui::TextureId>,
+        asked: &mut Asked,
+        command: &mut Option<Command>,
+    ) {
+        let inner = bar.shrink2(vec2(size::TAB_BAR_PAD, 0.0));
+        let tile = pos2(inner.left(), bar.center().y - size::LOGO_TILE / 2.0);
+        widgets::logo_tile(ui, tile, size::LOGO_TILE, logo);
+        let tabs = Rect::from_min_max(
+            pos2(
+                tile.x + size::LOGO_TILE + size::LOGO_GAP,
+                bar.bottom() - size::TAB_H,
+            ),
+            inner.right_bottom(),
+        );
+        let mut strip = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(tabs)
+                .layout(egui::Layout::left_to_right(egui::Align::Max)),
+        );
+        strip.spacing_mut().item_spacing.x = 0.0;
+        let file = widgets::tab(&mut strip, "File", false);
+        file_menu(&file, asked, command);
+        widgets::tab(&mut strip, "Home", true);
+        widgets::words(
+            ui,
+            inner,
+            Align2::RIGHT_CENTER,
+            &self.level_name(),
+            text::tab(),
+            colour::TEXT_PRIMARY,
+        );
+    }
+
+    /// Home's ribbon: Edit (Undo, Redo) and Create (a slime), and the Play
+    /// group at the right end.
+    fn ribbon(&self, ui: &mut egui::Ui, band: Rect, command: &mut Option<Command>) {
+        ui.painter().rect_filled(band, 0.0, colour::RIBBON);
+        let mut row = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(band)
+                .layout(egui::Layout::left_to_right(egui::Align::Min)),
+        );
+        row.spacing_mut().item_spacing.x = 0.0;
+        ribbon::group(&mut row, "Edit", |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                let undo = ui
+                    .add_enabled_ui(self.history.next_undo().is_some(), |ui| {
+                        ribbon::row(ui, Icon::Undo, "Undo")
+                    })
+                    .inner;
+                if undo.clicked() {
+                    *command = Some(Command::Undo);
+                }
+                undo.on_hover_text(hint("Undo", self.history.next_undo(), "Ctrl + Z"));
+                let redo = ui
+                    .add_enabled_ui(self.history.next_redo().is_some(), |ui| {
+                        ribbon::row(ui, Icon::Redo, "Redo")
+                    })
+                    .inner;
+                if redo.clicked() {
+                    *command = Some(Command::Redo);
+                }
+                redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
+            });
+        });
+        ribbon::group(&mut row, "Create", |ui| {
+            let slime = ribbon::big(ui, Icon::Sprite, "Slime", false);
+            if slime.clicked() {
+                *command = Some(Command::AddSlime);
+            }
+            slime.on_hover_text("Add a slime in the middle of the view");
+        });
+        let (icon, label) = if self.clock.paused {
+            (Icon::Play, "Play")
+        } else {
+            (Icon::Pause, "Pause")
+        };
+        let width = ribbon::light_width(ui, "Pause").max(ribbon::light_width(ui, "Play"));
+        ribbon::end_group(ui, band, "Play", width, |ui| {
+            if ribbon::light(ui, icon, label).clicked() {
+                *command = Some(Command::PlayPause);
+            }
+        });
+    }
+
+    /// The side slots and the bottom panel: each a header, and for now a
+    /// note of what will be there.
+    fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
+        let level = self.level_name();
+        let count = self.world.len().to_string();
+        let under = frame::column_head(ui, places.left, "Level", &level, &count);
+        frame::empty_note(
+            ui,
+            under,
+            "The level's entities will be listed here, with their parents and children.",
+        );
+        let under = frame::column_head(ui, places.right, "Properties", "", "");
+        frame::empty_note(
+            ui,
+            under,
+            "What's picked in the level will show its settings here.",
+        );
+        ui.painter().rect_filled(places.bottom, 0.0, colour::PANEL);
+        let bar = Rect::from_min_size(
+            places.bottom.min,
+            vec2(places.bottom.width(), size::BOTTOM_BAR_H),
+        );
+        ui.painter().rect_filled(bar, 0.0, colour::SHELF_BAR);
+        let tabs = bar.shrink2(vec2(size::GAP, 0.0));
+        let mut strip = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(tabs)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        strip.spacing_mut().item_spacing.x = 2.0;
+        for (tab, icon, name) in [
+            (BottomTab::Library, Icon::Library, "Library"),
+            (BottomTab::Problems, Icon::WarningOutline, "Problems"),
+        ] {
+            if frame::bottom_tab(&mut strip, icon, name, "", self.bottom_tab == tab).clicked() {
+                self.bottom_tab = tab;
+            }
+        }
+        ui.painter().hline(
+            bar.x_range(),
+            bar.bottom() - 0.5,
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let under = Rect::from_min_max(pos2(bar.left(), bar.bottom()), places.bottom.max);
+        let note = match self.bottom_tab {
+            BottomTab::Library => {
+                "The project's files will be here: pictures, levels and the rest."
+            }
+            BottomTab::Problems => {
+                "Mistakes in the project will be listed here, each pointing at its cause."
+            }
+        };
+        frame::empty_note(ui, under, note);
+    }
+
+    /// The centre's strip of document tabs: the level open now. What's
+    /// left under it, for the view.
+    fn document_strip(&self, ui: &mut egui::Ui, centre: Rect) -> Rect {
+        let strip = Rect::from_min_size(centre.min, vec2(centre.width(), size::DOC_TAB_H));
+        ui.painter().rect_filled(strip, 0.0, colour::APP);
+        let mut tabs = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(strip)
+                .layout(egui::Layout::left_to_right(egui::Align::Min)),
+        );
+        tabs.set_clip_rect(strip);
+        frame::doc_tab(&mut tabs, Icon::LevelFile, &self.level_name(), true);
+        Rect::from_min_max(pos2(centre.left(), strip.bottom()), centre.max)
+    }
+
+    /// The status bar: Ready with its dot and what the last step said; the
+    /// game's resolution and Veer's version at the right.
+    fn status_bar(&self, ui: &egui::Ui, bar: Rect) {
+        let painter = ui.painter();
+        painter.rect_filled(bar, 0.0, colour::STATUS);
+        painter.hline(
+            bar.x_range(),
+            bar.top() + 0.5,
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let inner = bar.shrink2(vec2(size::ROW_PAD, 0.0));
+        let after_dot = frame::status_dot(ui, inner.left(), bar.center().y, colour::SUCCESS);
+        let font = text::small();
+        let ready = Rect::from_min_max(pos2(after_dot, bar.top()), inner.max);
+        widgets::words(
+            ui,
+            ready,
+            Align2::LEFT_CENTER,
+            "Ready",
+            font.clone(),
+            colour::TEXT_LABEL,
+        );
+        if let Some(message) = &self.message {
+            let left = after_dot + widgets::width_of(ui, "Ready", font.clone()) + size::STATUS_GAP;
+            let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
+            widgets::words(
+                ui,
+                room,
+                Align2::LEFT_CENTER,
+                message,
+                font.clone(),
+                colour::TEXT_LABEL,
+            );
+        }
+        let [w, h] = self.pixels.resolution;
+        let right = format!("{w} × {h} · v{}", env!("CARGO_PKG_VERSION"));
+        widgets::words(
+            ui,
+            inner,
+            Align2::RIGHT_CENTER,
+            &right,
+            font,
+            colour::TEXT_LABEL,
+        );
+    }
+}
+
+/// A ribbon button's hint: what it does, what it would undo or redo, and
+/// its key.
+fn hint(what: &str, next: Option<&str>, key: &str) -> String {
+    match next {
+        Some(step) => format!("{what}: {step} ({key})"),
+        None => format!("Nothing to {} ({key})", what.to_lowercase()),
+    }
+}
+
+/// What the File menu, the ribbon or a key asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Command {
+    Open,
+    Save,
+    SaveAs,
+    Undo,
+    Redo,
+    AddSlime,
+    PlayPause,
+}
+
+/// The editor's keys, taken from this frame's input: the longer keys
+/// first, as Ctrl + Z would also take Ctrl + Shift + Z.
+fn keys(input: &mut egui::InputState) -> Option<Command> {
+    if input.consume_shortcut(&REDO_SHIFT) || input.consume_shortcut(&REDO) {
+        Some(Command::Redo)
+    } else if input.consume_shortcut(&UNDO) {
+        Some(Command::Undo)
+    } else if input.consume_shortcut(&SAVE_AS) {
+        Some(Command::SaveAs)
+    } else if input.consume_shortcut(&SAVE) {
+        Some(Command::Save)
+    } else if input.consume_shortcut(&OPEN) {
+        Some(Command::Open)
+    } else {
+        None
+    }
+}
+
+/// The keys for the File menu's rows.
+const OPEN: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::O);
+const SAVE: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::S);
+const SAVE_AS: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
+    egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT),
+    egui::Key::S,
+);
+
+const UNDO: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z);
+const REDO: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Y);
+const REDO_SHIFT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
+    egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT),
+    egui::Key::Z,
+);
+
+/// The File menu, opened by its tab: opening and saving the level, going
+/// back to the launcher, and quitting.
+fn file_menu(tab: &egui::Response, asked: &mut Asked, command: &mut Option<Command>) {
+    egui::Popup::menu(tab).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.set_width(size::FILE_MENU_W);
+        for (row, keys, chosen) in [
+            ("Open…", "Ctrl + O", Command::Open),
+            ("Save", "Ctrl + S", Command::Save),
+            ("Save as…", "Ctrl + Shift + S", Command::SaveAs),
+        ] {
+            if widgets::menu_row(ui, row, keys).clicked() {
+                *command = Some(chosen);
+                ui.close();
+            }
+        }
+        widgets::menu_line(ui);
+        if widgets::menu_row(ui, "Back to the launcher", "").clicked() {
+            *asked = Asked::Launcher;
+            ui.close();
+        }
+        if widgets::menu_row(ui, "Quit Veer", "").clicked() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    });
+}
+
+/// A file's name, for messages.
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Reads a PNG and uploads it.
+fn load_picture(
+    renderer: &mut Renderer,
+    gpu: &egui_wgpu::RenderState,
+    png: &[u8],
+) -> Result<PictureId, String> {
+    let picture = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map_err(|e| format!("couldn't read the picture: {e}"))?
+        .to_rgba8();
+    let size = [picture.width(), picture.height()];
+    renderer
+        .add_picture(&gpu.device, &gpu.queue, size, picture.as_raw())
+        .ok_or_else(|| "the picture couldn't be uploaded".to_string())
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

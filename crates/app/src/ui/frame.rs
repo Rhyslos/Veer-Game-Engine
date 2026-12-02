@@ -1,0 +1,428 @@
+//! The editor's frame, as the design lays it out, top to bottom: the tab
+//! bar, the ribbon, then the slots (Level on the left and Properties on
+//! the right, running full height, the centre between them with the
+//! bottom panel under it), and the status bar. `place` is the plain
+//! arithmetic of where each goes; the rest draws the frame's pieces that
+//! every tab shares: a column's header, a document tab, a bottom panel's
+//! tab, the status bar's dot, and the edges that drag.
+
+use super::icons::{self, Icon};
+use super::theme::{colour, size, text};
+use super::widgets::{width_of, words};
+use eframe::egui::{
+    self, Align2, CornerRadius, CursorIcon, Id, Rect, Response, Sense, Stroke, Ui, WidgetInfo,
+    WidgetType, pos2, vec2,
+};
+
+/// How wide the side slots are and how tall the bottom panel is, in
+/// points, as dragged. Each is kept within its limits when placed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Sizes {
+    /// The Level slot, on the left.
+    pub(crate) left: f32,
+    /// The Properties slot, on the right.
+    pub(crate) right: f32,
+    /// The bottom panel, under the centre.
+    pub(crate) bottom: f32,
+}
+
+impl Default for Sizes {
+    /// The design's: at 1440 by 900, the left slot is 250 points, the
+    /// right 320 and the bottom panel 243.
+    fn default() -> Self {
+        Self {
+            left: LEFT,
+            right: RIGHT,
+            bottom: BOTTOM,
+        }
+    }
+}
+
+/// The standard sizes.
+pub(crate) const LEFT: f32 = 250.0;
+pub(crate) const RIGHT: f32 = 320.0;
+pub(crate) const BOTTOM: f32 = 243.0;
+/// The narrowest a side slot gets while there's room, and the least the
+/// centre keeps.
+pub(crate) const SIDE_MIN: f32 = 180.0;
+pub(crate) const CENTRE_MIN_W: f32 = 240.0;
+/// The shortest the bottom panel gets, and the least the view keeps over
+/// it.
+pub(crate) const BOTTOM_MIN: f32 = 80.0;
+pub(crate) const VIEW_MIN_H: f32 = 120.0;
+
+/// Where each part of the frame goes in a window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Places {
+    pub(crate) tab_bar: Rect,
+    pub(crate) ribbon: Rect,
+    pub(crate) left: Rect,
+    pub(crate) right: Rect,
+    /// The centre: its document tabs and the view under them.
+    pub(crate) centre: Rect,
+    pub(crate) bottom: Rect,
+    pub(crate) status: Rect,
+    /// The sizes as they were placed, after their limits.
+    pub(crate) sizes: Sizes,
+}
+
+/// Where everything goes in `room`, the slots as `sizes` asks within
+/// their limits. A window too narrow for both side slots at their least
+/// and the centre narrows the side slots alike; nothing is ever drawn
+/// with a negative size.
+pub(crate) fn place(room: Rect, sizes: &Sizes) -> Places {
+    let top = room.top();
+    let tab_bar = Rect::from_min_max(
+        room.min,
+        pos2(
+            room.right(),
+            (top + size::TAB_BAR_H).min(room.bottom().max(top)),
+        ),
+    );
+    let ribbon = Rect::from_min_max(
+        pos2(room.left(), tab_bar.bottom()),
+        pos2(
+            room.right(),
+            (tab_bar.bottom() + size::RIBBON_H).min(room.bottom()),
+        ),
+    );
+    let status_top = (room.bottom() - size::STATUS_BAR_H).max(ribbon.bottom());
+    let status = Rect::from_min_max(pos2(room.left(), status_top), room.max);
+    let middle = Rect::from_min_max(
+        pos2(room.left(), ribbon.bottom()),
+        pos2(room.right(), status_top),
+    );
+
+    // The two lines between the slots and the centre take a point each.
+    let width = (middle.width() - 2.0 * size::LINE).max(0.0);
+    let (mut left, mut right) = (
+        clean(sizes.left, LEFT).max(SIDE_MIN),
+        clean(sizes.right, RIGHT).max(SIDE_MIN),
+    );
+    // A side slot never takes the centre's least room.
+    left = left.min((width - CENTRE_MIN_W - SIDE_MIN).max(SIDE_MIN));
+    right = right.min((width - CENTRE_MIN_W - left).max(SIDE_MIN));
+    let sides = left + right;
+    let room_for_sides = (width - CENTRE_MIN_W).max(0.0);
+    if sides > room_for_sides && sides > 0.0 {
+        let share = room_for_sides / sides;
+        left *= share;
+        right *= share;
+    }
+    let left_rect = Rect::from_min_size(middle.min, vec2(left, middle.height()));
+    let right_rect = Rect::from_min_max(pos2(middle.right() - right, middle.top()), middle.max);
+    let centre_left = (left_rect.right() + size::LINE).min(middle.right());
+    let centre_x = centre_left..=(right_rect.left() - size::LINE).max(centre_left);
+
+    let height = middle.height();
+    let most_bottom = (height - size::DOC_TAB_H - VIEW_MIN_H - size::LINE).max(0.0);
+    let bottom = clean(sizes.bottom, BOTTOM).max(BOTTOM_MIN).min(most_bottom);
+    let bottom_rect = Rect::from_x_y_ranges(
+        centre_x.clone(),
+        (middle.bottom() - bottom)..=middle.bottom(),
+    );
+    let centre = Rect::from_x_y_ranges(
+        centre_x,
+        middle.top()..=(bottom_rect.top() - size::LINE).max(middle.top()),
+    );
+    Places {
+        tab_bar,
+        ribbon,
+        left: left_rect,
+        right: right_rect,
+        centre,
+        bottom: bottom_rect,
+        status,
+        sizes: Sizes {
+            left,
+            right,
+            bottom,
+        },
+    }
+}
+
+/// `wanted`, or `standard` if it isn't a number.
+fn clean(wanted: f32, standard: f32) -> f32 {
+    if wanted.is_finite() { wanted } else { standard }
+}
+
+/// Paints the frame's lines: between the slots and the centre, and over
+/// the bottom panel.
+pub(crate) fn lines(ui: &Ui, places: &Places) {
+    let painter = ui.painter();
+    let ink = colour::LINE;
+    let middle = places.left.y_range();
+    painter.vline(
+        places.left.right() + 0.5,
+        middle,
+        Stroke::new(size::LINE, ink),
+    );
+    painter.vline(
+        places.right.left() - 0.5,
+        middle,
+        Stroke::new(size::LINE, ink),
+    );
+    painter.hline(
+        places.bottom.x_range(),
+        places.bottom.top() - 0.5,
+        Stroke::new(size::LINE, ink),
+    );
+    painter.hline(
+        places.ribbon.x_range(),
+        places.ribbon.bottom() - 0.5,
+        Stroke::new(size::LINE, ink),
+    );
+}
+
+/// Which edge of the frame is dragged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Edge {
+    /// The left slot's right edge.
+    Left,
+    /// The right slot's left edge.
+    Right,
+    /// The bottom panel's top edge.
+    Bottom,
+}
+
+/// Lets the three edges be dragged: the pointer shows it can, the line
+/// lights in the accent while held, and a double-click puts an edge back
+/// to its standard place. Changes `sizes`.
+pub(crate) fn drag_edges(ui: &Ui, places: &Places, sizes: &mut Sizes) {
+    let reach = size::EDGE_REACH;
+    let middle = places.left.y_range();
+    let edges = [
+        (
+            Edge::Left,
+            Rect::from_x_y_ranges(
+                (places.left.right() - reach)..=(places.left.right() + reach),
+                middle,
+            ),
+        ),
+        (
+            Edge::Right,
+            Rect::from_x_y_ranges(
+                (places.right.left() - reach)..=(places.right.left() + reach),
+                middle,
+            ),
+        ),
+        (
+            Edge::Bottom,
+            Rect::from_x_y_ranges(
+                places.bottom.x_range(),
+                (places.bottom.top() - reach)..=(places.bottom.top() + reach),
+            ),
+        ),
+    ];
+    for (edge, grip) in edges {
+        let response = ui.interact(
+            grip,
+            Id::new(("frame edge", edge as u8)),
+            Sense::click_and_drag(),
+        );
+        let across = edge != Edge::Bottom;
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(if across {
+                CursorIcon::ResizeHorizontal
+            } else {
+                CursorIcon::ResizeVertical
+            });
+        }
+        if response.dragged() {
+            let by = response.drag_delta();
+            let painter = ui.painter();
+            match edge {
+                Edge::Left => {
+                    sizes.left = places.sizes.left + by.x;
+                    painter.vline(grip.center().x, middle, Stroke::new(2.0, colour::ACCENT));
+                }
+                Edge::Right => {
+                    sizes.right = places.sizes.right - by.x;
+                    painter.vline(grip.center().x, middle, Stroke::new(2.0, colour::ACCENT));
+                }
+                Edge::Bottom => {
+                    sizes.bottom = places.sizes.bottom - by.y;
+                    painter.hline(
+                        grip.x_range(),
+                        grip.center().y,
+                        Stroke::new(2.0, colour::ACCENT),
+                    );
+                }
+            }
+        }
+        if response.double_clicked() {
+            match edge {
+                Edge::Left => sizes.left = LEFT,
+                Edge::Right => sizes.right = RIGHT,
+                Edge::Bottom => sizes.bottom = BOTTOM,
+            }
+        }
+    }
+}
+
+/// A side slot's or a panel's 30-point header over `rect`'s top: its
+/// `title`, quiet words after it, and a count at the right if any. What's
+/// left under the header.
+pub(crate) fn column_head(ui: &Ui, rect: Rect, title: &str, quiet: &str, count: &str) -> Rect {
+    let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::COLUMN_HEADER_H));
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, colour::PANEL);
+    let room = head.shrink2(vec2(size::ROW_PAD, 0.0));
+    words(
+        ui,
+        room,
+        Align2::LEFT_CENTER,
+        title,
+        text::column_title(),
+        colour::TEXT_PRIMARY,
+    );
+    if !quiet.is_empty() {
+        let after = width_of(ui, title, text::column_title()) + size::GAP;
+        let quiet_room = Rect::from_min_max(pos2(room.left() + after, room.top()), room.max);
+        words(
+            ui,
+            quiet_room,
+            Align2::LEFT_CENTER,
+            quiet,
+            text::row(),
+            colour::TEXT_META,
+        );
+    }
+    if !count.is_empty() {
+        words(
+            ui,
+            room,
+            Align2::RIGHT_CENTER,
+            count,
+            text::row(),
+            colour::TEXT_META,
+        );
+    }
+    Rect::from_min_max(pos2(rect.left(), head.bottom()), rect.max)
+}
+
+/// Quiet words that wrap, set in from `rect`'s corner: what an empty
+/// panel says.
+pub(crate) fn empty_note(ui: &mut Ui, rect: Rect, note: &str) {
+    let room = rect.shrink2(vec2(size::ROW_PAD, size::ROW_PAD));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    super::widgets::sentence(&mut child, note);
+}
+
+/// A document tab in a centre's strip: its icon and name, lit with the
+/// accent along its top while `front`.
+pub(crate) fn doc_tab(ui: &mut Ui, icon: Icon, name: &str, front: bool) -> Response {
+    let width =
+        size::DOC_TAB_PAD * 2.0 + size::ICON_SMALL + size::GAP + width_of(ui, name, text::tab());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::DOC_TAB_H), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let (fill, ink) = if front {
+            (colour::VIEWPORT, colour::TEXT_EMPHASIS)
+        } else if response.hovered() {
+            (colour::SHELF_BAR, colour::TEXT_PRIMARY)
+        } else {
+            (colour::SHELF_BAR, colour::TEXT_META)
+        };
+        painter.rect_filled(rect, 0.0, fill);
+        if front {
+            painter.hline(
+                rect.x_range(),
+                rect.top() + 0.5,
+                Stroke::new(size::LINE, colour::ACCENT),
+            );
+        }
+        let spot = Rect::from_center_size(
+            pos2(
+                rect.left() + size::DOC_TAB_PAD + size::ICON_SMALL / 2.0,
+                rect.center().y,
+            ),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(painter, spot, icon, ink);
+        let room = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
+        let font = if front {
+            text::tab_active()
+        } else {
+            text::tab()
+        };
+        words(ui, room, Align2::LEFT_CENTER, name, font, ink);
+    }
+    response
+}
+
+/// A tab on the bottom panel's bar: its icon, its name and a count after
+/// it if any, on a lighter fill while `front`.
+pub(crate) fn bottom_tab(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    count: &str,
+    front: bool,
+) -> Response {
+    let font = if front {
+        text::tab_active()
+    } else {
+        text::tab()
+    };
+    let count_w = if count.is_empty() {
+        0.0
+    } else {
+        size::GAP + width_of(ui, count, text::tab())
+    };
+    let width = 2.0 * size::BOTTOM_TAB_PAD
+        + size::ICON_SMALL
+        + size::GAP
+        + width_of(ui, name, font.clone())
+        + count_w;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::BOTTOM_TAB_H), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let radius = CornerRadius::same(size::radius::TAB);
+        let ink = if front {
+            painter.rect_filled(rect, radius, colour::LINE);
+            colour::TEXT_EMPHASIS
+        } else if response.hovered() {
+            painter.rect_filled(rect, radius, colour::HOVER);
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_LABEL
+        };
+        let spot = Rect::from_center_size(
+            pos2(
+                rect.left() + size::BOTTOM_TAB_PAD + size::ICON_SMALL / 2.0,
+                rect.center().y,
+            ),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(painter, spot, icon, ink);
+        let room = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
+        words(ui, room, Align2::LEFT_CENTER, name, font.clone(), ink);
+        if !count.is_empty() {
+            let room = rect.shrink2(vec2(size::BOTTOM_TAB_PAD, 0.0));
+            words(
+                ui,
+                room,
+                Align2::RIGHT_CENTER,
+                count,
+                text::tab(),
+                colour::TEXT_META,
+            );
+        }
+    }
+    response
+}
+
+/// The status bar's dot: a small round mark in `ink`, always beside
+/// words. Where the words after it start.
+pub(crate) fn status_dot(ui: &Ui, left: f32, middle_y: f32, ink: egui::Color32) -> f32 {
+    let r = size::STATUS_DOT / 2.0;
+    ui.painter().circle_filled(pos2(left + r, middle_y), r, ink);
+    left + size::STATUS_DOT + size::GAP
+}
+
+#[cfg(test)]
+#[path = "frame_tests.rs"]
+mod tests;

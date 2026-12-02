@@ -10,20 +10,39 @@ const fn grey(v: u8) -> Color32 {
     Color32::from_rgb(v, v, v)
 }
 
+/// `top` laid over `under`, `share` of it showing (0 to 1).
+pub(crate) const fn mix(top: Color32, under: Color32, share: f32) -> Color32 {
+    const fn one(a: u8, b: u8, share: f32) -> u8 {
+        let v = a as f32 * share + b as f32 * (1.0 - share);
+        (v + 0.5) as u8
+    }
+    Color32::from_rgb(
+        one(top.r(), under.r(), share),
+        one(top.g(), under.g(), share),
+        one(top.b(), under.b(), share),
+    )
+}
+
 /// The colours, darkest first.
 pub(crate) mod colour {
-    use super::{Color32, grey};
+    use super::{Color32, grey, mix};
 
     /// Behind everything: the page, the tab bar.
     pub(crate) const APP: Color32 = grey(0x0e);
-    /// The launcher's column; the tab in front.
+    /// The bottom panel's bar.
+    pub(crate) const SHELF_BAR: Color32 = grey(0x14);
+    /// The status bar.
+    pub(crate) const STATUS: Color32 = grey(0x16);
+    /// The launcher's column; the tab in front; the ribbon.
     pub(crate) const RIBBON: Color32 = grey(0x18);
+    /// The side slots and the bottom panel: the columns' body.
+    pub(crate) const PANEL: Color32 = grey(0x1a);
     /// The viewport's background.
     pub(crate) const VIEWPORT: Color32 = grey(0x1c);
     /// A row of the launcher's column under the pointer, or the page in
     /// front.
     pub(crate) const GROUP_GAP: Color32 = grey(0x1e);
-    /// A dropdown menu's row under the pointer.
+    /// A dropdown menu's row or a ribbon button under the pointer.
     pub(crate) const HOVER: Color32 = grey(0x24);
     /// A card.
     pub(crate) const CARD: Color32 = grey(0x1f);
@@ -53,8 +72,14 @@ pub(crate) mod colour {
     pub(crate) const ACCENT: Color32 = Color32::from_rgb(0x5c, 0x9c, 0xff);
     /// Words on the accent.
     pub(crate) const ON_ACCENT: Color32 = grey(0x0e);
+    /// The Play button: the one light button on screen.
+    pub(crate) const PLAY_FILL: Color32 = grey(0xe6);
+    /// Went well: the status bar's dot. Always beside a word.
+    pub(crate) const SUCCESS: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
+    /// The accent mixed over the ribbon: a ribbon button that's on.
+    pub(crate) const ACTIVE_BUTTON: Color32 = mix(ACCENT, RIBBON, 0.22);
     /// "Up to date", as words.
     pub(crate) const SUCCESS_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0xa8);
     /// An error, as words.
@@ -85,6 +110,45 @@ pub(crate) mod size {
     pub(crate) const MENU_ROW_H: f32 = 24.0;
     pub(crate) const MENU_PAD: f32 = 4.0;
     pub(crate) const MENU_ROW_PAD: f32 = 7.0;
+    /// The editor's frame, as the design lays it out: the ribbon's
+    /// height, the status bar's, a document tab strip's, a side slot's
+    /// or the bottom panel's header, and the bottom panel's bar.
+    pub(crate) const RIBBON_H: f32 = 66.0;
+    pub(crate) const STATUS_BAR_H: f32 = 24.0;
+    pub(crate) const DOC_TAB_H: f32 = 30.0;
+    pub(crate) const DOC_TAB_PAD: f32 = 12.0;
+    pub(crate) const COLUMN_HEADER_H: f32 = 30.0;
+    pub(crate) const BOTTOM_BAR_H: f32 = 30.0;
+    /// A bottom panel's tab: its height and the room each side.
+    pub(crate) const BOTTOM_TAB_H: f32 = 26.0;
+    pub(crate) const BOTTOM_TAB_PAD: f32 = 10.0;
+    /// The room inside a column, at its sides.
+    pub(crate) const ROW_PAD: f32 = 12.0;
+    /// The logo's tile in the tab bar, and the gap after it.
+    pub(crate) const LOGO_TILE: f32 = 20.0;
+    pub(crate) const LOGO_GAP: f32 = 8.0;
+    /// The ribbon: the room over its buttons, a group's room at each
+    /// side, the gap between buttons, a group's label's height.
+    pub(crate) const RIBBON_TOP_PAD: f32 = 4.0;
+    pub(crate) const RIBBON_GROUP_PAD: f32 = 10.0;
+    pub(crate) const RIBBON_GAP: f32 = 2.0;
+    pub(crate) const RIBBON_LABEL_H: f32 = 12.0;
+    /// A large ribbon button: its least size, its icon, the room each
+    /// side of its word.
+    pub(crate) const RIBBON_BIG: [f32; 2] = [50.0, 44.0];
+    pub(crate) const RIBBON_BIG_ICON: f32 = 18.0;
+    pub(crate) const RIBBON_BIG_PAD: f32 = 6.0;
+    /// A small ribbon row: its height, its icon and its room.
+    pub(crate) const RIBBON_ROW_H: f32 = 20.0;
+    pub(crate) const RIBBON_ROW_ICON: f32 = 13.0;
+    pub(crate) const RIBBON_ROW_PAD: f32 = 6.0;
+    /// A small icon: on a tab, a row, the status bar.
+    pub(crate) const ICON_SMALL: f32 = 13.0;
+    /// The status bar's dot, and the gap between its parts.
+    pub(crate) const STATUS_DOT: f32 = 6.0;
+    pub(crate) const STATUS_GAP: f32 = 14.0;
+    /// How far either side of an edge the pointer can grab it.
+    pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.
     pub(crate) const FILE_MENU_W: f32 = 220.0;
     /// Room kept at a menu row's right for its key.
@@ -203,6 +267,21 @@ pub(crate) mod text {
 
     /// Quiet words under a name; a row's value: 11.5, regular.
     pub(crate) fn setting_hint() -> FontId {
+        regular(11.5)
+    }
+
+    /// A ribbon button's word, and a ribbon group's label: 10, regular.
+    pub(crate) fn ribbon_label() -> FontId {
+        regular(10.0)
+    }
+
+    /// A column's title: 11.5, semibold.
+    pub(crate) fn column_title() -> FontId {
+        named(11.5, SEMIBOLD)
+    }
+
+    /// A row of a list, a field's label: 11.5, regular.
+    pub(crate) fn row() -> FontId {
         regular(11.5)
     }
 
