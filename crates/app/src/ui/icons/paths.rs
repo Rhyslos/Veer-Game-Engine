@@ -193,4 +193,10 @@ icons! {
     /// A warning sign: a warning.
     Warning = "warning", Mark,
         lines: ["M8 2l6.5 11.5h-13z", "M8 6.5v3M8 11.5v.5"];
+    /// A filled square: Stop.
+    Stop = "stop", Line,
+        fills: ["M4.5 3.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z"];
+    /// A triangle against a bar: Step.
+    Step = "step", Line,
+        lines: ["M3.5 3.5L10 8l-6.5 4.5z", "M12.5 3.5v9"];
 }

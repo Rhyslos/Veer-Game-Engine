@@ -63,3 +63,14 @@ fn between_says_how_far_into_the_next_tick() {
     assert_eq!(clock.ticks(), 1);
     assert!((clock.between() - 0.5).abs() < 1e-9);
 }
+
+#[test]
+fn a_step_runs_one_tick_even_while_paused() {
+    let mut clock = Clock::default();
+    clock.paused = true;
+    assert_eq!(clock.advance(1.0), 0);
+    assert_eq!(clock.step(), 1);
+    assert_eq!(clock.ticks(), 1);
+    assert!((clock.time() - 1.0 / 60.0).abs() < 1e-12);
+    assert_eq!(clock.between(), 0.0);
+}

@@ -68,6 +68,9 @@ impl Editor {
                     .id_salt("properties")
                     .auto_shrink([false, false])
                     .show(&mut inside, |ui| {
+                        if self.play.running() {
+                            ui.disable();
+                        }
                         let pictures = self.picture_choices();
                         let key = self
                             .world

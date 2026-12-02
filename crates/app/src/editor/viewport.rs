@@ -140,20 +140,13 @@ impl Editor {
     fn run(&mut self, ui: &egui::Ui) {
         let real = ui.input(|i| i.unstable_dt);
         self.feed(ui);
-        let ticks = self.clock.advance(f64::from(real));
-        for _ in 0..ticks {
-            let frame = self.devices.sample(&self.actions);
-            if let Some((id, player)) = &mut self.player {
-                player.tick(&frame, self.clock.delta() as f32);
-                if let Some(entity) = self.world.get_mut(*id) {
-                    player.write_into(&mut entity.local);
-                }
-                // Walking between other changes is one step.
-                self.history
-                    .commit_slots(&self.world, "Walk the player", &[id.slot()]);
-            }
-        }
-        if !self.clock.paused {
+        let ticks = if self.running() {
+            self.clock.advance(f64::from(real))
+        } else {
+            0
+        };
+        self.run_ticks(ticks);
+        if self.running() && !self.clock.paused {
             ui.ctx().request_repaint();
         }
     }
@@ -163,7 +156,7 @@ impl Editor {
     /// stays stuck down.
     fn feed(&mut self, ui: &egui::Ui) {
         let (events, focused) = ui.input(|i| (i.events.clone(), i.focused));
-        if self.clock.paused || !focused {
+        if !self.running() || self.clock.paused || !focused {
             self.devices.release_all();
             return;
         }
@@ -255,6 +248,7 @@ impl Editor {
                 .then(|| selection::pick(shapes, from))
                 .flatten();
             self.dragging = Some(match hit {
+                Some(_) if self.running() => Drag::Boxing { from, ctrl },
                 Some(id) => {
                     if !self.selection.has(id) {
                         self.selection.click(Some(id), ctrl);

@@ -58,6 +58,14 @@ impl Clock {
         (self.waiting / self.delta()).clamp(0.0, 1.0)
     }
 
+    /// Runs exactly one tick, paused or not, for stepping through a paused
+    /// game a tick at a time. Gives the one tick to run.
+    pub fn step(&mut self) -> u32 {
+        self.ticks += 1;
+        self.waiting = 0.0;
+        1
+    }
+
     /// Moves the clock on by `real` seconds of the computer's time, and
     /// gives how many ticks to run now: none while paused, at most
     /// [`MOST_TICKS_A_FRAME`].
