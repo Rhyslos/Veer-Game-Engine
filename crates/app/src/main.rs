@@ -19,7 +19,8 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title(branding::NAME)
             .with_inner_size([1100.0, 700.0])
-            .with_min_inner_size([760.0, 480.0]),
+            .with_min_inner_size([760.0, 480.0])
+            .with_icon(window_icon()),
         ..Default::default()
     };
     let result = eframe::run_native(
@@ -30,4 +31,10 @@ fn main() -> eframe::Result {
     // The window is gone: a downloaded update installs now.
     updates::install_pending(&pending);
     result
+}
+
+/// The logo, for the window's corner and the taskbar (the system's own
+/// icon if it somehow can't be read).
+fn window_icon() -> std::sync::Arc<egui::IconData> {
+    std::sync::Arc::new(eframe::icon_data::from_png_bytes(branding::LOGO_PNG).unwrap_or_default())
 }

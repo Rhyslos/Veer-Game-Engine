@@ -59,6 +59,7 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 UninstallDisplayIcon={app}\{#AppExe}
+SetupIconFile=..\branding\logo.ico
 OutputDir={#Output}
 OutputBaseFilename={#AppId}-setup
 Compression=lzma2/max

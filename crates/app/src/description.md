@@ -2,8 +2,8 @@
 
 | File | What it's for |
 | --- | --- |
-| `main.rs` | Starts the window with the launcher, and installs a downloaded update once the window has closed. |
-| `branding.rs` | The program's name and everything spelled from it (its file, its installer, where its builds are published). The only place the name is written: the build workflow reads it from here too. |
+| `main.rs` | Starts the window with the launcher and the logo, and installs a downloaded update once the window has closed. |
+| `branding.rs` | The program's name and everything spelled from it (its file, its installer, where its builds are published), and the logo's picture. The only place the name is written: the build workflow reads it from here too. |
 | `theme.rs` | The look: colours, sizes and fonts, from the project lead's dark design. Every part of the interface takes them from here. |
 | `widgets.rs` | The shared parts of the interface: the plain and primary buttons, the card, a page's heading, words. Every window uses these, never its own version. |
 | `launcher.rs` | The launcher window: the side panel and the Updates page (a newer build's offer, this copy, the newest build, Check now). |
