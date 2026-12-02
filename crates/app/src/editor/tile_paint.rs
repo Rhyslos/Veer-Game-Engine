@@ -4,8 +4,10 @@
 //! Brush (`B`) paints the cells dragged over with the tile chosen in
 //! Properties (the right button empties them), Fill (`G`) paints every
 //! cell joined to the one clicked that shows the same, Pick (`I`) takes
-//! the tile under the pointer to paint with, and Erase empties cells.
-//! `Esc` puts the tool down. A stroke is one undo step.
+//! the tile under the pointer to paint with, Rectangle (`U`) and Line
+//! (`N`) paint every cell of the rectangle or line dragged out (the right
+//! button empties them), and Erase empties cells. `Esc` puts the tool
+//! down. A stroke is one undo step.
 
 use super::Editor;
 use super::selection;
@@ -25,15 +27,24 @@ use game::world::{EntityId, Transform};
 pub(super) enum PaintTool {
     Brush,
     Fill,
+    Rectangle,
+    Line,
     Pick,
     Erase,
 }
 
 impl PaintTool {
     /// Every tool, in the ribbon's order, with its icon, word and key.
-    pub(super) const ALL: [(Self, Icon, &'static str, Option<egui::Key>); 4] = [
+    pub(super) const ALL: [(Self, Icon, &'static str, Option<egui::Key>); 6] = [
         (Self::Brush, Icon::Brush, "Brush", Some(egui::Key::B)),
         (Self::Fill, Icon::Fill, "Fill", Some(egui::Key::G)),
+        (
+            Self::Rectangle,
+            Icon::Rectangle,
+            "Rectangle",
+            Some(egui::Key::U),
+        ),
+        (Self::Line, Icon::Line, "Line", Some(egui::Key::N)),
         (Self::Pick, Icon::Eyedropper, "Pick", Some(egui::Key::I)),
         (Self::Erase, Icon::Eraser, "Erase", None),
     ];
@@ -52,7 +63,38 @@ pub(super) struct Painting {
     last: Option<(i32, i32)>,
     /// The cell under the pointer, to outline.
     hover: Option<(i32, i32)>,
+    /// Where a rectangle or line being dragged out started, and whether
+    /// it empties (the right button).
+    anchor: Option<((i32, i32), bool)>,
 }
+
+/// Every cell of the rectangle with corners `a` and `b`, filled, row by
+/// row. At most [`game::tiles::MOST_FILLED`], so a huge drag can't stall.
+pub(super) fn cells_in_rectangle(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> {
+    let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+    let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+    let mut cells = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if cells.len() >= game::tiles::MOST_FILLED {
+                return cells;
+            }
+            cells.push((x, y));
+        }
+    }
+    cells
+}
+
+/// The cells a rectangle or line from `a` to `b` covers.
+pub(super) fn shape_cells(tool: PaintTool, a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> {
+    match tool {
+        PaintTool::Rectangle => cells_in_rectangle(a, b),
+        _ => cells_between(a, b),
+    }
+}
+
+/// The most cells a line's preview outlines.
+const PREVIEW_MOST: usize = 2000;
 
 /// The size of a map's cell in world units.
 pub(super) fn cell_units(map: &TileMap, per_unit: f32) -> [f32; 2] {
@@ -218,6 +260,14 @@ impl Editor {
                         .map_or(0, |m| m.fill(at, tile.as_deref()));
                     filled > 0
                 }
+                PaintTool::Rectangle | PaintTool::Line => {
+                    // Dragged out from where the button went down; painted
+                    // on letting go.
+                    if (left || right) && self.painting.anchor.is_none() {
+                        self.painting.anchor = Some((at, right));
+                    }
+                    false
+                }
                 PaintTool::Pick if response.clicked() => {
                     let picked = self
                         .world
@@ -235,6 +285,24 @@ impl Editor {
             };
             self.painting.stroke |= changed;
             self.painting.last = (left || right).then_some(at);
+        }
+        if !left
+            && !right
+            && let Some((from, empties)) = self.painting.anchor.take()
+            && let Some(to) = self.painting.hover
+        {
+            let tile = if empties {
+                None
+            } else {
+                self.painting.with.clone()
+            };
+            if empties || tile.is_some() {
+                let mut any = false;
+                for cell in shape_cells(tool, from, to) {
+                    any |= self.paint_cell(id, cell, tile.as_deref());
+                }
+                self.painting.stroke |= any;
+            }
         }
         if !left && !right {
             self.painting.last = None;
@@ -303,14 +371,39 @@ impl Editor {
         ) else {
             return;
         };
-        let corners = cell_corners(&seen, cell_units(map, self.pixels.per_unit), at);
-        let points: Vec<egui::Pos2> = corners.iter().map(|p| view.screen_of(*p)).collect();
-        ui.painter()
-            .with_clip_rect(view.picture)
-            .add(egui::Shape::closed_line(
-                points,
-                egui::Stroke::new(1.5, colour::ACCENT),
-            ));
+        let cell = cell_units(map, self.pixels.per_unit);
+        let painter = ui.painter().with_clip_rect(view.picture);
+        let outline = |corners: [[f32; 2]; 4], stroke: egui::Stroke| {
+            let points: Vec<egui::Pos2> = corners.iter().map(|p| view.screen_of(*p)).collect();
+            painter.add(egui::Shape::closed_line(points, stroke));
+        };
+        // A rectangle or line being dragged out shows where it will paint.
+        if let (Some((from, _)), Some(tool)) = (self.painting.anchor, self.painting.tool) {
+            let stroke = egui::Stroke::new(1.0, colour::TEXT_EMPHASIS);
+            if tool == PaintTool::Rectangle {
+                let (min, max) = (
+                    (from.0.min(at.0), from.1.min(at.1)),
+                    (from.0.max(at.0), from.1.max(at.1)),
+                );
+                outline(
+                    [
+                        cell_corners(&seen, cell, min)[0],
+                        cell_corners(&seen, cell, (max.0, min.1))[1],
+                        cell_corners(&seen, cell, max)[2],
+                        cell_corners(&seen, cell, (min.0, max.1))[3],
+                    ],
+                    stroke,
+                );
+            } else {
+                for spot in cells_between(from, at).into_iter().take(PREVIEW_MOST) {
+                    outline(cell_corners(&seen, cell, spot), stroke);
+                }
+            }
+        }
+        outline(
+            cell_corners(&seen, cell, at),
+            egui::Stroke::new(1.5, colour::ACCENT),
+        );
     }
 
     /// Adds a tile map in the middle of the view, of the picture picked in
@@ -437,6 +530,14 @@ impl Editor {
                     "Its picture isn't an atlas: make it one in the Library to paint with it.",
                 );
                 return;
+            }
+            // A tile is always chosen to paint with: the first, until
+            // another is picked (or the chosen one is no longer there).
+            if !pieces
+                .iter()
+                .any(|p| self.painting.with.as_deref() == Some(p.name.as_str()))
+            {
+                self.painting.with = pieces.first().map(|p| p.name.clone());
             }
             widgets::label(ui, "Paint with", text::row(), colour::TEXT_LABEL);
             ui.horizontal_wrapped(|ui| {

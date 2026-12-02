@@ -79,3 +79,24 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_rectangle_paints_every_cell_inside_it_either_way_it_is_drawn() {
+    let cells = cells_in_rectangle((2, 1), (0, 0));
+    assert_eq!(cells, vec![(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
+    assert_eq!(cells_in_rectangle((3, 3), (3, 3)), vec![(3, 3)]);
+    // A huge drag stops at the most one stroke may paint.
+    assert_eq!(
+        cells_in_rectangle((0, 0), (5000, 5000)).len(),
+        game::tiles::MOST_FILLED
+    );
+}
+
+#[test]
+fn a_line_paints_the_cells_between_its_ends() {
+    assert_eq!(
+        shape_cells(PaintTool::Line, (0, 0), (3, 0)),
+        vec![(0, 0), (1, 0), (2, 0), (3, 0)]
+    );
+    assert_eq!(shape_cells(PaintTool::Rectangle, (0, 0), (1, 1)).len(), 4);
+}

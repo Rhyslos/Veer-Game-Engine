@@ -176,6 +176,16 @@ icons! {
             "M3 6h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z",
             "M9 2h5v5M14 2L8.5 7.5",
         ];
+    /// A rectangle: Tile painting › Rectangle.
+    Rectangle = "rectangle", Line,
+        lines: ["M3.5 4h9a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z"];
+    /// A line between two ends: Tile painting › Line.
+    Line = "line", Line,
+        lines: [
+            "M1.8 12.8a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M11.4 3.2a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M4.2 11.8l7.6-7.6",
+        ];
     Close = "close", Mark,
         lines: ["M4 4l8 8M12 4l-8 8"];
     /// A plus: add.
