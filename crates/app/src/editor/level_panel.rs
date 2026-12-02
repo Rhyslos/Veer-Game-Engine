@@ -27,6 +27,11 @@ pub(super) struct LevelPanel {
     renaming: Option<(EntityId, String, bool)>,
     /// The row being dragged, while one is.
     dragged: Option<EntityId>,
+    /// The first picked when the list was last drawn: when it changes
+    /// from elsewhere (the view, Problems), the list shows its row.
+    shown_pick: Option<EntityId>,
+    /// Whether the list itself picked this frame, so it doesn't jump.
+    picked_here: bool,
 }
 
 impl LevelPanel {
@@ -136,37 +141,59 @@ impl Editor {
     ) {
         let count = self.world.len().to_string();
         let under = frame::column_head(ui, slot, "Level", &self.level_name(), &count);
+        // Something picked elsewhere: unfold its family and bring its row
+        // into view.
+        let first = self.selection.ids().first().copied();
+        let picked_here = std::mem::take(&mut self.level.picked_here);
+        let picked_elsewhere = first != self.level.shown_pick && !picked_here;
+        self.level.shown_pick = first;
+        if picked_elsewhere && let Some(id) = first {
+            let mut up = self.world.get(id).and_then(|e| e.parent());
+            while let Some(parent) = up {
+                self.level.folded.remove(&parent);
+                up = self.world.get(parent).and_then(|e| e.parent());
+            }
+        }
         let rows = rows(&self.world, &self.level.folded);
+        let scroll_to = picked_elsewhere
+            .then(|| first.and_then(|id| rows.iter().position(|r| r.id == id)))
+            .flatten();
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(under));
         inside.set_clip_rect(under);
+        // Rows sit edge to edge: the scrolling's sums must count them so.
+        inside.spacing_mut().item_spacing.y = 0.0;
         let row_h = size::TREE_ROW_H;
         let mut dropped_on: Option<Option<EntityId>> = None;
-        egui::ScrollArea::vertical()
+        let mut scroll = egui::ScrollArea::vertical()
             .id_salt("level rows")
-            .auto_shrink([false, false])
-            .show_rows(&mut inside, row_h, rows.len(), |ui, range| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for row in &rows[range] {
-                    if let Some(target) = self.level_row(ui, row, command) {
-                        dropped_on = Some(Some(target));
+            .auto_shrink([false, false]);
+        if let Some(n) = scroll_to {
+            let middle = n as f32 * row_h - (under.height() - row_h) / 2.0;
+            scroll = scroll.vertical_scroll_offset(middle.max(0.0));
+        }
+        scroll.show_rows(&mut inside, row_h, rows.len(), |ui, range| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for row in &rows[range] {
+                if let Some(target) = self.level_row(ui, row, command) {
+                    dropped_on = Some(Some(target));
+                }
+            }
+            // The room under the rows: a drop there is onto nothing.
+            let rest = ui.available_rect_before_wrap();
+            if rest.height() > 0.0 && self.level.dragged.is_some() {
+                let response = ui.allocate_rect(rest, Sense::hover());
+                if response.contains_pointer() {
+                    ui.painter().hline(
+                        rest.x_range(),
+                        rest.top() + 1.0,
+                        egui::Stroke::new(2.0, colour::ACCENT),
+                    );
+                    if ui.input(|i| i.pointer.any_released()) {
+                        dropped_on = Some(None);
                     }
                 }
-                // The room under the rows: a drop there is onto nothing.
-                let rest = ui.available_rect_before_wrap();
-                if rest.height() > 0.0 && self.level.dragged.is_some() {
-                    let response = ui.allocate_rect(rest, Sense::hover());
-                    if response.contains_pointer() {
-                        ui.painter().hline(
-                            rest.x_range(),
-                            rest.top() + 1.0,
-                            egui::Stroke::new(2.0, colour::ACCENT),
-                        );
-                        if ui.input(|i| i.pointer.any_released()) {
-                            dropped_on = Some(None);
-                        }
-                    }
-                }
-            });
+            }
+        });
         if ui.input(|i| i.pointer.any_released()) {
             let dragged = self.level.dragged.take();
             if let (Some(id), Some(parent)) = (dragged, dropped_on) {
@@ -280,15 +307,18 @@ impl Editor {
         let ctrl = ui.input(|i| i.modifiers.command);
         if response.clicked() {
             self.selection.click(Some(row.id), ctrl);
+            self.level.picked_here = true;
         }
         if response.double_clicked() {
             self.selection.only(row.id);
+            self.level.picked_here = true;
             self.level.rename(row.id, &name);
         }
         if response.drag_started_by(egui::PointerButton::Primary) {
             self.level.dragged = Some(row.id);
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
+                self.level.picked_here = true;
             }
         }
         if self.level.dragged == Some(row.id)
@@ -318,6 +348,7 @@ impl Editor {
             ui.set_width(size::FILE_MENU_W);
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
+                self.level.picked_here = true;
             }
             if widgets::menu_row(ui, "Rename", "F2").clicked() {
                 self.level.rename(row.id, &name);

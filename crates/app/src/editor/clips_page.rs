@@ -476,7 +476,13 @@ fn playing(
         .paused_at
         .unwrap_or_else(|| clip.frame_at(now - page.started, frames.len()));
     if page.paused_at.is_none() {
-        ui.ctx().request_repaint();
+        // Drawn again when the next frame is due, not every screen
+        // refresh: a clip at 8 frames a second costs 8 drawings, not 60.
+        let fps = f64::from(clip.fps.clamp(clips::FPS_RANGE.0, clips::FPS_RANGE.1));
+        let elapsed = (now - page.started).max(0.0) * fps;
+        let next = (elapsed.floor() + 1.0 - elapsed) / fps;
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(next.clamp(0.001, 1.0)));
     }
     // The frame playing, as large as fits.
     let stage = Rect::from_min_max(

@@ -53,7 +53,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 3. **Rows are in the order entities were made**, children in the order they were given. There's no reordering among brothers and sisters yet. *Why:* nothing in Veer depends on the order yet.
 4. **No `Shift` + click to pick a run of rows, and no search box yet.** *Why:* smallest version; both come when lists get long in real levels.
 5. **A row's icon** is the sprite mark for an entity with a picture and a plain point for one without.
-6. **Folded families aren't saved, and picking in the view doesn't scroll the list to the row.** *Alternatives:* scroll to it, as Solis does. *Why:* kept small; worth adding once levels are long.
+6. **Folded families aren't saved.** Something picked elsewhere (the view, Problems) unfolds its family and brings its row to the middle of the list (added after the review of stage B).
 
 ## Step 15: Properties
 

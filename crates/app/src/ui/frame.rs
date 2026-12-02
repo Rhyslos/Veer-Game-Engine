@@ -312,9 +312,57 @@ pub(crate) fn empty_note(ui: &mut Ui, rect: Rect, note: &str) {
 /// A document tab in a centre's strip: its icon and name, lit with the
 /// accent along its top while `front`.
 pub(crate) fn doc_tab(ui: &mut Ui, icon: Icon, name: &str, front: bool) -> Response {
-    let width =
-        size::DOC_TAB_PAD * 2.0 + size::ICON_SMALL + size::GAP + width_of(ui, name, text::tab());
+    doc_tab_of(ui, icon, name, front, false).0
+}
+
+/// A document tab with a × at its right end that closes it: the tab's
+/// response, and whether the × was clicked.
+pub(crate) fn closable_doc_tab(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    front: bool,
+) -> (Response, bool) {
+    doc_tab_of(ui, icon, name, front, true)
+}
+
+fn doc_tab_of(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    front: bool,
+    closable: bool,
+) -> (Response, bool) {
+    let close_room = if closable {
+        size::GAP + size::ICON_SMALL
+    } else {
+        0.0
+    };
+    let width = size::DOC_TAB_PAD * 2.0
+        + size::ICON_SMALL
+        + size::GAP
+        + width_of(ui, name, text::tab())
+        + close_room;
     let (rect, response) = ui.allocate_exact_size(vec2(width, size::DOC_TAB_H), Sense::click());
+    let close_spot = Rect::from_center_size(
+        pos2(
+            rect.right() - size::DOC_TAB_PAD - size::ICON_SMALL / 2.0,
+            rect.center().y,
+        ),
+        vec2(size::ICON_SMALL, size::ICON_SMALL),
+    );
+    let close = closable.then(|| {
+        let close = ui.interact(
+            close_spot.expand(2.0),
+            response.id.with("close"),
+            Sense::click(),
+        );
+        close
+            .widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Close {name}")));
+        #[cfg(test)]
+        super::test_window::note(&close, &format!("Close {name}"));
+        close
+    });
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
@@ -348,8 +396,16 @@ pub(crate) fn doc_tab(ui: &mut Ui, icon: Icon, name: &str, front: bool) -> Respo
             text::tab()
         };
         words(ui, room, Align2::LEFT_CENTER, name, font, ink);
+        if let Some(close) = &close {
+            let ink = if close.hovered() {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_META
+            };
+            icons::icon(ui.painter(), close_spot, Icon::Close, ink);
+        }
     }
-    response
+    (response, close.is_some_and(|c| c.clicked()))
 }
 
 /// A tab on the bottom panel's bar: its icon, its name and a count after
