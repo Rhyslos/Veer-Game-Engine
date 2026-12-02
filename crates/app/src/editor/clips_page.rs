@@ -1,0 +1,882 @@
+//! The Clips page: a clips file open in the centre, as a document tab
+//! beside the level's. Its clips down the left (picked, added, renamed,
+//! duplicated, deleted); the picked clip playing in the middle, facing the
+//! way chosen, over a strip of its frames (added from the picture's
+//! pieces, picked, taken out); and on the right its settings (speed,
+//! looping, how many ways it faces), its frame events, and the file's
+//! looks. Each change is saved at once and can be undone while the page
+//! is in front; a change made to the file outside the editor is taken in.
+
+use super::Editor;
+use super::library_panel::read_picture;
+use crate::library::{AssetId, Kind, Piece};
+use crate::ui::fields::{self, Number, Renamed};
+use crate::ui::frame;
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui::{self, Align2, Id, Rect, Sense, pos2, vec2};
+use game::clips::{self, Clip, ClipLook, Clips, Event, Facing, Ways};
+use std::time::SystemTime;
+
+/// The most steps kept to undo on a clips file.
+const MOST_UNDO: usize = 200;
+
+/// A clips file open on its page.
+pub(super) struct OpenClips {
+    /// Its place in the Library, and its ID.
+    pub(super) path: String,
+    pub(super) id: AssetId,
+    /// What it holds now, and the text last written or read, to tell a
+    /// change made outside from our own.
+    pub(super) clips: Clips,
+    written: String,
+    /// The clip picked, and the way it's shown facing.
+    picked: usize,
+    facing: Facing,
+    /// The frame shown while paused, or the time it started playing.
+    paused_at: Option<usize>,
+    started: f64,
+    /// Earlier and undone versions, for undo and redo.
+    undo: Vec<Clips>,
+    redo: Vec<Clips>,
+    /// The clip being renamed, what's typed, and whether it started now.
+    renaming: Option<(usize, String, bool)>,
+    /// A new event's frame and name, as typed.
+    event_frame: u32,
+    event_name: String,
+    /// The picture, drawn whole for its pieces: its ID, texture, size and
+    /// when its file last changed.
+    picture: Option<(AssetId, egui::TextureHandle, [u32; 2], Option<SystemTime>)>,
+}
+
+impl OpenClips {
+    /// The file at `path` with `id`, whose text is `written`.
+    pub(super) fn new(path: &str, id: AssetId, clips: Clips, written: String) -> Self {
+        Self {
+            path: path.to_string(),
+            id,
+            clips,
+            written,
+            picked: 0,
+            facing: Facing::Right,
+            paused_at: None,
+            started: 0.0,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            renaming: None,
+            event_frame: 1,
+            event_name: String::new(),
+            picture: None,
+        }
+    }
+
+    /// Its name, for its tab.
+    pub(super) fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+
+    /// Notes the clips as they were before a change, to undo it.
+    fn before_change(&mut self, was: Clips) {
+        self.undo.push(was);
+        if self.undo.len() > MOST_UNDO {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    /// Undoes or redoes the last change; whether there was one.
+    pub(super) fn step(&mut self, back: bool) -> bool {
+        let (from, to) = if back {
+            (&mut self.undo, &mut self.redo)
+        } else {
+            (&mut self.redo, &mut self.undo)
+        };
+        let Some(clips) = from.pop() else {
+            return false;
+        };
+        to.push(std::mem::replace(&mut self.clips, clips));
+        self.picked = self.picked.min(self.clips.clips.len().saturating_sub(1));
+        true
+    }
+}
+
+impl Editor {
+    /// Opens the clips file at `path` on its page, in front.
+    pub(super) fn open_clips(&mut self, path: &str) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some(entry) = library.at(path) else {
+            return;
+        };
+        let Some(id) = entry.id.clone() else {
+            return;
+        };
+        let full = library.full_path(entry);
+        let opened = std::fs::read_to_string(&full)
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                clips::read(&text)
+                    .map(|c| (c, text))
+                    .map_err(|e| e.to_string())
+            });
+        match opened {
+            Ok((clips, text)) => {
+                self.clips_page = Some(OpenClips::new(path, id, clips, text));
+                self.front_clips = true;
+            }
+            Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
+        }
+    }
+
+    /// Makes a clips file beside the picture at `path`, with one clip of
+    /// all its pieces, and opens it.
+    pub(super) fn make_clips(&mut self, path: &str) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let Some(entry) = library.at(path).cloned() else {
+            return;
+        };
+        let Some(id) = entry.id.clone() else {
+            return;
+        };
+        let folder = entry.folder().to_string();
+        let mut name = format!("{}.clips", entry.stem());
+        let mut n = 2;
+        while library.root().join(&folder).join(&name).exists() {
+            name = format!("{} {n}.clips", entry.stem());
+            n += 1;
+        }
+        let frames: Vec<String> = entry.pieces.iter().map(|p| p.name.clone()).collect();
+        let mut made = Clips::new(id.as_str());
+        made.clips.push(Clip::new("Idle", frames));
+        let full = library.root().join(&folder).join(&name);
+        if let Err(why) = std::fs::write(&full, clips::write(&made)) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        let made_path = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        };
+        self.message = Some(format!("Made {name}"));
+        self.open_clips(&made_path);
+    }
+
+    /// Takes in a change made to the open clips file outside the editor,
+    /// and follows it when it's renamed or moved.
+    pub(super) fn follow_clips_file(&mut self) {
+        let (Some(page), Some(library)) = (&mut self.clips_page, &self.library) else {
+            return;
+        };
+        let Some(entry) = library.get(&page.id) else {
+            self.message = Some(format!("{} is gone", page.name()));
+            self.clips_page = None;
+            self.front_clips = false;
+            return;
+        };
+        page.path.clone_from(&entry.path);
+        let Ok(text) = std::fs::read_to_string(library.full_path(entry)) else {
+            return;
+        };
+        if text != page.written
+            && let Ok(clips) = clips::read(&text)
+        {
+            let was = std::mem::replace(&mut page.clips, clips);
+            page.before_change(was);
+            page.written = text;
+            page.picked = page.picked.min(page.clips.clips.len().saturating_sub(1));
+            self.message = Some(format!("{} changed outside, taken in", page.name()));
+        }
+    }
+
+    /// Saves the open clips file as it is now (after an undo or redo).
+    pub(super) fn save_clips_now(&mut self) {
+        self.save_clips();
+    }
+
+    /// Saves the open clips file as it is now.
+    fn save_clips(&mut self) {
+        let (Some(page), Some(library)) = (&mut self.clips_page, &self.library) else {
+            return;
+        };
+        let Some(entry) = library.get(&page.id) else {
+            return;
+        };
+        let text = clips::write(&page.clips);
+        let full = library.full_path(entry);
+        let mut temporary = full.as_os_str().to_owned();
+        temporary.push(".saving");
+        let temporary = std::path::PathBuf::from(temporary);
+        let saved =
+            std::fs::write(&temporary, &text).and_then(|()| std::fs::rename(&temporary, &full));
+        match saved {
+            Ok(()) => page.written = text,
+            Err(why) => {
+                let _ = std::fs::remove_file(&temporary);
+                self.message = Some(format!("Couldn't save {}: {why}", page.name()));
+            }
+        }
+    }
+
+    /// Draws the Clips page over `area`, the centre under its tabs.
+    pub(super) fn clips_page(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let now = ui.input(|i| i.time);
+        self.picture_for_clips(ui.ctx());
+        let picture_names = self.picture_choices();
+        let Some(page) = &mut self.clips_page else {
+            return;
+        };
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let before = page.clips.clone();
+        let list = Rect::from_min_max(
+            area.min,
+            pos2(area.left() + size::CLIPS_LIST_W, area.bottom()),
+        );
+        let settings = Rect::from_min_max(
+            pos2(area.right() - size::CLIPS_SETTINGS_W, area.top()),
+            area.max,
+        );
+        let middle = Rect::from_min_max(
+            pos2(list.right() + size::LINE, area.top()),
+            pos2(settings.left() - size::LINE, area.bottom()),
+        );
+        let painter = ui.painter();
+        painter.vline(
+            list.right() + 0.5,
+            area.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        painter.vline(
+            settings.left() - 0.5,
+            area.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        clip_list(ui, list, page);
+        let pieces = self
+            .library
+            .as_ref()
+            .and_then(|l| {
+                l.get(&AssetId::parse(&page.clips.picture)?)
+                    .map(|e| e.pieces.clone())
+            })
+            .unwrap_or_default();
+        let picture = page.picture.as_ref().map(|(_, t, size, _)| (t.id(), *size));
+        playing(ui, middle, page, &pieces, picture, now);
+        clip_settings(ui, settings, page, &picture_names);
+        if page.clips != before {
+            page.before_change(before);
+            self.save_clips();
+        }
+    }
+
+    /// Loads the clips file's picture for drawing its pieces, again when
+    /// its file changes.
+    fn picture_for_clips(&mut self, ctx: &egui::Context) {
+        let (Some(page), Some(library)) = (&mut self.clips_page, &self.library) else {
+            return;
+        };
+        let Some(id) = AssetId::parse(&page.clips.picture) else {
+            page.picture = None;
+            return;
+        };
+        let Some(entry) = library.get(&id).filter(|e| e.kind == Kind::Picture) else {
+            page.picture = None;
+            return;
+        };
+        let current = page
+            .picture
+            .as_ref()
+            .is_some_and(|(had, _, _, when)| *had == id && *when == entry.modified);
+        if current {
+            return;
+        }
+        page.picture = read_picture(&library.full_path(entry)).ok().map(|picture| {
+            let size = [picture.width(), picture.height()];
+            let texture = ctx.load_texture(
+                format!("clips picture {}", id.as_str()),
+                egui::ColorImage::from_rgba_unmultiplied(
+                    [size[0] as usize, size[1] as usize],
+                    picture.as_raw(),
+                ),
+                egui::TextureOptions::NEAREST,
+            );
+            (id, texture, size, entry.modified)
+        });
+    }
+}
+
+/// The list of clips down the left.
+fn clip_list(ui: &mut egui::Ui, rect: Rect, page: &mut OpenClips) {
+    let under = frame::column_head(ui, rect, "Clips", "", &page.clips.clips.len().to_string());
+    let head = Rect::from_min_max(rect.min, pos2(rect.right(), under.top()));
+    let mut tools = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(head.shrink2(vec2(size::GAP + 22.0, 2.0)))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    if fields::icon_button(&mut tools, Icon::Plus, "Add a clip").clicked() {
+        let name = page.clips.free_name("Clip");
+        let frames = page
+            .clips
+            .clips
+            .get(page.picked)
+            .map(|c| {
+                c.directions
+                    .first()
+                    .map(|d| d.frames.clone())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        page.clips.clips.push(Clip::new(&name, frames));
+        page.picked = page.clips.clips.len() - 1;
+        page.renaming = Some((page.picked, name, true));
+    }
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(under));
+    inside.set_clip_rect(under);
+    inside.spacing_mut().item_spacing.y = 0.0;
+    let mut remove = None;
+    let mut copy = None;
+    for n in 0..page.clips.clips.len() {
+        let (row, response) =
+            inside.allocate_exact_size(vec2(under.width(), size::TREE_ROW_H), Sense::click());
+        let picked = n == page.picked;
+        if picked {
+            inside.painter().rect_filled(row, 0.0, colour::SELECT_ROW);
+        } else if response.hovered() {
+            inside.painter().rect_filled(row, 0.0, colour::ROW_HOVER);
+        }
+        let name = page.clips.clips[n].name.clone();
+        let words_at = row.shrink2(vec2(size::ROW_PAD, 0.0));
+        let renaming = matches!(&page.renaming, Some((at, ..)) if *at == n);
+        if renaming {
+            if let Some((_, typed, first)) = &mut page.renaming {
+                let answer = fields::rename_in(
+                    &mut inside,
+                    words_at.expand2(vec2(4.0, -1.0)),
+                    Id::new(("rename clip", n)),
+                    &name,
+                    typed,
+                    *first,
+                );
+                *first = false;
+                match answer {
+                    Renamed::Typing => {}
+                    Renamed::Leave => page.renaming = None,
+                    Renamed::Keep(new) => {
+                        page.renaming = None;
+                        if page.clips.clip(&new).is_none() {
+                            page.clips.clips[n].name = new;
+                        }
+                    }
+                }
+            }
+        } else {
+            let ink = if picked {
+                colour::TEXT_EMPHASIS
+            } else {
+                colour::TEXT_BODY
+            };
+            widgets::words(
+                &inside,
+                words_at,
+                Align2::LEFT_CENTER,
+                &name,
+                text::row(),
+                ink,
+            );
+        }
+        if response.clicked() {
+            page.picked = n;
+            page.paused_at = None;
+        }
+        if response.double_clicked() {
+            page.renaming = Some((n, name.clone(), true));
+        }
+        response.context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Rename", "").clicked() {
+                page.renaming = Some((n, name.clone(), true));
+                ui.close();
+            }
+            if widgets::menu_row(ui, "Duplicate", "").clicked() {
+                copy = Some(n);
+                ui.close();
+            }
+            widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Delete", "").clicked() {
+                remove = Some(n);
+                ui.close();
+            }
+        });
+    }
+    if let Some(n) = copy
+        && let Some(clip) = page.clips.clips.get(n).cloned()
+    {
+        let name = page.clips.free_name(&clip.name);
+        page.clips.clips.insert(n + 1, Clip { name, ..clip });
+        page.picked = n + 1;
+    }
+    if let Some(n) = remove {
+        page.clips.clips.remove(n);
+        page.picked = page.picked.min(page.clips.clips.len().saturating_sub(1));
+    }
+}
+
+/// The picked clip playing over its frames.
+fn playing(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    page: &mut OpenClips,
+    pieces: &[Piece],
+    picture: Option<(egui::TextureId, [u32; 2])>,
+    now: f64,
+) {
+    let Some(clip) = page.clips.clips.get(page.picked).cloned() else {
+        frame::empty_note(
+            ui,
+            rect,
+            "No clips yet: add one with + at the top of the list.",
+        );
+        return;
+    };
+    let room = rect.shrink(size::ROW_PAD);
+    // The way it faces, and play or pause.
+    let bar = Rect::from_min_size(room.min, vec2(room.width(), size::FIELD_H));
+    let mut top = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bar)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let facings = Facing::of(clip.ways);
+    if !facings.contains(&page.facing) {
+        page.facing = facings[0];
+    }
+    let paused = page.paused_at.is_some();
+    let (icon, says) = if paused {
+        (Icon::Play, "Play the clip")
+    } else {
+        (Icon::Pause, "Pause the clip")
+    };
+    if fields::icon_button(&mut top, icon, says).clicked() {
+        page.paused_at = if paused {
+            None
+        } else {
+            Some(clip.frame_at(now - page.started, clip.frames(page.facing).len()))
+        };
+        page.started = now;
+    }
+    if facings.len() > 1 {
+        let words: Vec<&str> = facings.iter().map(|f| f.word()).collect();
+        let mut chosen = facings.iter().position(|f| *f == page.facing).unwrap_or(0);
+        widgets::label(&mut top, "Facing", text::row(), colour::TEXT_LABEL);
+        if fields::dropdown(&mut top, "Facing", &mut chosen, &words, 140.0) {
+            page.facing = facings[chosen];
+        }
+    }
+    let frames = clip.frames(page.facing).to_vec();
+    let shown = page
+        .paused_at
+        .unwrap_or_else(|| clip.frame_at(now - page.started, frames.len()));
+    if page.paused_at.is_none() {
+        ui.ctx().request_repaint();
+    }
+    // The frame playing, as large as fits.
+    let stage = Rect::from_min_max(
+        pos2(room.left(), bar.bottom() + size::GAP),
+        pos2(room.right(), room.bottom() - size::CLIP_STRIP_H - size::GAP),
+    );
+    ui.painter().rect_filled(
+        stage,
+        egui::CornerRadius::same(size::radius::TAB),
+        colour::VIEWPORT,
+    );
+    let counter = format!(
+        "Frame {} of {}",
+        if frames.is_empty() { 0 } else { shown + 1 },
+        frames.len()
+    );
+    widgets::words(
+        ui,
+        stage.shrink(size::GAP),
+        Align2::LEFT_TOP,
+        &counter,
+        text::small(),
+        colour::TEXT_META,
+    );
+    if let (Some(name), Some((texture, size))) = (frames.get(shown), picture) {
+        match pieces.iter().find(|p| p.name == *name) {
+            Some(piece) => paint_piece(
+                ui,
+                stage.shrink(size::ROW_PAD * 2.0),
+                texture,
+                size,
+                piece.rect(),
+                true,
+            ),
+            None => widgets::words(
+                ui,
+                stage,
+                Align2::CENTER_CENTER,
+                &format!("{name} is missing"),
+                text::row(),
+                colour::ERROR_TEXT,
+            ),
+        }
+    } else if picture.is_none() {
+        widgets::words(
+            ui,
+            stage,
+            Align2::CENTER_CENTER,
+            "Its picture is missing",
+            text::row(),
+            colour::ERROR_TEXT,
+        );
+    }
+    // The strip of frames.
+    let strip = Rect::from_min_max(
+        pos2(room.left(), room.bottom() - size::CLIP_STRIP_H),
+        room.max,
+    );
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(strip)
+            .layout(egui::Layout::left_to_right(egui::Align::Min)),
+    );
+    row.set_clip_rect(strip);
+    row.spacing_mut().item_spacing.x = size::GAP;
+    let mut take_out = None;
+    egui::ScrollArea::horizontal()
+        .id_salt("clip frames")
+        .show(&mut row, |ui| {
+            ui.horizontal(|ui| {
+                for (n, name) in frames.iter().enumerate() {
+                    let (tile, response) = ui.allocate_exact_size(
+                        vec2(size::CLIP_FRAME, size::CLIP_STRIP_H - 16.0),
+                        Sense::click(),
+                    );
+                    let square =
+                        Rect::from_min_size(tile.min, vec2(size::CLIP_FRAME, size::CLIP_FRAME));
+                    let lit = n == shown;
+                    ui.painter().rect_filled(
+                        square,
+                        egui::CornerRadius::same(size::radius::TAB),
+                        if lit {
+                            colour::SELECT_ROW
+                        } else {
+                            colour::HOVER
+                        },
+                    );
+                    if lit {
+                        ui.painter().rect_stroke(
+                            square,
+                            egui::CornerRadius::same(size::radius::TAB),
+                            egui::Stroke::new(2.0, colour::ACCENT),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    if let (Some(piece), Some((texture, size))) =
+                        (pieces.iter().find(|p| p.name == *name), picture)
+                    {
+                        paint_piece(
+                            ui,
+                            square.shrink(size::GAP),
+                            texture,
+                            size,
+                            piece.rect(),
+                            false,
+                        );
+                    }
+                    let under = Rect::from_min_max(pos2(tile.left(), square.bottom()), tile.max);
+                    widgets::words(
+                        ui,
+                        under,
+                        Align2::CENTER_CENTER,
+                        &(n + 1).to_string(),
+                        text::small(),
+                        colour::TEXT_META,
+                    );
+                    if response.clicked() {
+                        page.paused_at = Some(n);
+                    }
+                    response.on_hover_text(name).context_menu(|ui| {
+                        if widgets::menu_row(ui, "Take the frame out", "").clicked() {
+                            take_out = Some(n);
+                            ui.close();
+                        }
+                    });
+                }
+                let (tile, response) = ui
+                    .allocate_exact_size(vec2(size::CLIP_FRAME, size::CLIP_FRAME), Sense::click());
+                ui.painter().rect_stroke(
+                    tile,
+                    egui::CornerRadius::same(size::radius::TAB),
+                    egui::Stroke::new(size::LINE, colour::STRONG_LINE),
+                    egui::StrokeKind::Inside,
+                );
+                let spot =
+                    Rect::from_center_size(tile.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+                crate::ui::icons::icon(
+                    ui.painter(),
+                    spot,
+                    Icon::Plus,
+                    if response.hovered() {
+                        colour::TEXT_PRIMARY
+                    } else {
+                        colour::TEXT_META
+                    },
+                );
+                let response = response.on_hover_text("Add a frame");
+                egui::Popup::menu(&response).show(|ui| {
+                    ui.set_width(size::FILE_MENU_W);
+                    if pieces.is_empty() {
+                        widgets::label(
+                            ui,
+                            "Cut the picture into pieces first",
+                            text::row(),
+                            colour::TEXT_META,
+                        );
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(size::MENU_ROW_H * 12.0)
+                        .show(ui, |ui| {
+                            for piece in pieces {
+                                if widgets::menu_row(ui, &piece.name, "").clicked() {
+                                    add_frame(page, &piece.name);
+                                    ui.close();
+                                }
+                            }
+                        });
+                });
+            });
+        });
+    if let Some(n) = take_out
+        && let Some(clip) = page.clips.clips.get_mut(page.picked)
+        && let Some(direction) = clip.directions.iter_mut().find(|d| d.facing == page.facing)
+        && n < direction.frames.len()
+    {
+        direction.frames.remove(n);
+    }
+}
+
+/// Adds the piece `name` as the picked clip's last frame facing the way
+/// shown.
+fn add_frame(page: &mut OpenClips, name: &str) {
+    let facing = page.facing;
+    let Some(clip) = page.clips.clips.get_mut(page.picked) else {
+        return;
+    };
+    if clip.directions.is_empty() {
+        clip.set_ways(clip.ways);
+    }
+    let direction: usize = clip
+        .directions
+        .iter()
+        .position(|d| d.facing == facing)
+        .unwrap_or_default();
+    if let Some(direction) = clip.directions.get_mut(direction)
+        && direction.frames.len() < clips::MOST_FRAMES
+    {
+        direction.frames.push(name.to_string());
+    }
+}
+
+/// The picked clip's settings, its events and the file's looks.
+fn clip_settings(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    page: &mut OpenClips,
+    pictures: &[(String, String)],
+) {
+    let under = frame::column_head(
+        ui,
+        rect,
+        "Clip",
+        page.clips
+            .clips
+            .get(page.picked)
+            .map_or("", |c| c.name.as_str()),
+        "",
+    );
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(under.shrink(size::GAP + 2.0)));
+    inside.set_clip_rect(under);
+    egui::ScrollArea::vertical()
+        .id_salt("clip settings")
+        .auto_shrink([false, false])
+        .show(&mut inside, |ui| {
+            ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+            if let Some(clip) = page.clips.clips.get_mut(page.picked) {
+                fields::card(ui, "Playing", |ui| {
+                    fields::row(ui, "Speed", |ui| {
+                        let number = Number {
+                            speed: 0.1,
+                            range: f64::from(clips::FPS_RANGE.0)..=f64::from(clips::FPS_RANGE.1),
+                            decimals: 1,
+                            ..Number::default()
+                        }
+                        .unit(" a second");
+                        fields::number_box(ui, "Speed", &mut clip.fps, &number, f32::INFINITY);
+                    });
+                    fields::row(ui, "Loops", |ui| {
+                        fields::checkbox(ui, "Loops", &mut clip.looping);
+                    });
+                    fields::row(ui, "Faces", |ui| {
+                        let ways = [
+                            (Ways::One, "One way"),
+                            (Ways::Four, "Four ways"),
+                            (Ways::Eight, "Eight ways"),
+                        ];
+                        let mut chosen =
+                            ways.iter().position(|(w, _)| *w == clip.ways).unwrap_or(0);
+                        let names = ways.map(|(_, n)| n);
+                        if fields::dropdown(ui, "Faces", &mut chosen, &names, f32::INFINITY) {
+                            clip.set_ways(ways[chosen].0);
+                        }
+                    });
+                });
+                fields::card(ui, "Frame events", |ui| {
+                    let mut remove = None;
+                    for (n, event) in clip.events.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            widgets::label(
+                                ui,
+                                &format!("Frame {}", event.frame),
+                                text::row(),
+                                colour::TEXT_LABEL,
+                            );
+                            widgets::label(ui, &event.name, text::row(), colour::TEXT_PRIMARY);
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if fields::icon_button(ui, Icon::Close, "Remove the event")
+                                        .clicked()
+                                    {
+                                        remove = Some(n);
+                                    }
+                                },
+                            );
+                        });
+                    }
+                    if let Some(n) = remove {
+                        clip.events.remove(n);
+                    }
+                    if clip.events.is_empty() {
+                        widgets::sentence(ui, "Nothing happens on its frames yet.");
+                    }
+                    ui.horizontal(|ui| {
+                        let most = clip
+                            .directions
+                            .iter()
+                            .map(|d| d.frames.len())
+                            .max()
+                            .unwrap_or(1)
+                            .max(1);
+                        page.event_frame = page.event_frame.clamp(1, most as u32);
+                        fields::number_box(
+                            ui,
+                            "Event frame",
+                            &mut page.event_frame,
+                            &Number::whole(1.0, most as f64),
+                            56.0,
+                        );
+                        fields::text_box(ui, "Event name", &mut page.event_name, "step", 110.0);
+                        let name = page.event_name.trim().to_string();
+                        let can = !name.is_empty() && clip.events.len() < clips::MOST_EVENTS;
+                        if ui
+                            .add_enabled_ui(can, |ui| widgets::plain(ui, "Add"))
+                            .inner
+                            .clicked()
+                        {
+                            clip.events.push(Event {
+                                frame: page.event_frame,
+                                name,
+                            });
+                            clip.events.sort_by_key(|e| e.frame);
+                            page.event_name.clear();
+                        }
+                    });
+                });
+            }
+            fields::card(ui, "Looks", |ui| {
+                widgets::sentence(
+                    ui,
+                    "Other pictures cut the same way, any of which these clips can be shown in.",
+                );
+                let mut remove = None;
+                let names: Vec<&str> = pictures.iter().map(|(_, n)| n.as_str()).collect();
+                for (n, look) in page.clips.looks.iter_mut().enumerate() {
+                    fields::row(ui, &look.name.clone(), |ui| {
+                        let mut chosen = pictures
+                            .iter()
+                            .position(|(k, _)| *k == look.picture)
+                            .unwrap_or(0);
+                        if fields::dropdown(
+                            ui,
+                            &format!("Look {}", n + 1),
+                            &mut chosen,
+                            &names,
+                            ui.available_width() - size::ICON_BUTTON - size::GAP,
+                        ) && let Some((key, _)) = pictures.get(chosen)
+                        {
+                            look.picture.clone_from(key);
+                        }
+                        if fields::icon_button(ui, Icon::Close, "Remove the look").clicked() {
+                            remove = Some(n);
+                        }
+                    });
+                }
+                if let Some(n) = remove {
+                    page.clips.looks.remove(n);
+                }
+                if page.clips.looks.len() < clips::MOST_LOOKS
+                    && widgets::plain(ui, "Add a look").clicked()
+                {
+                    let name = (1..)
+                        .map(|n| format!("Look {n}"))
+                        .find(|n| !page.clips.looks.iter().any(|l| l.name == *n))
+                        .unwrap_or_default();
+                    page.clips.looks.push(ClipLook {
+                        name,
+                        picture: page.clips.picture.clone(),
+                    });
+                }
+            });
+        });
+}
+
+/// Paints `part` of a picture (`size` pixels, as `texture`) inside `room`,
+/// as large as fits: in whole steps when `whole_steps` and it fits at all.
+fn paint_piece(
+    ui: &egui::Ui,
+    room: Rect,
+    texture: egui::TextureId,
+    size: [u32; 2],
+    part: [u32; 4],
+    whole_steps: bool,
+) {
+    let [x, y, w, h] = render::shown_part(Some(part), size);
+    let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+    let fit = (room.width() / w).min(room.height() / h);
+    let fit = if whole_steps && fit >= 1.0 {
+        fit.floor()
+    } else {
+        fit
+    };
+    let shown = Rect::from_center_size(room.center(), vec2(w, h) * fit);
+    let (across, down) = (size[0].max(1) as f32, size[1].max(1) as f32);
+    let uv = Rect::from_min_max(
+        pos2(x as f32 / across, y as f32 / down),
+        pos2((x as f32 + w) / across, (y as f32 + h) / down),
+    );
+    egui::Image::new((texture, shown.size()))
+        .uv(uv)
+        .paint_at(ui, shown);
+}
+
+#[cfg(test)]
+#[path = "clips_page_tests.rs"]
+mod tests;

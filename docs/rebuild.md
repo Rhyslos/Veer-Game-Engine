@@ -33,8 +33,8 @@ Built properly from the start: everything stands on them.
 15. ✅ Properties: an entity's components and their settings.
 16. ✅ The Library: the project's files, with stable IDs, seeing changes made outside the editor.
 17. ✅ Cutting pictures from a sheet.
-18. 🔨 Clips and frames: animations, with directions, looks and frame events.
-19. ⬜ Painting tile maps.
+18. ✅ Clips and frames: animations, with directions, looks and frame events.
+19. 🔨 Painting tile maps.
 20. ⬜ Problems: mistakes in the project, each pointing at its cause.
 21. ⬜ Play and stop in the editor.
 22. ⬜ Projects: making a new one and opening one.

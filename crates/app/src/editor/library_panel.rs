@@ -65,6 +65,7 @@ impl Editor {
         }
         self.library_panel.looked = Some(Instant::now());
         let changes = library.rescan();
+        let touched = !changes.is_empty();
         for id in &changes.changed {
             self.pictures.remove(id.as_str());
             self.library_panel.thumbnails.remove(id);
@@ -80,6 +81,9 @@ impl Editor {
         {
             self.library_panel.folder.clear();
         }
+        if touched {
+            self.follow_clips_file();
+        }
     }
 
     /// Shows the folder at `root` in the Library, if it isn't already.
@@ -91,6 +95,8 @@ impl Editor {
         self.library_panel = LibraryPanel::default();
         self.library_panel.looked = Some(Instant::now());
         self.pictures.clear();
+        self.clips_page = None;
+        self.front_clips = false;
     }
 
     /// Draws the Library over `area`, under the bottom panel's bar.
@@ -191,6 +197,7 @@ impl Editor {
             ui.new_child(egui::UiBuilder::new().max_rect(grid.shrink2(vec2(size::ROW_PAD, 0.0))));
         right.set_clip_rect(grid);
         let mut opened: Option<Entry> = None;
+        let mut make_clips: Option<String> = None;
         let mut renamed: Option<(String, String)> = None;
         egui::ScrollArea::vertical()
             .id_salt("library tiles")
@@ -206,6 +213,7 @@ impl Editor {
                         let outcome = self.tile(ui, entry);
                         match outcome {
                             TileOutcome::Open => opened = Some(entry.clone()),
+                            TileOutcome::MakeClips => make_clips = Some(entry.path.clone()),
                             TileOutcome::Renamed(name) => {
                                 renamed = Some((entry.path.clone(), name))
                             }
@@ -216,6 +224,9 @@ impl Editor {
             });
         if let Some(path) = open_folder {
             self.library_panel.folder = path;
+        }
+        if let Some(path) = make_clips {
+            self.make_clips(&path);
         }
         if let Some((path, name)) = renamed
             && let Some(library) = &mut self.library
@@ -240,6 +251,7 @@ impl Editor {
                     }
                 }
                 Kind::Picture => self.start_cutting(ui.ctx(), &entry),
+                Kind::Clips => self.open_clips(&entry.path),
                 Kind::Other => {}
             }
         }
@@ -288,6 +300,7 @@ impl Editor {
                 let icon = match entry.kind {
                     Kind::Folder => Icon::Library,
                     Kind::Level => Icon::LevelFile,
+                    Kind::Clips => Icon::Clips,
                     Kind::Picture | Kind::Other => Icon::TextFile,
                 };
                 let spot = Rect::from_center_size(
@@ -384,12 +397,17 @@ impl Editor {
                 Kind::Folder => Some("Open the folder"),
                 Kind::Level => Some("Open the level"),
                 Kind::Picture => Some("Cut into pieces…"),
+                Kind::Clips => Some("Open the clips"),
                 Kind::Other => None,
             };
             if let Some(open) = open
                 && widgets::menu_row(ui, open, "").clicked()
             {
                 outcome = TileOutcome::Open;
+                ui.close();
+            }
+            if entry.kind == Kind::Picture && widgets::menu_row(ui, "Make clips", "").clicked() {
+                outcome = TileOutcome::MakeClips;
                 ui.close();
             }
             if widgets::menu_row(ui, "Rename", "").clicked() {
@@ -466,6 +484,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Folder => colour::KIND_FOLDER,
         Kind::Picture => colour::KIND_PICTURE,
         Kind::Level => colour::KIND_LEVEL,
+        Kind::Clips => colour::KIND_CLIPS,
         Kind::Other => colour::TEXT_META,
     }
 }
@@ -474,6 +493,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
 enum TileOutcome {
     Nothing,
     Open,
+    MakeClips,
     Renamed(String),
 }
 

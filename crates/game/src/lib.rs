@@ -1,8 +1,10 @@
 //! The running game: the clock that drives it, its input as named
-//! actions, its entities, levels saved as text, and undo and redo.
+//! actions, its entities, levels saved as text, undo and redo, and
+//! sprites' clips.
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
 
+pub mod clips;
 mod clock;
 pub mod history;
 pub mod input;

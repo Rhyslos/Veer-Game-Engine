@@ -1,0 +1,140 @@
+use super::*;
+use proptest::prelude::*;
+
+fn frames(stem: &str, n: usize) -> Vec<String> {
+    (1..=n).map(|i| format!("{stem} {i}")).collect()
+}
+
+fn sample() -> Clips {
+    let mut walk = Clip::new("Walk", frames("knight", 4));
+    walk.set_ways(Ways::Four);
+    walk.directions[2].frames = frames("knight left", 4);
+    walk.events.push(Event {
+        frame: 2,
+        name: "step".to_string(),
+    });
+    let mut attack = Clip::new("Attack", frames("knight", 3));
+    attack.looping = false;
+    attack.fps = 12.0;
+    Clips {
+        looks: vec![ClipLook {
+            name: "Red".to_string(),
+            picture: "0123456789abcdef".to_string(),
+        }],
+        clips: vec![walk, attack],
+        ..Clips::new("fedcba9876543210")
+    }
+}
+
+#[test]
+fn a_clips_file_is_written_and_read_back_whole() {
+    let clips = sample();
+    let text = write(&clips);
+    assert!(
+        text.contains("[[clip]]") && text.contains("loop = false"),
+        "{text}"
+    );
+    assert_eq!(read(&text).unwrap(), clips);
+}
+
+#[test]
+fn a_frame_goes_round_while_looping_and_holds_once_done() {
+    let clips = sample();
+    let walk = clips.clip("Walk").unwrap();
+    assert_eq!(walk.frame_at(0.0, 4), 0);
+    assert_eq!(walk.frame_at(0.13, 4), 1, "8 frames a second");
+    assert_eq!(walk.frame_at(0.5, 4), 0, "round again");
+    let attack = clips.clip("Attack").unwrap();
+    assert_eq!(attack.frame_at(10.0, 3), 2, "held on the last");
+    assert_eq!(attack.frame_at(f64::NAN, 3), 0);
+    assert_eq!(attack.frame_at(-5.0, 3), 0);
+    assert_eq!(attack.frame_at(1e300, 3), 2);
+    assert_eq!(walk.frame_at(1.0, 0), 0, "no frames");
+}
+
+#[test]
+fn a_facing_shows_its_own_frames_or_the_nearest_direction_s() {
+    let clips = sample();
+    let walk = clips.clip("Walk").unwrap();
+    assert_eq!(walk.frames(Facing::Left)[0], "knight left 1");
+    assert_eq!(walk.frames(Facing::Right)[0], "knight 1");
+    // Four ways: down-left is as near left as down; either is fine, but
+    // it's one of the two.
+    let near = &walk.frames(Facing::UpLeft)[0];
+    assert!(near == "knight left 1" || near == "knight 1");
+    let attack = clips.clip("Attack").unwrap();
+    assert_eq!(
+        attack.frames(Facing::Up)[0],
+        "knight 1",
+        "one way: the same frames every way"
+    );
+}
+
+#[test]
+fn changing_ways_keeps_the_frames_of_directions_it_had() {
+    let mut clip = Clip::new("Walk", frames("k", 2));
+    clip.set_ways(Ways::Eight);
+    assert_eq!(clip.directions.len(), 8);
+    assert!(clip.directions.iter().all(|d| d.frames == frames("k", 2)));
+    clip.directions[4].frames = frames("left", 2);
+    clip.set_ways(Ways::Four);
+    assert_eq!(clip.directions.len(), 4);
+    assert_eq!(clip.frames(Facing::Left), frames("left", 2).as_slice());
+    clip.set_ways(Ways::One);
+    assert_eq!(clip.directions.len(), 1);
+    assert_eq!(clip.directions[0].facing, Facing::Right);
+}
+
+#[test]
+fn free_names_count_up() {
+    let clips = sample();
+    assert_eq!(clips.free_name("Jump"), "Jump");
+    assert_eq!(clips.free_name("Walk"), "Walk 2");
+}
+
+#[test]
+fn damaged_and_doubtful_files_are_refused_saying_why() {
+    let cases = [
+        ("format = 99", "newer"),
+        ("this isn't = [toml", "damaged"),
+        (
+            "format = 1\n[[clip]]\nname = \"A\"\n[[clip]]\nname = \"A\"",
+            "two clips",
+        ),
+        ("format = 1\n[[clip]]\nname = \"\"", "name"),
+        ("format = 1\n[[clip]]\nname = \"A\"\nfps = 0.0", "speed"),
+        ("format = 1\n[[clip]]\nname = \"A\"\nfps = nan", "speed"),
+        (
+            "format = 1\n[[clip]]\nname = \"A\"\n[[clip.event]]\nframe = 1\nname = \" \"",
+            "name",
+        ),
+        ("format = 1\nsurprise = 1", "damaged"),
+    ];
+    for (text, why) in cases {
+        let refused = read(text).unwrap_err();
+        assert!(refused.0.contains(why), "{text:?}: {refused}");
+    }
+    assert!(read(&"#".repeat(MAX_BYTES + 1)).is_err());
+    assert_eq!(read("").unwrap(), Clips::new(""));
+}
+
+proptest! {
+    #[test]
+    fn any_text_reads_as_clips_or_says_why(text in ".{0,400}") {
+        let _ = read(&text);
+    }
+
+    #[test]
+    fn a_damaged_real_file_never_crashes(cut in 0usize..2000, junk in ".{0,12}") {
+        let text = write(&sample());
+        let cut = cut.min(text.len());
+        let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
+        let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
+    }
+
+    #[test]
+    fn any_clip_s_frame_is_one_of_its_frames(seconds in -10.0f64..1e6, count in 1usize..50, fps in 0.1f32..120.0, looping: bool) {
+        let clip = Clip { fps, looping, ..Clip::new("A", Vec::new()) };
+        prop_assert!(clip.frame_at(seconds, count) < count);
+    }
+}

@@ -7,6 +7,7 @@
 //! the status bar along the foot. The level starts as the test scene, and
 //! every change can be undone and redone.
 
+mod clips_page;
 mod cut_picture;
 mod level_panel;
 mod library_panel;
@@ -105,6 +106,10 @@ pub(crate) struct Editor {
     library_panel: library_panel::LibraryPanel,
     /// A picture being cut into pieces, while its pop-up is open.
     cutting: Option<cut_picture::Cutting>,
+    /// A clips file open on its page, and whether its tab is in front of
+    /// the level's.
+    clips_page: Option<clips_page::OpenClips>,
+    front_clips: bool,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
@@ -170,6 +175,8 @@ impl Editor {
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
             cutting: None,
+            clips_page: None,
+            front_clips: false,
             pictures: HashMap::new(),
         };
         editor.show_level(scene::test_level());
@@ -203,6 +210,22 @@ impl Editor {
     /// Undoes or redoes the last step, saying which; the player then
     /// stands where the level now puts it.
     fn step(&mut self, back: bool) {
+        if self.front_clips
+            && let Some(page) = &mut self.clips_page
+        {
+            let done = page.step(back);
+            let name = page.name().to_string();
+            self.message = Some(match (done, back) {
+                (true, true) => format!("Undid a change to {name}"),
+                (true, false) => format!("Redid a change to {name}"),
+                (false, true) => "Nothing to undo".to_string(),
+                (false, false) => "Nothing to redo".to_string(),
+            });
+            if done {
+                self.save_clips_now();
+            }
+            return;
+        }
         let done = if back {
             self.history.undo(&mut self.world)
         } else {
@@ -363,7 +386,7 @@ impl Editor {
         logo: Option<egui::TextureId>,
     ) -> Asked {
         let mut asked = Asked::Nothing;
-        let typing = ui.ctx().text_edit_focused();
+        let typing = ui.ctx().text_edit_focused() || self.front_clips;
         let mut command = ui.input_mut(|input| keys(input, typing));
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
@@ -376,7 +399,12 @@ impl Editor {
         let view = self.document_strip(ui, places.centre);
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
         inside.set_clip_rect(view);
-        self.viewport(&mut inside, gpu);
+        if self.front_clips && self.clips_page.is_some() {
+            self.clips_page(&mut inside, view);
+        } else {
+            self.front_clips = false;
+            self.viewport(&mut inside, gpu);
+        }
         self.status_bar(ui, places.status);
         frame::lines(ui, &places);
         frame::drag_edges(ui, &places, &mut self.sizes);
@@ -527,7 +555,7 @@ impl Editor {
 
     /// The centre's strip of document tabs: the level open now. What's
     /// left under it, for the view.
-    fn document_strip(&self, ui: &mut egui::Ui, centre: Rect) -> Rect {
+    fn document_strip(&mut self, ui: &mut egui::Ui, centre: Rect) -> Rect {
         let strip = Rect::from_min_size(centre.min, vec2(centre.width(), size::DOC_TAB_H));
         ui.painter().rect_filled(strip, 0.0, colour::APP);
         let mut tabs = ui.new_child(
@@ -536,7 +564,27 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Min)),
         );
         tabs.set_clip_rect(strip);
-        frame::doc_tab(&mut tabs, Icon::LevelFile, &self.level_name(), true);
+        if frame::doc_tab(
+            &mut tabs,
+            Icon::LevelFile,
+            &self.level_name(),
+            !self.front_clips,
+        )
+        .clicked()
+        {
+            self.front_clips = false;
+        }
+        if let Some(page) = &self.clips_page {
+            let name = page.name().to_string();
+            let tab = frame::doc_tab(&mut tabs, Icon::Clips, &name, self.front_clips);
+            if tab.clicked() {
+                self.front_clips = true;
+            }
+            if crate::ui::fields::icon_button(&mut tabs, Icon::Close, "Close the clips").clicked() {
+                self.clips_page = None;
+                self.front_clips = false;
+            }
+        }
         Rect::from_min_max(pos2(centre.left(), strip.bottom()), centre.max)
     }
 

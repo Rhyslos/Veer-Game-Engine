@@ -73,3 +73,14 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 6. **Opened from the Library**: double-click a picture, or right-click › Cut into pieces…; a pop-up in the design's dialog card, as Solis's Cut picture….
 7. **The pop-up's picture is shown as large as fits, in whole steps when it can be**; it can't be zoomed or moved yet (Solis's picture board can).
 8. **The first grid is 16-pixel cells** when the picture is a whole number of them, otherwise the whole picture as one cell; once cut, the picture's own grid is offered again.
+
+## Step 18: clips and frames
+
+1. **Clips live in a clips file of their own** (`.clips`, TOML), beside its picture and with an ID in the Library, as Solis's clips files sit beside their pictures. **Make clips** on a cut picture's right-click menu makes one with a clip, Idle, of all its pieces, and opens it. *Alternatives:* clips in the picture's sidecar with its pieces. *Why:* a file of clips can name looks from other pictures, and it's the thing a sprite will point at.
+2. **A clip's frames are the picture's pieces, by name.** It faces one, four or eight ways, each with its own frames; a facing without frames of its own shows the nearest direction's. **The way shown is chosen from a dropdown** where Solis has its facing pad (the pad comes with the first game that needs eight ways).
+3. **Every frame shows for the same time**, the clip's speed in frames a second (0.1 to 120); frames can't have lengths of their own yet.
+4. **Frame events are a frame number and a name** ("step" on frame 2); the game will hear them when clips play (stage C).
+5. **Looks are other pictures picked from the Library**, named Look 1, Look 2…; any clip can be shown in any look.
+6. **The Clips page is a document tab beside the level's**, with a × to close it. While it's in front, `Ctrl + Z` and `Ctrl + Y` undo and redo its changes (200 kept while it's open), and the level's keys (`Delete`, `F`…) rest. Each change is saved at once, and a change made outside the editor is taken in.
+7. **Frames are added from a list of the pieces** (the + at the strip's end) **and taken out with a right-click.** They can't be reordered by dragging yet, nor several added at once.
+8. **Sprites in the level don't play clips yet**: that's step 25, in stage C.

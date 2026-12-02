@@ -153,4 +153,17 @@ icons! {
     /// A page of lines: a file of a kind Veer doesn't use.
     TextFile = "text-file", Line,
         lines: ["M3.5 2.5H9l3.5 3.5v7.5h-9z", "M9 2.5V6h3.5", "M5.5 8.5h5M5.5 11h3.5"];
+    /// A strip of film: clips.
+    Clips = "clips", Line,
+        lines: [
+            "M3 3.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z",
+            "M5 3.5v9M11 3.5v9",
+            "M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3",
+        ];
+    /// A cross: close, remove.
+    Close = "close", Mark,
+        lines: ["M4 4l8 8M12 4l-8 8"];
+    /// A plus: add.
+    Plus = "plus", Line,
+        lines: ["M8 3v10M3 8h10"];
 }
