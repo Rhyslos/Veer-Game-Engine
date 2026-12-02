@@ -384,10 +384,11 @@ impl Editor {
                 let pixel = 1.0 / self.pixels.per_unit.max(f32::EPSILON);
                 place = place.map(|v| (v / pixel).round() * pixel);
             }
-            if dragged.kind == crate::library::Kind::TileMap {
-                self.place_tile_map(&dragged, place);
-            } else {
-                self.place_picture(&dragged, place);
+            match dragged.kind {
+                crate::library::Kind::TileMap => self.place_tile_map(&dragged, place),
+                crate::library::Kind::Picture => self.place_picture(&dragged, place),
+                // Levels, clips and folders aren't placed in a level.
+                _ => {}
             }
         }
     }

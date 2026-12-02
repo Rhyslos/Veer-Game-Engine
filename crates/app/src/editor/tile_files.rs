@@ -257,7 +257,10 @@ impl Editor {
     /// Places the tile map file dragged from the Library at `place`, as a
     /// new entity showing it: as the level shows it, if it does already.
     pub(super) fn place_tile_map(&mut self, dragged: &Dragged, place: [f32; 2]) {
-        let file = dragged.id.as_str();
+        let Some(key) = &dragged.id else {
+            return;
+        };
+        let file = key.as_str();
         let shown = self
             .world
             .iter()
