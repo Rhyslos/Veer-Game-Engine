@@ -41,12 +41,14 @@ Built properly from the start: everything stands on them.
 21. ✅ Play and stop in the editor.
 22. ✅ Projects: making a new one and opening one.
 
+**Stage B's review** (pull requests 35 to 55): every finding fixed, small ones included. Files are read with a size limit, the Library reads the folder on its own thread, tile map undo keeps only the chunks it touched, and Problems checks every level. The project lead's tries added: Properties editing everything picked, numbers in their own box, a colour picker, the view drawn finer when zoomed out, a hover outline and framing with `F`, the transform tools (Select, Move, Turn, Size), window sizes remembered, cutting pictures by hand, rectangle and line tile brushes, tile map files followed when moved, the Library deleting, moving and making folders, and projects renamed or deleted from their cards. **Stage B's scale check** is done ([scale.md](scale.md)).
+
 ### Stage B½: Veer, plugged in early (2 features)
 
 So games are written in Veer from here on, and each feature after this gets its Veer calls as it's built, rather than all at once in stage D.
 
-23. ⬜ The bridge: game code runs each frame and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock).
-24. ⬜ The Veer language plugged in: `.vr` files compiled to the same calls, with the lime slime's walk and jump moved from the engine into a Veer script.
+23. ⬜ **Next.** The bridge: Luau, which Veer is turned into, is added to the engine. Game code runs each tick and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock), with random numbers from the engine, seeded, and no reading the wall clock. Until step 24, it runs a hand-written Luau script: the lime slime's walk and jump, moved out of the engine's Rust. Play feels exactly as before. The script is never offered to game makers.
+24. ⬜ The Veer language plugged in: `.vr` files compiled to Luau using the same calls. The lime slime's script is rewritten in Veer, and the hand-written Luau one is deleted.
 
 ### Stage C: what games are made of (about 13 features)
 
