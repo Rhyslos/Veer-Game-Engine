@@ -1,8 +1,8 @@
 //! Play and stop in the editor. Play keeps a copy of the level, starts
 //! the game's clock from nothing and reads the game code; the game then
 //! runs in the view, game code changing the level through the bridge each
-//! tick (in the test scene, the slimes hop and the player walks and
-//! jumps). A mistake in game code holds the game and says where it is. Pause holds it, Step runs one
+//! tick (in the test scene, the player walks and jumps). A mistake in game
+//! code holds the game and says where it is. Pause holds it, Step runs one
 //! tick while it's held, and Stop puts the copy back, so nothing the game
 //! did is kept, and the clock goes back to nothing. The level can be
 //! changed while the game runs: each change is kept in the review list
