@@ -535,6 +535,16 @@ impl Editor {
         }
     }
 
+    /// The frame's slot sizes, as dragged.
+    pub(crate) fn sizes(&self) -> Sizes {
+        self.sizes
+    }
+
+    /// Sets the frame's slot sizes, as remembered from an earlier run.
+    pub(crate) fn set_sizes(&mut self, sizes: Sizes) {
+        self.sizes = sizes.sane();
+    }
+
     /// The level's name: its file's, or the test scene's.
     fn level_name(&self) -> String {
         self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(
