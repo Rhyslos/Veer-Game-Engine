@@ -86,6 +86,10 @@ pub(crate) mod colour {
     /// (green).
     pub(crate) const AXIS_X_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);
     pub(crate) const AXIS_Y_TEXT: Color32 = Color32::from_rgb(0x8f, 0xd4, 0x7a);
+    /// The kinds of file, as dots and icons in the Library.
+    pub(crate) const KIND_FOLDER: Color32 = Color32::from_rgb(0xc9, 0xa3, 0x5a);
+    pub(crate) const KIND_PICTURE: Color32 = Color32::from_rgb(0xe5, 0x7f, 0x6a);
+    pub(crate) const KIND_LEVEL: Color32 = Color32::from_rgb(0x6c, 0xc2, 0x8a);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
     /// A picked row of a list: the accent mixed into the column.
@@ -181,6 +185,15 @@ pub(crate) mod size {
     pub(crate) const TREE_FOLD_W: f32 = 14.0;
     pub(crate) const FOLD_ICON: f32 = 9.0;
     pub(crate) const ROW_ICON: f32 = 12.0;
+    /// The Library: its folder column's width, its header's height, a
+    /// tile's side, the room under it for its name and kind, the gap
+    /// between tiles, and a kind's icon on a tile.
+    pub(crate) const LIBRARY_FOLDERS_W: f32 = 180.0;
+    pub(crate) const LIBRARY_HEAD_H: f32 = 28.0;
+    pub(crate) const LIBRARY_TILE: f32 = 62.0;
+    pub(crate) const LIBRARY_TILE_WORDS: f32 = 34.0;
+    pub(crate) const LIBRARY_TILE_GAP: f32 = 10.0;
+    pub(crate) const LIBRARY_ICON: f32 = 24.0;
     /// How far either side of an edge the pointer can grab it.
     pub(crate) const EDGE_REACH: f32 = 3.0;
     /// The File menu's width.
@@ -322,6 +335,11 @@ pub(crate) mod text {
     /// A card's title in Properties: 12, semibold.
     pub(crate) fn card_title() -> FontId {
         named(UI_SIZE, SEMIBOLD)
+    }
+
+    /// A tile's name and kind: 10.5, regular.
+    pub(crate) fn tile_name() -> FontId {
+        regular(10.5)
     }
 
     /// A segmented switch's words: 11, medium.

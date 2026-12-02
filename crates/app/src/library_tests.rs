@@ -1,0 +1,223 @@
+use super::*;
+use proptest::prelude::*;
+
+/// A folder of its own for one test, removed afterwards.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("veer-library-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn write(&self, path: &str, bytes: &[u8]) {
+        let full = self.0.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, bytes).unwrap();
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn id_at(library: &Library, path: &str) -> AssetId {
+    library.at(path).and_then(|e| e.id.clone()).unwrap()
+}
+
+#[test]
+fn files_are_listed_folders_first_with_ids_for_pictures_and_levels() {
+    let folder = Folder::new("list");
+    folder.write("b.png", b"picture b");
+    folder.write("a.vge", b"format = 1");
+    folder.write("notes.txt", b"words");
+    folder.write("art/slime.png", b"slime");
+    folder.write(".hidden/x.png", b"x");
+    let library = Library::open(&folder.0);
+    let paths: Vec<&str> = library.entries().iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec!["art", "a.vge", "b.png", "notes.txt", "art/slime.png"]
+    );
+    assert!(library.at("b.png").unwrap().id.is_some());
+    assert!(library.at("a.vge").unwrap().id.is_some());
+    assert!(library.at("notes.txt").unwrap().id.is_none());
+    assert!(folder.0.join("b.png.meta").exists(), "a sidecar is made");
+    assert!(!folder.0.join("notes.txt.meta").exists());
+    assert_eq!(library.inside("art").count(), 1);
+    assert_eq!(library.pictures().count(), 2);
+    assert_eq!(library.at("art/slime.png").unwrap().stem(), "slime");
+}
+
+#[test]
+fn an_id_stays_the_same_from_one_look_to_the_next_and_across_opening() {
+    let folder = Folder::new("stays");
+    folder.write("hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "hero.png");
+    assert!(library.rescan().is_empty());
+    assert_eq!(id_at(&library, "hero.png"), id);
+    let again = Library::open(&folder.0);
+    assert_eq!(id_at(&again, "hero.png"), id);
+    assert_eq!(again.get(&id).unwrap().path, "hero.png");
+}
+
+#[test]
+fn a_file_renamed_outside_keeps_its_id_and_its_sidecar_follows() {
+    let folder = Folder::new("outside");
+    folder.write("hero.png", b"hero picture");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "hero.png");
+    std::fs::create_dir_all(folder.0.join("art")).unwrap();
+    std::fs::rename(folder.0.join("hero.png"), folder.0.join("art/knight.png")).unwrap();
+    let changes = library.rescan();
+    assert_eq!(id_at(&library, "art/knight.png"), id);
+    assert_eq!(
+        changes.moved,
+        vec![("hero.png".to_string(), "art/knight.png".to_string())]
+    );
+    assert!(changes.removed.iter().all(|p| p != "hero.png"));
+    assert!(folder.0.join("art/knight.png.meta").exists());
+    assert!(!folder.0.join("hero.png.meta").exists());
+}
+
+#[test]
+fn a_renamed_and_then_changed_file_is_found_by_its_new_content_next_time() {
+    let folder = Folder::new("changed");
+    folder.write("hero.png", b"first");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "hero.png");
+    // Its content changes; the next look writes the new hash down.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    folder.write("hero.png", b"second, longer");
+    let changes = library.rescan();
+    assert_eq!(changes.changed, vec![id.clone()]);
+    std::fs::rename(folder.0.join("hero.png"), folder.0.join("hero2.png")).unwrap();
+    library.rescan();
+    assert_eq!(id_at(&library, "hero2.png"), id);
+}
+
+#[test]
+fn a_copy_with_its_sidecar_gets_a_new_id_and_the_original_keeps_its_own() {
+    let folder = Folder::new("copy");
+    folder.write("hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "hero.png");
+    std::fs::copy(folder.0.join("hero.png"), folder.0.join("a copy.png")).unwrap();
+    std::fs::copy(
+        folder.0.join("hero.png.meta"),
+        folder.0.join("a copy.png.meta"),
+    )
+    .unwrap();
+    let changes = library.rescan();
+    assert_eq!(id_at(&library, "hero.png"), id);
+    let copy = id_at(&library, "a copy.png");
+    assert_ne!(copy, id);
+    assert_eq!(changes.added, vec!["a copy.png".to_string()]);
+    // And it lasts: the copy's sidecar was written with its own ID.
+    let again = Library::open(&folder.0);
+    assert_eq!(id_at(&again, "a copy.png"), copy);
+}
+
+#[test]
+fn new_and_removed_files_are_noticed() {
+    let folder = Folder::new("noticed");
+    let mut library = Library::open(&folder.0);
+    let revision = library.revision();
+    folder.write("new.png", b"new");
+    let changes = library.rescan();
+    assert_eq!(changes.added, vec!["new.png".to_string()]);
+    assert!(library.revision() > revision);
+    std::fs::remove_file(folder.0.join("new.png")).unwrap();
+    let changes = library.rescan();
+    assert_eq!(changes.removed, vec!["new.png".to_string()]);
+    assert!(
+        folder.0.join("new.png.meta").exists(),
+        "sidecars are never deleted"
+    );
+}
+
+#[test]
+fn renaming_in_the_library_takes_the_sidecar_and_keeps_the_id() {
+    let folder = Folder::new("rename");
+    folder.write("art/hero.png", b"hero");
+    let mut library = Library::open(&folder.0);
+    let id = id_at(&library, "art/hero.png");
+    assert_eq!(
+        library.rename("art/hero.png", "knight.png"),
+        Ok("art/knight.png".to_string())
+    );
+    assert_eq!(id_at(&library, "art/knight.png"), id);
+    assert!(folder.0.join("art/knight.png.meta").exists());
+    folder.write("art/taken.png", b"taken");
+    library.rescan();
+    assert!(library.rename("art/knight.png", "taken.png").is_err());
+    assert!(library.rename("art/knight.png", "../out.png").is_err());
+    assert!(library.rename("art/knight.png", "  ").is_err());
+    assert!(library.rename("gone.png", "x.png").is_err());
+}
+
+#[test]
+fn a_damaged_sidecar_is_replaced_with_a_new_id() {
+    let folder = Folder::new("damaged");
+    folder.write("hero.png", b"hero");
+    folder.write("hero.png.meta", b"this isn't = [ a sidecar");
+    let library = Library::open(&folder.0);
+    let id = id_at(&library, "hero.png");
+    let again = Library::open(&folder.0);
+    assert_eq!(id_at(&again, "hero.png"), id);
+}
+
+#[test]
+fn names_that_won_t_work_everywhere_are_refused() {
+    for good in ["hero.png", "Level 2.vge", "a b c"] {
+        assert!(valid_name(good), "{good}");
+    }
+    for bad in [
+        "", ".", "..", ".hidden", "a/b", "a\\b", "what?", "con.png", "nul", "x.meta", "ends.",
+        "space ",
+    ] {
+        assert!(!valid_name(bad), "{bad}");
+    }
+}
+
+#[test]
+fn ids_are_sixteen_small_hexadecimal_digits() {
+    assert!(AssetId::parse("0123456789abcdef").is_some());
+    assert!(AssetId::parse("0123456789ABCDEF").is_none());
+    assert!(AssetId::parse("0123").is_none());
+    assert!(AssetId::parse("0123456789abcdeg").is_none());
+}
+
+#[test]
+fn a_missing_folder_is_empty() {
+    let mut library = Library::open(Path::new("/this/folder/is/not/there"));
+    assert!(library.entries().is_empty());
+    assert!(library.rescan().is_empty());
+}
+
+proptest! {
+    #[test]
+    fn any_sidecar_text_reads_as_one_or_nothing(text in ".{0,300}") {
+        if let Some(sidecar) = read_sidecar_text(&text) {
+            prop_assert!(AssetId::parse(&sidecar.id).is_some());
+        }
+    }
+
+    #[test]
+    fn a_damaged_real_sidecar_never_crashes(cut in 0usize..60, junk in ".{0,8}") {
+        let real = "id = \"0123456789abcdef\"\nhash = \"00ff\"\n";
+        let cut = cut.min(real.len());
+        let text = format!("{}{junk}", &real[..cut]);
+        let _ = read_sidecar_text(&text);
+    }
+
+    #[test]
+    fn any_name_is_judged_without_crashing(name in ".{0,40}") {
+        let _ = valid_name(&name);
+    }
+}

@@ -67,12 +67,20 @@ impl Editor {
             camera: self.seen_through(),
             size: self.pixels.resolution,
         };
+        self.load_pictures(gpu);
         let slime = self.slime;
+        let pictures = &self.pictures;
         let shown = scene::sprites(
             &self.world,
             self.player.as_ref().map(|(id, player)| (*id, player)),
             self.clock.time(),
-            |name| (name == scene::SLIME).then_some(slime),
+            |name| {
+                if name == scene::SLIME {
+                    Some(slime)
+                } else {
+                    pictures.get(name).and_then(|(picture, _)| *picture)
+                }
+            },
         );
         let per_unit = self.pixels.per_unit;
         let shapes = selection::in_drawing_order(
@@ -284,6 +292,20 @@ impl Editor {
                 egui::Stroke::new(size::LINE, colour::ACCENT),
                 egui::StrokeKind::Inside,
             );
+        }
+        if response.hovered()
+            && ui.input(|i| i.pointer.any_released())
+            && let Some(dragged) =
+                egui::DragAndDrop::take_payload::<super::library_panel::Dragged>(ui.ctx())
+            && let Some(at) = pointer
+            && view.picture.contains(at)
+        {
+            let mut place = view.world_at(at);
+            if self.pixels.scaling == Scaling::PixelPerfect {
+                let pixel = 1.0 / self.pixels.per_unit.max(f32::EPSILON);
+                place = place.map(|v| (v / pixel).round() * pixel);
+            }
+            self.place_picture(&dragged, place);
         }
         let held = response.dragged_by(egui::PointerButton::Middle)
             || response.dragged_by(egui::PointerButton::Secondary);

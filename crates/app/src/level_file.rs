@@ -17,9 +17,11 @@ pub(crate) enum Purpose {
     Open,
     /// Saving the level under a name.
     Save,
+    /// Choosing a folder for the Library.
+    Folder,
 }
 
-/// The Open or Save window, while one is open.
+/// The Open, Save or folder window, while one is open.
 #[derive(Debug, Default)]
 pub(crate) struct FileWindow {
     open: Option<(Purpose, Receiver<Option<PathBuf>>)>,
@@ -43,6 +45,9 @@ impl FileWindow {
                     .set_title("Save level")
                     .set_file_name(name)
                     .save_file(),
+                Purpose::Folder => rfd::FileDialog::new()
+                    .set_title("Choose a folder for the Library")
+                    .pick_folder(),
             };
             let _ = sender.send(choice);
         });
@@ -63,7 +68,7 @@ impl FileWindow {
         self.open = None;
         let choice = choice.map(|path| match purpose {
             Purpose::Save => with_extension(&path),
-            Purpose::Open => path,
+            Purpose::Open | Purpose::Folder => path,
         });
         Some((purpose, choice))
     }
