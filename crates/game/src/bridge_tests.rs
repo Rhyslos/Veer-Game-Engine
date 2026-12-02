@@ -203,6 +203,7 @@ fn the_clock_follows_the_game_s_ticks_a_second() {
         "module C { update { print(delta); } }\nC c: new C;\nend\n",
         "test.vr",
         1,
+        &[],
     )
     .unwrap();
     bridge.set_ticks_per_second(20);
@@ -305,7 +306,7 @@ fn numbers_that_aren_t_real_are_refused_by_the_call_s_name() {
 
 /// Runs Veer `source` for `ticks` ticks, giving what it printed.
 fn run_veer(source: &str, seed: u64, ticks: u64) -> Result<Vec<String>, ScriptError> {
-    let mut bridge = Bridge::veer(source, "test.vr", seed)?;
+    let mut bridge = Bridge::veer(source, "test.vr", seed, &[])?;
     let mut world = World::default();
     for tick in 1..=ticks {
         bridge.tick(&mut world, &Frame::default(), tick)?;
@@ -368,7 +369,7 @@ end
 #[test]
 fn veer_mistakes_are_all_found_before_anything_runs() {
     let source = "print(\"never\");\nint x: \"words\";\nprint(y);\nend\n";
-    let error = Bridge::veer(source, "test.vr", 1).unwrap_err();
+    let error = Bridge::veer(source, "test.vr", 1, &[]).unwrap_err();
     assert!(error.0.contains("test.vr, line 2"), "{error}");
     assert!(error.0.contains("test.vr, line 3"), "{error}");
 }
@@ -381,4 +382,84 @@ fn veer_that_quits_or_never_ends_is_stopped() {
     let forever = "module Spin {\n    update {\n        loop {\n        }\n    }\n}\nend\n";
     let error = run_veer(forever, 1, 1).unwrap_err();
     assert!(error.0.contains("longer than a second"), "{error}");
+}
+
+/// The game's ready-made actions, by name.
+fn action_names() -> Vec<String> {
+    Actions::default().0.keys().cloned().collect()
+}
+
+#[test]
+fn veer_code_moves_the_entity_it_is_put_on_with_the_game_s_input() {
+    let source = r#"
+import Input, Action from "game";
+
+module Walker {
+    init {
+        print("on", entity, "at", entity.position);
+    }
+    update {
+        entity.position +: Input.axis(Action.Move) * 6 * delta;
+        is Input.isPressed(Action.Jump)? then {
+            entity.turn +: 90;
+            entity.size: 2;
+            entity.mirrored: true;
+        }
+    }
+}
+end
+"#;
+    let mut world = world_with(&["Hero", "Other"]);
+    let hero = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(source, "walker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(hero, "Walker");
+    let mut devices = Devices::default();
+    devices.set("D", true);
+    devices.set("Space", true);
+    let actions = Actions::default();
+    for tick in 1..=60 {
+        let frame = devices.sample(&actions);
+        let changed = bridge.tick(&mut world, &frame, tick).unwrap();
+        assert_eq!(changed, vec![hero], "only its own entity changes");
+    }
+    let local = world.get(hero).unwrap().local;
+    assert!((local.position[0] - 6.0).abs() < 1e-4, "{local:?}");
+    assert!((local.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+    assert_eq!(local.scale, 2.0);
+    assert!(local.flip_x);
+    assert_eq!(bridge.take_printed(), vec!["on Entity at [0.0, 0.0]"]);
+}
+
+#[test]
+fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
+    let text = library(&action_names());
+    assert!(
+        text.contains("export state Action = [Jump, Move];"),
+        "{text}"
+    );
+    assert!(!library(&["Not a name".to_string()]).contains("Action"));
+    let source = "import Input, Action from \"game\";\nbool b: Input.isHeld(Action.Jumpp);\nend\n";
+    let error = Bridge::veer(source, "test.vr", 1, &action_names()).unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("test.vr, line 2: `Action` has no option called `Jumpp`"),
+        "{error}"
+    );
+}
+
+#[test]
+fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
+    let mut world = world_with(&["Hero"]);
+    let hero = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(
+        "module Score { has { int n: 0; } }\nend\n",
+        "test.vr",
+        1,
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(hero, "Score");
+    let error = bridge.tick(&mut world, &Frame::default(), 1).unwrap_err();
+    assert!(error.0.contains("`Score` is one of a kind"), "{error}");
 }

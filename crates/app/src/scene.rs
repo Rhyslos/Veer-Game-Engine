@@ -1,9 +1,9 @@
 //! The test scene the editor opens on until projects exist: a crowd of
 //! slimes, and a lime one, the player, carrying a little one on its head.
 //! It's a level like any other: saved, opened and added to. Its game code
-//! (`scene.luau`, through the bridge) makes the player walk and jump with
-//! the game's Move and Jump actions; the crowd hops on the game's clock as
-//! it's drawn.
+//! (`scene.vr`, written in Veer, through the bridge) makes the player walk,
+//! lean and jump with the game's Move and Jump actions; the crowd hops on
+//! the game's clock as it's drawn.
 
 use game::world::{EntityId, Look, Transform, World};
 use render::{PictureId, Sprite};
@@ -72,9 +72,30 @@ pub(crate) fn slime_look(n: u32) -> Look {
     }
 }
 
-/// The test scene's game code (Luau, until the Veer language arrives):
-/// the player walks, leans and jumps. See `scene.luau`.
-pub(crate) const GAME_CODE: &str = include_str!("scene.luau");
+/// The test scene's game code, written in Veer: the player walks, leans
+/// and jumps. See `scene.vr`.
+pub(crate) const GAME_CODE: &str = include_str!("scene.vr");
+
+/// The module in [`GAME_CODE`] put on the player.
+pub(crate) const PLAYER_MODULE: &str = "Player";
+
+/// The game code read and ready to run on `world`, with the game's
+/// `actions` (by name): its `Player` module put on the top-level entity
+/// named Player, if there is one.
+pub(crate) fn game_code(
+    world: &World,
+    actions: &[String],
+) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
+    let mut bridge = game::bridge::Bridge::veer(GAME_CODE, "scene.vr", SEED, actions)?;
+    let player = world
+        .iter()
+        .find(|(_, e)| e.parent().is_none() && e.name == PLAYER)
+        .map(|(id, _)| id);
+    if let Some(player) = player {
+        bridge.put_on(player, PLAYER_MODULE);
+    }
+    Ok(bridge)
+}
 
 /// The seed the game's random numbers start from on every Play, so every
 /// Play runs the same.
