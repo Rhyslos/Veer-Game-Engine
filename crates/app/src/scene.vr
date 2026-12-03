@@ -7,12 +7,13 @@
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
 -- is taken off again the next tick before anything else.
-import Input, Action, Hit from "game";
+import Input, Action, Hit, Camera from "game";
 
 lock float WALK: 4;                       -- units a second
 lock float JUMP: 12;                      -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second
 lock float LEAN: 0.2 * 180 / Maths.pi;    -- degrees, into the walk
+lock float HARD_LANDING: 14;              -- units a second, falling: the camera shakes
 
 module Player {
     has {
@@ -38,6 +39,9 @@ module Player {
             }
         }
         entity.move([move.x * WALK, rising] * delta);
+        is entity.isOnGround() && rising < -HARD_LANDING? then {
+            Camera.shake(0.15, 0.3);      -- a hard landing
+        }
         is entity.isOnGround() || entity.hitCeiling()? then {
             rising: 0;                    -- landed, or bumped its head
         }

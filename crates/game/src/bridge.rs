@@ -72,6 +72,8 @@ pub const CALLS: &[&str] = &[
     "collider_at",
     "move_by",
     "drop_down",
+    // Cameras: shaking one.
+    "shake",
     // Rays: the first collider along a line.
     "ray",
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
@@ -369,6 +371,11 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20       Vector2 normal: [0, 0];\n\
          \x20       float distance: 0;\n\
          \x20   }}\n\
+         }}\n\
+         \n\
+         -- The game's camera: what it looks through.\n\
+         export module Camera {{\n\
+         \x20   method shake(float intensity, float seconds, Entity camera: nothing) {{ }}\n\
          }}\n\
          \n\
          export module Colliders {{\n\
@@ -1245,6 +1252,23 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
                 Some(d),
             ),
             None => (None, None, None, None, None, None),
+        })
+    });
+
+    // Shakes a camera (the active one, for nothing) by up to `intensity`
+    // units, dying away over `seconds`: whether there was one to shake.
+    call!("shake", |lua,
+                    (intensity, seconds, camera): (
+        f64,
+        f64,
+        Option<f64>
+    )| {
+        let [intensity, seconds] = real("shake", [intensity, seconds])?;
+        context(lua, |c| {
+            let camera = camera.and_then(|n| from_number(&c.world, n));
+            let ticks = (seconds.max(0.0) * f64::from(c.ticks_per_second)).round() as u64;
+            let tick = c.tick;
+            c.world.shake(camera, intensity as f32, ticks, tick)
         })
     });
 

@@ -33,7 +33,7 @@ fn cards(
     id: EntityId,
     choices: &Choices<'_>,
 ) -> Option<String> {
-    let step = entity_cards(ui, world, pending, &[id], choices, &mut false)?;
+    let step = entity_cards(ui, world, pending, &[id], choices, &mut Adding::default())?;
     history.commit(world, &step);
     Some(step)
 }
@@ -265,7 +265,14 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
             clips_files: &[],
             clips: None,
         };
-        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices, &mut false) {
+        if let Some(step) = entity_cards(
+            ui,
+            &mut world,
+            &mut pending,
+            &ids,
+            &choices,
+            &mut Adding::default(),
+        ) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -311,7 +318,14 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
             clips_files: &[],
             clips: None,
         };
-        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices, &mut false) {
+        if let Some(step) = entity_cards(
+            ui,
+            &mut world,
+            &mut pending,
+            &ids,
+            &choices,
+            &mut Adding::default(),
+        ) {
             history.commit(&world, &step);
         }
     };
@@ -399,7 +413,7 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
             &mut pending,
             &ids[..2],
             &choices,
-            &mut false,
+            &mut Adding::default(),
         ) {
             history.commit(&world, &step);
         }
@@ -511,4 +525,32 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
         world.get(id).unwrap().collider,
         Some(game::colliders::Collider::solid(game::colliders::NEW_BOX))
     );
+}
+
+#[test]
+fn ticking_a_camera_active_unticks_the_others_in_one_step() {
+    let (mut world, mut history, mut pending, id) = level();
+    let other = world.spawn("Other camera", game::world::Transform::default());
+    world.get_mut(other).unwrap().camera = Some(game::cameras::Camera::default());
+    world.get_mut(id).unwrap().camera = Some(game::cameras::Camera {
+        active: false,
+        ..game::cameras::Camera::default()
+    });
+    history.commit(&world, "Cameras");
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(step) = camera_card(ui, &mut world, &mut pending, id, false) {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let active = window.find("Active").center();
+    click(&mut window, active, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(kept, vec!["Make Slime the active camera".to_string()]);
+    assert!(world.get(id).unwrap().camera.unwrap().active);
+    assert!(!world.get(other).unwrap().camera.unwrap().active);
+    assert_eq!(world.active_camera(), Some(id));
 }

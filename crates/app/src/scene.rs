@@ -2,7 +2,8 @@
 //! slimes, ground with walls and a step, a hill and a steep slope drawn
 //! as lines, one-way platforms over it, a
 //! lift going back and forth over them, carrying what stands on it, and a
-//! lime slime, the player, carrying a little one on its head. It's a level
+//! lime slime, the player, carrying a little one on its head, followed by
+//! the game's camera, which shakes when it lands hard. It's a level
 //! like any other: saved, opened and added to. Its game code (`scene.vr`,
 //! written in Veer, through the bridge) makes the player walk, lean, jump
 //! and land on the ground and platforms with the game's Move and Jump
@@ -100,6 +101,16 @@ pub(crate) fn test_level() -> World {
     );
     if let Some(entity) = world.get_mut(player) {
         entity.collider = Some(Collider::solid(NEW_BOX));
+    }
+    // The game's camera, following the player with room to move.
+    let camera = world.spawn("Camera", Transform::default());
+    if let Some(entity) = world.get_mut(camera) {
+        entity.camera = Some(game::cameras::Camera {
+            follows: Some(player),
+            dead_zone: [3.0, 4.5],
+            smoothing: 0.3,
+            ..game::cameras::Camera::default()
+        });
     }
     for id in [player, rider] {
         if let Some(entity) = world.get_mut(id) {

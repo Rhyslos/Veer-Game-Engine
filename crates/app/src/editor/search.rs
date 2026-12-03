@@ -27,6 +27,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::SaveAs, "Save the level as…", "Ctrl + Shift + S"),
     (Command::Open, "Open a level…", "Ctrl + O"),
     (Command::AddEntity, "Add an empty entity", ""),
+    (Command::AddCamera, "Add a camera", ""),
     (Command::AddSprite, "Add a sprite", ""),
     (Command::AddTileMap, "Add a tile map", ""),
     (Command::Duplicate, "Duplicate what's picked", "Ctrl + D"),

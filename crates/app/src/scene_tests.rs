@@ -209,7 +209,7 @@ fn every_play_runs_the_same() {
 #[test]
 fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 8);
+    assert_eq!(world.len(), CROWD as usize + 9);
     for (name, one_way, carries) in [
         ("Ground", false, false),
         ("Platforms", true, false),
@@ -666,4 +666,27 @@ fn the_patroller_turns_at_the_platform_s_edges_found_by_tracing_lines() {
     // The platform runs from 1 to 5: it gets near each end, and no further.
     assert!(least < 1.8 && least > 1.3, "{least}");
     assert!(most > 4.2 && most < 4.7, "{most}");
+}
+
+#[test]
+fn the_camera_follows_the_player_once_it_leaves_the_dead_zone() {
+    let mut world = test_level();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut devices = Devices::default();
+    let camera = world
+        .iter()
+        .find(|(_, e)| e.camera.is_some())
+        .map(|(id, _)| id)
+        .unwrap();
+    assert_eq!(world.active_camera(), Some(camera));
+    for tick in 1..=200 {
+        devices.set("A", tick > 1);
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        world.follow_cameras(1.0 / 60.0, [20.0, 11.25], 16.0);
+    }
+    // The player stops against the left wall at -8.5: the camera settles
+    // three units (its dead zone) to its right.
+    let x = world.world_transform(camera).unwrap().position[0];
+    assert!((x + 5.5).abs() < 0.05, "{x}");
 }

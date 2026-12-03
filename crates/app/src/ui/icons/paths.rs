@@ -186,6 +186,12 @@ icons! {
     Empty = "empty", Line,
         lines: ["M8 9V2.5", "M8 9l-5.5 3.5", "M8 9l5.5 3.5"],
         fills: ["M6.7 9a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z"];
+    /// A film camera: an entity the game can look through.
+    Camera = "camera", Line,
+        lines: [
+            "M2.5 4.5h7a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z",
+            "M10.5 7l4-2v6l-4-2",
+        ];
     /// A page of lines: a file of a kind Veer doesn't use.
     TextFile = "text-file", Line,
         lines: ["M3.5 2.5H9l3.5 3.5v7.5h-9z", "M9 2.5V6h3.5", "M5.5 8.5h5M5.5 11h3.5"];

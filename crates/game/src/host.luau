@@ -301,6 +301,20 @@ V.hosted = {
 	},
 	-- `Colliders.at(point)`: what blocks at a point in the world: `Collider.Solid` if anything
 	-- solid is there, `Collider.OneWay` if only one-way colliders are, nothing if nothing is.
+	-- `Camera.shake(intensity, seconds, camera)`: shakes the active camera, or the one given, by up
+	-- to `intensity` units, dying away over `seconds`.
+	Camera = {
+		shake = function(_, intensity, seconds, camera)
+			if intensity == nil or seconds == nil then
+				V.stop("Camera.shake( … ) was given nothing: give it how strong and for how long, like `Camera.shake(0.3, 0.5)`.")
+			end
+			if not engine.shake(intensity, seconds, if camera == nil then nil else ids[camera]) then
+				V.stop(
+					"Camera.shake( … ) found no camera to shake: make one with Create › Camera and tick Active on its card, or give it a camera entity."
+				)
+			end
+		end,
+	},
 	Colliders = {
 		-- `Colliders.lineTrace(from, to, layers, oneWay, infinite)`: the first collider along the
 		-- line, on any layer unless given some, as a `Hit`; nothing if the way is clear.

@@ -54,6 +54,7 @@ impl Editor {
         }
         self.play.start(&self.world);
         self.review.start(&self.world);
+        self.looked_before_play = Some(self.camera.centre);
         self.dragging = None;
         self.painting.tool = None;
         self.clock = game::Clock::new(self.ticks_per_second);
@@ -96,6 +97,9 @@ impl Editor {
         };
         self.world = before;
         self.game = None;
+        if let Some(centre) = self.looked_before_play.take() {
+            self.camera.centre = centre;
+        }
         self.review.stop();
         self.clock = stopped_clock();
         self.devices.release_all();
@@ -115,7 +119,8 @@ impl Editor {
     }
 
     /// Runs `ticks` ticks of the game, the last of them the clock's
-    /// latest: game code runs once each, on that tick's input. What it
+    /// latest: game code runs once each, on that tick's input, then the
+    /// cameras follow what they follow. What it
     /// changes isn't an undo step, nor a change to review.
     pub(super) fn run_ticks(&mut self, ticks: u32) {
         let last = self.clock.ticks();
@@ -126,7 +131,13 @@ impl Editor {
             };
             let tick = last + 1 + n - u64::from(ticks);
             match bridge.tick(&mut self.world, &frame, tick) {
-                Ok(changed) => {
+                Ok(mut changed) => {
+                    // Cameras follow what they follow, after game code.
+                    let seconds = 1.0 / self.ticks_per_second.max(1) as f32;
+                    let per_unit = self.pixels.per_unit.max(1.0);
+                    let [w, h] = self.pixels.resolution;
+                    let view = [w as f32 / per_unit, h as f32 / per_unit];
+                    changed.extend(self.world.follow_cameras(seconds, view, per_unit));
                     for id in changed {
                         if let Some(entity) = self.world.get(id) {
                             self.review.game_changed(id, entity);
@@ -141,6 +152,18 @@ impl Editor {
             }
         }
         self.take_printed();
+        self.look_through_game_camera();
+    }
+
+    /// While playing, the view looks where the game does: through the
+    /// level's active camera, shakes and all; with none, it's left alone.
+    pub(super) fn look_through_game_camera(&mut self) {
+        if !self.running() {
+            return;
+        }
+        if let Some(at) = self.world.looking_at(self.clock.ticks()) {
+            self.camera.centre = at;
+        }
     }
 
     /// What game code printed, into the Console.

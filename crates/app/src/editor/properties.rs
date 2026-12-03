@@ -109,7 +109,7 @@ impl Editor {
                             .map(|c| c.file.clone())
                             .unwrap_or_default();
                         let clips = self.clips_of(&playing).cloned();
-                        let mut add_collider = false;
+                        let mut adding = Adding::default();
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
@@ -121,7 +121,7 @@ impl Editor {
                                 clips_files: &clips_files,
                                 clips: clips.as_ref(),
                             },
-                            &mut add_collider,
+                            &mut adding,
                         );
                         if let Some(step) = kept {
                             self.first_clips(&ids);
@@ -137,7 +137,18 @@ impl Editor {
                                 &mut self.world,
                                 &mut self.pending,
                                 id,
-                                add_collider,
+                                adding.collider,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
+                            let kept = camera_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.camera,
                             );
                             if let Some(step) = kept {
                                 self.commit(&step);
@@ -271,7 +282,7 @@ pub(super) fn entity_cards(
     pending: &mut Pending,
     ids: &[EntityId],
     choices: &Choices<'_>,
-    add_collider: &mut bool,
+    adding: &mut Adding,
 ) -> Option<String> {
     let ids: Vec<EntityId> = ids
         .iter()
@@ -335,6 +346,7 @@ pub(super) fn entity_cards(
     // + Component, a menu of what it can be given.
     let add_look = std::cell::Cell::new(false);
     let has_collider = first.collider.is_some();
+    let has_camera = first.camera.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
         let title = if many {
@@ -342,7 +354,9 @@ pub(super) fn entity_cards(
         } else {
             name.clone()
         };
-        let icon = if first.tiles.is_some() {
+        let icon = if has_camera {
+            Icon::Camera
+        } else if first.tiles.is_some() {
             Icon::TileMap
         } else if first.look.is_some() {
             Icon::Sprite
@@ -353,7 +367,9 @@ pub(super) fn entity_cards(
             ui.allocate_exact_size(vec2(size::ROW_ICON, size::ROW_ICON), egui::Sense::hover());
         crate::ui::icons::icon(ui.painter(), spot, icon, colour::ACCENT);
         widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS);
-        let kind = if first.tiles.is_some() {
+        let kind = if has_camera {
+            "Camera"
+        } else if first.tiles.is_some() {
             "Tile map"
         } else if first.look.is_some() {
             "Sprite"
@@ -366,7 +382,8 @@ pub(super) fn entity_cards(
         };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let can_collide = !many && !has_collider;
-            let component = ui.add_enabled_ui(lacks_look || can_collide, |ui| {
+            let can_film = !many && !has_camera;
+            let component = ui.add_enabled_ui(lacks_look || can_collide || can_film, |ui| {
                 widgets::plain(ui, "+ Component")
             });
             #[cfg(test)]
@@ -382,7 +399,11 @@ pub(super) fn entity_cards(
                     }
                 }
                 if can_collide && widgets::menu_row(ui, "Collider", "").clicked() {
-                    *add_collider = true;
+                    adding.collider = true;
+                    ui.close();
+                }
+                if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
+                    adding.camera = true;
                     ui.close();
                 }
             });
@@ -633,6 +654,186 @@ pub(super) fn entity_cards(
         return None;
     }
     pending.step.take()
+}
+
+/// What + Component asked to add to the entity picked alone, for its
+/// cards to make.
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct Adding {
+    pub(super) collider: bool,
+    pub(super) camera: bool,
+}
+
+/// The Camera card of the entity `id`, picked alone: Active (the camera
+/// the game looks through; ticking it unticks the others, so a level has
+/// one), what it Follows (none, or another entity), its Dead zone across
+/// and up, its Smoothing in seconds, and a tile map it Stays inside (none,
+/// or one of the level's); its ⋯ menu has Remove the camera. Added from
+/// the + Component menu, active if the level has no active camera. Once a
+/// field lets go, the name of the step its change makes, for the caller to
+/// keep.
+pub(super) fn camera_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    add: bool,
+) -> Option<String> {
+    use game::cameras::{Camera, MOST_DEAD_ZONE, MOST_SMOOTHING};
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.camera;
+    let mut camera = before;
+    // What it can follow (anything else) and stay inside (a tile map).
+    let others: Vec<(EntityId, String)> = world
+        .iter()
+        .filter(|(other, _)| *other != id)
+        .map(|(other, e)| (other, e.name.clone()))
+        .collect();
+    let maps: Vec<(EntityId, String)> = world
+        .iter()
+        .filter(|(_, e)| e.tiles.is_some())
+        .map(|(other, e)| (other, e.name.clone()))
+        .collect();
+    let mut holding = false;
+    let mut remove = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+    match &mut camera {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Camera",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the camera", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    let r = fields::checkbox_row(ui, "Active", &mut shown.active);
+                    pending.note(&r, || format!("Make {name} the active camera"));
+                    widgets::sentence(
+                        ui,
+                        if shown.active {
+                            "The game looks through this camera: while playing, so does the view."
+                        } else {
+                            "Not looked through: tick Active to make this the game's camera."
+                        },
+                    );
+                    if pick_entity(ui, "Follows", &mut shown.follows, &others) {
+                        pending.step = Some(whose("camera's target"));
+                    }
+                    fields::row(ui, "Dead zone", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in [
+                            (0, Axis::W, "Dead zone across"),
+                            (1, Axis::H, "Dead zone up"),
+                        ] {
+                            let number = Number {
+                                range: 0.0..=f64::from(MOST_DEAD_ZONE),
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            let r = fields::number_box(
+                                ui,
+                                field,
+                                &mut shown.dead_zone[n],
+                                &number,
+                                width,
+                            );
+                            holding |= pending.note(&r, || whose("camera's dead zone"));
+                        }
+                    });
+                    fields::row(ui, "Smoothing", |ui| {
+                        let number = Number {
+                            range: 0.0..=f64::from(MOST_SMOOTHING),
+                            ..Number::default()
+                        };
+                        let width = ui.available_width();
+                        let r = fields::number_box(
+                            ui,
+                            "Smoothing",
+                            &mut shown.smoothing,
+                            &number,
+                            width,
+                        );
+                        holding |= pending.note(&r, || whose("camera's smoothing"));
+                    });
+                    widgets::sentence(
+                        ui,
+                        "It moves once what it follows leaves the dead zone, catching up in about that many seconds (0 at once).",
+                    );
+                    if pick_entity(ui, "Stays inside", &mut shown.stay_inside, &maps) {
+                        pending.step = Some(whose("camera's edges"));
+                    }
+                    if shown.stay_inside.is_some() {
+                        widgets::sentence(ui, "It never shows past this tile map's edges.");
+                    }
+                },
+            );
+            if remove_asked.get() {
+                remove = true;
+                pending.step = Some(format!("Remove {name}'s camera"));
+            }
+        }
+        None => {
+            if add {
+                camera = Some(Camera {
+                    active: world.active_camera().is_none(),
+                    ..Camera::default()
+                });
+                pending.step = Some(format!("Give {name} a camera"));
+            }
+        }
+    }
+    if remove {
+        camera = None;
+    }
+    if camera != before {
+        // Made active, the others stop being.
+        if camera.is_some_and(|c| c.active) && !before.is_some_and(|c| c.active) {
+            let others: Vec<EntityId> = world
+                .iter()
+                .filter(|(other, e)| *other != id && e.camera.is_some_and(|c| c.active))
+                .map(|(other, _)| other)
+                .collect();
+            for other in others {
+                if let Some(c) = world.get_mut(other).and_then(|e| e.camera.as_mut()) {
+                    c.active = false;
+                }
+            }
+        }
+        world.get_mut(id)?.camera = camera;
+    }
+    if holding {
+        return None;
+    }
+    pending.step.take()
+}
+
+/// A row named `label` whose dropdown picks one of `list`'s entities (by
+/// name), or Nothing, into `chosen`: whether it changed.
+fn pick_entity(
+    ui: &mut egui::Ui,
+    label: &str,
+    chosen: &mut Option<EntityId>,
+    list: &[(EntityId, String)],
+) -> bool {
+    let mut changed = false;
+    fields::row(ui, label, |ui| {
+        let mut names: Vec<&str> = vec!["Nothing"];
+        names.extend(list.iter().map(|(_, n)| n.as_str()));
+        let at = chosen
+            .and_then(|c| list.iter().position(|(o, _)| *o == c))
+            .map_or(0, |n| n + 1);
+        let mut picked = at;
+        if fields::dropdown(ui, label, &mut picked, &names, f32::INFINITY) && picked != at {
+            *chosen = picked.checked_sub(1).map(|n| list[n].0);
+            changed = true;
+        }
+    });
+    changed
 }
 
 /// The collider's shapes, in the dropdown's order; its tiles only for an
@@ -1135,7 +1336,12 @@ mod tests;
 
 /// What's worth knowing about `entity`, for the Hints card.
 fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {
-    if entity.tiles.is_some() {
+    if entity.camera.is_some() {
+        &[
+            "The frame round it in the view is what the game shows: press Play to look through it.",
+            "Game code shakes it with Camera.shake(intensity, seconds).",
+        ]
+    } else if entity.tiles.is_some() {
         &["Paint with the Tile map card's tiles; right-click in the view to clear a cell."]
     } else if entity.look.is_some() {
         &[

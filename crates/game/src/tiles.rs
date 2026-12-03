@@ -44,6 +44,22 @@ fn chunk_of(at: (i32, i32)) -> (i32, i32) {
     (at.0.div_euclid(CHUNK), at.1.div_euclid(CHUNK))
 }
 
+/// The box round `map`'s painted cells in the world, for the map's entity
+/// standing at `placed`, its cells measured at `per_unit` pixels a unit;
+/// nothing for a map with none painted.
+pub fn painted_area(map: &TileMap, placed: &Transform, per_unit: f32) -> Option<crate::grid::Area> {
+    let (least, most) = map.bounds()?;
+    let per_unit = per_unit.max(f32::EPSILON);
+    let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
+    Some(crate::grid::around(
+        placed,
+        [
+            [least.0 as f32 * w, least.1 as f32 * h],
+            [(most.0 as f32 + 1.0) * w, (most.1 as f32 + 1.0) * h],
+        ],
+    ))
+}
+
 /// The cell of a map standing as `seen`, with cells `cell` units each,
 /// that the world point `world` is in.
 pub fn cell_at(seen: &Transform, cell: [f32; 2], world: [f32; 2]) -> (i32, i32) {
