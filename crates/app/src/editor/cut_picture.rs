@@ -208,6 +208,7 @@ impl Editor {
                     (None, Vec::new())
                 };
                 let count = pieces.len();
+                self.sights_stamp += 1;
                 if let Some(library) = &mut self.library {
                     self.message = Some(match library.set_cut(&path, grid, pieces) {
                         Ok(()) if cut => format!("{stem} is an atlas of {count} pieces"),

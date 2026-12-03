@@ -105,6 +105,10 @@ impl Editor {
         };
         self.library_panel.looked = Some(Instant::now());
         let touched = !changes.is_empty();
+        if touched {
+            // A picture may have changed size, or been cut again.
+            self.sights_stamp += 1;
+        }
         for id in &changes.changed {
             self.pictures.remove(id.as_str());
             self.clips_files.remove(id.as_str());
@@ -143,6 +147,7 @@ impl Editor {
         self.library_panel.looked = Some(Instant::now());
         self.pictures.clear();
         self.clips_files.clear();
+        self.sights_stamp += 1;
         self.clips_page = None;
         self.front_clips = false;
     }

@@ -58,12 +58,13 @@ fn view(centre: [f32; 2]) -> scene::Seen {
 /// One frame's drawing work: the sprites built (a tile map's only in the
 /// camera's view), then sorted as the renderer sorts them before
 /// uploading.
-fn frame(world: &World, seen: Option<scene::Seen>) -> usize {
+fn frame(world: &mut World, seen: Option<scene::Seen>) -> usize {
+    let found = seen.map(|view| (view, in_view(world, view)));
     let mut sprites: Vec<Sprite> = scene::sprites(
         world,
         1.0,
         16.0,
-        seen,
+        found.as_ref().map(|(view, ids)| (*view, ids.as_slice())),
         PictureId::nth(0),
         |_, _| Some((PictureId::nth(0), None)),
         |_| None,
@@ -75,6 +76,21 @@ fn frame(world: &World, seen: Option<scene::Seen>) -> usize {
     sprites.len()
 }
 
+/// The entities within `view`, found through the world's grid of what's
+/// where, every picture 16 pixels square.
+fn in_view(world: &mut World, view: scene::Seen) -> Vec<game::world::EntityId> {
+    world.seen_in(scene::looked_for(view), 0, |_, entity, placed| {
+        scene::area_of(
+            entity,
+            placed,
+            16.0,
+            |_, _| Some([16, 16]),
+            [16, 16],
+            |_| None,
+        )
+    })
+}
+
 fn report(case: &str, ms: f64) {
     println!("scale | {case} | {ms:.2} ms");
 }
@@ -82,10 +98,59 @@ fn report(case: &str, ms: f64) {
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
 fn scale_drawing_1000_units() {
-    let world = world(1_000, 0);
+    let mut world = world(1_000, 0);
     report(
         "drawing 1,000 units, a frame",
-        time(30, || black_box(frame(&world, Some(view([40.0, 25.0]))))),
+        time(30, || {
+            black_box(frame(&mut world, Some(view([40.0, 25.0]))))
+        }),
+    );
+}
+
+/// A world of `units` slimes in rows of 400, two units apart: 100,000
+/// cover 800 by 500 units.
+fn wide_world(units: usize) -> World {
+    let mut world = World::default();
+    for n in 0..units {
+        let at = [(n % 400) as f32 * 2.0, (n / 400) as f32 * 2.0];
+        let id = world.spawn(&format!("Slime {n}"), Transform::at(at));
+        world.get_mut(id).unwrap().look = Some(Look::new("slime"));
+    }
+    world
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_drawing_a_view_of_a_big_world() {
+    let mut world = wide_world(100_000);
+    let seen = Some(view([400.0, 250.0]));
+    report(
+        "drawing a view of 100,000 units, a frame, through the grid",
+        time(30, || black_box(frame(&mut world, seen))),
+    );
+    report(
+        "the same, every unit (as before the grid)",
+        time(10, || black_box(frame(&mut world, None))),
+    );
+    // 1,000 of them moving each frame, wherever they are: only those are
+    // placed in the grid again.
+    let movers: Vec<_> = world.iter().map(|(id, _)| id).step_by(100).collect();
+    let mut tick = 0;
+    report(
+        "1,000 of the 100,000 moving, the grid kept current and the view drawn, a frame",
+        time(30, || {
+            tick += 1;
+            for id in &movers {
+                let entity = world.get_mut(*id).unwrap();
+                entity.local.position[0] += if tick % 2 == 0 { 0.5 } else { -0.5 };
+            }
+            black_box(frame(&mut world, seen))
+        }),
+    );
+    let mut first = wide_world(100_000);
+    report(
+        "making the grid of 100,000 units (once, after opening a level or Stop)",
+        time(1, || black_box(in_view(&mut first, view([0.0, 0.0])).len())),
     );
 }
 
@@ -158,19 +223,23 @@ end
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
 fn scale_drawing_a_big_tile_map() {
-    let big = world(0, 300);
+    let mut big = world(0, 300);
     report(
         "drawing a 300 × 300 tile map (90,000 cells), a frame, its chunks in view",
-        time(30, || black_box(frame(&big, Some(view([150.0, 150.0]))))),
+        time(30, || {
+            black_box(frame(&mut big, Some(view([150.0, 150.0]))))
+        }),
     );
     report(
         "the same, every cell (as before view culling)",
-        time(10, || black_box(frame(&big, None))),
+        time(10, || black_box(frame(&mut big, None))),
     );
-    let huge = world(0, 1_000);
+    let mut huge = world(0, 1_000);
     report(
         "drawing a 1,000 × 1,000 tile map (a million cells), a frame, its chunks in view",
-        time(30, || black_box(frame(&huge, Some(view([500.0, 500.0]))))),
+        time(30, || {
+            black_box(frame(&mut huge, Some(view([500.0, 500.0]))))
+        }),
     );
 }
 

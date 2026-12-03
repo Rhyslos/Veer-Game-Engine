@@ -177,6 +177,9 @@ pub struct World {
     pub(crate) slots: Vec<Slot>,
     /// Slots emptied, to reuse.
     pub(crate) free: Vec<u32>,
+    /// Where each entity is seen, kept current as entities change: what
+    /// the view draws is found through it ([`World::seen_in`]).
+    sights: crate::grid::Kept,
 }
 
 /// One place for an entity: the entity in it now, if any, and how many
@@ -199,6 +202,7 @@ impl World {
             children: Vec::new(),
         };
         if let Some(index) = self.free.pop() {
+            self.mark(index as usize);
             let slot = &mut self.slots[index as usize];
             slot.entity = Some(entity);
             return EntityId {
@@ -207,6 +211,7 @@ impl World {
             };
         }
         let index = u32::try_from(self.slots.len()).unwrap_or(u32::MAX);
+        self.mark(index as usize);
         self.slots.push(Slot {
             generation: 0,
             entity: Some(entity),
@@ -232,13 +237,52 @@ impl World {
         (slot.generation == id.generation).then_some(slot.entity.as_ref()?)
     }
 
-    /// The entity `id` to change, if it's in the world.
+    /// The entity `id` to change, if it's in the world. It's marked as
+    /// changed, so the grids of what's where look at it again.
     pub fn get_mut(&mut self, id: EntityId) -> Option<&mut Entity> {
         let slot = self.slots.get_mut(id.index as usize)?;
         if slot.generation != id.generation {
             return None;
         }
-        slot.entity.as_mut()
+        self.sights.mark(id.index as usize);
+        self.slots.get_mut(id.index as usize)?.entity.as_mut()
+    }
+
+    /// Marks the entity in `slot` as changed, for the grids of what's
+    /// where: one changed without [`World::get_mut`], as undo does.
+    pub(crate) fn mark(&mut self, slot: usize) {
+        self.sights.mark(slot);
+    }
+
+    /// The entity in `slot` now, if there is one.
+    pub(crate) fn at_slot(&self, slot: usize) -> Option<EntityId> {
+        let found = self.slots.get(slot)?;
+        found.entity.as_ref()?;
+        Some(EntityId {
+            index: slot as u32,
+            generation: found.generation,
+        })
+    }
+
+    /// The entities seen within `area` of the world, in the order of their
+    /// numbers, found through the grid of what's where: the cost is
+    /// what's there, not the whole world. Each entity's box is what
+    /// `area_of` gives for it, standing as the world sees it (none for one
+    /// that isn't seen). Only entities changed since the last time are
+    /// asked again, with their children; a `stamp` other than last time's
+    /// says the boxes are worked out differently now (a picture has
+    /// loaded, say), and asks every entity again.
+    pub fn seen_in(
+        &mut self,
+        area: crate::grid::Area,
+        stamp: u64,
+        area_of: impl FnMut(EntityId, &Entity, &Transform) -> Option<crate::grid::Area>,
+    ) -> Vec<EntityId> {
+        let mut sights = std::mem::take(&mut self.sights);
+        sights.update(self, stamp, area_of);
+        let found = sights.grid.find(area);
+        self.sights = sights;
+        found
     }
 
     /// How many entities there are.
@@ -313,6 +357,7 @@ impl World {
                 continue;
             }
             if let Some(entity) = slot.entity.take() {
+                self.sights.mark(at.index as usize);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);
                 self.free.push(at.index);

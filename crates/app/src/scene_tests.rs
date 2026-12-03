@@ -200,12 +200,13 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
         map.set((x, 0), Some("grass"));
     }
     world.get_mut(id).unwrap().tiles = Some(map);
-    let drawn = |world: &World, seen| {
+    let drawn = |world: &mut World, seen: Option<Seen>| {
+        let found = seen.map(|view| (view, in_view(world, view)));
         sprites(
             world,
             0.0,
             16.0,
-            seen,
+            found.as_ref().map(|(view, ids)| (*view, ids.as_slice())),
             render_picture(),
             |_, _| Some((render_picture(), None)),
             |_| None,
@@ -215,8 +216,12 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
         .collect::<Vec<_>>()
     };
     let view = [[-10.0, -5.5], [10.0, 5.5]];
-    let seen = drawn(&world, Some(view));
-    assert_eq!(drawn(&world, None).len(), 2_000, "with no view, every cell");
+    let seen = drawn(&mut world, Some(view));
+    assert_eq!(
+        drawn(&mut world, None).len(),
+        2_000,
+        "with no view, every cell"
+    );
     assert!(seen.len() < 100, "{} cells drawn", seen.len());
     for x in -10..10 {
         let middle = x as f32 + 0.5;
@@ -225,12 +230,12 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
     // Moved far off, then turned a quarter round so the strip stands up
     // through the view: what's drawn follows the map however it stands.
     world.get_mut(id).unwrap().local.position = [5_000.0, 0.0];
-    assert!(drawn(&world, Some(view)).is_empty());
+    assert!(drawn(&mut world, Some(view)).is_empty());
     world.get_mut(id).unwrap().local = Transform {
         rotation: std::f32::consts::FRAC_PI_2,
         ..Transform::at([0.0, 0.0])
     };
-    let standing = drawn(&world, Some(view));
+    let standing = drawn(&mut world, Some(view));
     assert!(!standing.is_empty() && standing.len() < 100);
 }
 
@@ -394,4 +399,137 @@ fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
         [(hero, Some([8, 0, 8, 8])), (red, Some([8, 0, 8, 8]))]
     );
     assert_eq!(at(1.1)[0], (hero, Some([0, 0, 8, 8])), "it goes round");
+}
+
+/// The entities the view finds within `view` through the world's grid,
+/// every picture and piece 16 pixels square, at 16 pixels a unit.
+fn in_view(world: &mut World, view: Seen) -> Vec<EntityId> {
+    world.seen_in(looked_for(view), 0, |_, entity, placed| {
+        area_of(
+            entity,
+            placed,
+            16.0,
+            |_, _| Some([16, 16]),
+            [16, 16],
+            |_| None,
+        )
+    })
+}
+
+#[test]
+fn only_the_entities_in_view_are_drawn() {
+    let mut world = World::default();
+    let mut add = |name: &str, at: [f32; 2]| {
+        let id = world.spawn(name, Transform::at(at));
+        world.get_mut(id).unwrap().look = Some(Look::new("slime"));
+        id
+    };
+    let near = add("Near", [0.0, 0.0]);
+    let edge = add("Edge", [10.4, 0.0]);
+    let far = add("Far", [40.0, 0.0]);
+    let below = add("Below", [0.0, -7.5]);
+    let view = [[-10.0, -5.5], [10.0, 5.5]];
+    assert_eq!(
+        in_view(&mut world, view),
+        vec![near, edge, below],
+        "half a unit over the edge, or just below with room for a hop"
+    );
+    // Moved into view, it's found; its child comes with it.
+    world.get_mut(far).unwrap().local.position = [3.0, 0.0];
+    let rider = world.spawn_child(far, "Rider", Transform::at([0.0, 1.0]));
+    world.get_mut(rider).unwrap().look = Some(Look::new("slime"));
+    assert_eq!(
+        in_view(&mut world, view),
+        vec![near, edge, far, below, rider]
+    );
+    world.get_mut(far).unwrap().local.position = [60.0, 0.0];
+    assert_eq!(in_view(&mut world, view), vec![near, edge, below]);
+    let found = in_view(&mut world, view);
+    let drawn: Vec<EntityId> = sprites(
+        &world,
+        0.0,
+        16.0,
+        Some((view, &found)),
+        render_picture(),
+        |_, _| Some((render_picture(), None)),
+        |_| None,
+    )
+    .into_iter()
+    .map(|(id, _)| id)
+    .collect();
+    assert_eq!(drawn, found, "only what was found is drawn");
+}
+
+#[test]
+fn an_entity_s_box_is_its_look_as_it_stands() {
+    let size = |_: &str, piece: Option<&str>| match piece {
+        Some("tall") => Some([16, 64]),
+        Some("gone") => None,
+        _ => Some([32, 16]),
+    };
+    let placeholder = [8, 8];
+    let mut entity_world = World::default();
+    let id = entity_world.spawn("Thing", Transform::default());
+    entity_world.get_mut(id).unwrap().look = Some(Look::new("picture"));
+    let entity = entity_world.get(id).unwrap().clone();
+    let area = |entity: &game::world::Entity, placed: Transform| {
+        area_of(entity, &placed, 16.0, size, placeholder, |_| None).unwrap()
+    };
+    let close = |a: Seen, b: Seen| {
+        a.iter()
+            .flatten()
+            .zip(b.iter().flatten())
+            .all(|(x, y)| (x - y).abs() < 1e-4)
+    };
+    // Two units wide, one high, standing on its feet.
+    assert!(close(
+        area(&entity, Transform::at([5.0, 1.0])),
+        [[4.0, 1.0], [6.0, 2.0]]
+    ));
+    // Doubled and turned a quarter round: it lies to the left of its feet.
+    let turned = Transform {
+        rotation: std::f32::consts::FRAC_PI_2,
+        scale: 2.0,
+        ..Transform::at([0.0, 0.0])
+    };
+    assert!(close(area(&entity, turned), [[-2.0, -2.0], [0.0, 2.0]]));
+    // A missing piece takes the placeholder's size.
+    let mut lost = entity.clone();
+    lost.look.as_mut().unwrap().piece = Some("gone".into());
+    assert!(close(
+        area(&lost, Transform::default()),
+        [[-0.25, 0.0], [0.25, 0.5]]
+    ));
+    // Nothing to see: no box.
+    let mut bare = entity.clone();
+    bare.look = None;
+    assert!(
+        area_of(
+            &bare,
+            &Transform::default(),
+            16.0,
+            size,
+            placeholder,
+            |_| None
+        )
+        .is_none()
+    );
+    // A look playing clips takes its clip's biggest frame.
+    let mut clips = game::clips::Clips::new("sheet");
+    clips.clips.push(game::clips::Clip::new(
+        "Grow",
+        vec!["small".into(), "tall".into()],
+    ));
+    let mut playing = entity.clone();
+    playing.look.as_mut().unwrap().clips = Some(game::clips::Playing::new("walker", "Grow"));
+    let found = area_of(
+        &playing,
+        &Transform::default(),
+        16.0,
+        size,
+        placeholder,
+        |file| (file == "walker").then_some(&clips),
+    )
+    .unwrap();
+    assert!(close(found, [[-1.0, 0.0], [1.0, 4.0]]), "{found:?}");
 }

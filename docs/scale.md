@@ -49,6 +49,20 @@ The camera sees 20 by 11 units (the game's 320 by 180 pixels, 16 to a unit), ove
 
 Before is the same test on the code before this step, on the same machine (the end of stage B's 14.49 ms was a slower run of the same machine). Only the chunks in view, and a few cells round them, are turned into sprites; each chunk out of view is passed over by its corners alone, so a map a hundred times bigger costs about the same.
 
+### Step 27, the grid of what's where (2026-12-03)
+
+The same camera as step 26. 100,000 units stand in rows two units apart (800 by 500 units); the camera sees about 60 of them.
+
+| What | Before | After |
+| --- | --- | --- |
+| Drawing 1,000 units, a frame (the camera seeing about 50) | 0.24 ms | **0.01 ms** |
+| Drawing a view of 100,000 units, a frame | 14.71 ms | **0.01 ms** |
+| 1,000 of the 100,000 moving, the grid kept current and the view drawn, a frame | (about 15 ms) | **0.21 ms** |
+| Making the grid of 100,000 units, once after opening a level or Stop | | 13.16 ms |
+| Copying the world, as Play does (10,000 entities) | 1.87 ms | 2.14 ms |
+
+Before is the code before this step, on the same machine, drawing every unit. Only the entities in the cells the camera sees are turned into sprites; a moved entity is placed again in the grid, with its children, and nothing else is looked at. A copy of the world doesn't copy its grid: it makes its own the first time it's asked, once.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
@@ -56,7 +70,8 @@ Before is the same test on the code before this step, on the same machine (the e
 - **Entities are known by a slot and a generation,** so an ID never points at the wrong thing after one is removed, and IDs can be sent between machines.
 - **Tile maps are kept in 16 × 16 chunks,** shared until changed: an undo step on a big map costs only the chunks it touched, and only the chunks in the camera's view are drawn (step 26).
 - **The Library reads the project's folder on its own thread,** and Problems checks a file only when it changes.
-- **Drawing 1,000 units** takes a fifth of a millisecond.
+- **Drawing 1,000 units** takes a fifth of a millisecond, and only those the camera sees are drawn (step 27): a hundredth of a millisecond for a view of 100,000.
+- **A grid of what's where** (step 27), kept current with each entity changed, finds what's in a box by looking only at the cells there.
 - **Game code moving 1,000 units** through the bridge takes under a millisecond a tick.
 - **Game code is the same every run:** it moves in ticks, gets its random numbers from a seed, and can't read the computer's clock.
 
@@ -65,8 +80,8 @@ Before is the same test on the code before this step, on the same machine (the e
 None of these hold up making a game today. Each says when it's likely to matter; it's fixed then, when a game needs it, not before.
 
 1. **Every tile cell was turned into a sprite every frame, on screen or not.** *Done with step 26:* only the chunks in the camera's view are drawn (view culling), 0.06 ms for a 300 × 300 map where it took 10.5. What's left: each chunk's corners are still looked at every frame, about 4,000 for a million-cell map, a few hundredths of a millisecond. *When maps are kept in pieces on disk (rooms, after Firefight):* the chunks are found by where the view is instead.
-2. **Everything is sorted and sent to the graphics card every frame.** Fine at thousands, not at a big world's hundreds of thousands. *With steps 26 and 27:* only what's in view is sorted and sent, tiles first, then entities through the grid of what's where.
-3. **The thing under the mouse is found by trying every entity.** Fine in the editor at today's sizes. *With the colliders (step 27):* a grid of what's where, shared by picking, colliders, rays and "what's near".
+2. **Everything was sorted and sent to the graphics card every frame.** *Done with steps 26 and 27:* only what's in view is sorted and sent, tiles first, then entities through the grid of what's where.
+3. **The thing under the mouse is found by trying every entity drawn.** Since step 27 that's only what's in view, so it's fine. *With rays (step 30):* picking asks the grid of what's where at the mouse.
 4. **The Level list is drawn whole every frame.** *Before levels hold thousands of entities:* only the rows in view.
 5. **A level is one file, read and written whole.** Opening 10,000 entities and 90,000 tiles takes a tenth of a second, fine for a level, not for an open world. *With rooms (after Firefight):* a big world is saved as chunks, loaded around the player.
 6. **Play copies the whole world.** 1.4 ms for 10,000 entities, once, when Play is pressed: fine.
@@ -77,4 +92,5 @@ None of these hold up making a game today. Each says when it's likely to matter;
    - Luau's tables of mixed keys can be walked in any order. *With the Veer language (step 24):* game code mustn't come to depend on it.
 9. **1,000 units moving and fighting** can't be measured whole yet: there's no collision or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23); the rest is *added* as each arrives (steps 27, 28, 42).
 10. **Veer game code costs about 4 µs a module a tick:** 1,000 units moving take about 4 ms of a tick's 16.7 ms, where plain Luau takes 0.3 ms. Most of it is Veer's own care for each module's `update` (catching a problem so the rest carry on, code that waits), the rest reaching the entity through the engine's calls. Fine for the games on the "done" list; *when a game has hundreds of units* (the strategy target), Veer's runtime gets a faster path for an `update` that can't wait or fail partway, and entities' parts are read once a tick instead of at every use.
+11. **The editor still walks the whole level each frame to find which pictures and clips files its looks need** (`load_pictures`, `load_clips`), though it draws only what's in view. Fine at today's thousands. *Before levels hold tens of thousands of entities:* the pictures a level needs are kept as entities change, from the same marks the grid uses.
 

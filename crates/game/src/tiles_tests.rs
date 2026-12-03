@@ -277,3 +277,18 @@ fn maps_with_the_same_cells_are_the_same_however_they_were_painted() {
     b.set((40, 40), None);
     assert_eq!(a, b);
 }
+
+#[test]
+fn chunk_bounds_hold_every_painted_cell() {
+    let mut map = TileMap::new("tiles", [16, 16]);
+    assert_eq!(map.chunk_bounds(), None);
+    map.set((3, -1), Some("grass"));
+    map.set((40, 5), Some("grass"));
+    assert_eq!(map.chunk_bounds(), Some(((0, -16), (47, 15))));
+    map.set((40, 5), None);
+    assert_eq!(
+        map.chunk_bounds(),
+        Some(((0, -16), (15, -1))),
+        "an emptied chunk goes"
+    );
+}
