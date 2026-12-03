@@ -466,4 +466,4 @@ The project lead chose (2026-12-03): a table is a `.vtable` file, TOML (`items.v
 14. **The grid's keys are its own only once it's clicked, and never while a menu is open,** so Esc closes a menu and Space still opens the search everywhere else. While a table is in front, the level's keys rest, as they do on the clips page.
 15. **A table whose file is gone from the disk closes, saying so;** one renamed or moved in the Library is followed. A renamed or moved table outside the editor closes, as nothing points at a table by an ID.
 16. **Pressing Play brings the level's tab forward** from a table's or the clips', so the game is seen. Before, Play with the clips page in front ran a game no one could see.
-17. **Problems says when a table file can't be read,** and a click on it opens it if it can. A clip cell naming a clip no clips file has is said in the Console at Play, not in Problems yet.
+17. **Problems says when a table file can't be read,** and a click on it opens it if it can. A clip cell naming a clip no clips file has is a warning in Problems, on the table, as well as a note in the Console at Play.

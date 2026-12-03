@@ -270,16 +270,26 @@ pub(crate) fn file_problems(
                     }
                 }
             },
-            Kind::Table => {
-                if let Err(why) = read(entry)
-                    .and_then(|text| game::tables::read(&text).map_err(|e| e.to_string()))
-                {
-                    problem(
-                        Weight::Error,
-                        format!("{} can't be read: {why}", entry.name()),
-                    );
+            Kind::Table => match read(entry)
+                .and_then(|text| game::tables::read(&text).map_err(|e| e.to_string()))
+            {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(table) => {
+                    let clips = clip_names(library, read);
+                    for words in game::tables::missing_clips(&table, &clips) {
+                        problem(
+                            Weight::Warning,
+                            format!(
+                                "In {}, {words}: game code reads it as nothing.",
+                                entry.name()
+                            ),
+                        );
+                    }
                 }
-            }
+            },
             Kind::Folder | Kind::Picture | Kind::TileMap | Kind::Project | Kind::Other => {}
         }
     }
@@ -325,6 +335,20 @@ impl CheckedFiles {
         self.found.retain(|path, _| seen.contains(path.as_str()));
         all
     }
+}
+
+/// Every clip's name in the Library's clips files that can be read.
+fn clip_names(
+    library: &Library,
+    read: &mut impl FnMut(&crate::library::Entry) -> Result<String, String>,
+) -> Vec<String> {
+    let files: Vec<Clips> = library
+        .entries()
+        .iter()
+        .filter(|e| e.kind == Kind::Clips)
+        .filter_map(|e| game::clips::read(&read(e).ok()?).ok())
+        .collect();
+    game::bridge::ClipNames::of(&files).clips
 }
 
 /// The mistakes inside one clips file.

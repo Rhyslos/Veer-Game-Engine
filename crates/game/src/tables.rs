@@ -751,9 +751,8 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
                     Cell::Clip(c) if clips.iter().any(|known| known == c) => format!("Clip.{c}"),
                     Cell::Clip(c) => {
                         notes.push(format!(
-                            "{file}: row {}'s {} names the clip {c}, which no clips file has; \
-                             game code reads it as nothing.",
-                            row.id, column.name
+                            "{file}: {}; game code reads it as nothing.",
+                            missing_clip_words(&row.id, &column.name, c)
                         ));
                         "nothing".to_string()
                     }
@@ -765,6 +764,27 @@ pub fn code(file: &str, table: &Table, clips: &[String]) -> (String, Vec<String>
     }
     out.push_str("}\n");
     (out, notes)
+}
+
+/// Each clip cell naming a clip that isn't in `clips`, as words saying
+/// which row, column and clip, in the table's order.
+pub fn missing_clips(table: &Table, clips: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    for row in &table.rows {
+        for (column, cell) in table.columns.iter().zip(&row.cells) {
+            if let Cell::Clip(c) = cell
+                && !c.is_empty()
+                && !clips.iter().any(|known| known == c)
+            {
+                found.push(missing_clip_words(&row.id, &column.name, c));
+            }
+        }
+    }
+    found
+}
+
+fn missing_clip_words(row: &str, column: &str, clip: &str) -> String {
+    format!("row {row}'s {column} names the clip {clip}, which no clips file has")
 }
 
 /// A number as Veer writes it: always with a point, never with `e`.
