@@ -88,14 +88,15 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 35. 🔨 Data tables: rows and typed columns for a game's data, in a `.vtable` file, read by game code by name through Veer's own `attach` (`Item.IronSword.price`), checked before the game runs. Whole numbers, numbers, words and clips first; sound columns come with the sound milestone (the project lead, 2026-12-03).
     - ✅ 35a: tables in the engine (pull request 118): the table file, CSV and spreadsheet text, the project's tables in game code's library, and the test scene's own table (`walkers.vtable`: how fast its walkers walk).
     - ⬜ 35b: the Table tab: a table opens on its own tab, edited like a spreadsheet (its keys, blocks copied and pasted, sorting and search for looking, CSV in and out).
-36. ⬜ Pixel settings for high-resolution 2D.
-37. ⬜ Trigger zones: knowing when something walks in or out.
 
-### Stage D: game code (about 12 features)
+### Stage D: game code (about 14 features)
 
-The bridge and the Veer language are already in (stage B½); each feature here adds its calls to them.
-38. ⬜ Components written in code, with their settings in Properties.
-39. ⬜ Events: game code hears what happened, and sends its own.
+The bridge and the Veer language are already in (stage B½); each feature here adds its calls to them. **Reordered by the project lead (2026-12-03):** components in code come first, as everything after needs a project's own game code to run (until then only the test scene's does); trigger zones and high-resolution pixels moved here from stage C, triggers after events so they're heard as events. Steps 36 to 39 were renumbered so the list reads in the order they're built (before: 36 pixels, 37 triggers, 38 components, 39 events).
+
+36. ⬜ Components written in code, with their settings in Properties. Waits for the Veer language's next version, which is in progress (the project lead, 2026-12-03).
+37. ⬜ Events: game code hears what happened, and sends its own.
+38. ⬜ Trigger zones: knowing when something walks in or out, heard as events.
+39. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.
 40. ⬜ States, which know when they start and end.
 41. ⬜ Timers.
 42. ⬜ Tags, and asking for things near, within or by kind.
