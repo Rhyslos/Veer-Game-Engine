@@ -318,7 +318,7 @@ fn run_veer(source: &str, seed: u64, ticks: u64) -> Result<Vec<String>, ScriptEr
 fn veer_runs_its_top_first_then_a_frame_each_tick() {
     let source = r#"
 print("ready");
-module Counter {
+single module Counter {
     has {
         int ticks: 0;
         float seconds: 0.0;
@@ -379,7 +379,7 @@ fn veer_that_quits_or_never_ends_is_stopped() {
     let quits = "after 0.1 {\n    quit;\n}\nend\n";
     let error = run_veer(quits, 1, 10).unwrap_err();
     assert!(error.0.contains("quit"), "{error}");
-    let forever = "module Spin {\n    update {\n        loop {\n        }\n    }\n}\nend\n";
+    let forever = "single module Spin {\n    update {\n        loop {\n        }\n    }\n}\nend\n";
     let error = run_veer(forever, 1, 1).unwrap_err();
     assert!(error.0.contains("longer than a second"), "{error}");
 }
@@ -463,7 +463,7 @@ fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
     let mut world = world_with(&["Hero"]);
     let hero = world.iter().next().unwrap().0;
     let mut bridge = Bridge::veer(
-        "module Score { has { int n: 0; } }\nend\n",
+        "single module Score { has { int n: 0; } }\nend\n",
         "test.vr",
         1,
         &[],
@@ -471,7 +471,7 @@ fn veer_s_one_of_a_kind_module_is_not_put_on_an_entity() {
     .unwrap();
     bridge.put_on(hero, "Score");
     let error = bridge.tick(&mut world, &Frame::default(), 1).unwrap_err();
-    assert!(error.0.contains("`Score` is one of a kind"), "{error}");
+    assert!(error.0.contains("`Score` is a single module"), "{error}");
 }
 
 #[test]
