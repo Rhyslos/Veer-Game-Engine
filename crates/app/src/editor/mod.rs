@@ -18,6 +18,7 @@ mod play;
 mod problems;
 mod properties;
 mod review;
+mod search;
 mod selection;
 mod tile_files;
 mod tile_paint;
@@ -109,6 +110,10 @@ pub(crate) struct Editor {
     drawer_open: bool,
     /// What the editor said and game code printed.
     console: console::Console,
+    /// The search in the tab bar.
+    search: search::Search,
+    /// A command asked for by the search or the Console, done this frame.
+    asked_command: Option<Command>,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -248,6 +253,8 @@ impl Editor {
             bottom_tab: BottomTab::Library,
             drawer_open: true,
             console: started(),
+            search: search::Search::default(),
+            asked_command: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -585,6 +592,7 @@ impl Editor {
         let typing = ui.ctx().text_edit_focused() || self.front_clips;
         let painted = !typing && ui.input(|input| self.paint_keys(input) || self.tool_keys(input));
         let mut command = ui.input_mut(|input| keys(input, typing || painted));
+        self.search_key(ui, typing || painted);
         let room = ui.max_rect();
         ui.painter().rect_filled(room, 0.0, colour::APP);
         self.keep_library_current(ui.ctx());
@@ -617,7 +625,9 @@ impl Editor {
         frame::drag_edges(ui, &places, &mut self.sizes);
         self.keep_project_settings();
         self.cut_picture(ui.ctx());
-        if let Some(command) = command {
+        if let Some(command) = command.or(self.asked_command.take())
+            && self.can_do(command)
+        {
             self.carry_out(command);
         }
         match self.file_window.chosen() {
@@ -641,7 +651,7 @@ impl Editor {
     /// the window's own title bar shows it just above (the project lead,
     /// 2 December 2026).
     fn tab_bar(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         bar: Rect,
         asked: &mut Asked,
@@ -661,6 +671,15 @@ impl Editor {
         let file = widgets::tab(&mut strip, "File", false);
         file_menu(&file, asked, command);
         widgets::tab(&mut strip, "Home", true);
+        // The search, in the middle of the bar.
+        let search = Rect::from_center_size(
+            pos2(bar.center().x, bar.center().y),
+            vec2(
+                size::SEARCH_BOX_W.min(bar.width() / 3.0),
+                size::SEARCH_BOX_H,
+            ),
+        );
+        self.search_box(ui, search);
         let level = self.level_name();
         widgets::words(
             ui,

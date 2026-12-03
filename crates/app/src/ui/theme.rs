@@ -160,8 +160,16 @@ pub(crate) mod size {
     /// A Console line's height, and its search box's width.
     pub(crate) const CONSOLE_ROW_H: f32 = 18.0;
     pub(crate) const CONSOLE_SEARCH_W: f32 = 180.0;
+    /// The Console's command line, along its foot.
+    pub(crate) const CONSOLE_LINE_H: f32 = 30.0;
     /// A filter chip's height: the Console's Info, Warnings and Errors.
     pub(crate) const CHIP_H: f32 = 22.0;
+    /// The tab bar's search box, and its list of results.
+    pub(crate) const SEARCH_BOX_W: f32 = 380.0;
+    pub(crate) const SEARCH_BOX_H: f32 = 26.0;
+    pub(crate) const SEARCH_LIST_W: f32 = 460.0;
+    pub(crate) const SEARCH_LIST_H: f32 = 360.0;
+    pub(crate) const SEARCH_ROW_H: f32 = 26.0;
     /// A bottom panel's tab: its height and the room each side.
     pub(crate) const BOTTOM_TAB_H: f32 = 26.0;
     pub(crate) const BOTTOM_TAB_PAD: f32 = 10.0;
