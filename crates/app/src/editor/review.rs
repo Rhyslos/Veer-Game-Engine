@@ -6,6 +6,7 @@
 //! level, as an undo step) or thrown away (and Undo brings it back). A
 //! change picked in the list picks what it changed, in the game too.
 
+use game::clips::{Facing, Playing};
 use game::colliders::Collider;
 use game::tiles::TileMap;
 use game::world::{Entity, EntityId, Look, Transform, World};
@@ -22,7 +23,19 @@ pub(super) enum Field {
     Rotation(f32),
     Scale(f32),
     Mirrored(bool),
+    /// Its look given or taken away, whole.
     Look(Option<Look>),
+    /// One part of a look it had before and after: apart, so an edit to
+    /// one part (a tint, say) never keeps the parts the game set (the clip
+    /// playing, the way it faces).
+    Picture(String),
+    Tint([f32; 4]),
+    Piece(Option<String>),
+    /// Its clips given, taken away or swapped for another file's, whole.
+    Clips(Option<Playing>),
+    Clip(String),
+    ClipLook(Option<String>),
+    Facing(Facing),
     Tiles(Option<TileMap>),
     /// Cells of its tile map painted (or emptied, with none), the map
     /// otherwise the same: only those, so painting by hand while playing
@@ -95,8 +108,10 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         if was.local.flip_x != now.local.flip_x {
             fields.push(Field::Mirrored(now.local.flip_x));
         }
-        if was.look != now.look {
-            fields.push(Field::Look(now.look.clone()));
+        match (&was.look, &now.look) {
+            (Some(was), Some(now)) => look_parts(was, now, &mut fields),
+            (was, now) if was != now => fields.push(Field::Look(now.clone())),
+            _ => {}
         }
         if was.tiles != now.tiles {
             fields.push(match (&was.tiles, &now.tiles) {
@@ -125,6 +140,35 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         }
     }
     edits
+}
+
+/// The parts of a look that changed from `was` to `now`, each its own
+/// field.
+fn look_parts(was: &Look, now: &Look, fields: &mut Vec<Field>) {
+    if was.picture != now.picture {
+        fields.push(Field::Picture(now.picture.clone()));
+    }
+    if was.tint != now.tint {
+        fields.push(Field::Tint(now.tint));
+    }
+    if was.piece != now.piece {
+        fields.push(Field::Piece(now.piece.clone()));
+    }
+    match (&was.clips, &now.clips) {
+        (Some(was), Some(now)) if was.file == now.file => {
+            if was.clip != now.clip {
+                fields.push(Field::Clip(now.clip.clone()));
+            }
+            if was.look != now.look {
+                fields.push(Field::ClipLook(now.look.clone()));
+            }
+            if was.facing != now.facing {
+                fields.push(Field::Facing(now.facing));
+            }
+        }
+        (was, now) if was != now => fields.push(Field::Clips(now.clone())),
+        _ => {}
+    }
 }
 
 /// A change thrown away, for Undo to bring back: where it was in the list,
@@ -292,6 +336,47 @@ impl Review {
                             Field::Scale(scale) => entity.local.scale = *scale,
                             Field::Mirrored(flip) => entity.local.flip_x = *flip,
                             Field::Look(look) => entity.look = look.clone(),
+                            Field::Picture(picture) => {
+                                if let Some(look) = &mut entity.look {
+                                    look.picture.clone_from(picture);
+                                }
+                            }
+                            Field::Tint(tint) => {
+                                if let Some(look) = &mut entity.look {
+                                    look.tint = *tint;
+                                }
+                            }
+                            Field::Piece(piece) => {
+                                if let Some(look) = &mut entity.look {
+                                    look.piece.clone_from(piece);
+                                }
+                            }
+                            Field::Clips(clips) => {
+                                if let Some(look) = &mut entity.look {
+                                    look.clips.clone_from(clips);
+                                }
+                            }
+                            Field::Clip(clip) => {
+                                if let Some(playing) =
+                                    entity.look.as_mut().and_then(|l| l.clips.as_mut())
+                                {
+                                    playing.clip.clone_from(clip);
+                                }
+                            }
+                            Field::ClipLook(shown) => {
+                                if let Some(playing) =
+                                    entity.look.as_mut().and_then(|l| l.clips.as_mut())
+                                {
+                                    playing.look.clone_from(shown);
+                                }
+                            }
+                            Field::Facing(facing) => {
+                                if let Some(playing) =
+                                    entity.look.as_mut().and_then(|l| l.clips.as_mut())
+                                {
+                                    playing.facing = *facing;
+                                }
+                            }
                             Field::Tiles(tiles) => entity.tiles = tiles.clone(),
                             Field::Cells(cells) => {
                                 if let Some(map) = &mut entity.tiles {

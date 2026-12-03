@@ -289,3 +289,7 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 
 1. **A tile map painted by hand while the game runs is kept as the cells painted,** not the whole map, so keeping the change after Stop never brings in the cells game code painted (step 26 let it paint). A change to the map's picture, cell size or file, or adding or removing the map, is still kept whole. *Alternatives:* none simpler that keeps the game's painting out.
 
+## Fix: changing a look by hand while playing keeps only the part changed
+
+1. **A look's parts are kept apart in the Changes list** (its picture, tint, piece, clips file, clip, the clip's look, the way it faces), as the position already was across and up. Changing a tint while the game runs no longer keeps the clip and facing game code had set. A look given or taken away, or swapped to another clips file, is still kept whole. When a clip is kept, it starts as the level had it.
+
