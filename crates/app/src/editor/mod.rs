@@ -91,6 +91,9 @@ pub(crate) struct Editor {
     /// one not saved yet), not a level: one entity at the top, everything
     /// made going under it.
     entity_file: bool,
+    /// Copies' files, read, by their IDs: what the Copy card compares a
+    /// copy with. Forgotten when another level opens.
+    copy_files: std::collections::HashMap<String, (game::World, game::world::EntityId)>,
     /// The Open or Save window, while one is open.
     file_window: FileWindow,
     /// What the last save, open, undo or redo said, shown in the status
@@ -265,6 +268,7 @@ impl Editor {
             camera: Camera::default(),
             looked_before_play: None,
             entity_file: false,
+            copy_files: std::collections::HashMap::new(),
             pixels: PixelSettings::default(),
             ticks_per_second: game::TICKS_PER_SECOND,
             scrolled: 0.0,
@@ -312,6 +316,7 @@ impl Editor {
     /// Makes `world` the level being edited. A running game stops first.
     fn show_level(&mut self, world: World) {
         self.stop();
+        self.copy_files.clear();
         self.history = History::new(&world);
         self.world = world;
         self.selection.clear();
@@ -409,6 +414,11 @@ impl Editor {
                 .file_window
                 .ask(Purpose::Open, "", level_file::EXTENSION),
             (Command::NewEntity, _) => self.leave(Leaving::NewEntity),
+            (Command::OpenCopyFile, _) => {
+                if let Some(id) = self.selection.ids().first().copied() {
+                    self.open_copy_file(id);
+                }
+            }
             (Command::SaveAsEntityFile, _) => {
                 if let Some(id) = self.selection.ids().first().copied() {
                     self.save_as_entity_file(id);
@@ -648,8 +658,18 @@ impl Editor {
 
     /// Deletes what's picked, with its children: one undo step.
     fn delete_selection(&mut self) {
-        let ids = selection::tops(&self.world, self.selection.ids());
+        // A copy's children from its file are the file's: not deleted here.
+        let ids: Vec<_> = selection::tops(&self.world, self.selection.ids())
+            .into_iter()
+            .filter(|id| !self.world.get(*id).is_some_and(|e| e.in_copy))
+            .collect();
         if ids.is_empty() {
+            if !self.selection.ids().is_empty() {
+                self.message = Some(
+                    "That's from a copy's file: open the file to delete it (right-click › Open its file)"
+                        .to_string(),
+                );
+            }
             return;
         }
         let name = selection::step_name(&self.world, "Delete", &ids);
@@ -1494,6 +1514,8 @@ enum Command {
     NewEntity,
     /// Saves the first picked entity as an entity file, making it a copy.
     SaveAsEntityFile,
+    /// Opens the file of the copy the first picked entity is, or is in.
+    OpenCopyFile,
     Save,
     SaveAs,
     Undo,

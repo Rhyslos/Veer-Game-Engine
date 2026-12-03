@@ -109,6 +109,14 @@ impl Editor {
                             .map(|c| c.file.clone())
                             .unwrap_or_default();
                         let clips = self.clips_of(&playing).cloned();
+                        // A copy's children from its file are the file's:
+                        // shown, not changed here.
+                        if self.world.get(id).is_some_and(|e| e.in_copy) {
+                            self.file_child_card(ui, id);
+                            ui.disable();
+                        } else if self.world.get(id).is_some_and(|e| e.link.is_some()) {
+                            self.copy_card(ui, id);
+                        }
                         let mut adding = Adding::default();
                         let kept = entity_cards(
                             ui,

@@ -192,6 +192,13 @@ icons! {
             "M2.5 4.5h7a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z",
             "M10.5 7l4-2v6l-4-2",
         ];
+    /// Two links of a chain: a copy, linked to its saved entity file.
+    Link = "link", Line,
+        lines: [
+            "M6.5 9.5l3-3",
+            "M7 4.5l1.5-1.5a2.5 2.5 0 013.5 3.5L10.5 8",
+            "M9 11.5L7.5 13a2.5 2.5 0 01-3.5-3.5L5.5 8",
+        ];
     /// An entity's three spokes in a frame: a saved entity's file.
     EntityFile = "entity-file", Line,
         lines: [

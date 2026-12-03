@@ -96,26 +96,205 @@ pub(super) fn own_parts(world: &mut World, library: &Library) {
         let (Some(mine), Some(theirs)) = (world.get(copy), file_world.get(top)) else {
             continue;
         };
-        let own: Vec<Part> = Part::ALL
-            .into_iter()
-            .filter(|part| match part {
-                Part::Look => mine.look != theirs.look,
-                Part::Tiles => mine.tiles != theirs.tiles,
-                Part::Collider => mine.collider != theirs.collider,
-                Part::Camera => {
-                    mine.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
-                        != theirs.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
-                }
-                Part::Parallax => mine.parallax != theirs.parallax,
-            })
-            .collect();
+        let own = differing(mine, theirs);
         if let Some(link) = world.get_mut(copy).and_then(|e| e.link.as_mut()) {
             link.own = own;
         }
     }
 }
 
+/// The copy `id` is, or is one of the file's children of: itself, or the
+/// nearest parent with a link that isn't itself from a file.
+pub(super) fn copy_of(world: &World, id: EntityId) -> Option<EntityId> {
+    let mut at = Some(id);
+    while let Some(now) = at {
+        let entity = world.get(now)?;
+        if entity.link.is_some() && !entity.in_copy {
+            return Some(now);
+        }
+        at = entity.parent();
+    }
+    None
+}
+
+/// The parts of `mine` that differ from `theirs`, a copy's and its file's.
+pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity) -> Vec<Part> {
+    Part::ALL
+        .into_iter()
+        .filter(|part| match part {
+            Part::Look => mine.look != theirs.look,
+            Part::Tiles => mine.tiles != theirs.tiles,
+            Part::Collider => mine.collider != theirs.collider,
+            Part::Camera => {
+                mine.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
+                    != theirs.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
+            }
+            Part::Parallax => mine.parallax != theirs.parallax,
+        })
+        .collect()
+}
+
+/// A part's name, on the Copy card.
+fn part_name(part: Part) -> &'static str {
+    match part {
+        Part::Look => "Look",
+        Part::Tiles => "Tile map",
+        Part::Collider => "Collider",
+        Part::Camera => "Camera",
+        Part::Parallax => "Parallax",
+    }
+}
+
 impl Editor {
+    /// The file of the copy `id`, read once and kept: its world and its
+    /// top entity.
+    fn copy_file(&mut self, file: &str) -> Option<&(World, EntityId)> {
+        if !self.copy_files.contains_key(file) {
+            let library = self.library.as_ref()?;
+            let found = file_world(library, file, &mut Vec::new()).ok()?;
+            self.copy_files.insert(file.to_string(), found);
+        }
+        self.copy_files.get(file)
+    }
+
+    /// The Copy card of the copy `id`, in Properties: the file it's a copy
+    /// of, the parts it changed (its own, kept whatever the file says),
+    /// each with Reset to put the file's back, and Open the file.
+    pub(super) fn copy_card(&mut self, ui: &mut eframe::egui::Ui, id: EntityId) {
+        use crate::ui::theme::{colour, text};
+        use crate::ui::{fields, widgets};
+        let Some(file) = self
+            .world
+            .get(id)
+            .and_then(|e| e.link.as_ref())
+            .map(|l| l.file.clone())
+        else {
+            return;
+        };
+        let file_name = self
+            .library
+            .as_ref()
+            .and_then(|l| l.get(&AssetId::parse(&file)?))
+            .map(|e| e.name().to_string())
+            .unwrap_or_else(|| "a missing file".to_string());
+        let theirs = self
+            .copy_file(&file)
+            .and_then(|(w, top)| w.get(*top).cloned());
+        let changed = match (&theirs, self.world.get(id)) {
+            (Some(theirs), Some(mine)) => differing(mine, theirs),
+            _ => Vec::new(),
+        };
+        let mut reset = None;
+        let mut open = false;
+        fields::card(ui, "Copy", |ui| {
+            widgets::sentence(
+                ui,
+                &format!("A copy of {file_name}: what it changed is its own."),
+            );
+            if theirs.is_none() {
+                widgets::label(ui, "Its file can't be read.", text::row(), colour::WARNING);
+            } else if changed.is_empty() {
+                widgets::sentence(ui, "Nothing changed: all of it is its file's.");
+            }
+            for part in &changed {
+                fields::row(ui, part_name(*part), |ui| {
+                    ui.horizontal(|ui| {
+                        widgets::label(ui, "Its own", text::row(), colour::ACCENT);
+                        if widgets::plain(ui, &format!("Reset {}", part_name(*part).to_lowercase()))
+                            .clicked()
+                        {
+                            reset = Some(*part);
+                        }
+                    });
+                });
+            }
+            if widgets::plain(ui, "Open the file").clicked() {
+                open = true;
+            }
+        });
+        if let (Some(part), Some(theirs)) = (reset, theirs) {
+            let name = self
+                .world
+                .get(id)
+                .map(|e| e.name.clone())
+                .unwrap_or_default();
+            if let Some(mine) = self.world.get_mut(id) {
+                match part {
+                    Part::Look => mine.look.clone_from(&theirs.look),
+                    Part::Tiles => mine.tiles.clone_from(&theirs.tiles),
+                    Part::Collider => mine.collider.clone_from(&theirs.collider),
+                    // What it follows stays its own entities.
+                    Part::Camera => {
+                        let kept = mine.camera.map(|c| (c.follows, c.stay_inside));
+                        mine.camera = theirs.camera.map(|mut c| {
+                            if let Some((follows, stay_inside)) = kept {
+                                c.follows = follows;
+                                c.stay_inside = stay_inside;
+                            }
+                            c
+                        });
+                    }
+                    Part::Parallax => mine.parallax = theirs.parallax,
+                }
+                if let Some(link) = mine.link.as_mut() {
+                    link.own.retain(|p| *p != part);
+                }
+            }
+            let step = format!("Reset {name}'s {}", part_name(part).to_lowercase());
+            self.commit(&step);
+            self.message = Some(step);
+        }
+        if open {
+            self.open_copy_file(id);
+        }
+    }
+
+    /// The card shown for one of a copy's children from its file: whose
+    /// file it's from, with Open the file; its other cards are greyed.
+    pub(super) fn file_child_card(&mut self, ui: &mut eframe::egui::Ui, id: EntityId) {
+        use crate::ui::{fields, widgets};
+        let file_name = copy_of(&self.world, id)
+            .and_then(|c| self.world.get(c)?.link.as_ref().map(|l| l.file.clone()))
+            .and_then(|file| {
+                self.library
+                    .as_ref()?
+                    .get(&AssetId::parse(&file)?)
+                    .map(|e| e.name().to_string())
+            })
+            .unwrap_or_else(|| "its copy's file".to_string());
+        let mut open = false;
+        fields::card(ui, "From a file", |ui| {
+            widgets::sentence(
+                ui,
+                &format!(
+                    "This comes from {file_name}: open it to change this, and every copy follows."
+                ),
+            );
+            if widgets::plain(ui, "Open the file").clicked() {
+                open = true;
+            }
+        });
+        if open {
+            self.open_copy_file(id);
+        }
+    }
+
+    /// Opens the file of the copy `id` is, or is in, asking about unsaved
+    /// changes first.
+    pub(super) fn open_copy_file(&mut self, id: EntityId) {
+        let file = copy_of(&self.world, id)
+            .and_then(|c| self.world.get(c)?.link.as_ref().map(|l| l.file.clone()));
+        let path = file.and_then(|file| {
+            let library = self.library.as_ref()?;
+            let entry = library.get(&AssetId::parse(&file)?)?;
+            Some(library.root().join(&entry.path))
+        });
+        match path {
+            Some(path) => self.leave(super::Leaving::Level(path)),
+            None => self.message = Some("Its file isn't in the Library".to_string()),
+        }
+    }
+
     /// The ID of the open entity file, if what's open is one saved in the
     /// Library.
     fn open_file_id(&self) -> Option<String> {
