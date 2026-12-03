@@ -149,6 +149,9 @@ pub struct Entity {
     pub collider: Option<crate::colliders::Collider>,
     /// A camera the game can look through, if it is one.
     pub camera: Option<crate::cameras::Camera>,
+    /// Its look as a parallax layer, moving with the camera at its own
+    /// speed, if it is one.
+    pub parallax: Option<crate::parallax::Parallax>,
     parent: Option<EntityId>,
     children: Vec<EntityId>,
 }
@@ -213,6 +216,7 @@ impl World {
             tiles: None,
             collider: None,
             camera: None,
+            parallax: None,
             parent: None,
             children: Vec::new(),
         };

@@ -143,6 +143,17 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept = parallax_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.parallax,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept = camera_card(
                                 ui,
                                 &mut self.world,
@@ -347,6 +358,8 @@ pub(super) fn entity_cards(
     let add_look = std::cell::Cell::new(false);
     let has_collider = first.collider.is_some();
     let has_camera = first.camera.is_some();
+    let has_parallax = first.parallax.is_some();
+    let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
         let title = if many {
@@ -383,9 +396,11 @@ pub(super) fn entity_cards(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let can_collide = !many && !has_collider;
             let can_film = !many && !has_camera;
-            let component = ui.add_enabled_ui(lacks_look || can_collide || can_film, |ui| {
-                widgets::plain(ui, "+ Component")
-            });
+            let can_layer = !many && has_look && !has_parallax;
+            let component = ui
+                .add_enabled_ui(lacks_look || can_collide || can_film || can_layer, |ui| {
+                    widgets::plain(ui, "+ Component")
+                });
             #[cfg(test)]
             crate::ui::test_window::note(&component.inner, "+ Component");
             egui::Popup::menu(&component.inner).show(|ui| {
@@ -404,6 +419,10 @@ pub(super) fn entity_cards(
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
                     adding.camera = true;
+                    ui.close();
+                }
+                if can_layer && widgets::menu_row(ui, "Parallax", "").clicked() {
+                    adding.parallax = true;
                     ui.close();
                 }
             });
@@ -662,6 +681,7 @@ pub(super) fn entity_cards(
 pub(super) struct Adding {
     pub(super) collider: bool,
     pub(super) camera: bool,
+    pub(super) parallax: bool,
 }
 
 /// The Camera card of the entity `id`, picked alone: Active (the camera
@@ -805,6 +825,98 @@ pub(super) fn camera_card(
             }
         }
         world.get_mut(id)?.camera = camera;
+    }
+    if holding {
+        return None;
+    }
+    pending.step.take()
+}
+
+/// The Parallax card of the entity `id`, picked alone: its Scroll across
+/// and up (0 stays put on the screen, 1 moves with the world), Repeat
+/// across and up, and In front; its ⋯ menu has Remove the parallax. Added
+/// from the + Component menu to an entity with a look. Once a field lets
+/// go, the name of the step its change makes, for the caller to keep.
+pub(super) fn parallax_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    add: bool,
+) -> Option<String> {
+    use game::parallax::{MOST_SCROLL, Parallax};
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.parallax;
+    let mut layer = before;
+    let mut holding = false;
+    let mut remove = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+    match &mut layer {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Parallax",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the parallax", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    fields::row(ui, "Scroll", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in
+                            [(0, Axis::X, "Scroll across"), (1, Axis::Y, "Scroll up")]
+                        {
+                            let number = Number {
+                                range: 0.0..=f64::from(MOST_SCROLL),
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            let r =
+                                fields::number_box(ui, field, &mut shown.scroll[n], &number, width);
+                            holding |= pending.note(&r, || whose("scroll"));
+                        }
+                    });
+                    widgets::sentence(
+                        ui,
+                        "How far it moves with the game's camera: 0 stays put on the screen, 0.5 half as far as the world, 1 with it, above 1 faster.",
+                    );
+                    for (n, label) in [(0, "Repeat across"), (1, "Repeat up")] {
+                        let r = fields::checkbox_row(ui, label, &mut shown.repeat[n]);
+                        pending.note(&r, || whose("parallax"));
+                    }
+                    let r = fields::checkbox_row(ui, "In front", &mut shown.in_front);
+                    pending.note(&r, || whose("parallax"));
+                    widgets::sentence(
+                        ui,
+                        if shown.in_front {
+                            "Drawn over everything: give it a scroll above 1."
+                        } else {
+                            "Drawn behind everything, the slowest furthest back."
+                        },
+                    );
+                },
+            );
+            if remove_asked.get() {
+                remove = true;
+                pending.step = Some(format!("Remove {name}'s parallax"));
+            }
+        }
+        None => {
+            if add {
+                layer = Some(Parallax::default());
+                pending.step = Some(format!("Make {name} a parallax layer"));
+            }
+        }
+    }
+    if remove {
+        layer = None;
+    }
+    if layer != before {
+        world.get_mut(id)?.parallax = layer;
     }
     if holding {
         return None;

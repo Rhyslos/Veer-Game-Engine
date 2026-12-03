@@ -1,5 +1,6 @@
 //! The test scene the editor opens on until projects exist: a crowd of
-//! slimes, ground with walls and a step, a hill and a steep slope drawn
+//! slimes, far hills drifting slowly behind (a parallax layer), ground
+//! with walls and a step, a hill and a steep slope drawn
 //! as lines, one-way platforms over it, a
 //! lift going back and forth over them, carrying what stands on it, and a
 //! lime slime, the player, carrying a little one on its head, followed by
@@ -61,6 +62,24 @@ pub(crate) fn test_level() -> World {
                 ..Collider::solid(Shape::Tiles)
             });
         }
+    }
+    // Far hills: big, dark slimes behind everything, drifting slowly.
+    let far = world.spawn(
+        "Far hills",
+        Transform {
+            scale: 4.0,
+            ..Transform::at([0.0, -4.0])
+        },
+    );
+    if let Some(entity) = world.get_mut(far) {
+        entity.look = Some(Look {
+            tint: [0.25, 0.3, 0.4, 1.0],
+            ..Look::new(NO_PICTURE)
+        });
+        entity.parallax = Some(game::parallax::Parallax {
+            scroll: [0.3, 0.3],
+            ..game::parallax::Parallax::default()
+        });
     }
     // Hills: lines of ground, seen with Show › Every collider.
     for (name, at, points) in hills() {
@@ -360,13 +379,16 @@ pub(crate) fn is_empty(entity: &Entity) -> bool {
 /// but the player hops, its children with it (the test scene's crowd;
 /// drawn only, not part of the level). Each is sorted by where the entity
 /// at the top of its family stands, a child just in front of its parent.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn sprites<'a>(
     world: &World,
     time: f64,
     per_unit: f32,
     view: Option<InView<'_>>,
+    camera_moved: [f32; 2],
     placeholder: PictureId,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
+    size_of: impl Fn(PictureId) -> Option<[u32; 2]>,
     clips_of: impl Fn(&str) -> Option<&'a Clips>,
 ) -> Vec<(EntityId, Sprite)> {
     let every: Vec<EntityId>;
@@ -397,6 +419,10 @@ pub(crate) fn sprites<'a>(
         let Some(look) = &entity.look else {
             continue;
         };
+        // Parallax layers are drawn below, wherever the view is.
+        if entity.parallax.is_some() {
+            continue;
+        }
         let found = match &look.clips {
             None => picture_of(&look.picture, look.piece.as_deref()),
             Some(playing) => clips_of(&playing.file)
@@ -435,6 +461,111 @@ pub(crate) fn sprites<'a>(
                 ..Sprite::new(picture, seen.position)
             },
         ));
+    }
+    sprites.extend(layer_sprites(
+        world,
+        time,
+        per_unit,
+        view.map(|(seen, _)| seen),
+        camera_moved,
+        placeholder,
+        &picture_of,
+        &size_of,
+        &clips_of,
+    ));
+    sprites
+}
+
+/// The layer parallax layers behind everything are drawn on, behind even
+/// the tile maps; those in front are drawn on [`FRONT_LAYER`].
+pub(crate) const BEHIND_LAYER: i32 = TILE_LAYER - 1;
+
+/// The layer parallax layers in front of everything are drawn on.
+pub(crate) const FRONT_LAYER: i32 = 1;
+
+/// The most copies of a repeated layer drawn each way.
+const MOST_COPIES: i64 = 256;
+
+/// The sprites of every parallax layer (an entity with a look and a
+/// [`game::parallax::Parallax`]), moved by what they don't move with the
+/// camera (which has moved `camera_moved` since the game started), and
+/// repeated across or up over `seen` (once, for none). Behind ones are
+/// drawn behind everything, the slowest furthest back; in front ones over
+/// everything, the fastest nearest.
+#[allow(clippy::too_many_arguments)]
+fn layer_sprites<'a>(
+    world: &World,
+    time: f64,
+    per_unit: f32,
+    seen: Option<Seen>,
+    camera_moved: [f32; 2],
+    placeholder: PictureId,
+    picture_of: &impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
+    size_of: &impl Fn(PictureId) -> Option<[u32; 2]>,
+    clips_of: &impl Fn(&str) -> Option<&'a Clips>,
+) -> Vec<(EntityId, Sprite)> {
+    let mut sprites = Vec::new();
+    let per_unit = per_unit.max(f32::EPSILON);
+    for (id, entity) in world.iter() {
+        let (Some(layer), Some(look)) = (entity.parallax, &entity.look) else {
+            continue;
+        };
+        let Some(placed) = world.world_transform(id) else {
+            continue;
+        };
+        let found = match &look.clips {
+            None => picture_of(&look.picture, look.piece.as_deref()),
+            Some(playing) => clips_of(&playing.file)
+                .and_then(|clips| clips.shown(playing, time))
+                .and_then(|(picture, piece)| picture_of(picture, Some(piece))),
+        };
+        let (picture, part) = found.unwrap_or((placeholder, None));
+        let shift = layer.shift(camera_moved);
+        let at = [placed.position[0] + shift[0], placed.position[1] + shift[1]];
+        // One copy's size in the world, for repeating.
+        let [_, _, w, h] = render::shown_part(part, size_of(picture).unwrap_or([16, 16]));
+        let size = [
+            (w as f32 / per_unit * placed.scale.abs()).max(f32::EPSILON),
+            (h as f32 / per_unit * placed.scale.abs()).max(f32::EPSILON),
+        ];
+        // The copies needed to cover what's seen, each way repeated.
+        let span = |axis: usize, low_side: f32, high_side: f32| -> (i64, i64) {
+            match seen.filter(|_| layer.repeat[axis]) {
+                Some(seen) => {
+                    let from = ((seen[0][axis] - at[axis] - high_side) / size[axis]).floor() as i64;
+                    let to = ((seen[1][axis] - at[axis] + low_side) / size[axis]).ceil() as i64;
+                    (from.max(-MOST_COPIES), to.min(MOST_COPIES))
+                }
+                None => (0, 0),
+            }
+        };
+        // Across, a picture spans half its width each side of its feet; up,
+        // from its feet to its height.
+        let across = span(0, size[0] / 2.0, size[0] / 2.0);
+        let up = span(1, 0.0, size[1]);
+        let (layer_number, depth) = if layer.in_front {
+            (FRONT_LAYER, layer.scroll[0])
+        } else {
+            (BEHIND_LAYER, layer.scroll[0])
+        };
+        for x in across.0..=across.1 {
+            for y in up.0..=up.1 {
+                let position = [at[0] + x as f32 * size[0], at[1] + y as f32 * size[1]];
+                sprites.push((
+                    id,
+                    Sprite {
+                        rotation: placed.rotation,
+                        scale: placed.scale,
+                        flip_x: placed.flip_x,
+                        tint: look.tint,
+                        part,
+                        layer: layer_number,
+                        depth,
+                        ..Sprite::new(picture, position)
+                    },
+                ));
+            }
+        }
     }
     sprites
 }

@@ -20,6 +20,11 @@ pub(super) struct PlayState {
 }
 
 impl PlayState {
+    /// The level as it was when Play was pressed, while the game runs.
+    pub(super) fn level_before(&self) -> Option<&World> {
+        self.before.as_ref()
+    }
+
     /// Whether the game is running (playing or paused).
     pub(super) fn running(&self) -> bool {
         self.before.is_some()
@@ -153,6 +158,23 @@ impl Editor {
         }
         self.take_printed();
         self.look_through_game_camera();
+    }
+
+    /// How far the game's camera has moved since Play was pressed, shakes
+    /// and all, for parallax layers: nothing while stopped, or with no
+    /// active camera.
+    pub(super) fn camera_moved(&self) -> [f32; 2] {
+        let Some(before) = self.play.level_before() else {
+            return [0.0, 0.0];
+        };
+        let start = before
+            .active_camera()
+            .and_then(|c| before.world_transform(c))
+            .map(|t| t.position);
+        match (start, self.world.looking_at(self.clock.ticks())) {
+            (Some(start), Some(now)) => [now[0] - start[0], now[1] - start[1]],
+            _ => [0.0, 0.0],
+        }
     }
 
     /// While playing, the view looks where the game does: through the

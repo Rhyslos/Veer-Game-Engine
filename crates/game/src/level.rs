@@ -28,6 +28,9 @@
 //! for layer 1 alone), and `carries = true` for one that carries what
 //! stands on it: `[entity.collider]` under its entity.
 //!
+//! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
+//! and `repeat_across`, `repeat_up` and `in_front` when they're on.
+//!
 //! A camera is `[entity.camera]` under its entity: `active = true` for the
 //! one the game looks through, `dead_zone` and `smoothing`, and the
 //! entities it `follows` and `stay_inside`s by their numbers, as a parent.
@@ -95,6 +98,21 @@ struct Saved {
     collider: Option<SavedCollider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera: Option<SavedCamera>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parallax: Option<SavedParallax>,
+}
+
+/// A parallax layer as written.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedParallax {
+    scroll: [f64; 2],
+    #[serde(default, skip_serializing_if = "is_false")]
+    repeat_across: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    repeat_up: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    in_front: bool,
 }
 
 /// A camera as written: what it follows and stays inside by their numbers
@@ -294,6 +312,12 @@ pub fn write(world: &World) -> String {
                         carries: collider.carries,
                     },
                 }),
+            parallax: entity.parallax.map(|layer| SavedParallax {
+                scroll: layer.scroll.map(written),
+                repeat_across: layer.repeat[0],
+                repeat_up: layer.repeat[1],
+                in_front: layer.in_front,
+            }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
@@ -485,6 +509,30 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             });
         }
         ids.push(id);
+    }
+    // Parallax layers.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(layer) = &saved.parallax else {
+            continue;
+        };
+        let mut scroll = [0.0; 2];
+        for (axis, v) in layer.scroll.iter().enumerate() {
+            let v = read_number(*v, "parallax", n)?;
+            if !(0.0..=crate::parallax::MOST_SCROLL).contains(&v) {
+                return Err(LevelError(format!(
+                    "entity {n}'s parallax scroll is below 0 or over {}",
+                    crate::parallax::MOST_SCROLL
+                )));
+            }
+            scroll[axis] = v;
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.parallax = Some(crate::parallax::Parallax {
+                scroll,
+                repeat: [layer.repeat_across, layer.repeat_up],
+                in_front: layer.in_front,
+            });
+        }
     }
     // Cameras, once every entity they may name is in.
     for (n, saved) in file.entities.iter().enumerate() {

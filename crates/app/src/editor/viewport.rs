@@ -93,6 +93,7 @@ impl Editor {
             self.clock.time(),
             self.pixels.per_unit,
             Some((seen, &found)),
+            self.camera_moved(),
             slime,
             |key: &str, piece: Option<&str>| {
                 let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
@@ -107,6 +108,7 @@ impl Editor {
                 };
                 Some((picture, part))
             },
+            |picture| self.renderer.picture_size(picture),
             |key: &str| self.clips_of(key),
         );
         let per_unit = self.pixels.per_unit;
