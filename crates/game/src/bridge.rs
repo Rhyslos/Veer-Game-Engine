@@ -339,14 +339,14 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20   method Vector2 cellAt(Vector2 point) {{ return [0, 0]; }}\n\
          }}\n\
          \n\
-         -- What blocks at a point: solid from every side, or one-way (solid
-         -- only from above).
-         export state Collider = [Solid, OneWay];
-         
-         export module Colliders {{
-             method Collider at(Vector2 point) {{ return nothing; }}
-         }}
-         
+         -- What blocks at a point: solid from every side, or one-way (solid\n\
+         -- only from above).\n\
+         export state Collider = [Solid, OneWay];\n\
+         \n\
+         export module Colliders {{\n\
+         \x20   method Collider at(Vector2 point) {{ return nothing; }}\n\
+         }}\n\
+         \n\
          -- The game's actions, as named in the editor.\n\
          export state Action = [{}];\n\
          \n\
@@ -1073,7 +1073,13 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     )| {
         let at = cell("set_tile", [x, y])?;
         context(lua, |c| {
+            // A cell painted as it already is changes nothing, so the
+            // entity isn't marked for the grids of what's where again.
             if let Some(id) = from_number(&c.world, id)
+                && c.world
+                    .get(id)
+                    .and_then(|e| e.tiles.as_ref())
+                    .is_some_and(|m| m.get(at) != tile.as_deref())
                 && let Some(map) = c.world.get_mut(id).and_then(|e| e.tiles.as_mut())
                 && map.set(at, tile.as_deref())
             {

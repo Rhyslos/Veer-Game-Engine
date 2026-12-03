@@ -45,7 +45,7 @@ The camera sees 20 by 11 units (the game's 320 by 180 pixels, 16 to a unit), ove
 | What | Before | After |
 | --- | --- | --- |
 | Drawing a 300 × 300 tile map (90,000 cells), a frame | 10.5 ms | **0.06 ms** |
-| Drawing a 1,000 × 1,000 tile map (a million cells), a frame | (about 120 ms, by the same rate) | **0.08 ms** |
+| Drawing a 1,000 × 1,000 tile map (a million cells), a frame | not measured | **0.08 ms** |
 
 Before is the same test on the code before this step, on the same machine (the end of stage B's 14.49 ms was a slower run of the same machine). Only the chunks in view, and a few cells round them, are turned into sprites; each chunk out of view is passed over by its corners alone, so a map a hundred times bigger costs about the same.
 

@@ -293,3 +293,10 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 
 1. **A look's parts are kept apart in the Changes list** (its picture, tint, piece, clips file, clip, the clip's look, the way it faces), as the position already was across and up. Changing a tint while the game runs no longer keeps the clip and facing game code had set. A look given or taken away, or swapped to another clips file, is still kept whole. When a clip is kept, it starts as the level had it.
 
+## Review of step 26 and step 27's first half: small fixes
+
+1. **Painting a cell with the tile it already shows no longer marks its entity** for the grids of what's where, so a game painting the same cell every tick doesn't make the view and colliders look at that map again every tick.
+2. **`tileAt` reads a tile `Tile` doesn't hold as `nothing`;** the manual now says so.
+3. **The million-cell map's "before" in docs/scale.md says "not measured"** in place of an estimate.
+4. **The library's `Collider` and `Colliders` lines are laid out like the rest** (they were indented by nine spaces in `game.vr`); a test keeps every line indented in whole steps.
+

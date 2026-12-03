@@ -437,6 +437,13 @@ fn veer_s_library_holds_the_game_s_actions_and_misspelt_ones_are_mistakes() {
         text.contains("export state Action = [Jump, Move];"),
         "{text}"
     );
+    for line in text.lines() {
+        let indent = line.len() - line.trim_start().len();
+        assert!(
+            indent % 4 == 0,
+            "every line in whole steps of four: {line:?}"
+        );
+    }
     assert!(
         library(&["Not a name".to_string()], &ClipNames::default(), &[])
             .contains("export state Action = [NoActionsYet];")
