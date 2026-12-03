@@ -55,13 +55,14 @@ fn the_player_jumps_and_lands_and_cant_jump_in_the_air() {
 }
 
 #[test]
-fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step() {
+fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step_and_the_ledge() {
     // Walking right, the step (from 4 across) stops it.
     let world = played(120, &["D"], 119);
     let x = player(&world).local.position[0];
     assert!((x - 3.5).abs() < 1e-3, "against the step: {x}");
-    // Walking right and jumping, it lands on the step and walks on to the
-    // wall at the right, which is too high to jump.
+    // Walking right and jumping, it lands on the step, jumps onto the
+    // ledge over the steep slope (too steep to walk up), and walks on to
+    // the wall at the right, which is too high to jump.
     let mut world = test_level();
     let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
     let mut devices = Devices::default();
@@ -71,9 +72,19 @@ fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step() {
         let frame = devices.sample(&Actions::default());
         bridge.tick(&mut world, &frame, tick).unwrap();
     }
-    let [x, _] = player(&world).local.position;
-    assert!((x - 8.5).abs() < 1e-3, "against the right wall: {x}");
-    assert!(stands_at(&world, START[1]));
+    let [x, y] = player(&world).local.position;
+    assert!((x - 8.5).abs() < 1e-3, "against the right wall: {x} {y}");
+    assert!(stands_at(&world, -2.6), "on the ledge: {y}");
+}
+
+#[test]
+fn the_player_walks_over_the_hill_to_the_left_wall() {
+    // Up the hill, along its top and partway down its far side, where the
+    // wall at the left stops it: half a unit down that side.
+    let world = played(200, &["A"], 200);
+    let [x, y] = player(&world).local.position;
+    assert!((x + 8.5).abs() < 1e-3, "against the left wall: {x}");
+    assert!(stands_at(&world, -3.5), "on the hill's side: {y}");
 }
 
 #[test]
@@ -198,7 +209,7 @@ fn every_play_runs_the_same() {
 #[test]
 fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 5);
+    assert_eq!(world.len(), CROWD as usize + 7);
     for (name, one_way, carries) in [
         ("Ground", false, false),
         ("Platforms", true, false),
@@ -206,7 +217,7 @@ fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     ] {
         let (_, map) = world.iter().find(|(_, e)| e.name == name).unwrap();
         assert!(map.tiles.is_some());
-        let collider = map.collider.unwrap();
+        let collider = map.collider.clone().unwrap();
         assert_eq!(collider.one_way, one_way, "{name}");
         assert_eq!(collider.carries, carries, "{name}");
     }

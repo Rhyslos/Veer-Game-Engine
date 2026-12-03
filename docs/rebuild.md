@@ -75,7 +75,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
     - ✅ Changing layers from game code: `entity.layers`, a list of layer numbers (1 to 16).
     - ✅ Moving platforms: a collider can carry what stands on it, however it's moved ("Carries what stands on it" on the Collider card). A lift goes back and forth in the test scene.
     - ✅ Family: an entity is never blocked by its parents or children, all the way up and down; brothers and sisters still block each other.
-29. ⬜ Free-form ground and edges, for hills and slopes.
+29. ✅ Free-form ground and edges, for hills and slopes: a collider can be a line of points, always stood on from above like a one-way platform, walked along up and down slopes as steep as 50° (a steeper one is a wall to a walker), edited a row per point on the Collider card. The test scene has a hill and a steep slope up to a ledge. Points dragged in the view come when a game asks.
 30. ⬜ Rays: "what's along this line".
 31. ✅ An empty entity (built with the Home tab, above): Create › Entity makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
 32. ⬜ Background layers moving at their own speed (parallax).

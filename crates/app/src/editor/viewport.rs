@@ -527,13 +527,29 @@ impl Editor {
             let Some(entity) = self.world.get(*id) else {
                 continue;
             };
-            let Some(collider) = entity.collider else {
-                continue;
-            };
-            let game::colliders::Shape::Box { size, offset } = collider.shape else {
+            let Some(collider) = &entity.collider else {
                 continue;
             };
             let Some(placed) = self.world.world_transform(*id) else {
+                continue;
+            };
+            // A line: drawn as a one-way platform's top is, a dot at each
+            // point.
+            if let game::colliders::Shape::Line { points } = &collider.shape {
+                let on_screen: Vec<egui::Pos2> = game::colliders::line_points(&placed, points)
+                    .into_iter()
+                    .map(|p| view.screen_of(p))
+                    .collect();
+                painter.add(egui::Shape::line(
+                    on_screen.clone(),
+                    egui::Stroke::new(2.5, colour::COLLIDER),
+                ));
+                for at in on_screen {
+                    painter.circle_filled(at, 2.5, colour::COLLIDER);
+                }
+                continue;
+            }
+            let game::colliders::Shape::Box { size, offset } = collider.shape else {
                 continue;
             };
             let [[x0, y0], [x1, y1]] = game::colliders::box_area(&placed, size, offset);

@@ -71,6 +71,8 @@ fn button(ui: &mut Ui, label: &str, kind: Kind) -> Response {
     }
     focus_ring(ui, rect, &response, radius);
     words(ui, rect, Align2::CENTER_CENTER, label, font, ink);
+    #[cfg(test)]
+    super::test_window::note(&response, label);
     response
 }
 

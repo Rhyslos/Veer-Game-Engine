@@ -68,6 +68,7 @@ pub(crate) fn in_level<'c>(
         };
         if entity
             .collider
+            .as_ref()
             .is_some_and(|c| c.shape == game::colliders::Shape::Tiles)
             && entity.tiles.is_none()
         {

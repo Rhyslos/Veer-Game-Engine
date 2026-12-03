@@ -23,7 +23,13 @@
 //! next move, it's first moved by however far the platform moved since,
 //! however it was moved, the platform itself not blocking it.
 //!
-//! Slopes and free-form ground come later; this is boxes and tiles.
+//! Lines are ground drawn point to point, for hills and slopes. They're
+//! met by the middle of the mover's feet, and only from above: it lands
+//! on one coming down onto it, jumps up through it from below, and walks
+//! along it up and down slopes as steep as [`STEEPEST`]. A steeper slope
+//! stops it as a wall would while it walks; in the air, it lands on it.
+//! Walking down a slope keeps it on the ground, as long as the slope
+//! isn't steeper than that.
 
 use crate::colliders::{Block, FIRST_LAYER, Shape, box_area};
 use crate::grid::Area;
@@ -38,7 +44,7 @@ pub(crate) type Moves = BTreeMap<EntityId, Memory>;
 pub(crate) struct Memory {
     /// The one-way blocks it's dropping through, by their entity and cell,
     /// until it has fallen clear of them.
-    dropping: Vec<(EntityId, Option<(i32, i32)>)>,
+    dropping: Vec<Piece>,
     /// What carries it, if its last move ended standing on something that
     /// carries what stands on it, and where that was in the world then.
     on: Option<(EntityId, [f32; 2])>,
@@ -60,6 +66,45 @@ pub struct Touched {
 /// and over what adding numbers loses.
 pub const TOUCHING: f32 = 1.0e-3;
 
+/// The steepest slope a line can be walked up or down, in degrees from
+/// flat.
+pub const STEEPEST: f32 = 50.0;
+
+/// How far up a slope as steep as [`STEEPEST`] rises for each unit across.
+fn steepest_rise() -> f32 {
+    STEEPEST.to_radians().tan()
+}
+
+/// Where the piece of line from `a` to `b` is at `x`, if it's there
+/// (never for a piece standing straight up).
+fn height_at(piece: [[f32; 2]; 2], x: f32) -> Option<f32> {
+    let [a, b] = piece;
+    let (low, high) = (a[0].min(b[0]), a[0].max(b[0]));
+    if high - low <= f32::EPSILON || x < low - TOUCHING || x > high + TOUCHING {
+        return None;
+    }
+    let t = ((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
+    Some(a[1] + (b[1] - a[1]) * t)
+}
+
+/// The highest of `lines` at `x` between `low` and `high`, and the piece
+/// it's on.
+fn highest(lines: &[Block], x: f32, low: f32, high: f32) -> Option<(f32, Block)> {
+    lines
+        .iter()
+        .filter_map(|b| Some((height_at(b.line?.1, x)?, *b)))
+        .filter(|(h, _)| (low..=high).contains(h))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// What a block is, for remembering it: its entity, and its tile map's
+/// cell or its line's piece.
+type Piece = (EntityId, Option<(i32, i32)>, Option<usize>);
+
+fn piece(b: &Block) -> Piece {
+    (b.entity, b.cell, b.line.map(|(n, _)| n))
+}
+
 impl World {
     /// Moves `id` by `by` (across and up, in the world's units) as far as
     /// colliders let it, and says what it touched; nothing if it isn't
@@ -75,7 +120,7 @@ impl World {
         // Standing on something that carries it: remembered with where
         // that is now.
         let on = under.iter().find_map(|b| {
-            let carries = self.get(b.entity)?.collider?.carries;
+            let carries = self.get(b.entity)?.collider.as_ref()?.carries;
             carries
                 .then(|| self.world_transform(b.entity))
                 .flatten()
@@ -107,7 +152,7 @@ impl World {
     /// moved.
     fn carried(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
         let (carrier, was) = self.moves.get(&id)?.on?;
-        if !self.get(carrier)?.collider?.carries {
+        if !self.get(carrier)?.collider.as_ref()?.carries {
             return None;
         }
         let now = self.world_transform(carrier)?.position;
@@ -145,14 +190,41 @@ impl World {
             .get(&id)
             .map(|m| m.dropping.clone())
             .unwrap_or_default();
-        let holds = |b: &Block| !(b.one_way && dropping.contains(&(b.entity, b.cell)));
+        let holds = |b: &Block| !(b.one_way && dropping.contains(&piece(b)));
         let blocks: Vec<Block> = self
             .blocks_in(swept, per_unit)
             .into_iter()
+            .filter(|b| b.line.is_none())
             .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
             .filter(|b| !overlap(&b.area, &start) && holds(b))
             .filter(|b| Some(b.entity) != passing)
             .collect();
+        // Lines near the middle of its feet, the whole way, and as far up
+        // and down as it could walk a slope.
+        let feet = [(area[0][0] + area[1][0]) / 2.0, area[0][1]];
+        let reach = by[0].abs() * steepest_rise() + TOUCHING;
+        let tall = (area[1][1] - area[0][1]).max(reach);
+        let lines: Vec<Block> = self
+            .blocks_in(
+                [
+                    [feet[0] + by[0].min(0.0), feet[1] + by[1].min(0.0) - reach],
+                    [feet[0] + by[0].max(0.0), feet[1] + by[1].max(0.0) + tall],
+                ],
+                per_unit,
+            )
+            .into_iter()
+            .filter(|b| b.line.is_some())
+            .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
+            .filter(|b| holds(b) && Some(b.entity) != passing)
+            .collect();
+        // Walking: standing on something (a line, or the top of a box or
+        // a tile, so it can step from flat ground onto a slope), and not
+        // going up.
+        let walking = by[1] <= 0.0
+            && self
+                .under(id, start, layers, per_unit)
+                .iter()
+                .any(|b| holds(b) && Some(b.entity) != passing);
 
         // Across: only solid blocks, level with it.
         let mut dx = by[0];
@@ -174,12 +246,43 @@ impl World {
                 }
             }
         }
+        // Walking along a line: up or down it as far as the slope's as
+        // steep as can be walked; a steeper one up stops it as a wall.
+        let mut dy = by[1];
+        if walking && dx != 0.0 {
+            let x = feet[0] + dx;
+            let reach = dx.abs() * steepest_rise() + TOUCHING;
+            // A steep piece rising from its feet, or from under them, which
+            // it walks into.
+            let span = (feet[0].min(x) - TOUCHING, feet[0].max(x) + TOUCHING);
+            let steep = lines.iter().any(|b| {
+                let Some((_, piece)) = b.line else {
+                    return false;
+                };
+                let foot = if piece[0][1] <= piece[1][1] {
+                    piece[0]
+                } else {
+                    piece[1]
+                };
+                let starts_here = (span.0..=span.1).contains(&foot[0])
+                    && (feet[1] - reach..=feet[1] + reach).contains(&foot[1]);
+                let under_feet = height_at(piece, feet[0])
+                    .is_some_and(|h| (feet[1] - reach..=feet[1] + TOUCHING).contains(&h));
+                height_at(piece, x).is_some_and(|h| h > feet[1] + reach && h <= feet[1] + tall)
+                    && (starts_here || under_feet)
+            });
+            if steep {
+                dx = 0.0;
+                touched.wall = true;
+            } else if let Some((h, _)) = highest(&lines, x, feet[1] - reach, feet[1] + reach) {
+                dy = h - feet[1];
+            }
+        }
         area[0][0] += dx;
         area[1][0] += dx;
 
         // Up or down: blocks over or under it once it's moved across; a
         // one-way one only coming down onto it from above.
-        let mut dy = by[1];
         for b in blocks.iter().filter(|b| level(&b.area, &area, 0)) {
             if dy > 0.0 && !b.one_way && b.area[0][1] >= area[1][1] - TOUCHING {
                 let room = (b.area[0][1] - area[1][1]).max(0.0);
@@ -192,6 +295,13 @@ impl World {
                 if room > dy {
                     dy = room;
                 }
+            }
+        }
+        // Coming down onto a line it was over.
+        if dy < 0.0 {
+            let x = feet[0] + dx;
+            if let Some((h, _)) = highest(&lines, x, feet[1] + dy - TOUCHING, feet[1] + TOUCHING) {
+                dy = dy.max(h - feet[1]);
             }
         }
         area[0][1] += dy;
@@ -215,7 +325,7 @@ impl World {
             let still: Vec<_> = self
                 .blocks_in(near, per_unit)
                 .iter()
-                .map(|b| (b.entity, b.cell))
+                .map(piece)
                 .filter(|b| dropping.contains(b))
                 .collect();
             if let Some(memory) = self.moves.get_mut(&id) {
@@ -249,7 +359,7 @@ impl World {
             .under(id, area, layers, per_unit)
             .iter()
             .filter(|b| b.one_way)
-            .map(|b| (b.entity, b.cell))
+            .map(piece)
             .collect();
         if platforms.is_empty() {
             return false;
@@ -273,10 +383,14 @@ impl World {
             rotation: 0.0,
             ..placed
         };
-        let (area, layers) = match entity.collider {
-            Some(collider) => match collider.shape {
-                Shape::Box { size, offset } => (box_area(&upright, size, offset), collider.layers),
-                Shape::Tiles => ([placed.position, placed.position], collider.layers),
+        let (area, layers) = match &entity.collider {
+            Some(collider) => match &collider.shape {
+                Shape::Box { size, offset } => {
+                    (box_area(&upright, *size, *offset), collider.layers)
+                }
+                Shape::Tiles | Shape::Line { .. } => {
+                    ([placed.position, placed.position], collider.layers)
+                }
             },
             None => ([placed.position, placed.position], FIRST_LAYER),
         };
@@ -289,16 +403,23 @@ impl World {
     fn under(&mut self, id: EntityId, area: Area, layers: u16, per_unit: f32) -> Vec<Block> {
         let feet = [
             [area[0][0], area[0][1] - TOUCHING],
-            [area[1][0], area[0][1]],
+            [area[1][0], area[0][1] + TOUCHING],
         ];
+        let middle = (area[0][0] + area[1][0]) / 2.0;
         let found = self.blocks_in(feet, per_unit);
         found
             .into_iter()
             .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
-            .filter(|b| {
-                level(&b.area, &area, 0)
-                    && (b.area[1][1] - area[0][1]).abs() <= TOUCHING
-                    && b.area[0][1] < area[0][1]
+            .filter(|b| match b.line {
+                // A line, right at the middle of its feet.
+                Some((_, piece)) => {
+                    height_at(piece, middle).is_some_and(|h| (h - area[0][1]).abs() <= TOUCHING)
+                }
+                None => {
+                    level(&b.area, &area, 0)
+                        && (b.area[1][1] - area[0][1]).abs() <= TOUCHING
+                        && b.area[0][1] < area[0][1]
+                }
             })
             .collect()
     }

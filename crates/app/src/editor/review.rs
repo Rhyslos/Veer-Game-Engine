@@ -83,7 +83,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     local: now.local,
                     look: now.look.clone(),
                     tiles: now.tiles.clone().map(Box::new),
-                    collider: now.collider.map(Box::new),
+                    collider: now.collider.clone().map(Box::new),
                     parent: now.parent(),
                 },
             ));
@@ -125,7 +125,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
             });
         }
         if was.collider != now.collider {
-            fields.push(Field::Collider(now.collider));
+            fields.push(Field::Collider(now.collider.clone()));
         }
         if was.parent() != now.parent() {
             fields.push(Field::Parent(now.parent()));
@@ -214,7 +214,7 @@ impl Review {
             entity.local = now.local;
             entity.look.clone_from(&now.look);
             entity.tiles.clone_from(&now.tiles);
-            entity.collider = now.collider;
+            entity.collider = now.collider.clone();
         }
     }
 
@@ -299,7 +299,7 @@ impl Review {
                     if let Some(entity) = level.get_mut(made) {
                         entity.look = look.clone();
                         entity.tiles = tiles.as_deref().cloned();
-                        entity.collider = collider.as_deref().copied();
+                        entity.collider = collider.as_deref().cloned();
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);
@@ -385,7 +385,7 @@ impl Review {
                                     }
                                 }
                             }
-                            Field::Collider(collider) => entity.collider = *collider,
+                            Field::Collider(collider) => entity.collider = collider.clone(),
                             Field::Parent(_) => {}
                         }
                     }

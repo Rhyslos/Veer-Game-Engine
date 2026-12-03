@@ -889,6 +889,28 @@ fn ledge() -> World {
 }
 
 #[test]
+fn a_line_is_one_way_on_it_and_nothing_under_it() {
+    let mut world = ledge();
+    let hill = world.spawn("Hill", Transform::at([10.0, 0.0]));
+    world.get_mut(hill).unwrap().collider = Some(crate::colliders::Collider::solid(
+        crate::colliders::Shape::Line {
+            points: vec![[0.0, 0.0], [3.0, 1.0]],
+        },
+    ));
+    let source = "
+        function tick()
+            seen = tostring(engine.collider_at(11.5, 0.5)) .. ' '
+                .. tostring(engine.collider_at(11.5, 0.2)) .. ' '
+                .. tostring(engine.collider_at(11.5, 0.8))
+        end
+    ";
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let seen: String = bridge.lua.globals().get("seen").unwrap();
+    assert_eq!(seen, "OneWay nil nil");
+}
+
+#[test]
 fn game_code_asks_what_blocks_at_a_point() {
     let mut world = ledge();
     let source = "
@@ -1073,7 +1095,7 @@ fn a_veer_module_reads_and_sets_its_collider_s_layers() {
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let printed = bridge.take_printed().join("\n");
     assert!(printed.contains("true false\nfalse true 16"), "{printed}");
-    let layers = world.get(slime).unwrap().collider.unwrap().layers;
+    let layers = world.get(slime).unwrap().collider.clone().unwrap().layers;
     assert_eq!(layers, 0b1000_0000_0000_0010);
     // Asking without saying key or value is Veer's own mistake, found first.
     let unnamed = source.replace("has(value: 1)", "has(1)");

@@ -1,5 +1,6 @@
 //! The test scene the editor opens on until projects exist: a crowd of
-//! slimes, ground with walls and a step, one-way platforms over it, a
+//! slimes, ground with walls and a step, a hill and a steep slope drawn
+//! as lines, one-way platforms over it, a
 //! lift going back and forth over them, carrying what stands on it, and a
 //! lime slime, the player, carrying a little one on its head. It's a level
 //! like any other: saved, opened and added to. Its game code (`scene.vr`,
@@ -58,6 +59,13 @@ pub(crate) fn test_level() -> World {
                 one_way,
                 ..Collider::solid(Shape::Tiles)
             });
+        }
+    }
+    // Hills: lines of ground, seen with Show › Every collider.
+    for (name, at, points) in hills() {
+        let id = world.spawn(name, Transform::at(at));
+        if let Some(entity) = world.get_mut(id) {
+            entity.collider = Some(Collider::solid(Shape::Line { points }));
         }
     }
     let lift = world.spawn(LIFT, Transform::at(LIFT_START));
@@ -123,6 +131,29 @@ fn ground() -> TileMap {
     map.set((4, -4), Some("Ground"));
     map.set((5, -4), Some("Ground"));
     map
+}
+
+/// A line of ground in the test scene: its name, where its entity stands,
+/// and its points from there.
+type Hill = (&'static str, [f32; 2], Vec<[f32; 2]>);
+
+/// The test scene's lines of ground, each entity standing on the floor
+/// under its line, so its marker is there: a low hill at the left, its
+/// sides about 27° (walked up and down), and at the right a slope of
+/// about 60° up to a ledge (too steep to walk up: jumped onto).
+fn hills() -> [Hill; 2] {
+    [
+        (
+            "Hill",
+            [-7.25, -4.0],
+            vec![[-2.25, 0.0], [-0.75, 0.75], [0.75, 0.75], [2.25, 0.0]],
+        ),
+        (
+            "Steep slope",
+            [7.5, -4.0],
+            vec![[-1.0, 0.0], [-0.2, 1.4], [1.45, 1.4]],
+        ),
+    ]
 }
 
 /// The test scene's one-way platforms, a unit a cell: three, each two

@@ -268,8 +268,20 @@ fn colliders_are_saved_and_read_back() {
         layers: 0b1000_0000_0000_0101,
         carries: true,
     });
+    let hill = world.spawn("Hill", Transform::default());
+    world.get_mut(hill).unwrap().collider = Some(Collider::solid(Shape::Line {
+        points: vec![[-1.0, 0.0], [0.5, 0.75], [2.0, 0.0]],
+    }));
     world.spawn("Cloud", Transform::default());
     let text = write(&world);
+    assert!(
+        text.contains(
+            "[entity.collider]
+line = [[-1.0, 0.0], [0.5, 0.75], [2.0, 0.0]]
+"
+        ),
+        "{text}"
+    );
     assert!(
         text.contains("[entity.collider]\nsize = [1.5, 0.75]\noffset = [0.0, 0.375]\n"),
         "{text}"
@@ -283,9 +295,9 @@ fn colliders_are_saved_and_read_back() {
     let colliders: Vec<_> = read(&text)
         .unwrap()
         .iter()
-        .map(|(_, e)| e.collider)
+        .map(|(_, e)| e.collider.clone())
         .collect();
-    let written: Vec<_> = world.iter().map(|(_, e)| e.collider).collect();
+    let written: Vec<_> = world.iter().map(|(_, e)| e.collider.clone()).collect();
     assert_eq!(colliders, written);
 }
 
@@ -308,6 +320,12 @@ fn damaged_colliders_are_refused_saying_why() {
         ),
         ("{ size = [1e9, 1.0], offset = [0.0, 0.0] }", "bigger than"),
         ("{ tiles = true, size = [1.0, 1.0] }", "its tiles and a box"),
+        ("{ line = [[0.0, 0.0]] }", "has 1 points"),
+        ("{ line = [[0.0, 0.0], [1e9, 0.0]] }", "farther than"),
+        (
+            "{ line = [[0.0, 0.0], [1.0, 0.0]], size = [1.0, 1.0] }",
+            "a line and a box",
+        ),
         (
             "{ size = [1.0, 1.0], offset = [0.0, 0.0], round = true }",
             "unknown field",

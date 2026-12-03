@@ -317,6 +317,22 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 29: free-form ground for hills and slopes
+
+Built while the project lead was away (2026-12-03), so every choice here is mine, to review. Nothing in the language changed.
+
+1. **Free-form ground is a third collider shape, "A line":** points joined in order, each from the entity's place, moving, growing, mirroring and turning with it. *Alternatives:* a filled shape (a polygon) solid from every side. *Why:* a line is the smallest thing that makes hills and slopes, and drawing a hill's top is all a platformer needs; solid shapes can come when a game needs ground hit from below or the side.
+2. **A line is always stood on from above, like a one-way platform:** things land on it coming down, jump up through it from below, and `dropDown()` drops through it. So the Collider card hides One-way for a line. *Alternatives:* a One-way choice for lines too, solid lines blocking from below and the sides. *Why:* one rule, and a hill's underside is usually inside the ground anyway.
+3. **A line is met by the middle of the mover's feet,** not its box's corners, so on a slope the box stands with its middle on the ground and its downhill half over the air. *Alternatives:* the box's lower corner. *Why:* the usual way for slopes: the character doesn't float or hover on its corner, and walking over a peak stays smooth.
+4. **Slopes up to 50° are walked, up and down,** keeping on the ground (`isOnGround()` stays true walking down, so jumping works). A steeper slope stops a walker as a wall would (`hitWall()`); in the air, anything lands on it. The limit is one number, `STEEPEST`. *Alternatives:* a limit per collider or per character; sliding down steep slopes. *Why:* the smallest version; a per-character limit can come when a game asks.
+5. **Walking from flat tiles onto a slope, and off it again, is smooth;** walking off a line's end falls. A line above a walker's feet (a ledge overhead) is never a wall: only a steep piece rising from its feet, or under them, is.
+6. **`Colliders.at(point)` gives `Collider.OneWay` on a line,** within a thousandth of a unit (`TOUCHING`), as a point on a slope is seldom exactly on it; just under or over the line is nothing.
+7. **Levels write a line as its points** (`line = [[-1.0, 0.0], [1.0, 0.0]]`); a line needs 2 to 1,000 points, each within 10,000 units of its entity, and a level saying a line and a box at once is refused, saying why.
+8. **The Collider card edits a line as a row per point** (across and up), with Add a point (one unit on from the last) and Remove the last (not below two). Points can't be dragged in the view yet; that's the natural next step for drawing hills by hand. *Why:* the smallest version, made only from the parts already there.
+9. **The view draws a line as a one-way platform's top is drawn,** thick, with a dot at each point, when its entity is picked or Show › Every collider is on.
+10. **Colliders became `Clone` rather than `Copy`** in the code, since a line holds its points in a list: no effect on anyone but the code.
+11. **The test scene got a low hill at the left** (sides about 27°, walked over) **and a slope of about 60° at the right** up to a ledge (too steep to walk up; jumped onto), each an entity standing on the floor under its line so its marker is there. They're seen with Show › Every collider, as lines have no picture.
+
 ## Fix: every slime stands where it is while stopped
 
 1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).
