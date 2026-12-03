@@ -139,6 +139,9 @@ icons! {
     Info = "info", Line,
         lines: ["M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z", "M8 7.5V11"],
         fills: ["M7.15 5.2a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0z"];
+    /// Two chevrons closing on a bar: fold every family.
+    FoldAll = "fold-all", Mark,
+        lines: ["M3 8h10", "M5 3l3 3 3-3", "M5 13l3-3 3 3"];
     /// A magnifying glass: search.
     Search = "search", Line,
         lines: ["M2.5 7a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0z", "M10.5 10.5L14 14"];
