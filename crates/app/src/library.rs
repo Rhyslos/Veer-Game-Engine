@@ -92,6 +92,9 @@ pub(crate) enum Kind {
     Clips,
     /// A tile map (`.vmap`).
     TileMap,
+    /// A data table (`.vtable`): no ID, since nothing points at it by its
+    /// file.
+    Table,
     /// The project's own file (`.vge`).
     Project,
     /// Anything else: listed, but without an ID.
@@ -109,6 +112,7 @@ impl Kind {
             "png" => Self::Picture,
             e if e == game::clips::EXTENSION => Self::Clips,
             e if e == game::tiles::EXTENSION => Self::TileMap,
+            e if e == game::tables::EXTENSION => Self::Table,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -133,6 +137,7 @@ impl Kind {
             Self::Entity => "Entity",
             Self::Clips => "Clips",
             Self::TileMap => "Tile map",
+            Self::Table => "Table",
             Self::Project => "Project",
             Self::Other => "File",
         }
@@ -353,12 +358,7 @@ impl Library {
 
     /// The data tables (`.vtable` files), in the Library's order.
     pub(crate) fn table_files(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.iter().filter(|e| {
-            e.kind == Kind::Other
-                && Path::new(&e.path)
-                    .extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case(game::tables::EXTENSION))
-        })
+        self.entries.iter().filter(|e| e.kind == Kind::Table)
     }
 
     /// Looks at the folder again: what's new, gone, changed or moved since

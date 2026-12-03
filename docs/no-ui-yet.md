@@ -4,7 +4,7 @@ Everything the engine can already do that has no way to be done, set or seen in 
 
 Keep this list current: a change that adds a tool with no UI adds it here, and a change that gives one a UI takes it off (CLAUDE.md, section 2).
 
-Checked against the code on 2026-12-03, after pull request 118.
+Checked against the code on 2026-12-03, after pull request 119.
 
 ## 1. Set nowhere at all
 
@@ -15,7 +15,6 @@ The engine has it; nothing in the editor sets it, and game code can't either.
 | **The game's input actions** | Named actions with their keys, mouse buttons and gamepad (a button like Jump, or an axis like Move). Every game gets the same two, Move (W A S D, arrows, left stick, pad arrows) and Jump (Space, pad A). docs/game-code.md says they're "made in the editor", which isn't true yet. | `game::input::Actions` (`crates/game/src/input.rs`, its `Default`); held by the editor in `Editor::actions` | An Input page in the project's settings: actions in a list, each with its kind and the keys pressed to bind them. |
 | **Which game code runs, and on what** | Play always runs the test scene's built-in code (`scene.vr`), putting its modules on entities found by name (Player, Lift, Patroller). A project's own `.vr` files aren't run. | `scene::game_code` (`crates/app/src/scene.rs`); `Bridge::put_on` (`crates/game/src/bridge.rs`) | Roadmap step 36: a component written in code, added with + Component, its settings in Properties. |
 | **The random seed** | Every Play starts game code's random numbers from the same seed, 1, so it plays the same each time. | `scene::SEED`; `Bridge::veer_with_tiles` | A Seed field in the game's settings, perhaps with "a new seed each Play". |
-| **Data tables** | Rows and typed columns (whole numbers, numbers, words, clips) in a `.vtable` file, read by game code as `Item.IronSword.price`. Tables are written by hand for now: the Library lists them as plain files, and nothing opens them. | `game::tables`, `game::tables_text` (CSV and spreadsheet text); read at Play by `Editor::project_tables` (`crates/app/src/editor/play.rs`) | The Table tab: a table open on its own tab, edited like a spreadsheet (step 35's second half). |
 | **The steepest walkable slope** | 50°: steeper lines of ground are walls to a walker. | `game::moving::STEEPEST` | A setting on the game, or per character once characters are components. |
 
 ## 2. Only game code can do it

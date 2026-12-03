@@ -164,6 +164,7 @@ impl Editor {
         self.tabs.docs[front] = Some(doc);
         self.tabs.front = index;
         self.front_clips = false;
+        self.front_table = None;
         self.message = None;
         self.sights_stamp += 1;
         // Tile map files another tab saved since this one last looked are

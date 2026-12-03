@@ -207,6 +207,10 @@ icons! {
             "M8 8.5l-3 2",
             "M8 8.5l3 2",
         ];
+    /// A table: its frame, a heading row, a row and a column (a data
+    /// table).
+    Table = "table", Line,
+        lines: ["M2.5 3h11v10h-11z", "M2.5 6.5h11", "M2.5 9.75h11", "M6.5 3v10"];
     /// A page of lines: a file of a kind Veer doesn't use.
     TextFile = "text-file", Line,
         lines: ["M3.5 2.5H9l3.5 3.5v7.5h-9z", "M9 2.5V6h3.5", "M5.5 8.5h5M5.5 11h3.5"];

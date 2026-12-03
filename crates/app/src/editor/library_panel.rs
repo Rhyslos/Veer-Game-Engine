@@ -43,7 +43,7 @@ pub(super) struct Dragged {
 pub(super) struct LibraryPanel {
     /// The folder looked into, with `/` between folders; empty for the
     /// top.
-    folder: String,
+    pub(super) folder: String,
     /// The tile picked.
     picked: Option<String>,
     /// The tile being renamed, what's typed, and whether it started this
@@ -131,6 +131,7 @@ impl Editor {
             self.library_panel.folder.clear();
         }
         if touched {
+            self.follow_table_files();
             self.follow_clips_file();
             let changed = changes.changed.clone();
             self.follow_tile_files(&changed);
@@ -150,6 +151,8 @@ impl Editor {
         self.sights_stamp += 1;
         self.clips_page = None;
         self.front_clips = false;
+        self.tables.clear();
+        self.front_table = None;
     }
 
     /// Draws the Library over `area`, under the bottom panel's bar.
@@ -287,6 +290,7 @@ impl Editor {
         let mut moved: Option<(String, String)> = None;
         let mut new_folder = false;
         let mut new_entity = false;
+        let mut new_table = false;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
             .id_salt("library tiles")
@@ -325,6 +329,10 @@ impl Editor {
                 new_entity = true;
                 ui.close();
             }
+            if widgets::menu_row(ui, "New table", "").clicked() {
+                new_table = true;
+                ui.close();
+            }
         });
         if let Some(path) = open_folder {
             self.library_panel.folder = path;
@@ -354,6 +362,9 @@ impl Editor {
         if new_entity {
             self.new_entity_file();
         }
+        if new_table {
+            self.new_table_file();
+        }
         if let Some(path) = deleted {
             self.delete_file(&path);
         }
@@ -368,6 +379,9 @@ impl Editor {
         {
             self.message = Some(match library.rename(&path, &name) {
                 Ok(to) => {
+                    for table in &mut self.tables {
+                        table.moved(&path, &to);
+                    }
                     if self.library_panel.picked.as_deref() == Some(path.as_str()) {
                         self.library_panel.picked = Some(to);
                     }
@@ -426,6 +440,7 @@ impl Editor {
             }
             Kind::Picture => self.start_cutting(ctx, entry),
             Kind::Clips => self.open_clips(&entry.path),
+            Kind::Table => self.open_table(&entry.path),
             Kind::TileMap | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
@@ -486,6 +501,7 @@ impl Editor {
                     Kind::Entity => Icon::EntityFile,
                     Kind::Clips => Icon::Clips,
                     Kind::TileMap => Icon::TileMap,
+                    Kind::Table => Icon::Table,
                     Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
                 };
@@ -601,6 +617,7 @@ impl Editor {
                 Kind::Entity => Some("Open the entity"),
                 Kind::Picture => Some("Atlas…"),
                 Kind::Clips => Some("Open the clips"),
+                Kind::Table => Some("Open the table"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Project | Kind::Other => None,
             };
@@ -747,6 +764,7 @@ impl Editor {
             Ok(to) => {
                 let to_full = library.root().join(&to);
                 self.follow_move(&from_full, &to_full);
+                self.follow_table_move(what, &to);
                 self.library_panel.picked = Some(to);
                 let place = if into.is_empty() {
                     "the top folder"
@@ -791,6 +809,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Entity => colour::KIND_ENTITY,
         Kind::Clips => colour::KIND_CLIPS,
         Kind::TileMap => colour::KIND_TILE_MAP,
+        Kind::Table => colour::KIND_TABLE,
         Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,
     }

@@ -23,6 +23,7 @@ mod review;
 mod search;
 mod selection;
 mod snapping;
+mod table_page;
 mod tile_files;
 mod tile_paint;
 mod transform_tools;
@@ -167,6 +168,10 @@ pub(crate) struct Editor {
     /// the level's.
     clips_page: Option<clips_page::OpenClips>,
     front_clips: bool,
+    /// The data tables open, each on a tab of its own, and which is in
+    /// front of the level's, if one is.
+    tables: Vec<table_page::OpenTable>,
+    front_table: Option<usize>,
     /// The painting tool in hand and the tile it paints with.
     painting: tile_paint::Painting,
     /// The level as it was when Play was pressed, while the game runs.
@@ -299,6 +304,8 @@ impl Editor {
             cutting: None,
             clips_page: None,
             front_clips: false,
+            tables: Vec::new(),
+            front_table: None,
             painting: tile_paint::Painting::default(),
             play: play::PlayState::default(),
             project: None,
@@ -341,6 +348,10 @@ impl Editor {
 
     /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
+        if self.front_table.is_some() {
+            self.message = Some(self.step_table(back));
+            return;
+        }
         if self.front_clips
             && let Some(page) = &mut self.clips_page
         {
@@ -623,6 +634,8 @@ impl Editor {
         self.library = None;
         self.clips_page = None;
         self.front_clips = false;
+        self.tables.clear();
+        self.front_table = None;
         self.path = None;
         self.pixels = PixelSettings::default();
         self.ticks_per_second = game::TICKS_PER_SECOND;
@@ -764,7 +777,7 @@ impl Editor {
     /// Draws the editor; what the person asked the window to do.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
-        let typing = ui.ctx().text_edit_focused() || self.front_clips;
+        let typing = ui.ctx().text_edit_focused() || self.front_clips || self.front_table.is_some();
         let painted = !typing && ui.input(|input| self.paint_keys(input) || self.tool_keys(input));
         let mut command = ui.input_mut(|input| keys(input, typing || painted));
         self.search_key(ui, typing || painted);
@@ -788,10 +801,15 @@ impl Editor {
         let view = self.document_strip(ui, places.centre);
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
         inside.set_clip_rect(view);
-        if self.front_clips && self.clips_page.is_some() {
+        if self.front_table.is_some_and(|at| at < self.tables.len()) {
+            self.front_clips = false;
+            self.table_page(&mut inside, view);
+        } else if self.front_clips && self.clips_page.is_some() {
+            self.front_table = None;
             self.clips_page(&mut inside, view);
         } else {
             self.front_clips = false;
+            self.front_table = None;
             self.viewport(&mut inside, gpu);
         }
         self.note_said();
@@ -1116,7 +1134,7 @@ impl Editor {
     }
 
     /// The centre's strip of document tabs: every level and entity open,
-    /// the clips file open, and the + for a new entity. What's left under
+    /// the clips file open, every table open, and the + for a new entity. What's left under
     /// it, for the view.
     fn document_strip(&mut self, ui: &mut egui::Ui, centre: Rect) -> Rect {
         let strip = Rect::from_min_size(centre.min, vec2(centre.width(), size::DOC_TAB_H));
@@ -1140,13 +1158,14 @@ impl Editor {
             } else {
                 Icon::LevelFile
             };
-            let front = tab.front && !self.front_clips;
+            let front = tab.front && !self.front_clips && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
             if closed {
                 close = Some(index);
             } else if response.clicked() {
                 self.switch_to(index);
                 self.front_clips = false;
+                self.front_table = None;
             }
         }
         if let Some(page) = &self.clips_page {
@@ -1158,7 +1177,23 @@ impl Editor {
                 self.front_clips = false;
             } else if tab.clicked() {
                 self.front_clips = true;
+                self.front_table = None;
             }
+        }
+        // Each table open, on its own tab.
+        let mut close_table = None;
+        for (at, open) in self.tables.iter().enumerate() {
+            let front = self.front_table == Some(at);
+            let (tab, closed) = frame::closable_doc_tab(&mut tabs, Icon::Table, open.name(), front);
+            if closed {
+                close_table = Some(at);
+            } else if tab.clicked() {
+                self.front_table = Some(at);
+                self.front_clips = false;
+            }
+        }
+        if let Some(at) = close_table {
+            self.close_table(at);
         }
         if frame::new_tab_button(&mut tabs, "New entity").clicked() {
             self.leave(Leaving::NewEntity);

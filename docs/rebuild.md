@@ -85,9 +85,9 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
     - ✅ 34b: placing copies linked to the file (dragged from the Library), each keeping its own changes, the file's children grafted in when the level opens; Save as an entity file from a level (the Level list's right-click).
     - ✅ 34c: the Level list's link icon and greyed children from the file, which can't be changed in the level; Properties' Copy card listing what a copy changed, each with a reset, and Open the file.
     - ✅ Documents in tabs, at the project lead's asking (2026-12-03): several levels and entity files open at once, each on its own tab with its own undo, picking, view, changes not saved and game; a + after the last tab starts a new entity; opening a file opens a new tab, or brings its tab forward; each tab's × closes it, asking first if it has changes.
-35. 🔨 Data tables: rows and typed columns for a game's data, in a `.vtable` file, read by game code by name through Veer's own `attach` (`Item.IronSword.price`), checked before the game runs. Whole numbers, numbers, words and clips first; sound columns come with the sound milestone (the project lead, 2026-12-03).
+35. ✅ Data tables: rows and typed columns for a game's data, in a `.vtable` file, read by game code by name through Veer's own `attach` (`Item.IronSword.price`), checked before the game runs. Whole numbers, numbers, words and clips first; sound columns come with the sound milestone (the project lead, 2026-12-03).
     - ✅ 35a: tables in the engine (pull request 118): the table file, CSV and spreadsheet text, the project's tables in game code's library, and the test scene's own table (`walkers.vtable`: how fast its walkers walk).
-    - ⬜ 35b: the Table tab: a table opens on its own tab, edited like a spreadsheet (its keys, blocks copied and pasted, sorting and search for looking, CSV in and out).
+    - ✅ 35b: the Table tab (pull request 120): a table opens on its own tab, edited like a spreadsheet (its keys, blocks copied and pasted, sorting and search for looking, CSV in and out); the Library makes new ones.
 
 ### Stage D: game code (about 14 features)
 

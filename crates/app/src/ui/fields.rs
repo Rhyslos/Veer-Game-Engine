@@ -165,6 +165,35 @@ pub(crate) fn text_box(
     response
 }
 
+/// A search box: a magnifying glass, then a box for words, `width` wide,
+/// showing `hint` quietly while empty. `name` is what it searches.
+pub(crate) fn search_box(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+) -> Response {
+    let (_, response) = boxed(ui, width, |ui| {
+        let (spot, _) =
+            ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());
+        super::icons::icon(ui.painter(), spot, Icon::Search, colour::TEXT_META);
+        let response = ui.add(
+            egui::TextEdit::singleline(value)
+                .frame(Frame::NONE)
+                .margin(Margin::ZERO)
+                .font(text::row())
+                .text_color(colour::TEXT_PRIMARY)
+                .hint_text(RichText::new(hint).color(colour::TEXT_META))
+                .desired_width(f32::INFINITY),
+        );
+        named(&response, WidgetType::TextEdit, name, value);
+        let lit = response.has_focus();
+        (response, lit)
+    });
+    response
+}
+
 /// How a number box reads and changes its number.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Number {
