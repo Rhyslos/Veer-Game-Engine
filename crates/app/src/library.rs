@@ -351,6 +351,16 @@ impl Library {
             .filter(|e| e.kind == Kind::Clips && e.id.is_some())
     }
 
+    /// The data tables (`.vtable` files), in the Library's order.
+    pub(crate) fn table_files(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|e| {
+            e.kind == Kind::Other
+                && Path::new(&e.path)
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(game::tables::EXTENSION))
+        })
+    }
+
     /// Looks at the folder again: what's new, gone, changed or moved since
     /// the last look. Sidecars are made for new files of the kinds with
     /// IDs, and follow files renamed outside.

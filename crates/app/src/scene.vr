@@ -7,10 +7,11 @@
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
 -- is taken off again the next tick before anything else.
-import Input, Action, Hit, Camera from "game";
+import Input, Action, Hit, Camera, Walker from "game";
 
-lock float WALK: 4;                       -- units a second
-lock float JUMP: 12;                      -- units a second, leaving the ground
+-- How fast each walks and how hard it jumps, from the scene's data table (walkers.vtable).
+lock float WALK: Walker.Player.speed;     -- units a second
+lock float JUMP: Walker.Player.jump;      -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second
 lock float LEAN: 0.2 * 180 / Maths.pi;    -- degrees, into the walk
 lock float HARD_LANDING: 14;              -- units a second, falling: the camera shakes
@@ -50,7 +51,7 @@ module Player {
     }
 }
 
-lock float PATROL_SPEED: 2;              -- units a second
+lock float PATROL_SPEED: Walker.Patroller.speed;    -- units a second
 
 -- The patroller walks back and forth along the highest platform: it traces a line down just
 -- past its front for ground, and one across for a wall, and turns round at the platform's

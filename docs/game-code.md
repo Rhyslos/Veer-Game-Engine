@@ -247,6 +247,43 @@ end
 - **`Camera.shake(intensity, seconds, camera)`**: shakes that camera entity instead, if it has a Camera.
 - With no camera to shake, it's a problem that says how to make one.
 
+## Data tables
+
+A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.vtable`). Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
+
+```
+import Item, Clip from "game";
+
+module Shopkeeper {
+    has {
+        int gold: 200;
+    }
+    method sell(Item which) {
+        is gold >= which.price? then {
+            gold -: which.price;
+            print("Sold: {which.name}");
+        }
+    }
+    init {
+        sell(Item.IronSword);
+        loop (Item item in Item) {           -- every row, in the table's order
+            is item.price > 100? then {
+                print("{item.name}: {item.price} gold");
+            }
+        }
+    }
+}
+end
+```
+
+- **`Item.IronSword.price`**: the value in the row `IronSword`, column `price`. A variable holding a row reads it the same way: `which.price`.
+- **The rows' IDs are a state** named after what each row is (the table's "Each row is a", `Item`), so a row can be kept in a variable or a field (`Item stock: Item.Apple;`), compared, gone through with `check`, and every row is gone through in the table's order with `loop (Item item in Item)`.
+- **The columns are a data block attached to that state** (`ItemRow`), Veer's own `attach` (its rulebook's section 13), so a misspelt row (`Item.IronSwrod`) or column (`.prise`) is a mistake before the game runs.
+- **Tables are fixed while the game plays:** `Item.IronSword.price: 3;` is a mistake. They're the game's design, not what happens in it: what changes (the player's gold, what's in their bag) lives in modules. A value copied out (`int price: Item.Apple.price;`) can be changed like any copy.
+- **What each column gives:** a whole number an `int`, a number a `float`, words a `string`, and a clip a `Clip` (`Item.Apple.icon == Clip.Walk`), or `nothing` for a clip cell left empty or naming a clip no clips file has (the Console says which).
+- **A table with no rows** still has its state, with one option standing in (`Item.NoItemsYet`), so code naming it still reads.
+- **Every table in the project is there,** each named by what its rows are. One whose name another table, or the engine's library (`Clip`, `Entity`, `Input` and the rest), already has is left out, and the Console says so before the game runs, as it does for a table file that can't be read.
+
 ## Ticks
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings say otherwise,** for a particular feel. `delta` is always one tick's length.

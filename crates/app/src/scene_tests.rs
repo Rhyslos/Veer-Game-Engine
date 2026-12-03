@@ -11,7 +11,7 @@ fn action_names() -> Vec<String> {
 /// it's on the ground).
 fn played(ticks: u64, keys: &[&str], held: u64) -> World {
     let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=ticks {
         for key in keys {
@@ -64,7 +64,7 @@ fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step_and_the_ledge() {
     // ledge over the steep slope (too steep to walk up), and walks on to
     // the wall at the right, which is too high to jump.
     let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     devices.set("D", true);
     for tick in 1..=240 {
@@ -93,7 +93,7 @@ fn the_player_jumps_up_through_a_platform_and_lands_on_it() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     world.get_mut(id).unwrap().local.position = [-5.0, START[1]];
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=120 {
         devices.set("Space", tick == 2);
@@ -109,7 +109,7 @@ fn down_and_jump_drop_the_player_through_a_platform() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     world.get_mut(id).unwrap().local.position = [-5.0, -2.0];
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=120 {
         devices.set("S", tick == 30);
@@ -129,7 +129,7 @@ fn the_lift_goes_back_and_forth_carrying_the_player() {
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     world.get_mut(id).unwrap().local.position = [0.0, 4.0];
     let lift = world.iter().find(|(_, e)| e.name == LIFT).unwrap().0;
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let frame = Devices::default().sample(&Actions::default());
     let mut furthest = 0.0f32;
     for tick in 1..=300 {
@@ -666,7 +666,7 @@ fn an_entity_with_nothing_to_see_is_found_by_its_marker_where_it_stands() {
 #[test]
 fn the_patroller_turns_at_the_platform_s_edges_found_by_tracing_lines() {
     let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let frame = Devices::default().sample(&Actions::default());
     let (mut least, mut most) = (f32::MAX, f32::MIN);
     for tick in 1..=360 {
@@ -693,7 +693,7 @@ fn the_patroller_turns_at_the_platform_s_edges_found_by_tracing_lines() {
 #[test]
 fn the_camera_follows_the_player_once_it_leaves_the_dead_zone() {
     let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     let camera = world
         .iter()
@@ -759,4 +759,31 @@ fn a_parallax_layer_moves_its_share_of_the_camera_and_repeats_across_what_s_seen
     let moved = drawn([4.0, 2.0]);
     assert!(moved.iter().any(|s| (s.position[0] - 3.0).abs() < 1e-5));
     assert!(moved.iter().all(|s| s.position[1] == 0.0));
+}
+
+#[test]
+fn the_scene_s_data_table_is_read_and_its_values_reach_game_code() {
+    let walkers = game::tables::read(WALKERS).unwrap();
+    assert_eq!(walkers.row_name, "Walker");
+    assert_eq!(walkers.rows.len(), 2);
+    // A project's own table named Walker too is left out, saying so: the
+    // scene's comes first.
+    let world = test_level();
+    let mut bridge = game_code(
+        &world,
+        &action_names(),
+        Default::default(),
+        &[],
+        &[("mine.vtable".to_string(), walkers)],
+    )
+    .unwrap();
+    let mut world = world;
+    bridge
+        .tick(&mut world, &game::input::Frame::default(), 1)
+        .unwrap();
+    let printed = bridge.take_printed().join("");
+    assert!(
+        printed.contains("The table mine.vtable is left out"),
+        "{printed}"
+    );
 }

@@ -9,5 +9,5 @@ Notes about building Veer.
 | `no-ui-yet.md` | Tools the engine already has with no way, or only part of one, to use them in the editor: set nowhere, game code only, numbers only, key only, or only at one moment. Each says where the tool lives, so a UI is built on it rather than making it again. Kept current with every change. |
 | `choices-to-review.md` | Choices made while building without the project lead to ask, each with what was chosen, the alternatives and why, for the project lead to review. |
 | `scale.md` | The sizes Veer is built towards, the scale check's numbers at each stage's end, and what's built measured against them: what already fits and what will need work, with when. |
-| `game-code.md` | Game code's library: what Veer code can use in the engine (its entity, input by the game's actions, its clips, its tile map's tiles, what blocks where, moving against colliders, ticks, random numbers), kept apart from the Veer language itself. |
+| `game-code.md` | Game code's library: what Veer code can use in the engine (its entity, input by the game's actions, its clips, its tile map's tiles, what blocks where, moving against colliders, line traces, the camera, data tables, ticks, random numbers), kept apart from the Veer language itself. |
 | `description.md` | This file. |

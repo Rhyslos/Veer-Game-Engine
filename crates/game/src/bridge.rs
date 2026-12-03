@@ -402,6 +402,78 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
     )
 }
 
+/// The names game code's library already has, which no table's rows may
+/// be named (nor its data block).
+const LIBRARY_NAMES: &[&str] = &[
+    "Clip",
+    "Look",
+    "FrameEvent",
+    "Facing",
+    "Tile",
+    "Entity",
+    "Collider",
+    "TraceOneWay",
+    "Hit",
+    "Camera",
+    "Colliders",
+    "Action",
+    "Input",
+];
+
+/// Game code's library ([`library`]) with the game's data `tables` (each
+/// with its file's name) in it too, each as a state of its rows' IDs with
+/// its columns attached ([`crate::tables::code`]), and the notes saying
+/// what was left out: a table named as another, or as one of the
+/// library's own names, or whose code Veer can't read (each said, with
+/// why), and clip cells naming clips the game doesn't have.
+pub fn library_with_tables(
+    actions: &[String],
+    clips: &ClipNames,
+    tiles: &[String],
+    tables: &[(String, crate::tables::Table)],
+) -> (String, Vec<String>) {
+    let mut text = library(actions, clips, tiles);
+    let mut notes = Vec::new();
+    if tables.is_empty() {
+        return (text, notes);
+    }
+    let known: Vec<String> = clips
+        .clips
+        .iter()
+        .filter(|c| usable_action(c))
+        .cloned()
+        .collect();
+    let clip_state = format!("state Clip = [{}];\n", options(&clips.clips, NO_CLIPS));
+    let mut taken: BTreeSet<String> = LIBRARY_NAMES.iter().map(|n| n.to_string()).collect();
+    let mut code = String::from("\n-- The game's data tables.\n");
+    for (file, table) in tables {
+        let names = [table.row_name.clone(), table.block_name()];
+        if let Some(clash) = names.iter().find(|n| taken.contains(*n)) {
+            notes.push(format!(
+                "The table {file} is left out of game code: {clash} is already a name there \
+                 (another table's, or the engine's). Change what each row is in the table."
+            ));
+            continue;
+        }
+        let (piece, said) = crate::tables::code(file, table, &known);
+        if let Err(mistakes) = veer::translate(&format!("{clip_state}{piece}end\n")) {
+            notes.push(format!(
+                "The table {file} is left out of game code: {}",
+                mistakes
+                    .first()
+                    .map_or("Veer can't read it.".to_string(), |m| m.message.clone())
+            ));
+            continue;
+        }
+        notes.extend(said);
+        taken.extend(names);
+        code.push_str(&piece);
+    }
+    let at = text.rfind("end\n").unwrap_or(text.len());
+    text.insert_str(at, &format!("{code}\n"));
+    (text, notes)
+}
+
 /// Options standing in for the game's clips, looks and frame events when
 /// it has none Veer can use.
 const NO_CLIPS: &str = "NoClipsYet";
@@ -494,11 +566,27 @@ impl Bridge {
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
     ) -> Result<Self, ScriptError> {
+        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[])
+    }
+
+    /// As [`Bridge::veer_with_tiles`], for a game with these data `tables`
+    /// (each with its file's name), read in game code through the states
+    /// and data blocks they give the library ([`library_with_tables`]);
+    /// what's left out of them is said before the program runs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn veer_with_tables(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+        clips: BTreeMap<String, Clips>,
+        tiles: &[String],
+        tables: &[(String, crate::tables::Table)],
+    ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
-        files
-            .files
-            .insert(LIBRARY.to_string(), library(actions, &names, tiles));
+        let (library, table_notes) = library_with_tables(actions, &names, tiles, tables);
+        files.files.insert(LIBRARY.to_string(), library);
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = veer::project::Host {
             library: LIBRARY.to_string(),
@@ -541,6 +629,9 @@ impl Bridge {
                      to use it.\n"
                 ));
             }
+        }
+        for note in table_notes {
+            bridge.printed.borrow_mut().push_str(&format!("{note}\n"));
         }
         if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
             context.clips = clips;

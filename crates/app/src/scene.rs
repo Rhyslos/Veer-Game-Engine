@@ -238,8 +238,14 @@ pub(crate) const PATROL_MODULE: &str = "Patrol";
 /// The patroller's colour: orange.
 const ORANGE: [f32; 4] = [1.0, 0.6, 0.25, 1.0];
 
+/// The test scene's data table, `walkers.vtable`: how fast the player and
+/// the patroller walk and how hard the player jumps, read by `scene.vr` as
+/// `Walker.Player.speed`.
+pub(crate) const WALKERS: &str = include_str!("walkers.vtable");
+
 /// The game code read and ready to run on `world`, with the game's
-/// `actions` (by name), `clips` files (by ID) and `tiles` (by name): its
+/// `actions` (by name), `clips` files (by ID), `tiles` (by name) and data
+/// `tables` (by file name, after the scene's own, `walkers.vtable`): its
 /// `Player` module put on the top-level entity named Player, and its
 /// `Lift` module on the one named Lift, and its `Patrol` module on the one
 /// named Patroller, if there are.
@@ -248,9 +254,16 @@ pub(crate) fn game_code(
     actions: &[String],
     clips: std::collections::BTreeMap<String, Clips>,
     tiles: &[String],
+    tables: &[(String, game::tables::Table)],
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
-    let mut bridge =
-        game::bridge::Bridge::veer_with_tiles(GAME_CODE, "scene.vr", SEED, actions, clips, tiles)?;
+    let mut all = Vec::with_capacity(tables.len() + 1);
+    if let Ok(walkers) = game::tables::read(WALKERS) {
+        all.push(("walkers.vtable".to_string(), walkers));
+    }
+    all.extend(tables.iter().cloned());
+    let mut bridge = game::bridge::Bridge::veer_with_tables(
+        GAME_CODE, "scene.vr", SEED, actions, clips, tiles, &all,
+    )?;
     for (name, module) in [
         (PLAYER, PLAYER_MODULE),
         (LIFT, LIFT_MODULE),

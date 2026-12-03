@@ -1,0 +1,10 @@
+format = 1
+row = "Walker"
+columns = [
+    { name = "speed", kind = "number" },
+    { name = "jump", kind = "number" },
+]
+rows = [
+    ["Player", 4.0, 12.0],
+    ["Patroller", 2.0, 0.0],
+]
