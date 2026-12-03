@@ -353,7 +353,7 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20   method bool hitWall() {{ return false; }}\n\
          \x20   method bool hitCeiling() {{ return false; }}\n\
          \x20   method dropDown() {{ }}\n\
-         \x20   method Hit lineTrace(Vector2 start, Vector2 target, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) {{ return nothing; }}\n\
+         \x20   method Hit lineTrace(Vector2 from, Vector2 to, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) {{ return nothing; }}\n\
          }}\n\
          \n\
          -- What blocks at a point: solid from every side, or one-way (solid\n\
@@ -374,19 +374,19 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          }}\n\
          \n\
          -- The game's camera: what it looks through.\n\
-         export module Camera {{\n\
+         export single module Camera {{\n\
          \x20   method shake(float intensity, float seconds, Entity camera: nothing) {{ }}\n\
          }}\n\
          \n\
-         export module Colliders {{\n\
+         export single module Colliders {{\n\
          \x20   method Collider at(Vector2 point) {{ return nothing; }}\n\
-         \x20   method Hit lineTrace(Vector2 start, Vector2 target, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) {{ return nothing; }}\n\
+         \x20   method Hit lineTrace(Vector2 from, Vector2 to, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) {{ return nothing; }}\n\
          }}\n\
          \n\
          -- The game's actions, as named in the editor.\n\
          export state Action = [{}];\n\
          \n\
-         export module Input {{\n\
+         export single module Input {{\n\
          \x20   method bool isPressed(Action action) {{ return false; }}\n\
          \x20   method bool isHeld(Action action) {{ return false; }}\n\
          \x20   method bool isReleased(Action action) {{ return false; }}\n\

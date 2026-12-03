@@ -18,6 +18,8 @@ module Walker {
 
 - **Its parts are fields, changed with `:`** like any other value: `entity.position` (a `Vector2`), `entity.turn` (degrees, anticlockwise), `entity.size` (1 as made) and `entity.mirrored` (`true` or `false`). A child's are relative to its parent.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
+- **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
+- **Written for Veer 0.20.**
 
 ## Input
 
@@ -213,14 +215,14 @@ module Patrol {
 end
 ```
 
-- **`entity.lineTrace(start, target)`**: the first collider on the line from `start` to `target` (two points in the world), as a `Hit`, or `nothing` if the way is clear. It never meets the entity's own family (itself, its parents and children), and sees the layers the entity is on.
-- **`Colliders.lineTrace(start, target)`**: the same from anywhere, seeing every layer.
-- **A `Hit`** says `hit.point` (where, in the world), `hit.normal` (which way the surface there faces, a unit long, back towards `start`: `[0, 1]` for the top of the ground), `hit.distance` (how far from `start`) and `hit.entity` (whose collider it was).
+- **`entity.lineTrace(from, to)`**: the first collider on the line from `from` to `to` (two points in the world), as a `Hit`, or `nothing` if the way is clear. It never meets the entity's own family (itself, its parents and children), and sees the layers the entity is on.
+- **`Colliders.lineTrace(from, to)`**: the same from anywhere, seeing every layer.
+- **A `Hit`** says `hit.point` (where, in the world), `hit.normal` (which way the surface there faces, a unit long, back towards `from`: `[0, 1]` for the top of the ground), `hit.distance` (how far from `from`) and `hit.entity` (whose collider it was).
 - **Colliders it starts inside are passed through,** so a trace from inside the entity's own box, or anything else, gets out.
 - **Three settings, each left out unless wanted, in this order:**
   - `onLayers`: the layers it sees, as a list (`[1, 2]`), instead of the entity's own (or every layer, for `Colliders`).
   - `oneWay`: how it meets one-way platforms and lines of ground: `TraceOneWay.FromAbove` (as made: only coming down onto them, as characters do, so a shot up passes through), `TraceOneWay.Always` (from every side) or `TraceOneWay.Never` (straight through them).
-  - `infinite`: `true` to carry on past `target`, the same way, until it meets something or is past every collider in the level, so `target` only gives the way.
+  - `infinite`: `true` to carry on past `to`, the same way, until it meets something or is past every collider in the level, so `to` only gives the way.
 
 ```
 Hit shot: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
@@ -254,7 +256,7 @@ A game's data (items with their prices, crops with their days to grow, enemies w
 ```
 import Item, Clip from "game";
 
-module Shopkeeper {
+single module Shopkeeper {
     has {
         int gold: 200;
     }

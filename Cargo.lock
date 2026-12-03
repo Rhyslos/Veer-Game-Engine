@@ -3937,8 +3937,8 @@ checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
 
 [[package]]
 name = "veer"
-version = "0.12.0"
-source = "git+https://github.com/Rhyslos/veer?rev=ef326d8842ccc8d821f38d7c3300e8cde8450229#ef326d8842ccc8d821f38d7c3300e8cde8450229"
+version = "0.20.0"
+source = "git+https://github.com/Rhyslos/veer?rev=30cd2bc3600aee3c22fae55778459c267d2148fa#30cd2bc3600aee3c22fae55778459c267d2148fa"
 
 [[package]]
 name = "vello_common"
