@@ -59,6 +59,26 @@ impl Editor {
             (None, _) => "The game".to_string(),
         };
         let under = frame::column_head(ui, slot, "Properties", &quiet, "");
+        let head = Rect::from_min_max(slot.min, egui::pos2(slot.right(), under.top()));
+        let mut tools = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(head.shrink2(vec2(size::GAP, 2.0)))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        let more = fields::icon_button(&mut tools, Icon::More, "Properties' menu");
+        egui::Popup::menu(&more).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(size::FILE_MENU_W);
+            let words = if self.sizes.hints_off {
+                "Show hints"
+            } else {
+                "Hide hints"
+            };
+            if widgets::menu_row(ui, words, "").clicked() {
+                self.sizes.hints_off = !self.sizes.hints_off;
+                ui.close();
+            }
+        });
         let room = under.shrink2(vec2(size::GAP + 2.0, size::GAP + 2.0));
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
         inside.set_clip_rect(under);
@@ -89,6 +109,7 @@ impl Editor {
                             .map(|c| c.file.clone())
                             .unwrap_or_default();
                         let clips = self.clips_of(&playing).cloned();
+                        let mut add_collider = false;
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
@@ -100,6 +121,7 @@ impl Editor {
                                 clips_files: &clips_files,
                                 clips: clips.as_ref(),
                             },
+                            &mut add_collider,
                         );
                         if let Some(step) = kept {
                             self.first_clips(&ids);
@@ -110,21 +132,23 @@ impl Editor {
                         // shows only while it's picked alone.
                         if ids.len() == 1 {
                             self.tile_map_card(ui, id);
-                            let kept = collider_card(ui, &mut self.world, &mut self.pending, id);
+                            let kept = collider_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                add_collider,
+                            );
                             if let Some(step) = kept {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
                         }
+                        let hints = self.world.get(id).map(hints_for).unwrap_or_default();
+                        self.hints_card(ui, hints);
                     });
             }
             _ => {
-                let head = Rect::from_min_max(slot.min, egui::pos2(slot.right(), under.top()));
-                let mut tools = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(head.shrink2(vec2(size::GAP, 2.0)))
-                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                );
                 if fields::icon_button(&mut tools, Icon::Reset, "Put the game's settings back")
                     .clicked()
                 {
@@ -132,7 +156,49 @@ impl Editor {
                     self.ticks_per_second = game::TICKS_PER_SECOND;
                 }
                 self.game_card(&mut inside);
+                self.hints_card(
+                    &mut inside,
+                    &[
+                        "Pick something in the level or the view to see its properties here.",
+                        "Create › Entity or Sprite puts a new thing in the middle of the view.",
+                    ],
+                );
             }
+        }
+    }
+
+    /// Hints about what's picked, at the bottom of Properties, until
+    /// they're turned off (Properties' ⋯ turns them back on).
+    fn hints_card(&mut self, ui: &mut egui::Ui, hints: &[&str]) {
+        if self.sizes.hints_off || hints.is_empty() {
+            return;
+        }
+        let mut off = false;
+        fields::card_with_menu(
+            ui,
+            "Hints",
+            |ui| {
+                if widgets::menu_row(ui, "Turn hints off", "").clicked() {
+                    off = true;
+                    ui.close();
+                }
+            },
+            |ui| {
+                for hint in hints {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(*hint)
+                                .font(text::row())
+                                .color(colour::TEXT_META),
+                        )
+                        .wrap()
+                        .selectable(false),
+                    );
+                }
+            },
+        );
+        if off {
+            self.sizes.hints_off = true;
         }
     }
 
@@ -205,6 +271,7 @@ pub(super) fn entity_cards(
     pending: &mut Pending,
     ids: &[EntityId],
     choices: &Choices<'_>,
+    add_collider: &mut bool,
 ) -> Option<String> {
     let ids: Vec<EntityId> = ids
         .iter()
@@ -264,16 +331,63 @@ pub(super) fn entity_cards(
     };
 
     ui.spacing_mut().item_spacing.y = size::CARD_GAP;
+    // The picked thing's row, as Solis's: its icon, name and kind, and
+    // + Component, a menu of what it can be given.
+    let add_look = std::cell::Cell::new(false);
+    let has_collider = first.collider.is_some();
+    let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
         let title = if many {
             format!("{name} and {} more", ids.len() - 1)
         } else {
             name.clone()
         };
+        let icon = if first.tiles.is_some() {
+            Icon::TileMap
+        } else if first.look.is_some() {
+            Icon::Sprite
+        } else {
+            Icon::Empty
+        };
+        let (spot, _) =
+            ui.allocate_exact_size(vec2(size::ROW_ICON, size::ROW_ICON), egui::Sense::hover());
+        crate::ui::icons::icon(ui.painter(), spot, icon, colour::ACCENT);
         widgets::label(ui, &title, text::card_name(), colour::TEXT_EMPHASIS);
-        if let Some(parent) = parent.as_ref().filter(|_| !many) {
-            widgets::label(ui, &format!("in {parent}"), text::row(), colour::TEXT_META);
-        }
+        let kind = if first.tiles.is_some() {
+            "Tile map"
+        } else if first.look.is_some() {
+            "Sprite"
+        } else {
+            "Entity"
+        };
+        let quiet = match parent.as_ref().filter(|_| !many) {
+            Some(parent) => format!("{kind} · in {parent}"),
+            None => kind.to_string(),
+        };
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let can_collide = !many && !has_collider;
+            let component = ui.add_enabled_ui(lacks_look || can_collide, |ui| {
+                widgets::plain(ui, "+ Component")
+            });
+            #[cfg(test)]
+            crate::ui::test_window::note(&component.inner, "+ Component");
+            egui::Popup::menu(&component.inner).show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.set_width(size::FILE_MENU_W);
+                if lacks_look {
+                    let add = if many { "Looks" } else { "Look" };
+                    if widgets::menu_row(ui, add, "").clicked() {
+                        add_look.set(true);
+                        ui.close();
+                    }
+                }
+                if can_collide && widgets::menu_row(ui, "Collider", "").clicked() {
+                    *add_collider = true;
+                    ui.close();
+                }
+            });
+            widgets::shortened(ui, &quiet, text::row(), colour::TEXT_META);
+        });
     });
     fields::card(ui, "Transform", |ui| {
         fields::row(ui, "Position", |ui| {
@@ -321,102 +435,116 @@ pub(super) fn entity_cards(
     let mut look_change = LookChange::None;
     match &mut look {
         Some(shown) => {
-            fields::card(ui, "Look", |ui| {
-                fields::row(ui, "Clips", |ui| {
-                    let files = choices.clips_files;
-                    let now = shown.clips.as_ref().map(|c| c.file.as_str());
-                    let (names, at) = clips_names(files, now, mixed_clips);
-                    let mut chosen = at;
-                    if fields::dropdown(ui, "Clips", &mut chosen, &names, f32::INFINITY)
-                        && chosen != at
-                        && let Some(file) = chosen_clips(files, now, mixed_clips, chosen)
-                    {
-                        shown.clips = file
-                            .as_deref()
-                            .map(|key| game::clips::Playing::new(key, ""));
-                        look_change = LookChange::ClipsFile(file);
-                        pending.step = Some(whose("clips"));
+            let remove_asked = std::cell::Cell::new(false);
+            let remove_words = if many {
+                "Remove their looks"
+            } else {
+                "Remove the look"
+            };
+            fields::card_with_menu(
+                ui,
+                "Look",
+                |ui| {
+                    if widgets::menu_row(ui, remove_words, "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
                     }
-                });
-                if let (Some(playing), false, Some(clips)) =
-                    (shown.clips.as_mut(), mixed_clips, choices.clips)
-                {
-                    clip_rows(ui, playing, clips, &mut look_change, &mut |what| {
-                        pending.step = Some(whose(what));
-                    });
-                }
-                if shown.clips.is_none() {
-                    fields::row(ui, "Picture", |ui| {
-                        let pictures = choices.pictures;
-                        let chosen_key = if mixed_picture {
-                            // Several pictures: the first row says so, and
-                            // the rest are every picture.
-                            let mut names: Vec<&str> = vec!["Several pictures"];
-                            names.extend(pictures.iter().map(|(_, name)| name.as_str()));
-                            let mut chosen = 0;
-                            fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                                .then(|| chosen.checked_sub(1))
-                                .flatten()
-                                .and_then(|n| pictures.get(n))
-                                .map(|(key, _)| key.clone())
-                        } else {
-                            let (names, known) = picture_names(pictures, &shown.picture);
-                            let mut chosen = known.unwrap_or(0);
-                            fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
-                                .then(|| picture_key(pictures, known, chosen))
-                                .flatten()
-                        };
-                        if let Some(key) = chosen_key {
-                            shown.picture.clone_from(&key);
-                            shown.piece = None;
-                            look_change = LookChange::Picture(key);
-                            pending.step = Some(whose("picture"));
+                },
+                |ui| {
+                    fields::row(ui, "Clips", |ui| {
+                        let files = choices.clips_files;
+                        let now = shown.clips.as_ref().map(|c| c.file.as_str());
+                        let (names, at) = clips_names(files, now, mixed_clips);
+                        let mut chosen = at;
+                        if fields::dropdown(ui, "Clips", &mut chosen, &names, f32::INFINITY)
+                            && chosen != at
+                            && let Some(file) = chosen_clips(files, now, mixed_clips, chosen)
+                        {
+                            shown.clips = file
+                                .as_deref()
+                                .map(|key| game::clips::Playing::new(key, ""));
+                            look_change = LookChange::ClipsFile(file);
+                            pending.step = Some(whose("clips"));
                         }
                     });
-                    if !mixed_picture && (!choices.pieces.is_empty() || shown.piece.is_some()) {
-                        fields::row(ui, "Piece", |ui| {
-                            let (mut names, now) =
-                                piece_names(choices.pieces, shown.piece.as_deref());
-                            let now = if mixed_piece {
-                                names.insert(0, "Several pieces");
-                                0
-                            } else {
-                                now
-                            };
-                            let mut chosen = now;
-                            if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
-                                && let Some(piece) = chosen
-                                    .checked_sub(usize::from(mixed_piece))
-                                    .and_then(|row| {
-                                        chosen_piece(choices.pieces, shown.piece.as_deref(), row)
-                                    })
-                            {
-                                shown.piece = piece.clone();
-                                look_change = LookChange::Piece(piece);
-                                pending.step = Some(whose("piece"));
-                            }
+                    if let (Some(playing), false, Some(clips)) =
+                        (shown.clips.as_mut(), mixed_clips, choices.clips)
+                    {
+                        clip_rows(ui, playing, clips, &mut look_change, &mut |what| {
+                            pending.step = Some(whose(what));
                         });
                     }
-                }
-                fields::row(ui, "Tint", |ui| {
-                    let (changed, open) =
-                        fields::colour_box(ui, "Tint", &mut shown.tint, mixed_tint);
-                    if changed {
-                        look_change = LookChange::Tint(shown.tint);
-                        pending.step = Some(whose("tint"));
+                    if shown.clips.is_none() {
+                        fields::row(ui, "Picture", |ui| {
+                            let pictures = choices.pictures;
+                            let chosen_key = if mixed_picture {
+                                // Several pictures: the first row says so, and
+                                // the rest are every picture.
+                                let mut names: Vec<&str> = vec!["Several pictures"];
+                                names.extend(pictures.iter().map(|(_, name)| name.as_str()));
+                                let mut chosen = 0;
+                                fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                                    .then(|| chosen.checked_sub(1))
+                                    .flatten()
+                                    .and_then(|n| pictures.get(n))
+                                    .map(|(key, _)| key.clone())
+                            } else {
+                                let (names, known) = picture_names(pictures, &shown.picture);
+                                let mut chosen = known.unwrap_or(0);
+                                fields::dropdown(ui, "Picture", &mut chosen, &names, f32::INFINITY)
+                                    .then(|| picture_key(pictures, known, chosen))
+                                    .flatten()
+                            };
+                            if let Some(key) = chosen_key {
+                                shown.picture.clone_from(&key);
+                                shown.piece = None;
+                                look_change = LookChange::Picture(key);
+                                pending.step = Some(whose("picture"));
+                            }
+                        });
+                        if !mixed_picture && (!choices.pieces.is_empty() || shown.piece.is_some()) {
+                            fields::row(ui, "Piece", |ui| {
+                                let (mut names, now) =
+                                    piece_names(choices.pieces, shown.piece.as_deref());
+                                let now = if mixed_piece {
+                                    names.insert(0, "Several pieces");
+                                    0
+                                } else {
+                                    now
+                                };
+                                let mut chosen = now;
+                                if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
+                                    && let Some(piece) = chosen
+                                        .checked_sub(usize::from(mixed_piece))
+                                        .and_then(|row| {
+                                            chosen_piece(
+                                                choices.pieces,
+                                                shown.piece.as_deref(),
+                                                row,
+                                            )
+                                        })
+                                {
+                                    shown.piece = piece.clone();
+                                    look_change = LookChange::Piece(piece);
+                                    pending.step = Some(whose("piece"));
+                                }
+                            });
+                        }
                     }
-                    holding |= open;
-                });
-                ui.add_space(size::ROW_GAP);
-                let remove = if many {
-                    "Remove their looks"
-                } else {
-                    "Remove the look"
-                };
-                if widgets::plain(ui, remove).clicked() {
-                    look_change = LookChange::Remove;
-                }
-            });
+                    fields::row(ui, "Tint", |ui| {
+                        let (changed, open) =
+                            fields::colour_box(ui, "Tint", &mut shown.tint, mixed_tint);
+                        if changed {
+                            look_change = LookChange::Tint(shown.tint);
+                            pending.step = Some(whose("tint"));
+                        }
+                        holding |= open;
+                    });
+                },
+            );
+            if remove_asked.get() {
+                look_change = LookChange::Remove;
+            }
             if look_change == LookChange::Remove {
                 pending.step = Some(if many {
                     format!("Remove {} entities' looks", ids.len())
@@ -426,8 +554,7 @@ pub(super) fn entity_cards(
             }
         }
         None => {
-            let add = if many { "Add looks" } else { "Add a look" };
-            if widgets::plain(ui, add).clicked() {
+            if add_look.get() {
                 look_change = LookChange::Add;
                 pending.step = Some(if many {
                     format!("Give {} entities looks", ids.len())
@@ -522,6 +649,7 @@ pub(super) fn collider_card(
     world: &mut World,
     pending: &mut Pending,
     id: EntityId,
+    add: bool,
 ) -> Option<String> {
     use game::colliders::{BIGGEST, Collider, NEW_BOX, Shape};
     let entity = world.get(id)?;
@@ -534,62 +662,74 @@ pub(super) fn collider_card(
     let whose = |what: &str| format!("Change {name}'s {what}");
     match &mut collider {
         Some(shown) => {
-            fields::card(ui, "Collider", |ui| {
-                if has_map || shown.shape == Shape::Tiles {
-                    fields::row(ui, "Shape", |ui| {
-                        let at = usize::from(shown.shape == Shape::Tiles);
-                        let mut chosen = at;
-                        if fields::dropdown(ui, "Shape", &mut chosen, &SHAPES, f32::INFINITY)
-                            && chosen != at
-                        {
-                            shown.shape = if chosen == 1 { Shape::Tiles } else { NEW_BOX };
-                            pending.step = Some(whose("collider's shape"));
-                        }
-                    });
-                }
-                if let Shape::Box { size, offset } = &mut shown.shape {
-                    fields::row(ui, "Size", |ui| {
-                        let width = fields::share_of(ui, 2);
-                        for (n, axis, field) in [(0, Axis::W, "Width"), (1, Axis::H, "Height")] {
-                            let number = Number {
-                                range: 0.0..=f64::from(BIGGEST),
-                                ..Number::default()
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Collider",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the collider", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    if has_map || shown.shape == Shape::Tiles {
+                        fields::row(ui, "Shape", |ui| {
+                            let at = usize::from(shown.shape == Shape::Tiles);
+                            let mut chosen = at;
+                            if fields::dropdown(ui, "Shape", &mut chosen, &SHAPES, f32::INFINITY)
+                                && chosen != at
+                            {
+                                shown.shape = if chosen == 1 { Shape::Tiles } else { NEW_BOX };
+                                pending.step = Some(whose("collider's shape"));
                             }
-                            .on(axis);
-                            let r = fields::number_box(ui, field, &mut size[n], &number, width);
-                            holding |= pending.note(&r, || whose("collider's size"));
-                        }
+                        });
+                    }
+                    if let Shape::Box { size, offset } = &mut shown.shape {
+                        fields::row(ui, "Size", |ui| {
+                            let width = fields::share_of(ui, 2);
+                            for (n, axis, field) in [(0, Axis::W, "Width"), (1, Axis::H, "Height")]
+                            {
+                                let number = Number {
+                                    range: 0.0..=f64::from(BIGGEST),
+                                    ..Number::default()
+                                }
+                                .on(axis);
+                                let r = fields::number_box(ui, field, &mut size[n], &number, width);
+                                holding |= pending.note(&r, || whose("collider's size"));
+                            }
+                        });
+                        fields::row(ui, "Offset", |ui| {
+                            let width = fields::share_of(ui, 2);
+                            for (n, axis, field) in
+                                [(0, Axis::X, "Offset across"), (1, Axis::Y, "Offset up")]
+                            {
+                                let number = Number::default().on(axis);
+                                let r =
+                                    fields::number_box(ui, field, &mut offset[n], &number, width);
+                                holding |= pending.note(&r, || whose("collider's offset"));
+                            }
+                        });
+                    }
+                    fields::row(ui, "One-way", |ui| {
+                        let r = fields::checkbox_of(ui, "One-way", &mut shown.one_way, false);
+                        pending.note(&r, || whose("collider"));
                     });
-                    fields::row(ui, "Offset", |ui| {
-                        let width = fields::share_of(ui, 2);
-                        for (n, axis, field) in
-                            [(0, Axis::X, "Offset across"), (1, Axis::Y, "Offset up")]
-                        {
-                            let number = Number::default().on(axis);
-                            let r = fields::number_box(ui, field, &mut offset[n], &number, width);
-                            holding |= pending.note(&r, || whose("collider's offset"));
-                        }
-                    });
-                }
-                fields::row(ui, "One-way", |ui| {
-                    let r = fields::checkbox_of(ui, "One-way", &mut shown.one_way, false);
-                    pending.note(&r, || whose("collider"));
-                });
-                if shown.one_way {
-                    widgets::sentence(
-                        ui,
-                        "Solid only from above: things land on it, and jump up through it.",
-                    );
-                }
-                ui.add_space(size::ROW_GAP);
-                if widgets::plain(ui, "Remove the collider").clicked() {
-                    remove = true;
-                    pending.step = Some(format!("Remove {name}'s collider"));
-                }
-            });
+                    if shown.one_way {
+                        widgets::sentence(
+                            ui,
+                            "Solid only from above: things land on it, and jump up through it.",
+                        );
+                    }
+                },
+            );
+            if remove_asked.get() {
+                remove = true;
+                pending.step = Some(format!("Remove {name}'s collider"));
+            }
         }
         None => {
-            if widgets::plain(ui, "Add a collider").clicked() {
+            if add {
                 collider = Some(Collider::solid(if has_map {
                     Shape::Tiles
                 } else {
@@ -908,3 +1048,20 @@ fn axis_name(axis: Axis) -> &'static str {
 #[cfg(test)]
 #[path = "properties_tests.rs"]
 mod tests;
+
+/// What's worth knowing about `entity`, for the Hints card.
+fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {
+    if entity.tiles.is_some() {
+        &["Paint with the Tile map card's tiles; right-click in the view to clear a cell."]
+    } else if entity.look.is_some() {
+        &[
+            "Drag a picture from the Library onto the view to make another sprite.",
+            "+ Component gives it a collider, so game code hears when things touch it.",
+        ]
+    } else {
+        &[
+            "An entity with no look shows as a marker in the view; drag it like any other.",
+            "+ Component gives it a look or a collider.",
+        ]
+    }
+}

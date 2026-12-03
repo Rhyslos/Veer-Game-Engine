@@ -33,6 +33,7 @@ fn slots_keep_within_their_limits() {
             right: -50.0,
             bottom: 1.0,
             ribbon_folded: false,
+            hints_off: false,
         },
     );
     assert_eq!(tiny.sizes.left, SIDE_MIN);
@@ -45,6 +46,7 @@ fn slots_keep_within_their_limits() {
             right: 5000.0,
             bottom: 5000.0,
             ribbon_folded: false,
+            hints_off: false,
         },
     );
     assert!(huge.centre.width() >= CENTRE_MIN_W - 0.01);
@@ -60,6 +62,7 @@ fn a_size_that_isn_t_a_number_is_the_standard() {
             right: f32::INFINITY,
             bottom: f32::NEG_INFINITY,
             ribbon_folded: false,
+            hints_off: false,
         },
     );
     assert_eq!(places.sizes, Sizes::default());
@@ -91,7 +94,7 @@ proptest! {
         bottom in -10_000.0f32..10_000.0,
     ) {
         let room = window(w, h);
-        let places = place(room, &Sizes { left, right, bottom, ribbon_folded: false });
+        let places = place(room, &Sizes { left, right, bottom, ribbon_folded: false, hints_off: false });
         for part in [
             places.tab_bar, places.ribbon, places.left, places.right,
             places.centre, places.bottom, places.status,
@@ -141,6 +144,7 @@ fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
         right: -40.0,
         bottom: f32::INFINITY,
         ribbon_folded: false,
+        hints_off: false,
     };
     assert_eq!(damaged.sane(), Sizes::default());
     let dragged = Sizes {
@@ -148,6 +152,7 @@ fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
         right: 280.0,
         bottom: 200.0,
         ribbon_folded: false,
+        hints_off: false,
     };
     assert_eq!(dragged.sane(), dragged);
 }
@@ -181,6 +186,7 @@ fn a_folded_ribbon_gives_its_room_to_everything_under_it() {
         room,
         &Sizes {
             ribbon_folded: true,
+            hints_off: false,
             ..Sizes::default()
         },
     );

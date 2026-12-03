@@ -28,6 +28,9 @@ pub(crate) struct Sizes {
     /// Whether the ribbon is folded away, leaving the tab bar.
     #[serde(default)]
     pub(crate) ribbon_folded: bool,
+    /// Whether Properties' Hints card is turned off.
+    #[serde(default)]
+    pub(crate) hints_off: bool,
 }
 
 impl Default for Sizes {
@@ -39,6 +42,7 @@ impl Default for Sizes {
             right: RIGHT,
             bottom: BOTTOM,
             ribbon_folded: false,
+            hints_off: false,
         }
     }
 }
@@ -59,6 +63,7 @@ impl Sizes {
             right: fit(self.right, RIGHT),
             bottom: fit(self.bottom, BOTTOM),
             ribbon_folded: self.ribbon_folded,
+            hints_off: self.hints_off,
         }
     }
 }
@@ -186,6 +191,7 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
             right,
             bottom,
             ribbon_folded: sizes.ribbon_folded,
+            hints_off: sizes.hints_off,
         },
         open,
     }

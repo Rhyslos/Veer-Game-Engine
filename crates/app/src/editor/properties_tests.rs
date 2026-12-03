@@ -33,7 +33,7 @@ fn cards(
     id: EntityId,
     choices: &Choices<'_>,
 ) -> Option<String> {
-    let step = entity_cards(ui, world, pending, &[id], choices)?;
+    let step = entity_cards(ui, world, pending, &[id], choices, &mut false)?;
     history.commit(world, &step);
     Some(step)
 }
@@ -144,12 +144,25 @@ fn removing_a_look_and_adding_one_back_are_steps() {
         );
     };
     window.frame(vec![], &mut draw);
-    // The Look card's button is the last thing in it: find it under the
-    // tint's box.
-    let tint = window.find("Tint");
-    let button = tint.center_bottom() + vec2(-tint.width() / 2.0, 22.0);
-    click(&mut window, button, &mut draw);
+    // Remove is in the Look card's ⋯ menu.
+    let menu = window.find("Look's menu").center();
+    click(&mut window, menu, &mut draw);
     window.frame(vec![], &mut draw);
+    let remove = window.find("Remove the look").center();
+    click(&mut window, remove, &mut draw);
+    window.frame(vec![], &mut draw);
+    // Adding one back is in + Component's menu.
+    window.frame(vec![], &mut draw);
+    let component = window.find("+ Component").center();
+    click(&mut window, component, &mut draw);
+    window.frame(vec![], &mut draw);
+    let look = window.find("Look").center();
+    click(&mut window, look, &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    assert!(world.get(id).unwrap().look.is_some());
+    assert_eq!(history.next_undo(), Some("Give Slime a look"));
+    history.undo(&mut world);
     assert!(world.get(id).unwrap().look.is_none());
     assert_eq!(history.next_undo(), Some("Remove Slime's look"));
 }
@@ -252,7 +265,7 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
             clips_files: &[],
             clips: None,
         };
-        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices) {
+        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices, &mut false) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -298,7 +311,7 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
             clips_files: &[],
             clips: None,
         };
-        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices) {
+        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids, &choices, &mut false) {
             history.commit(&world, &step);
         }
     };
@@ -380,14 +393,23 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
             clips_files: &[],
             clips: None,
         };
-        if let Some(step) = entity_cards(ui, &mut world, &mut pending, &ids[..2], &choices) {
+        if let Some(step) = entity_cards(
+            ui,
+            &mut world,
+            &mut pending,
+            &ids[..2],
+            &choices,
+            &mut false,
+        ) {
             history.commit(&world, &step);
         }
     };
     window.frame(vec![], &mut draw);
-    let tint = window.find("Tint");
-    let button = tint.center_bottom() + vec2(-tint.width() / 2.0, 22.0);
-    click(&mut window, button, &mut draw);
+    let menu = window.find("Look's menu").center();
+    click(&mut window, menu, &mut draw);
+    window.frame(vec![], &mut draw);
+    let remove = window.find("Remove their looks").center();
+    click(&mut window, remove, &mut draw);
     window.frame(vec![], &mut draw);
     assert!(world.get(ids[0]).unwrap().look.is_none());
     assert!(world.get(ids[1]).unwrap().look.is_none());
@@ -404,7 +426,7 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id) {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false) {
             history.commit(&world, &step);
             kept.push(step);
         }
