@@ -317,6 +317,16 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 34b: linked copies
+
+1. **A copy is a real entity in its level with a link to its file;** its children from the file are grafted in when the level opens, and never saved with the level. So a change to the file reaches every copy the next time its level opens. While a level is open, the file is edited in its own tab, so the level is closed meanwhile.
+2. **A copy's own parts are worked out when the level saves:** each of its look, tile map, collider, camera and parallax that differs from its file's is its own, kept whatever the file says later; one that's the same follows the file. Its place, size, turn, facing and name are always its own. A camera's Follows and Stays inside aren't compared (they point at different entities in each).
+3. **A copy can have children of its own,** added in the level: they're saved with the level, as any child is. Its children from the file can't be changed in the level yet in a way that's kept; 34c greys them, to be edited in the file.
+4. **Placing:** drag an `.entity` file from the Library onto the view; the copy takes the file entity's turn, size and facing, and is named after the file (Slime 2 if Slime is taken). Inside an entity file, it goes under the file's one entity.
+5. **A file never holds a copy of itself,** however deep: placing one is refused, and opening such a file says so in the Console.
+6. **Save as an entity file** (the Level list's right-click) writes the entity and its children to `<name>.entity` in the Library's open folder, at the world's middle, and makes it a copy of that file where it stands: one undo step.
+7. **A copy whose file is missing** stays as it is, with what it has, and the Console says so when the level opens.
+
 ## Step 34a: entity files
 
 The project lead chose (2026-12-03): saved entities are `.entity` files (not `.ventity`: the one Veer file without a v); made first in their own tab (File › New entity, like a new scene), then, in a later step, saved out of a level; and a saved entity may hold copies of other saved entities.

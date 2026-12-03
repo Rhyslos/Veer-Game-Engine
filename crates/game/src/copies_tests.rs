@@ -1,0 +1,97 @@
+use super::*;
+use crate::cameras::Camera;
+use crate::world::{Look, Transform};
+
+/// A saved house: its walls (a look), a door under it, and a camera on
+/// it that follows the door.
+fn house() -> (World, EntityId) {
+    let mut file = World::default();
+    let house = file.spawn("House", Transform::default());
+    let door = file.spawn_child(house, "Door", Transform::at([1.0, 0.0]));
+    let house_entity = file.get_mut(house).unwrap();
+    house_entity.look = Some(Look::new("walls"));
+    house_entity.camera = Some(Camera {
+        follows: Some(door),
+        ..Camera::default()
+    });
+    file.get_mut(door).unwrap().look = Some(Look::new("door"));
+    (file, house)
+}
+
+fn linked(world: &mut World, own: Vec<Part>) -> EntityId {
+    let copy = world.spawn("House", Transform::at([10.0, 0.0]));
+    world.get_mut(copy).unwrap().link = Some(Link {
+        file: "house-id".to_string(),
+        own,
+    });
+    copy
+}
+
+#[test]
+fn a_copy_takes_its_file_s_parts_and_children_pointing_inside_itself() {
+    let (file, house) = house();
+    let mut level = World::default();
+    let copy = linked(&mut level, vec![]);
+    let made = level.graft(&file, house, copy);
+    assert_eq!(made.len(), 2);
+    let entity = level.get(copy).unwrap();
+    assert_eq!(entity.look.as_ref().unwrap().picture, "walls");
+    let door = entity.children()[0];
+    let door_entity = level.get(door).unwrap();
+    assert!(door_entity.in_copy && door_entity.name == "Door");
+    // At the copy's place, and its camera follows its own door.
+    assert_eq!(level.world_transform(door).unwrap().position, [11.0, 0.0]);
+    assert_eq!(level.get(copy).unwrap().camera.unwrap().follows, Some(door));
+    assert_eq!(level.copies(), vec![copy]);
+}
+
+#[test]
+fn a_copy_keeps_its_own_parts_whatever_the_file_says() {
+    let (file, house) = house();
+    let mut level = World::default();
+    let copy = linked(&mut level, vec![Part::Look]);
+    level.get_mut(copy).unwrap().look = Some(Look::new("red walls"));
+    level.graft(&file, house, copy);
+    assert_eq!(
+        level.get(copy).unwrap().look.as_ref().unwrap().picture,
+        "red walls"
+    );
+    assert!(level.get(copy).unwrap().camera.is_some());
+}
+
+#[test]
+fn a_level_saves_a_copy_s_link_and_own_parts_but_not_what_comes_from_its_file() {
+    let (file, house) = house();
+    let mut level = World::default();
+    let copy = linked(&mut level, vec![Part::Look]);
+    level.get_mut(copy).unwrap().look = Some(Look::new("red walls"));
+    level.graft(&file, house, copy);
+    // A child of its own, not from the file, is saved.
+    level.spawn_child(copy, "Flag", Transform::at([0.0, 3.0]));
+    let text = crate::level::write(&level);
+    assert!(
+        text.contains("[entity.link]\nfile = \"house-id\"\nown = [\"look\"]"),
+        "{text}"
+    );
+    assert!(
+        text.contains("red walls") && text.contains("Flag"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("Door") && !text.contains("[entity.camera]"),
+        "{text}"
+    );
+    let read = crate::level::read(&text).unwrap();
+    let (id, entity) = read.iter().find(|(_, e)| e.link.is_some()).unwrap();
+    assert_eq!(
+        entity.link,
+        Some(Link {
+            file: "house-id".to_string(),
+            own: vec![Part::Look]
+        })
+    );
+    assert_eq!(read.get(id).unwrap().children().len(), 1);
+    // A part a copy can't have is refused, saying why.
+    let bad = text.replace("own = [\"look\"]", "own = [\"wings\"]");
+    assert!(crate::level::read(&bad).unwrap_err().0.contains("wings"));
+}

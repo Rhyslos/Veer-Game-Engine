@@ -28,6 +28,10 @@
 //! for layer 1 alone), and `carries = true` for one that carries what
 //! stands on it: `[entity.collider]` under its entity.
 //!
+//! A copy of a saved entity is `[entity.link]`: its file's ID, and the
+//! parts it has as its own (`own = ["look"]`); only those parts are written
+//! with it, and its children from the file aren't written at all.
+//!
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
@@ -100,6 +104,18 @@ struct Saved {
     camera: Option<SavedCamera>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parallax: Option<SavedParallax>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<SavedLink>,
+}
+
+/// A copy's link to its saved entity file, as written: the file's ID and
+/// the parts it has as its own.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedLink {
+    file: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    own: Vec<String>,
 }
 
 /// A parallax layer as written.
@@ -254,15 +270,26 @@ pub fn write(world: &World) -> String {
     while let Some(id) = stack.pop() {
         order.push(id);
         if let Some(entity) = world.get(id) {
-            stack.extend(entity.children().iter().rev());
+            // A copy's children from its file are the file's, not saved.
+            stack.extend(
+                entity
+                    .children()
+                    .iter()
+                    .rev()
+                    .filter(|c| !world.get(**c).is_some_and(|e| e.in_copy)),
+            );
         }
     }
     let number: HashMap<EntityId, usize> =
         order.iter().enumerate().map(|(n, id)| (*id, n)).collect();
     let entities = order
         .iter()
-        .filter_map(|id| world.get(*id))
+        .filter_map(|id| world.get(*id).map(as_saved))
         .map(|entity| Saved {
+            link: entity.link.as_ref().map(|link| SavedLink {
+                file: link.file.clone(),
+                own: link.own.iter().map(|p| p.word().to_string()).collect(),
+            }),
             name: entity.name.clone(),
             parent: entity.parent().and_then(|p| number.get(&p).copied()),
             position: entity.local.position.map(written),
@@ -510,6 +537,30 @@ pub fn read(text: &str) -> Result<World, LevelError> {
         }
         ids.push(id);
     }
+    // Copies' links.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(link) = &saved.link else {
+            continue;
+        };
+        let mut own = Vec::new();
+        for word in &link.own {
+            let part = crate::copies::Part::named(word).ok_or_else(|| {
+                LevelError(format!(
+                    "entity {n}'s link says it has its own {word}, which isn't a part a copy can have"
+                ))
+            })?;
+            if !own.contains(&part) {
+                own.push(part);
+            }
+        }
+        own.sort();
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.link = Some(crate::copies::Link {
+                file: link.file.clone(),
+                own,
+            });
+        }
+    }
     // Parallax layers.
     for (n, saved) in file.entities.iter().enumerate() {
         let Some(layer) = &saved.parallax else {
@@ -601,6 +652,33 @@ pub fn read(text: &str) -> Result<World, LevelError> {
         })?;
     }
     Ok(world)
+}
+
+/// `entity` as a level writes it: a copy without the parts that are its
+/// file's, which come from the file when the level opens.
+fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world::Entity> {
+    use crate::copies::Part;
+    let Some(link) = &entity.link else {
+        return std::borrow::Cow::Borrowed(entity);
+    };
+    let mut kept = entity.clone();
+    let own = |part| link.own.contains(&part);
+    if !own(Part::Look) {
+        kept.look = None;
+    }
+    if !own(Part::Tiles) {
+        kept.tiles = None;
+    }
+    if !own(Part::Collider) {
+        kept.collider = None;
+    }
+    if !own(Part::Camera) {
+        kept.camera = None;
+    }
+    if !own(Part::Parallax) {
+        kept.parallax = None;
+    }
+    std::borrow::Cow::Owned(kept)
 }
 
 /// A collider's `layers` as written: their numbers, or nothing for layer 1
