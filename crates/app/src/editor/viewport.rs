@@ -144,13 +144,15 @@ impl Editor {
         );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
+        self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
-        self.scaling_switch(ui, area);
+        self.zoom_shown(ui, area);
         self.game_clock(ui, area);
-        self.tool_bar(ui, area);
+        let tool_bar = self.tool_bar(ui, area);
+        self.snapping_pills(ui, area, tool_bar);
     }
 
     /// The entities seen within `seen`, found through the level's grid of
@@ -369,9 +371,9 @@ impl Editor {
                 if let Some(axis) = axis {
                     by[1 - axis] = 0.0;
                 }
-                let pixel = (self.pixels.scaling == Scaling::PixelPerfect)
-                    .then(|| 1.0 / self.pixels.per_unit.max(f32::EPSILON));
-                selection::move_from(&mut self.world, starts, by, pixel);
+                let by = self.snapping.locked(by);
+                let step = self.snapping.step(self.pixels.per_unit);
+                selection::move_from(&mut self.world, starts, by, step);
             }
             _ => {}
         }
@@ -559,18 +561,10 @@ impl Editor {
 
     /// Pixel-perfect or Smooth in the viewport's top-right corner, and the
     /// camera's zoom beside it.
-    fn scaling_switch(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
+    /// The zoom, at the view's top right. (Pixel perfect is the ribbon's,
+    /// in the Snapping group.)
+    fn zoom_shown(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
         let mut place = corner_row(ui, area, egui::Layout::right_to_left(egui::Align::Center));
-        widgets::segmented(
-            &mut place,
-            "scaling",
-            &mut self.pixels.scaling,
-            &[
-                (Scaling::PixelPerfect, "Pixel-perfect"),
-                (Scaling::Smooth, "Smooth"),
-            ],
-        );
-        place.add_space(2.0 * size::GAP);
         let zoom = format!("{}×", self.camera.zoom);
         widgets::label(&mut place, &zoom, text::mono(), colour::TEXT_META);
     }

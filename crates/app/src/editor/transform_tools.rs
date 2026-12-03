@@ -362,7 +362,8 @@ impl Editor {
 
     /// The tools' bar floating at the foot of the view: each tool's icon
     /// with its key in a corner, the one in hand lit.
-    pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, area: Rect) {
+    /// Gives the bar's place, so the view's other overlays keep clear of it.
+    pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, area: Rect) -> Rect {
         let count = Tool::ALL.len() as f32;
         let width =
             count * size::TOOL_BUTTON + (count - 1.0) * size::TOOL_GAP + 2.0 * size::TOOL_PAD;
@@ -432,6 +433,7 @@ impl Editor {
         }
         // Clicks on the bar are its own, not the view's.
         ui.interact(bar, ui.id().with("tool bar"), Sense::click_and_drag());
+        bar
     }
 }
 

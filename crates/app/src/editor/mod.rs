@@ -20,6 +20,7 @@ mod properties;
 mod review;
 mod search;
 mod selection;
+mod snapping;
 mod tile_files;
 mod tile_paint;
 mod transform_tools;
@@ -112,6 +113,8 @@ pub(crate) struct Editor {
     console: console::Console,
     /// The search in the tab bar.
     search: search::Search,
+    /// The grid, and where moved things land.
+    snapping: snapping::Snapping,
     /// A command asked for by the search or the Console, done this frame.
     asked_command: Option<Command>,
     /// Changes made while playing, to keep or throw away.
@@ -254,6 +257,7 @@ impl Editor {
             drawer_open: true,
             console: started(),
             search: search::Search::default(),
+            snapping: snapping::Snapping::default(),
             asked_command: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
@@ -804,6 +808,7 @@ impl Editor {
             map.on_hover_text("Add a tile map to paint, in the middle of the view");
         });
         self.paint_group(&mut row);
+        self.snapping_group(&mut row);
         let running = self.running();
         let paused = self.clock.paused;
         // The play strip, over the Properties column: Play (Stop while the
