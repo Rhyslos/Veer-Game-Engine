@@ -10,7 +10,7 @@
 
 use super::icons::{self, Icon};
 use super::theme::{colour, size, text};
-use super::widgets::{width_of, words};
+use super::widgets::{width_of, words, words_cut};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
@@ -465,6 +465,55 @@ pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, checked, name));
     if ui.is_rect_visible(rect) {
+        draw_checkbox(ui, box_rect, &response, checked, mixed);
+    }
+    response
+}
+
+/// A checkbox with its words after it, the whole row a card's width, as
+/// Solis's: for a setting whose name is too long for a row's label. A
+/// click on the box or the words flips it. Whether it was changed.
+pub(crate) fn checkbox_row(ui: &mut Ui, label: &str, on: &mut bool) -> Response {
+    let side = size::CHECKBOX;
+    let width = ui.available_width().max(side);
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, size::FIELD_H), Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    #[cfg(test)]
+    super::test_window::note(&response, label);
+    let enabled = ui.is_enabled();
+    let checked = *on;
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, checked, label));
+    if ui.is_rect_visible(rect) {
+        let box_rect = Rect::from_center_size(
+            egui::pos2(rect.left() + side / 2.0, rect.center().y),
+            vec2(side, side),
+        );
+        draw_checkbox(ui, box_rect, &response, checked, false);
+        let room = Rect::from_min_max(
+            egui::pos2(box_rect.right() + size::GAP, rect.top()),
+            rect.right_bottom(),
+        );
+        words_cut(
+            ui,
+            room,
+            Align2::LEFT_CENTER,
+            label,
+            text::row(),
+            colour::TEXT_BODY,
+        );
+    }
+    response
+}
+
+/// A checkbox's box in `box_rect`: filled with the accent and ticked when
+/// `checked`, an outline otherwise (with a dash if `mixed`), and the ring
+/// when it has the focus.
+fn draw_checkbox(ui: &Ui, box_rect: Rect, response: &Response, checked: bool, mixed: bool) {
+    let side = size::CHECKBOX;
+    {
         let radius = CornerRadius::same(size::radius::SMALL - 1);
         if checked {
             ui.painter().rect_filled(box_rect, radius, colour::ACCENT);
@@ -497,9 +546,8 @@ pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -
                 );
             }
         }
-        super::widgets::focus_ring(ui, box_rect.expand(2.0), &response, radius);
+        super::widgets::focus_ring(ui, box_rect.expand(2.0), response, radius);
     }
-    response
 }
 
 /// The layers something is on (`bits`, layer 1 the lowest bit), as

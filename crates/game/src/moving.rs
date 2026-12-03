@@ -17,6 +17,11 @@
 //! ([`World::drop_down`]): they stop holding it until it has fallen clear
 //! of them.
 //!
+//! A collider that carries what stands on it (a moving platform) takes
+//! along whatever ended its last move standing on it: before that thing's
+//! next move, it's first moved by however far the platform moved since,
+//! however it was moved, the platform itself not blocking it.
+//!
 //! Slopes and free-form ground come later; this is boxes and tiles.
 
 use crate::colliders::{Block, FIRST_LAYER, Shape, box_area};
@@ -33,6 +38,9 @@ pub(crate) struct Memory {
     /// The one-way blocks it's dropping through, by their entity and cell,
     /// until it has fallen clear of them.
     dropping: Vec<(EntityId, Option<(i32, i32)>)>,
+    /// What carries it, if its last move ended standing on something that
+    /// carries what stands on it, and where that was in the world then.
+    on: Option<(EntityId, [f32; 2])>,
 }
 
 /// What a move touched.
@@ -58,6 +66,64 @@ impl World {
     /// A child is moved in its parent's terms, so it ends up where the
     /// world sees it moved to.
     pub fn move_by(&mut self, id: EntityId, by: [f32; 2], per_unit: f32) -> Option<Touched> {
+        // Carried first, by however far what carries it moved since.
+        if let Some((carrier, shift)) = self.carried(id) {
+            self.sweep(id, shift, per_unit, Some(carrier));
+        }
+        let (touched, under) = self.sweep(id, by, per_unit, None)?;
+        // Standing on something that carries it: remembered with where
+        // that is now.
+        let on = under.iter().find_map(|b| {
+            let carries = self.get(b.entity)?.collider?.carries;
+            carries
+                .then(|| self.world_transform(b.entity))
+                .flatten()
+                .map(|placed| (b.entity, placed.position))
+        });
+        match (on, self.moves.get_mut(&id)) {
+            (_, Some(memory)) => {
+                memory.on = on;
+                if *memory == Memory::default() {
+                    self.moves.remove(&id);
+                }
+            }
+            (Some(on), None) => {
+                self.moves.insert(
+                    id,
+                    Memory {
+                        on: Some(on),
+                        ..Memory::default()
+                    },
+                );
+            }
+            (None, None) => {}
+        }
+        Some(touched)
+    }
+
+    /// What carries `id` and how far it moved since `id`'s last move:
+    /// nothing if nothing carries it, it no longer carries, or it hasn't
+    /// moved.
+    fn carried(&self, id: EntityId) -> Option<(EntityId, [f32; 2])> {
+        let (carrier, was) = self.moves.get(&id)?.on?;
+        if !self.get(carrier)?.collider?.carries {
+            return None;
+        }
+        let now = self.world_transform(carrier)?.position;
+        let shift = [now[0] - was[0], now[1] - was[1]];
+        (shift != [0.0, 0.0] && shift.iter().all(|v| v.is_finite())).then_some((carrier, shift))
+    }
+
+    /// Moves `id` by `by` as far as colliders let it, `passing` (what
+    /// carries it) not blocking it: what it touched, and what it stands on
+    /// after.
+    fn sweep(
+        &mut self,
+        id: EntityId,
+        by: [f32; 2],
+        per_unit: f32,
+        passing: Option<EntityId>,
+    ) -> Option<(Touched, Vec<Block>)> {
         let (placed, mut area, layers) = self.mover(id)?;
         let by = by.map(|v| if v.is_finite() { v } else { 0.0 });
         let start = area;
@@ -83,6 +149,7 @@ impl World {
             .into_iter()
             .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
             .filter(|b| !overlap(&b.area, &start) && holds(b))
+            .filter(|b| Some(b.entity) != passing)
             .collect();
 
         // Across: only solid blocks, level with it.
@@ -130,7 +197,12 @@ impl World {
 
         // Standing on something: a top just under its feet, under any
         // part of it.
-        touched.ground = self.under(id, area, layers, per_unit).iter().any(holds);
+        let under: Vec<Block> = self
+            .under(id, area, layers, per_unit)
+            .into_iter()
+            .filter(holds)
+            .collect();
+        touched.ground = !under.is_empty();
 
         // The platforms it's dropping through, until it's clear of them.
         if !dropping.is_empty() {
@@ -144,10 +216,11 @@ impl World {
                 .map(|b| (b.entity, b.cell))
                 .filter(|b| dropping.contains(b))
                 .collect();
-            if still.is_empty() {
-                self.moves.remove(&id);
-            } else if let Some(memory) = self.moves.get_mut(&id) {
+            if let Some(memory) = self.moves.get_mut(&id) {
                 memory.dropping = still;
+                if *memory == Memory::default() {
+                    self.moves.remove(&id);
+                }
             }
         }
 
@@ -160,7 +233,7 @@ impl World {
             };
             self.get_mut(id)?.local.position = local;
         }
-        Some(touched)
+        Some((touched, under))
     }
 
     /// Lets `id` drop down through the one-way platforms it stands on:

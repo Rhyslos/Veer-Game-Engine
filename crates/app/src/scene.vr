@@ -1,7 +1,8 @@
 -- The test scene's game code: the player (the entity named Player) walks with Move, leans
 -- into its walk, and jumps with Jump, landing on the ground and on one-way platforms
 -- (jumping up through them from below); Down and Jump together drop it through the one-way
--- platform it stands on. It's never offered to game makers.
+-- platform it stands on. The lift (the entity named Lift) goes back and forth, carrying
+-- what stands on it (its collider carries). It's never offered to game makers.
 --
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
@@ -42,6 +43,23 @@ module Player {
         }
 
         entity.turn: upright + lean;
+    }
+}
+
+lock float LIFT_REACH: 5;                -- units either side of where it starts
+lock float LIFT_TURN: 36;                -- degrees a second: there and back in ten seconds
+
+module Lift {
+    has {
+        float angle: 0;
+    }
+
+    -- It moves by a little each tick rather than to a place, so a lift moved by hand while
+    -- playing carries on from where it's put.
+    update {
+        angle +: LIFT_TURN * delta;
+        float speed: Maths.cos(angle) * LIFT_REACH * LIFT_TURN * Maths.pi / 180;
+        entity.position +: [speed, 0] * delta;
     }
 }
 end
