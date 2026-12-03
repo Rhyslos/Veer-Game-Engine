@@ -1,9 +1,12 @@
-//! Never losing work by surprise. Leaving a level with changes not saved
-//! (opening another level or a project, the test scene, or quitting by
-//! the menu or the window's close button) first asks: **Save**, **Don't
-//! save** or **Cancel**. Save saves (asking where, for a level never
-//! saved) and then goes on; Don't save goes on, losing the changes;
-//! Cancel stays. The level's tab shows a dot while it has changes.
+//! Never losing work by surprise. Closing a tab with changes not saved,
+//! or leaving every tab (opening a project or the test scene, or quitting
+//! by the menu or the window's close button), first asks: **Save**,
+//! **Don't save** or **Cancel**, a tab at a time, each brought to the
+//! front as it's asked about. Save saves (asking where, for a document
+//! never saved) and then goes on; Don't save goes on, losing the changes
+//! (when leaving every tab, that tab closes); Cancel stays. A tab shows a
+//! dot while it has changes. Opening a level or starting a new entity
+//! never asks: it opens on a tab of its own (`documents.rs`).
 
 use super::Editor;
 use crate::level_file::Purpose;
@@ -15,13 +18,15 @@ use std::path::PathBuf;
 /// What leaving the level would do, once its changes are dealt with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Leaving {
-    /// Open the level at this file.
+    /// Open the level or entity file at this file, on its own tab.
     Level(PathBuf),
+    /// Close the tab in front.
+    CloseTab,
     /// Open the project at this folder or file.
     Project(PathBuf),
     /// Open the test scene.
     TestScene,
-    /// Start a new entity file.
+    /// Start a new entity file, on its own tab.
     NewEntity,
     /// Close Veer.
     Quit,
@@ -50,7 +55,7 @@ enum Answer {
 }
 
 impl Editor {
-    /// Whether the level has changes not saved, or changes made while
+    /// Whether the tab in front has changes not saved, or changes made while
     /// playing not yet kept or thrown away.
     pub(crate) fn has_unsaved(&self) -> bool {
         !self.history.is_saved() || !self.review.changes.is_empty()
@@ -66,20 +71,35 @@ impl Editor {
         self.unsaved.project_opened.take()
     }
 
-    /// Leaves the level for `then`: at once if it has no changes to lose,
-    /// otherwise after asking.
+    /// Leaves for `then`: a level or a new entity opens on its own tab at
+    /// once; closing the tab in front asks first if it has changes not
+    /// saved; leaving every tab asks about each tab with changes in turn.
     pub(crate) fn leave(&mut self, then: Leaving) {
-        if self.has_unsaved() {
-            self.unsaved.asking = Some(then);
-        } else {
-            self.go(then);
+        match then {
+            Leaving::Level(_) | Leaving::NewEntity => self.go(then),
+            Leaving::CloseTab if self.has_unsaved() => self.unsaved.asking = Some(then),
+            Leaving::CloseTab => self.go(then),
+            Leaving::Project(_) | Leaving::TestScene | Leaving::Quit => {
+                match self.first_unsaved() {
+                    Some(tab) => {
+                        self.switch_to(tab);
+                        self.unsaved.asking = Some(then);
+                    }
+                    None => self.go(then),
+                }
+            }
         }
     }
 
     /// Goes where leaving was going.
     fn go(&mut self, then: Leaving) {
         match then {
-            Leaving::Level(path) => self.open(path),
+            Leaving::Level(path) => self.open_in_tab(path),
+            Leaving::CloseTab => {
+                let name = self.level_name();
+                self.close_front_tab();
+                self.message = Some(format!("Closed {name}"));
+            }
             Leaving::Project(path) => {
                 let opened = self
                     .open_project(&path)
@@ -87,7 +107,10 @@ impl Editor {
                 self.unsaved.project_opened = Some(opened);
             }
             Leaving::TestScene => self.open_test_scene(),
-            Leaving::NewEntity => self.new_entity(),
+            Leaving::NewEntity => {
+                self.add_tab();
+                self.new_entity();
+            }
             Leaving::Quit => {
                 self.unsaved.quit_agreed = true;
                 self.quit_now = true;
@@ -101,7 +124,7 @@ impl Editor {
         if let Some(then) = self.unsaved.after_saving.take()
             && saved
         {
-            self.go(then);
+            self.leave(then);
         }
     }
 
@@ -153,13 +176,21 @@ impl Editor {
         self.unsaved.asking = None;
         match answer {
             Answer::Cancel => {}
-            Answer::DontSave => self.go(then),
+            Answer::DontSave => match then {
+                // Leaving every tab: this one closes, and the next with
+                // changes is asked about.
+                Leaving::Project(_) | Leaving::TestScene | Leaving::Quit => {
+                    self.close_front_tab();
+                    self.leave(then);
+                }
+                _ => self.go(then),
+            },
             Answer::Save => {
                 self.stop();
                 match self.path.clone() {
                     Some(path) => {
                         if self.save(path) {
-                            self.go(then);
+                            self.leave(then);
                         }
                     }
                     None => {

@@ -370,35 +370,16 @@ pub(crate) fn empty_note(ui: &mut Ui, rect: Rect, note: &str) {
     super::widgets::sentence(&mut child, note);
 }
 
-/// A document tab in a centre's strip: its icon and name, lit with the
-/// accent along its top while `front`.
-pub(crate) fn doc_tab(ui: &mut Ui, icon: Icon, name: &str, front: bool) -> Response {
-    doc_tab_of(ui, icon, name, front, false).0
-}
-
-/// A document tab with a × at its right end that closes it: the tab's
-/// response, and whether the × was clicked.
+/// A document tab in a centre's strip, as Solis's: its icon and name, lit
+/// with the accent along its top while `front`, and a × at its right end
+/// that closes it. The tab's response, and whether the × was clicked.
 pub(crate) fn closable_doc_tab(
     ui: &mut Ui,
     icon: Icon,
     name: &str,
     front: bool,
 ) -> (Response, bool) {
-    doc_tab_of(ui, icon, name, front, true)
-}
-
-fn doc_tab_of(
-    ui: &mut Ui,
-    icon: Icon,
-    name: &str,
-    front: bool,
-    closable: bool,
-) -> (Response, bool) {
-    let close_room = if closable {
-        size::GAP + size::ICON_SMALL
-    } else {
-        0.0
-    };
+    let close_room = size::GAP + size::ICON_SMALL;
     let width = size::DOC_TAB_PAD * 2.0
         + size::ICON_SMALL
         + size::GAP
@@ -412,7 +393,7 @@ fn doc_tab_of(
         ),
         vec2(size::ICON_SMALL, size::ICON_SMALL),
     );
-    let close = closable.then(|| {
+    let close = {
         let close = ui.interact(
             close_spot.expand(2.0),
             response.id.with("close"),
@@ -423,14 +404,14 @@ fn doc_tab_of(
         #[cfg(test)]
         super::test_window::note(&close, &format!("Close {name}"));
         close
-    });
+    };
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         let (fill, ink) = if front {
             (colour::VIEWPORT, colour::TEXT_EMPHASIS)
         } else if response.hovered() {
-            (colour::SHELF_BAR, colour::TEXT_PRIMARY)
+            (colour::HOVER, colour::TEXT_PRIMARY)
         } else {
             (colour::SHELF_BAR, colour::TEXT_META)
         };
@@ -457,16 +438,36 @@ fn doc_tab_of(
             text::tab()
         };
         words(ui, room, Align2::LEFT_CENTER, name, font, ink);
-        if let Some(close) = &close {
-            let ink = if close.hovered() {
-                colour::TEXT_EMPHASIS
-            } else {
-                colour::TEXT_META
-            };
-            icons::icon(ui.painter(), close_spot, Icon::Close, ink);
-        }
+        let ink = if close.hovered() {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_META
+        };
+        icons::icon(ui.painter(), close_spot, Icon::Close, ink);
     }
-    (response, close.is_some_and(|c| c.clicked()))
+    let closed = close.on_hover_text(format!("Close {name}")).clicked();
+    (response, closed)
+}
+
+/// The + after the last document tab, as Solis's: a square as tall as the
+/// tabs, its plus quiet until the pointer is on it. `hint` says what it
+/// opens.
+pub(crate) fn new_tab_button(ui: &mut Ui, hint: &str) -> Response {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(size::DOC_TAB_H, size::DOC_TAB_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, hint));
+    #[cfg(test)]
+    super::test_window::note(&response, hint);
+    if ui.is_rect_visible(rect) {
+        let ink = if response.hovered() {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_META
+        };
+        let spot = Rect::from_center_size(rect.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+        icons::icon(ui.painter(), spot, Icon::Plus, ink);
+    }
+    response.on_hover_text(hint)
 }
 
 /// A tab on the bottom panel's bar: its icon, its name and a count after

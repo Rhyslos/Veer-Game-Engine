@@ -84,6 +84,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
     - ✅ 34a: entity files (`.entity`, the project lead's choice): File › New entity, or the Library's right-click, opens one in its own tab; whatever's made goes under its one entity; it saves as an `.entity` file with its own icon in the Library.
     - ✅ 34b: placing copies linked to the file (dragged from the Library), each keeping its own changes, the file's children grafted in when the level opens; Save as an entity file from a level (the Level list's right-click).
     - ✅ 34c: the Level list's link icon and greyed children from the file, which can't be changed in the level; Properties' Copy card listing what a copy changed, each with a reset, and Open the file.
+    - ✅ Documents in tabs, at the project lead's asking (2026-12-03): several levels and entity files open at once, each on its own tab with its own undo, picking, view, changes not saved and game; a + after the last tab starts a new entity; opening a file opens a new tab, or brings its tab forward; each tab's × closes it, asking first if it has changes.
 35. ⬜ Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
 36. ⬜ Pixel settings for high-resolution 2D.
 37. ⬜ Trigger zones: knowing when something walks in or out.

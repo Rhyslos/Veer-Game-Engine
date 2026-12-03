@@ -432,3 +432,17 @@ The project lead (2026-12-03): the ribbon's tools feel randomly placed. Modern e
 3. **The grid starts hidden**; the Grid pill shows it. Its cell starts at 16 game pixels.
 4. **The zoom shows once**, at the view's top right, as the review asked; Pixel perfect moved to the ribbon.
 
+
+## Documents in tabs
+
+The project lead chose the + after the last tab (a new, unsaved entity at once), opening files on tabs of their own (or bringing their tab forward), and, asked, closing the last tab leaving a new entity tab in its place (2026-12-03). The builder's choices:
+
+1. **A game playing in a tab that isn't in front is held where it is,** its time stopped, and goes on when its tab comes back. Its keys are let go on leaving. *Alternatives:* stopping it, or keeping it running unseen.
+2. **Leaving every tab (opening a project or the test scene, or quitting) asks about each tab with changes in turn,** brought to the front as it's asked about. Don't save closes that tab and moves on; Cancel stops there, keeping the rest. *Alternative:* one question listing every tab with changes.
+3. **Opening a project closes every tab**, as its levels belong to the folder. The tabs aren't remembered between runs.
+4. **Started on a level's file, the editor opens it as its only tab,** not beside the test scene.
+5. **The × of a tab behind the front with nothing to lose closes it where it is;** one with changes comes to the front first to be asked about.
+6. **The + sits after every tab, the clips file's too,** as it's after the last one. The tabs don't scroll yet: a strip too narrow cuts the last ones off. *For later:* scrolling, or narrowing tabs, when someone keeps that many open.
+7. **Tile maps another tab saved are taken in when a tab comes to the front,** unless that tab has painted them since, the same as a change made outside Veer. A copy of a saved entity still takes in its file's changes when its level opens, as before.
+8. **No keys for tabs yet** (closing, or going to the next). *Alternative:* `Ctrl + W` and `Ctrl + Tab`, when asked for.
+9. **A document tab's hover fill is Solis's hover grey,** not the strip's own, and its × says "Close …" when the pointer rests on it.

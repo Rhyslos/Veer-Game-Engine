@@ -120,7 +120,7 @@ impl eframe::App for Launcher {
         // Closing the window with changes not saved asks first.
         if ui.ctx().input(|i| i.viewport().close_requested())
             && let Some(editor) = &mut self.editor
-            && editor.has_unsaved()
+            && editor.any_unsaved()
             && !editor.quit_agreed()
         {
             ui.ctx()
@@ -268,6 +268,9 @@ impl Launcher {
         match opening {
             Opening::TestScene if fresh => {}
             Opening::TestScene => editor.leave(Leaving::TestScene),
+            // Started on a level: it's the only tab, not one beside the
+            // test scene.
+            Opening::Level(level) if fresh => editor.open_alone(level),
             Opening::Level(level) => editor.leave(Leaving::Level(level)),
             Opening::Project(path) => editor.leave(Leaving::Project(path)),
         }

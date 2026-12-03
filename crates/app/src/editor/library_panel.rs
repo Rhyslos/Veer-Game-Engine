@@ -736,7 +736,7 @@ impl Editor {
     }
 
     /// Moves the file or folder at `what` into the folder `into`, saying
-    /// so. The open level follows if it was what moved, or inside it.
+    /// so. Every open tab follows if its file was what moved, or inside it.
     fn move_file(&mut self, what: &str, into: &str) {
         let Some(library) = &mut self.library else {
             return;
@@ -746,11 +746,7 @@ impl Editor {
         self.message = Some(match library.move_into(what, into) {
             Ok(to) => {
                 let to_full = library.root().join(&to);
-                if let Some(path) = &self.path
-                    && let Ok(rest) = path.strip_prefix(&from_full)
-                {
-                    self.path = Some(to_full.join(rest));
-                }
+                self.follow_move(&from_full, &to_full);
                 self.library_panel.picked = Some(to);
                 let place = if into.is_empty() {
                     "the top folder"
