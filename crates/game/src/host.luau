@@ -96,6 +96,53 @@ local function dropDown(e)
 	engine.drop_down(ids[e])
 end
 
+-- `entity.layers`: its collider's layers, as an array whose keys are the layer numbers too, so
+-- `entity.layers.has(2)` asks about layer 2 (in Veer, `has` asks about keys). An entity with
+-- no collider has no layers: a plain problem saying how to give it one.
+local LAYERS = 16
+local function no_collider(id)
+	local name = engine.name(id) or "This entity"
+	V.stop(
+		"entity.layers is for an entity with a collider, and "
+			.. name
+			.. " has none: give it one in Properties, with + Component › Collider."
+	)
+end
+
+local function layers(id)
+	local bits = engine.layers(id)
+	if bits == nil then
+		if engine.exists(id) then
+			no_collider(id)
+		end
+		return nil
+	end
+	local pairs = {}
+	for n = 1, LAYERS do
+		if bit32.btest(bits, bit32.lshift(1, n - 1)) then
+			table.insert(pairs, n)
+			table.insert(pairs, n)
+		end
+	end
+	return V.map(pairs, "int")
+end
+
+local function set_layers(id, list)
+	if list == nil then
+		V.stop("entity.layers was given nothing: give it a list of layer numbers, like `[1, 2]`.")
+	end
+	local bits = 0
+	for _, n in V.each(list) do
+		if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > LAYERS then
+			V.stop("entity.layers takes layer numbers from 1 to 16, and was given " .. tostring(n) .. ".")
+		end
+		bits = bit32.bor(bits, bit32.lshift(1, n - 1))
+	end
+	if not engine.set_layers(id, bits) and engine.exists(id) then
+		no_collider(id)
+	end
+end
+
 meta.__index = function(e, key)
 	local id = ids[e]
 	if key == "__gone" then
@@ -119,6 +166,8 @@ meta.__index = function(e, key)
 		return option("Look", engine.clip_look(id))
 	elseif key == "v_facing" then
 		return option("Facing", engine.facing(id))
+	elseif key == "v_layers" then
+		return layers(id)
 	elseif key == "v_heard" then
 		return heard
 	elseif key == "v_tileAt" then
@@ -163,6 +212,8 @@ meta.__newindex = function(e, key, value)
 		if value ~= nil then
 			engine.set_facing(id, value.path)
 		end
+	elseif key == "v_layers" then
+		set_layers(id, value)
 	end
 end
 

@@ -303,6 +303,11 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 1. **Dropping down remembers the platforms, not a time:** the one-way blocks it stood on (each tile of a map on its own) stop holding it until no part of it touches or overlaps them, however long that takes. A platform it lands on next, even another tile of the same map, holds it as usual. *Alternatives:* ignoring one-way platforms for a set time. *Why:* the project lead's "until it has fallen clear", and nothing to tune.
 2. **What moving remembers is kept with the world while the game runs,** never saved, so Stop forgets it with everything else game code did.
+3. **`entity.layers` gives each layer as its own key, as well as its value** (`[1: 1, 2: 2]`), so `entity.layers.has(2)` asks about layer 2. In Veer, `has` asks about keys and `contains` about values, so a plain list `[1, 2]` would have answered `has(2)` with "no" (its keys are 0 and 1). Fixed on the engine's side; the language is unchanged. *Alternatives:* a plain list, read with `contains(2)`. *Why:* the project lead's chosen `has(2)` then works, and `contains(2)` too.
+4. **Asking for, or setting, the layers of an entity with no collider is a mistake** that names the entity and says to give it one (Properties, + Component › Collider), rather than an empty list. Numbers outside 1 to 16 are a mistake too. An empty list is allowed: on no layer, it blocks nothing, as in the level file.
+5. **The list `entity.layers` gives is a copy:** `entity.layers.add(3)` changes the copy, not the collider. Setting the whole list is the way, as with `entity.position`'s parts.
+
+**For the language (to review, not changed):** reading `has` as "is this value in the list?" is the natural guess for a list written without keys (`[1, 2].has(2)`), and here it gives the wrong answer silently. Worth a look: a note from the checker when `has` is asked of a plain list with a value that looks like an item rather than a position, or a rulebook line next to `has` pointing at `contains`.
 
 ## Fix: every slime stands where it is while stopped
 

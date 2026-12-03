@@ -123,6 +123,16 @@ module Patrol {
 - **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
 - Colliders are made in the editor (Properties' Collider card): a box, or a tile map's painted cells. A box stays upright however its entity is turned.
 - **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other.
+- **`entity.layers`**: the layers its collider is on, as a list of layer numbers, 1 to 16, the numbers the Collider card and the level file use. Set it like its position, and read it like any list:
+
+```
+entity.layers: [1, 2];                    -- on layers 1 and 2
+is entity.layers.has(2)? then {
+    print("on layer 2");
+}
+```
+
+  Each layer's number is its key as well as its value, so `has` and `contains` both ask about a layer. Changing the list it gave (`entity.layers.add(3)`) changes only that copy: set the whole list again. An entity with no collider has no layers, and asking or setting them is a mistake that says how to give it one.
 - Asking is cheap: colliders are found through a grid of what's where, so a thousand units can each ask every tick.
 
 ## Moving against colliders
