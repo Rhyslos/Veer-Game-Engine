@@ -32,18 +32,17 @@ Naming is fine only where it's a technical fact Veer needs: the licence of code 
    - a 2D combat game, like a platformer with sword fighting or a side-view shooter.
 
    Work that helps one of them comes first. Anything else waits until a game asks for it, but isn't forbidden. The list is a guide, changed whenever ideas change.
-3. **Tiny features, solid foundations.** Each feature is built in its smallest useful version, and grows later when a game needs more. What game code can do reasonably is a recipe in the manual, not an engine feature. The ground systems everything stands on (drawing, draw order and depth, coordinates, the camera, the frame loop, entities) are built properly from the start.
+3. **Tiny features, solid foundations.** Each feature is built in its smallest useful version, and grows later when a game needs more. What game code can do reasonably is a recipe for the manual (made later), not an engine feature. The ground systems everything stands on (drawing, draw order and depth, coordinates, the camera, the frame loop, entities) are built properly from the start.
 4. **Cheapest game first.** The games are made possible in order of cost, so one can be made as soon as possible instead of all waiting for the most expensive.
 5. **Dialogue is the exception:** when its time comes, it's built in full.
 6. **Games are made *with* Veer, never built into it.** Engine features are general tools any game can use. A particular game is only ever an example.
 7. **Game-specific systems stay out of the engine.** Squads, campaigns, inventories, quests and shops belong in games.
 8. **2D first.** Parts that aren't purely 2D are built so 3D can use them later, but nothing is designed for 3D yet.
 9. **Only the next feature is planned,** and only as much as it needs.
-10. **One small feature per pull request,** asked for by the project lead.
-11. **Decisions:** big, lasting choices get a short decision record. The rest go in one "Decisions" list.
-12. **Light by default.** Every change takes the light path for now: the smallest checks and docs that do the job.
-13. **A fresh chat for each feature or few,** so long conversations aren't re-read on every step.
-14. **One line of work.** One builder at a time, never several agents building parts in parallel. A helper may take one bounded job, such as a review or a search, and hand its result back.
+10. **One small feature per pull request** (a big one split into a few), asked for by the project lead.
+11. **Light by default.** Every change takes the light path for now: the smallest checks and docs that do the job.
+12. **A fresh chat for each feature or few,** so long conversations aren't re-read on every step.
+13. **One line of work.** One builder at a time, never several agents building parts in parallel. A helper may take one bounded job, such as a review or a search, and hand its result back.
 
 ---
 

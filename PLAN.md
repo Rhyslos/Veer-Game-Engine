@@ -35,7 +35,7 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 - **An entity** has a name, a place (position, turn, size, mirrored), children that move with it, and what it's made of (a look, a tile map, and later colliders, sounds and game code).
 - **Any entity can be saved to its own file,** children and all: a slime, or a house of walls, a door and a lamp.
 - **Placing a saved entity makes a copy linked to its file.** Change the file, and every copy changes, except for what a copy changed itself (one slime tinted red stays red).
-- **It's shown, never guessed:** a copy has a link icon in the Level list, and its children (from the file) are greyed there, edited in the file instead. A saved entity file has its own icon in the Library and opens to be edited like a level. In Properties, a copy's own changes are marked, each with a reset back to the file's value.
+- **It's shown, never guessed:** a copy has a link icon in the Level list, and its children (from the file) are greyed there, edited in the file instead. A saved entity file has its own icon in the Library and opens to be edited like a level. In Properties, a copy's Copy card lists what it changed, each with a reset back to the file's value.
 - **"Module" is left to Veer code,** where it means a piece of code, so the two never get mixed up.
 
 ## How work is done
@@ -44,7 +44,7 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 2. **It's built in its smallest useful version,** with as little code as possible.
    - It's made as a reusable part.
    - Anything already built (a button, a text box) is reused, never made again.
-3. **The project lead tries it straight away.** It's done when it works as intended, and only then does the next feature start.
+3. **The project lead tries it when they choose.** Each pull request says how to try it, and what they find is fixed next; work doesn't wait for a try.
 4. **It grows later,** when a game needs more from it.
 
 **The earlier engine is a parts bin.** Where it already has a working part, the part is copied over and cut down to what the feature needs, rather than written again from nothing. Its code holds fixes for problems that would otherwise be met again.
@@ -52,12 +52,14 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 ## Order
 
 Games are made possible cheapest first:
-1. **The base:** a window, pictures and sprites on screen, the camera, input, tile maps, sound, and the editor to place things. These don't need game code, so they come first while the Veer language takes shape.
+1. **The base:** a window, pictures and sprites on screen, the camera, input, tile maps, and the editor to place things. These don't need game code, so they come first while the Veer language takes shape.
 2. **Game code in Veer.**
 3. **The platformer.**
 4. **The 2D combat game.**
 5. **Dialogue, built in full:** the one system worth going all out on.
 6. **The farming game.**
+
+Sound comes once the first game can be made, as its own milestone (the project lead, 2026-12-03).
 
 The rebuild's full order, feature by feature, and where it's up to, is in [docs/rebuild.md](docs/rebuild.md).
 

@@ -1,12 +1,12 @@
 # Rebuilding the engine
 
-Veer Game Engine (Veer for short) is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request, tried by the project lead before the next starts.
+Veer Game Engine (Veer for short) is built up from nothing, one feature at a time, copying working parts from the earlier engine, Solis, and cutting them down ([parts-bin.md](parts-bin.md) says what comes from where). Each step is one small feature in one pull request (or a few, for a big one), which the project lead tries when they choose, from its "How to try it" steps.
 
 Solis keeps working meanwhile: games are made in it until Veer can do what they need.
 
 ## The stages
 
-Each stage lists its features in order. The sizes are rough, about 20 to 40 minutes of building per feature, plus the project lead's try.
+Each stage lists its features in order. The sizes are rough, about 20 to 40 minutes of building per feature.
 
 **Each stage ends with a scale check** (PLAN.md, "Where it's headed"): the timed tests in `crates/app/src/scale_tests.rs` are run, new ones added for what the stage built, and the numbers go into [scale.md](scale.md). A slow spot is written down there; it's fixed when a game is held up by it, not before. Making games comes first.
 

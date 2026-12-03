@@ -17,4 +17,4 @@
 | `installer/` | The Windows installer's script. |
 | `licenses/` | Licences of what Veer ships besides its own code. |
 | `.github/` | GitHub's automatic checks and builds. |
-| `docs/` | Notes about building Veer: the rebuild order, and where each part comes from in the earlier engine. |
+| `docs/` | Notes about building Veer: the roadmap, game code's library, choices to review, tools without a UI yet, where parts come from in the earlier engine, and the scale numbers. |
