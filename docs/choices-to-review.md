@@ -280,3 +280,8 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 1. **Game code asks what blocks at a point: `Colliders.at(point)`,** giving `Collider.Solid`, `Collider.OneWay` or `nothing`; solid wins where both are. It's in the engine's library (docs/game-code.md) through one new call in the bridge's list (`collider_at`). Nothing is added to the Veer language. *Alternatives:* `isSolidAt(point)` and a second call for one-way. *Why:* one call answers "is there ground ahead" and "is there a wall" alike.
 2. **Game code can't change or switch off a collider yet** (a door opening, a platform turning one-way): that waits for a game that needs it, perhaps as `entity.collider`. Colliders change in the editor only.
 3. **A point on a collider's edge counts as in it,** so a point exactly on the ground's top is on the ground.
+
+## Fix: every slime stands where it is while stopped
+
+1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).
+
