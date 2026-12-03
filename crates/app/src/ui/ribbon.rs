@@ -155,18 +155,24 @@ pub(crate) fn row(ui: &mut Ui, icon: Icon, label: &str) -> Response {
     response
 }
 
-/// The group at the ribbon's right end, as the Play group is: `width`
-/// points of buttons (as `add` puts them in), its `label` underneath and
-/// a line before it.
-pub(crate) fn end_group(
+/// A strip of the ribbon over `over`, a column under it (the play strip,
+/// over Properties): `width` points of buttons (as `add` puts them in),
+/// centred over the column, its `label` underneath, and a line where the
+/// column starts.
+pub(crate) fn strip(
     ui: &mut Ui,
     band: Rect,
+    over: eframe::egui::Rangef,
     label: &str,
     width: f32,
     add: impl FnOnce(&mut Ui),
 ) {
-    let right = band.right() - size::RIBBON_GROUP_PAD;
-    let left = right - width;
+    let centre = over.center();
+    let width = width
+        .min(over.span() - 2.0 * size::RIBBON_GROUP_PAD)
+        .max(0.0);
+    let left = centre - width / 2.0;
+    let right = centre + width / 2.0;
     let label_top = band.bottom() - size::RIBBON_LABEL_H - size::RIBBON_TOP_PAD;
     let body = Rect::from_min_max(
         pos2(left, band.top() + size::RIBBON_TOP_PAD),
@@ -190,14 +196,11 @@ pub(crate) fn end_group(
         colour::TEXT_META,
     );
     let line = band.shrink2(vec2(0.0, 8.0)).y_range();
-    ui.painter().vline(
-        left - size::RIBBON_GROUP_PAD - 0.5,
-        line,
-        Stroke::new(size::LINE, colour::LINE),
-    );
+    ui.painter()
+        .vline(over.min - 0.5, line, Stroke::new(size::LINE, colour::LINE));
 }
 
-/// How wide the light button is with `label`, for [`end_group`].
+/// How wide the light button is with `label`, for [`strip`].
 pub(crate) fn light_width(ui: &Ui, label: &str) -> f32 {
     let [least_w, _] = size::RIBBON_BIG;
     least_w.max(width_of(ui, label, text::ribbon_label()) + 2.0 * size::RIBBON_BIG_PAD) + 8.0
