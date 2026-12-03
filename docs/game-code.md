@@ -127,12 +127,12 @@ module Patrol {
 
 ```
 entity.layers: [1, 2];                    -- on layers 1 and 2
-is entity.layers.has(2)? then {
+is entity.layers.has(value: 2)? then {
     print("on layer 2");
 }
 ```
 
-  Each layer's number is its key as well as its value, so `has` and `contains` both ask about a layer. Changing the list it gave (`entity.layers.add(3)`) changes only that copy: set the whole list again. An entity with no collider has no layers, and asking or setting them is a mistake that says how to give it one.
+  It's a plain list, its layers from lowest to highest: `[1, 2]` has the keys 0 and 1, so ask about a layer with `has(value: …)`. Changing the list it gave (`entity.layers.add(3)`) changes only that copy: set the whole list again. An entity with no collider has no layers, and asking or setting them is a mistake that says how to give it one.
 - Asking is cheap: colliders are found through a grid of what's where, so a thousand units can each ask every tick.
 
 ## Moving against colliders

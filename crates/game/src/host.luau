@@ -96,9 +96,9 @@ local function dropDown(e)
 	engine.drop_down(ids[e])
 end
 
--- `entity.layers`: its collider's layers, as an array whose keys are the layer numbers too, so
--- `entity.layers.has(2)` asks about layer 2 (in Veer, `has` asks about keys). An entity with
--- no collider has no layers: a plain problem saying how to give it one.
+-- `entity.layers`: its collider's layers, as a plain list of their numbers, from 1 to 16, so
+-- `entity.layers.has(value: 2)` asks about layer 2. An entity with no collider has no layers:
+-- a plain problem saying how to give it one.
 local LAYERS = 16
 local function no_collider(id)
 	local name = engine.name(id) or "This entity"
@@ -117,14 +117,13 @@ local function layers(id)
 		end
 		return nil
 	end
-	local pairs = {}
+	local numbers = {}
 	for n = 1, LAYERS do
 		if bit32.btest(bits, bit32.lshift(1, n - 1)) then
-			table.insert(pairs, n)
-			table.insert(pairs, n)
+			table.insert(numbers, n)
 		end
 	end
-	return V.map(pairs, "int")
+	return V.list(numbers, "int")
 end
 
 local function set_layers(id, list)
