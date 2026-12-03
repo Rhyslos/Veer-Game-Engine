@@ -154,6 +154,8 @@ pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
             words(ui, room, Align2::RIGHT_CENTER, after, text::mono(), quiet);
         }
     }
+    #[cfg(test)]
+    super::test_window::note(&response, label);
     response
 }
 
@@ -364,6 +366,17 @@ pub(crate) fn pill_width(ui: &Ui, words: &str, menu: bool) -> f32 {
         0.0
     };
     width_of(ui, words, text::small()) + 2.0 * size::PILL_PAD + arrow
+}
+
+/// `words` in the room left, shortened with "…" when they don't fit,
+/// the whole of them shown on hover: the one rule for words that may be
+/// too long.
+pub(crate) fn shortened(ui: &mut Ui, words: &str, font: FontId, ink: Color32) -> Response {
+    ui.add(
+        egui::Label::new(egui::RichText::new(words).font(font).color(ink))
+            .truncate()
+            .selectable(false),
+    )
 }
 
 /// A pill floating on the view, as Solis's: `words` on a dark plate with

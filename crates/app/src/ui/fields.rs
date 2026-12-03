@@ -582,6 +582,8 @@ pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
         let spot = Rect::from_center_size(rect.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
         icons::icon(ui.painter(), spot, icon, ink);
     }
+    #[cfg(test)]
+    super::test_window::note(&response, name);
     response.on_hover_text(name)
 }
 
@@ -678,6 +680,39 @@ pub(crate) fn card<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) 
             ui.spacing_mut().item_spacing.y = size::ROW_GAP;
             super::widgets::label(ui, title, text::card_title(), colour::TEXT_PRIMARY);
             ui.add_space(size::ROW_GAP);
+            add(ui)
+        })
+        .inner
+}
+
+/// A card with a ⋯ at its title's right, as Solis's: `menu` fills the menu
+/// it opens (a card's rare actions, such as Remove), so the card itself
+/// shows values, not buttons.
+pub(crate) fn card_with_menu<R>(
+    ui: &mut Ui,
+    title: &str,
+    menu: impl FnOnce(&mut Ui),
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    Frame::new()
+        .fill(colour::CARD)
+        .stroke(Stroke::new(size::LINE, colour::CARD_BORDER))
+        .corner_radius(CornerRadius::same(size::radius::CARD))
+        .inner_margin(Margin::same(size::PANEL_CARD_PAD as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = size::ROW_GAP;
+            ui.horizontal(|ui| {
+                super::widgets::label(ui, title, text::card_title(), colour::TEXT_PRIMARY);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let more = icon_button(ui, Icon::More, &format!("{title}'s menu"));
+                    egui::Popup::menu(&more).show(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.set_width(size::FILE_MENU_W);
+                        menu(ui);
+                    });
+                });
+            });
             add(ui)
         })
         .inner
