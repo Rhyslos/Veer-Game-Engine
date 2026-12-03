@@ -68,6 +68,28 @@ local function cellAt(e, point)
 	return V.v2(x, y)
 end
 
+-- What each entity's last `move` touched, kept until its next one.
+local touched = setmetatable({}, { __mode = "k" })
+
+-- `entity.move(by)`: moves it by `by` in the world as far as colliders let it.
+local function move(e, by)
+	if by == nil then
+		V.stop("entity.move( … ) was given nothing: give it how far to go, like `[1, 0] * delta`.")
+	end
+	local ground, wall, ceiling = engine.move_by(ids[e], by.x, by.y)
+	touched[e] = { ground = ground == true, wall = wall == true, ceiling = ceiling == true }
+end
+
+-- `entity.isOnGround()`, `entity.hitWall()`, `entity.hitCeiling()`: what its last move
+-- touched; false before it has moved.
+local function toucher(what: string)
+	return function(e)
+		local last = touched[e]
+		return last ~= nil and last[what]
+	end
+end
+local isOnGround, hitWall, hitCeiling = toucher("ground"), toucher("wall"), toucher("ceiling")
+
 meta.__index = function(e, key)
 	local id = ids[e]
 	if key == "__gone" then
@@ -99,6 +121,14 @@ meta.__index = function(e, key)
 		return setTile
 	elseif key == "v_cellAt" then
 		return cellAt
+	elseif key == "v_move" then
+		return move
+	elseif key == "v_isOnGround" then
+		return isOnGround
+	elseif key == "v_hitWall" then
+		return hitWall
+	elseif key == "v_hitCeiling" then
+		return hitCeiling
 	end
 	return nil
 end
@@ -141,7 +171,16 @@ end
 
 -- `Input`: the game's actions; `Colliders`: what blocks where; and the entity's methods, for a module that's an `Entity`.
 V.hosted = {
-	Entity = { heard = heard, tileAt = tileAt, setTile = setTile, cellAt = cellAt },
+	Entity = {
+		heard = heard,
+		tileAt = tileAt,
+		setTile = setTile,
+		cellAt = cellAt,
+		move = move,
+		isOnGround = isOnGround,
+		hitWall = hitWall,
+		hitCeiling = hitCeiling,
+	},
 	-- `Colliders.at(point)`: what blocks at a point in the world: `Collider.Solid` if anything
 	-- solid is there, `Collider.OneWay` if only one-way colliders are, nothing if nothing is.
 	Colliders = {

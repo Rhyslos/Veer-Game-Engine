@@ -640,9 +640,10 @@ const SHAPES: [&str; 2] = ["A box", "Its tiles"];
 
 /// The Collider card of the entity `id`, picked alone: its shape (a box,
 /// or its tile map's cells, offered when it has a tile map), a box's size
-/// and offset, whether it's one-way, and Remove the collider; or Add a
-/// collider for an entity without one (its tiles for a tile map, otherwise
-/// a box a unit square standing on its feet). Once a field lets go, the
+/// and offset, whether it's one-way, the layers it's on, and Remove the
+/// collider; or Add a collider for an entity without one (its tiles for a
+/// tile map, otherwise a box a unit square standing on its feet, on layer
+/// 1). Once a field lets go, the
 /// name of the step its change makes, for the caller to keep.
 pub(super) fn collider_card(
     ui: &mut egui::Ui,
@@ -721,6 +722,12 @@ pub(super) fn collider_card(
                             "Solid only from above: things land on it, and jump up through it.",
                         );
                     }
+                    fields::row(ui, "Layers", |ui| {
+                        if fields::layers(ui, &mut shown.layers) {
+                            pending.step = Some(whose("collider's layers"));
+                        }
+                    });
+                    widgets::sentence(ui, "Things block each other only on a layer they share.");
                 },
             );
             if remove_asked.get() {

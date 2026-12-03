@@ -281,6 +281,22 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 2. **Game code can't change or switch off a collider yet** (a door opening, a platform turning one-way): that waits for a game that needs it, perhaps as `entity.collider`. Colliders change in the editor only.
 3. **A point on a collider's edge counts as in it,** so a point exactly on the ground's top is on the ground.
 
+## Step 28: moving characters against colliders
+
+The project lead chose (2026-12-03): `entity.move` with three questions after it; on the ground while any part of the box is over ground; 16 collision layers, two things blocking each other only on a layer they share; the sample in the test scene.
+
+1. **The three questions say what the last `move` found,** kept until the entity's next move; before its first, all `false`. *Alternatives:* `isOnGround()` looking under the entity whenever it's asked. *Why:* one rule for all three, and a character moves every tick anyway.
+2. **It moves across first, then up or down,** each the whole way at once, so it slides along walls and the ground and can't skip through anything thin, however fast. Seams between tiles don't stop it walking.
+3. **What moves is the collider's box, standing upright on its place as if the entity weren't turned;** a turned box's middle swings round with its turn when others meet it (step 27), but a character leaning into its walk would otherwise dip into the ground and fall through. **An entity with no box moves as a point** at its place, on layer 1, rather than being a mistake. A tile map moving itself also moves as a point.
+4. **Its own and its children's colliders never block it,** so a sword's box under a character doesn't hold it up.
+5. **Something already overlapped doesn't hold it,** so a character put inside a wall by hand walks out.
+6. **Touching is within a thousandth of a unit** (`TOUCHING`), well under a pixel: closer than that counts as standing on, or against, something.
+7. **Layers are a set of numbers in the level** (`layers = [1, 3]`), left out for layer 1 alone, so levels already saved read as before. A collider on no layer blocks nothing. `Colliders.at` still sees every layer. *Alternatives:* a layer and a separate "blocks these layers" list for each collider, as some engines do. *Why:* one list is enough for "these pass through each other".
+8. **A move is one undo-free change by game code,** like setting `entity.position`: Stop puts everything back.
+9. **The test scene got ground, walls, a step and three one-way platforms,** each a tile map with no picture, drawn as the placeholder, darkened, and the player a box collider. A tile map whose picture or piece is missing now shows the placeholder, darkened, instead of nothing, as a look does, and a tile map with no picture yet is no longer a problem. *Alternatives:* a sample project with a real tile picture. *Why:* the project lead chose the test scene.
+10. **The test scene's player now falls,** in any level: on a level with no ground, an entity named Player drops until the level has ground under it. Jumps go higher (2.4 units), so the platforms are reached.
+11. **The method's input is called `distance`,** since `by` is one of Veer's own words. No change to the language was needed.
+
 ## Fix: every slime stands where it is while stopped
 
 1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).

@@ -1,11 +1,14 @@
 //! The test scene the editor opens on until projects exist: a crowd of
-//! slimes, and a lime one, the player, carrying a little one on its head.
-//! It's a level like any other: saved, opened and added to. Its game code
-//! (`scene.vr`, written in Veer, through the bridge) makes the player walk,
-//! lean and jump with the game's Move and Jump actions; the crowd hops on
-//! the game's clock as it's drawn.
+//! slimes, ground with walls and a step, one-way platforms over it, and a
+//! lime slime, the player, carrying a little one on its head. It's a level
+//! like any other: saved, opened and added to. Its game code (`scene.vr`,
+//! written in Veer, through the bridge) makes the player walk, lean, jump
+//! and land on the ground and platforms with the game's Move and Jump
+//! actions; the crowd hops on the game's clock as it's drawn.
 
 use game::clips::Clips;
+use game::colliders::{Collider, NEW_BOX, Shape};
+use game::tiles::TileMap;
 use game::world::{Entity, EntityId, Look, NO_PICTURE, Transform, World};
 use render::{PictureId, Sprite};
 
@@ -20,8 +23,10 @@ const CROWD: u32 = 150;
 
 /// The test scene: a crowd of slimes scattered over the game's picture
 /// (20 by 11 units at 320 by 180 pixels, 16 to a unit), some facing left,
-/// some a shade darker, and the lime player in the middle with its rider.
-/// The same every time: each slime's place comes from its number.
+/// some a shade darker; the ground (`ground`) and the one-way platforms
+/// (`platforms`), and the lime player standing on the ground in the
+/// middle, with its rider. The same every time: each slime's place comes
+/// from its number.
 pub(crate) fn test_level() -> World {
     let mut world = World::default();
     for n in 0..CROWD {
@@ -40,7 +45,20 @@ pub(crate) fn test_level() -> World {
             entity.look = Some(slime_look(n));
         }
     }
-    let player = world.spawn(PLAYER, Transform::at([0.0, -0.5]));
+    for (name, map, one_way) in [
+        ("Ground", ground(), false),
+        ("Platforms", platforms(), true),
+    ] {
+        let id = world.spawn(name, Transform::default());
+        if let Some(entity) = world.get_mut(id) {
+            entity.tiles = Some(map);
+            entity.collider = Some(Collider {
+                one_way,
+                ..Collider::solid(Shape::Tiles)
+            });
+        }
+    }
+    let player = world.spawn(PLAYER, Transform::at(START));
     let rider = world.spawn_child(
         player,
         "Rider",
@@ -49,6 +67,9 @@ pub(crate) fn test_level() -> World {
             ..Transform::at([0.1, 0.75])
         },
     );
+    if let Some(entity) = world.get_mut(player) {
+        entity.collider = Some(Collider::solid(NEW_BOX));
+    }
     for id in [player, rider] {
         if let Some(entity) = world.get_mut(id) {
             entity.look = Some(Look {
@@ -58,6 +79,40 @@ pub(crate) fn test_level() -> World {
         }
     }
     world
+}
+
+/// Where the player starts: on the ground, in the middle.
+pub(crate) const START: [f32; 2] = [0.0, -4.0];
+
+/// The test scene's ground, a unit a cell: a floor across the game's
+/// picture with its top at -4, a wall three high at each side, and a step
+/// one high to walk into and jump onto. Its tiles have no picture, so the
+/// placeholder shows, darkened.
+fn ground() -> TileMap {
+    let mut map = TileMap::new("", [16, 16]);
+    for x in -10..=9 {
+        map.set((x, -5), Some("Ground"));
+    }
+    for y in -4..=-2 {
+        map.set((-10, y), Some("Ground"));
+        map.set((9, y), Some("Ground"));
+    }
+    map.set((4, -4), Some("Ground"));
+    map.set((5, -4), Some("Ground"));
+    map
+}
+
+/// The test scene's one-way platforms, a unit a cell: three, each two
+/// higher than the one before, their tops at -2, 0 and 2, so a jump
+/// reaches the next.
+fn platforms() -> TileMap {
+    let mut map = TileMap::new("", [16, 16]);
+    for (y, from) in [(-3, -7), (-1, -3), (1, 1)] {
+        for x in from..from + 4 {
+            map.set((x, y), Some("Platform"));
+        }
+    }
+    map
 }
 
 /// Slime `n`'s look: no picture, so the placeholder slime, a shade darker
@@ -235,7 +290,15 @@ pub(crate) fn sprites<'a>(
             continue;
         };
         if let Some(map) = &entity.tiles {
-            tile_sprites(world, id, map, per_unit, seen, &picture_of, &mut sprites);
+            sprites.extend(tile_sprites(
+                world,
+                id,
+                map,
+                per_unit,
+                seen,
+                placeholder,
+                &picture_of,
+            ));
         }
         let Some(look) = &entity.look else {
             continue;
@@ -289,20 +352,26 @@ pub(crate) const TILE_LAYER: i32 = -1;
 /// whole at the view's edge.
 const TILE_REACH: f32 = 4.0;
 
+/// The tint of a tile whose picture or piece is missing: the placeholder,
+/// darkened.
+const MISSING_TILE: [f32; 4] = [0.5, 0.5, 0.5, 1.0];
+
 /// The sprites showing `map`'s painted cells in the chunks within `seen`
-/// (all, for none), each a piece of its picture, placed and turned with
-/// the entity `id` it belongs to.
+/// (all, for none), each a piece of its picture, or the `placeholder`,
+/// darkened, for one that's missing, placed and turned with the entity
+/// `id` it belongs to.
 fn tile_sprites(
     world: &World,
     id: EntityId,
     map: &game::tiles::TileMap,
     per_unit: f32,
     seen: Option<Seen>,
+    placeholder: PictureId,
     picture_of: &impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
-    sprites: &mut Vec<(EntityId, Sprite)>,
-) {
+) -> Vec<(EntityId, Sprite)> {
+    let mut sprites = Vec::new();
     let Some(placed) = world.world_transform(id) else {
-        return;
+        return sprites;
     };
     let per_unit = per_unit.max(f32::EPSILON);
     let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
@@ -330,8 +399,11 @@ fn tile_sprites(
             && fold(y, f32::min) <= high[1]
     };
     for ((x, y), tile) in map.cells_in_chunks(in_view) {
-        let Some((picture, part)) = picture_of(&map.picture, Some(tile)) else {
-            continue;
+        // A missing picture or piece shows the placeholder, darkened so
+        // ground stands back from what walks on it.
+        let (picture, part, tint) = match picture_of(&map.picture, Some(tile)) {
+            Some((picture, part)) => (picture, part, [1.0; 4]),
+            None => (placeholder, None, MISSING_TILE),
         };
         let at = placed.then(&Transform::at([(x as f32 + 0.5) * w, y as f32 * h]));
         sprites.push((
@@ -341,11 +413,13 @@ fn tile_sprites(
                 scale: at.scale,
                 flip_x: at.flip_x,
                 part,
+                tint,
                 layer: TILE_LAYER,
                 ..Sprite::new(picture, at.position)
             },
         ));
     }
+    sprites
 }
 
 /// How high slime `n` is off the ground, in units, at game time `time`:

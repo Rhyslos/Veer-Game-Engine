@@ -6,8 +6,9 @@
 //! Colliders are found through a grid of what's where the world keeps
 //! ([`crate::world::World::blocks_in`]), so asking what's solid in a
 //! small part of the world costs what's there, not the whole world.
-//! Moving against them comes with the next step; this is what they are
-//! and how they're found.
+//! Each collider is on one or more of 16 layers: two things block each
+//! other only if they share a layer. Moving against colliders is in
+//! [`crate::moving`].
 
 use crate::grid::{Area, around, meet};
 use crate::tiles::TileMap;
@@ -21,7 +22,16 @@ pub struct Collider {
     /// Solid only from above (a platform to jump up through); from every
     /// side if not.
     pub one_way: bool,
+    /// The layers it's on, one bit each (layer 1 is the lowest bit): two
+    /// things block each other only if they share a layer.
+    pub layers: u16,
 }
+
+/// How many layers there are.
+pub const LAYERS: u32 = 16;
+
+/// The layers a new collider is on: layer 1 alone.
+pub const FIRST_LAYER: u16 = 1;
 
 /// A collider's shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -57,6 +67,7 @@ impl Collider {
         Self {
             shape,
             one_way: false,
+            layers: FIRST_LAYER,
         }
     }
 }
@@ -73,6 +84,8 @@ pub struct Block {
     pub area: Area,
     /// Solid only from above.
     pub one_way: bool,
+    /// The layers its collider is on.
+    pub layers: u16,
 }
 
 /// A box collider's area in the world, for its entity standing at
@@ -145,6 +158,7 @@ pub(crate) fn blocks(
                     cell: None,
                     area: own,
                     one_way: collider.one_way,
+                    layers: collider.layers,
                 });
             }
         }
@@ -181,6 +195,7 @@ pub(crate) fn blocks(
                         cell: Some(at),
                         area: own,
                         one_way: collider.one_way,
+                        layers: collider.layers,
                     });
                 }
             };

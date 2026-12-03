@@ -86,6 +86,7 @@ fn one_way_is_said() {
         Collider {
             shape: NEW_BOX,
             one_way: true,
+            layers: crate::colliders::FIRST_LAYER,
         },
     );
     assert!(world.blocks_in([[0.0, 0.0], [0.0, 0.0]], 16.0)[0].one_way);
@@ -202,6 +203,7 @@ mod random {
                     with(&mut world, Transform::at([*x, *y]), Collider {
                         shape: Shape::Box { size: [*w, *h], offset: [0.0, *h / 2.0] },
                         one_way: *one_way,
+                        layers: crate::colliders::FIRST_LAYER,
                     })
                 })
                 .collect();

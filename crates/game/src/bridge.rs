@@ -67,8 +67,10 @@ pub const CALLS: &[&str] = &[
     "tile",
     "set_tile",
     "cell_at",
-    // Colliders: what blocks at a point in the world.
+    // Colliders: what blocks at a point in the world, and moving an
+    // entity against them.
     "collider_at",
+    "move_by",
     // Input actions.
     "held",
     "pressed",
@@ -337,6 +339,10 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20   method Tile tileAt(Vector2 cell) {{ return nothing; }}\n\
          \x20   method setTile(Vector2 cell, Tile tile) {{ }}\n\
          \x20   method Vector2 cellAt(Vector2 point) {{ return [0, 0]; }}\n\
+         \x20   method move(Vector2 distance) {{ }}\n\
+         \x20   method bool isOnGround() {{ return false; }}\n\
+         \x20   method bool hitWall() {{ return false; }}\n\
+         \x20   method bool hitCeiling() {{ return false; }}\n\
          }}\n\
          \n\
          -- What blocks at a point: solid from every side, or one-way (solid\n\
@@ -1117,6 +1123,23 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
             } else {
                 Some("OneWay")
             }
+        })
+    });
+
+    // Moving an entity by a world distance as far as colliders let it,
+    // saying what it touched: on the ground, against a wall, under a
+    // ceiling (nothing for an entity that isn't there).
+    call!("move_by", |lua, (id, x, y): (f64, f64, f64)| {
+        let [x, y] = real("move_by", [x, y])?;
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let touched = c.world.move_by(id, [x as f32, y as f32], c.per_unit)?;
+            c.changed.insert(id);
+            Some(touched)
+        })
+        .map(|touched| match touched {
+            Some(t) => (Some(t.ground), Some(t.wall), Some(t.ceiling)),
+            None => (None, None, None),
         })
     });
 

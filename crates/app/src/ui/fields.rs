@@ -502,6 +502,72 @@ pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -
     response
 }
 
+/// The layers something is on (`bits`, layer 1 the lowest bit), as
+/// sixteen small numbered squares in two rows of eight, each turned on
+/// and off by a click: on, filled with the accent. Each square is found
+/// by its name, "Layer 1" to "Layer 16". Whether it changed.
+pub(crate) fn layers(ui: &mut Ui, bits: &mut u16) -> bool {
+    const ACROSS: usize = 8;
+    let gap = 2.0;
+    let side = ((ui.available_width() - gap * (ACROSS as f32 - 1.0)) / ACROSS as f32)
+        .clamp(12.0, size::FIELD_H - 4.0);
+    let mut changed = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap, gap);
+        for row in 0..2 {
+            ui.horizontal(|ui| {
+                for n in row * ACROSS..(row + 1) * ACROSS {
+                    let bit = 1u16 << n;
+                    let name = format!("Layer {}", n + 1);
+                    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+                    if response.clicked() {
+                        *bits ^= bit;
+                        changed = true;
+                    }
+                    let on = *bits & bit != 0;
+                    #[cfg(test)]
+                    super::test_window::note(&response, &name);
+                    let enabled = ui.is_enabled();
+                    response.widget_info(|| {
+                        WidgetInfo::selected(WidgetType::Checkbox, enabled, on, &name)
+                    });
+                    if ui.is_rect_visible(rect) {
+                        let radius = CornerRadius::same(size::radius::SMALL - 1);
+                        let ink = if on {
+                            ui.painter().rect_filled(rect, radius, colour::ACCENT);
+                            colour::ON_ACCENT
+                        } else {
+                            let edge = if response.hovered() {
+                                colour::TEXT_BODY
+                            } else {
+                                colour::FIELD_BORDER
+                            };
+                            ui.painter().rect_filled(rect, radius, colour::FIELD);
+                            ui.painter().rect_stroke(
+                                rect,
+                                radius,
+                                Stroke::new(size::LINE, edge),
+                                StrokeKind::Inside,
+                            );
+                            colour::TEXT_META
+                        };
+                        words(
+                            ui,
+                            rect,
+                            Align2::CENTER_CENTER,
+                            &(n + 1).to_string(),
+                            text::regular(10.0),
+                            ink,
+                        );
+                        super::widgets::focus_ring(ui, rect.expand(2.0), &response, radius);
+                    }
+                }
+            });
+        }
+    });
+    changed
+}
+
 /// A colour's box: a swatch of `rgba` (each 0 to 1) and its hex, which
 /// opens a colour picker under it. Whether it changed, and whether its
 /// picker is still open (a change isn't finished while it is).

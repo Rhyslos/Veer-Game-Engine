@@ -1,44 +1,41 @@
 -- The test scene's game code: the player (the entity named Player) walks with Move, leans
--- into its walk and jumps with Jump. It's never offered to game makers.
+-- into its walk, and jumps with Jump, landing on the ground and on one-way platforms
+-- (jumping up through them from below). It's never offered to game makers.
 --
--- What it adds to its place and turn (the jump's height, the lean) is taken off again the
--- next tick before anything else, so a player moved by hand while playing keeps where it
--- was put.
+-- It moves with `entity.move`, which stops it against colliders, so a player moved by
+-- hand while playing carries on from where it's put. What it adds to its turn (the lean)
+-- is taken off again the next tick before anything else.
 import Input, Action from "game";
 
 lock float WALK: 4;                       -- units a second
-lock float JUMP: 7;                       -- units a second, leaving the ground
-lock float FALL: 28;                      -- units a second, each second
+lock float JUMP: 12;                      -- units a second, leaving the ground
+lock float FALL: 30;                      -- units a second, each second
 lock float LEAN: 0.2 * 180 / Maths.pi;    -- degrees, into the walk
 
 module Player {
     has {
-        float height: 0;
         float rising: 0;
         float lean: 0;
     }
 
     update {
-        Vector2 ground: entity.position - [0, height];
         float upright: entity.turn - lean;
 
         Vector2 move: Input.axis(Action.Move);
-        ground +: move * WALK * delta;
         is move.x != 0? then {
             entity.mirrored: move.x < 0;
         }
         lean +: (-move.x * LEAN - lean) * Maths.min(12 * delta, 1);
-        is Input.isPressed(Action.Jump) && height == 0? then {
+
+        rising -: FALL * delta;
+        is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
             rising: JUMP;
         }
-        rising -: FALL * delta;
-        height +: rising * delta;
-        is height <= 0? then {
-            height: 0;
-            rising: 0;
+        entity.move([move.x * WALK, rising] * delta);
+        is entity.isOnGround() || entity.hitCeiling()? then {
+            rising: 0;                    -- landed, or bumped its head
         }
 
-        entity.position: ground + [0, height];
         entity.turn: upright + lean;
     }
 }

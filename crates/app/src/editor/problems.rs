@@ -163,7 +163,13 @@ pub(crate) fn in_level<'c>(
                     entity.name
                 ),
             );
-        } else if let Some(map) = &entity.tiles {
+        } else if let Some(map) = entity
+            .tiles
+            .as_ref()
+            .filter(|map| map.picture != game::world::NO_PICTURE)
+        {
+            // A map with no picture yet shows the placeholder, as a look
+            // does: not a problem.
             match picture_in(library, &map.picture) {
                 None => problem(
                     Weight::Error,

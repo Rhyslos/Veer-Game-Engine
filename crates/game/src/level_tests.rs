@@ -265,6 +265,7 @@ fn colliders_are_saved_and_read_back() {
     world.get_mut(ground).unwrap().collider = Some(Collider {
         shape: Shape::Tiles,
         one_way: true,
+        layers: 0b1000_0000_0000_0101,
     });
     world.spawn("Cloud", Transform::default());
     let text = write(&world);
@@ -273,7 +274,7 @@ fn colliders_are_saved_and_read_back() {
         "{text}"
     );
     assert!(
-        text.contains("[entity.collider]\ntiles = true\none_way = true\n"),
+        text.contains("[entity.collider]\ntiles = true\none_way = true\nlayers = [1, 3, 16]\n"),
         "{text}"
     );
     let colliders: Vec<_> = read(&text)
@@ -295,6 +296,8 @@ fn damaged_colliders_are_refused_saying_why() {
     assert!(level("{ size = [1.0, 1.0], offset = [0.0, 0.0] }").is_ok());
     for (bad, why) in [
         ("{ size = [1.0, 1.0] }", "no offset"),
+        ("{ tiles = true, layers = [0] }", "layer 0"),
+        ("{ tiles = true, layers = [17] }", "layer 17"),
         ("{ offset = [0.0, 0.0] }", "no size"),
         (
             "{ size = [-1.0, 1.0], offset = [0.0, 0.0] }",

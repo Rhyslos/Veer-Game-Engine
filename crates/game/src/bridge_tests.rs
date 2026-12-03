@@ -882,6 +882,7 @@ fn ledge() -> World {
             offset: [0.0, 0.0],
         },
         one_way: true,
+        layers: crate::colliders::FIRST_LAYER,
     });
     world
 }
@@ -966,4 +967,91 @@ fn a_veer_module_turns_round_at_the_edge_of_the_ground() {
         error.0.contains("`Collider` has no option called `Soild`"),
         "{error}"
     );
+}
+
+/// The moving example in docs/game-code.md.
+const RUNNER: &str = r#"import Input, Action from "game";
+
+lock float WALK: 5;                       -- units a second
+lock float JUMP: 9;                       -- units a second, leaving the ground
+lock float FALL: 30;                      -- units a second, each second
+
+module Runner {
+    has {
+        float rising: 0;
+    }
+    update {
+        rising -: FALL * delta;
+        is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
+            rising: JUMP;
+        }
+        Vector2 move: Input.axis(Action.Move);
+        entity.move([move.x * WALK, rising] * delta);
+        is entity.isOnGround() || entity.hitCeiling()? then {
+            rising: 0;                     -- landed, or bumped its head
+        }
+    }
+}
+end
+"#;
+
+#[test]
+fn a_veer_module_falls_lands_jumps_and_walks_off_the_ledge() {
+    use crate::colliders::{Collider, NEW_BOX};
+    let mut world = ledge();
+    let runner = world.spawn("Runner", Transform::at([2.0, 2.0]));
+    world.get_mut(runner).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut bridge = Bridge::veer(RUNNER, "runner.vr", 1, &action_names()).unwrap();
+    bridge.put_on(runner, "Runner");
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    let mut tick = 0;
+    let mut run = |world: &mut World, devices: &mut Devices, ticks: u64| {
+        let mut highest = f32::MIN;
+        for _ in 0..ticks {
+            tick += 1;
+            let frame = devices.sample(&actions);
+            bridge.tick(world, &frame, tick).unwrap();
+            highest = highest.max(world.get(runner).unwrap().local.position[1]);
+        }
+        highest
+    };
+    let y = |world: &World| world.get(runner).unwrap().local.position[1];
+    // It falls and lands on the ground, whose top is at 0.
+    run(&mut world, &mut devices, 60);
+    assert!(y(&world).abs() < 1.0e-3, "landed: {}", y(&world));
+    // A jump goes up and comes back down onto the ground.
+    devices.set("Space", true);
+    let highest = run(&mut world, &mut devices, 1);
+    devices.set("Space", false);
+    let highest = highest.max(run(&mut world, &mut devices, 60));
+    assert!(highest > 1.0, "jumped: {highest}");
+    assert!(y(&world).abs() < 1.0e-3, "landed again: {}", y(&world));
+    // Walking right, it goes off the ground's edge at 4 and falls.
+    devices.set("D", true);
+    run(&mut world, &mut devices, 60);
+    assert!(y(&world) < -1.0, "fell off: {}", y(&world));
+}
+
+#[test]
+fn moving_nonsense_is_refused_and_a_removed_entity_touches_nothing() {
+    let mut world = ledge();
+    let error = run(
+        "function tick() engine.move_by(1, 0/0, 0) end",
+        &mut world,
+        1,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("move_by was given something that isn't a number"),
+        "{error}"
+    );
+    run(
+        "function tick() assert(engine.move_by(12345678, 1, 0) == nil) end",
+        &mut world,
+        1,
+    )
+    .unwrap();
 }

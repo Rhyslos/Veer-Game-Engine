@@ -1,0 +1,224 @@
+use super::*;
+use crate::colliders::{Collider, NEW_BOX, Shape};
+use crate::tiles::TileMap;
+use crate::world::Transform;
+
+const PER_UNIT: f32 = 16.0;
+
+/// A world with ground: a tile map, solid, its cells a unit each, painted
+/// from -10 to 10 across at row -1 (its top at 0), and a wall at x = 5
+/// two cells high.
+fn ground() -> World {
+    let mut world = World::default();
+    let id = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for x in -10..=10 {
+        map.set((x, -1), Some("Grass"));
+    }
+    map.set((5, 0), Some("Grass"));
+    map.set((5, 1), Some("Grass"));
+    let entity = world.get_mut(id).unwrap();
+    entity.tiles = Some(map);
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    world
+}
+
+/// A character, a unit square standing on its feet at `at`.
+fn character(world: &mut World, at: [f32; 2]) -> EntityId {
+    let id = world.spawn("Hero", Transform::at(at));
+    world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    id
+}
+
+fn place(world: &World, id: EntityId) -> [f32; 2] {
+    world.world_transform(id).unwrap().position
+}
+
+fn near(a: [f32; 2], b: [f32; 2]) -> bool {
+    (a[0] - b[0]).abs() < 1.0e-4 && (a[1] - b[1]).abs() < 1.0e-4
+}
+
+#[test]
+fn it_lands_on_the_ground_however_fast_it_falls() {
+    for fall in [0.5, 3.0, 1_000.0] {
+        let mut world = ground();
+        let hero = character(&mut world, [0.0, 2.0]);
+        let touched = world.move_by(hero, [0.0, -fall], PER_UNIT).unwrap();
+        let expected = if fall < 2.0 { 2.0 - fall } else { 0.0 };
+        assert!(near(place(&world, hero), [0.0, expected]), "{fall}");
+        assert_eq!(touched.ground, fall >= 2.0, "{fall}");
+        assert!(!touched.wall && !touched.ceiling);
+    }
+}
+
+#[test]
+fn standing_still_on_the_ground_is_on_the_ground() {
+    let mut world = ground();
+    let hero = character(&mut world, [0.0, 0.0]);
+    let touched = world.move_by(hero, [0.0, 0.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    assert!(near(place(&world, hero), [0.0, 0.0]));
+}
+
+#[test]
+fn walking_along_tiles_isnt_stopped_by_their_seams() {
+    let mut world = ground();
+    let hero = character(&mut world, [-3.0, 0.0]);
+    for _ in 0..60 {
+        let touched = world.move_by(hero, [0.05, -0.01], PER_UNIT).unwrap();
+        assert!(touched.ground && !touched.wall);
+    }
+    assert!(near(place(&world, hero), [0.0, 0.0]));
+}
+
+#[test]
+fn a_wall_stops_it_going_across() {
+    let mut world = ground();
+    let hero = character(&mut world, [3.0, 0.0]);
+    let touched = world.move_by(hero, [10.0, 0.0], PER_UNIT).unwrap();
+    assert!(touched.wall && touched.ground);
+    // The wall's left side is at 5; the hero is half a unit wide each way.
+    assert!(near(place(&world, hero), [4.5, 0.0]));
+    // Leaving the wall isn't stopped.
+    let touched = world.move_by(hero, [-1.0, 0.0], PER_UNIT).unwrap();
+    assert!(!touched.wall);
+    assert!(near(place(&world, hero), [3.5, 0.0]));
+}
+
+#[test]
+fn a_ceiling_stops_it_going_up() {
+    let mut world = ground();
+    let roof = world.spawn("Roof", Transform::at([0.0, 3.0]));
+    world.get_mut(roof).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [4.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    let hero = character(&mut world, [0.0, 0.0]);
+    let touched = world.move_by(hero, [0.0, 5.0], PER_UNIT).unwrap();
+    assert!(touched.ceiling && !touched.ground);
+    assert!(near(place(&world, hero), [0.0, 2.0]));
+}
+
+#[test]
+fn one_way_platforms_block_only_from_above() {
+    let mut world = World::default();
+    let shelf = world.spawn("Shelf", Transform::at([0.0, 2.0]));
+    world.get_mut(shelf).unwrap().collider = Some(Collider {
+        one_way: true,
+        ..Collider::solid(Shape::Box {
+            size: [4.0, 0.25],
+            offset: [0.0, -0.125],
+        })
+    });
+    let hero = character(&mut world, [0.0, 0.0]);
+    // Jumping up through it from below.
+    let touched = world.move_by(hero, [0.0, 2.5], PER_UNIT).unwrap();
+    assert!(!touched.ceiling && !touched.ground);
+    assert!(near(place(&world, hero), [0.0, 2.5]));
+    // Coming down onto it.
+    let touched = world.move_by(hero, [0.0, -1.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    assert!(near(place(&world, hero), [0.0, 2.0]));
+    // Walking off its side isn't a wall.
+    let touched = world.move_by(hero, [5.0, 0.0], PER_UNIT).unwrap();
+    assert!(!touched.wall && !touched.ground);
+}
+
+#[test]
+fn half_off_a_ledge_is_still_on_the_ground() {
+    let mut world = ground();
+    // The ground ends at 11 (cell 10's right side); the hero's left side
+    // is a sliver inside it.
+    let hero = character(&mut world, [11.45, 0.0]);
+    assert!(world.move_by(hero, [0.0, -0.1], PER_UNIT).unwrap().ground);
+    assert!(near(place(&world, hero), [11.45, 0.0]));
+    // Fully past it, it falls.
+    let touched = world.move_by(hero, [0.1, -0.1], PER_UNIT).unwrap();
+    assert!(!touched.ground);
+    assert!(near(place(&world, hero), [11.55, -0.1]));
+}
+
+#[test]
+fn only_colliders_on_a_shared_layer_block() {
+    let mut world = ground();
+    let hero = character(&mut world, [0.0, 0.0]);
+    let ghost = character(&mut world, [2.0, 0.0]);
+    // On the same layer, they block each other.
+    assert!(world.move_by(hero, [3.0, 0.0], PER_UNIT).unwrap().wall);
+    assert!(near(place(&world, hero), [1.0, 0.0]));
+    // The other on layer 2 alone: the hero walks through it, and it
+    // falls through the ground, which is on layer 1.
+    world
+        .get_mut(ghost)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 0b10;
+    assert!(!world.move_by(hero, [3.0, 0.0], PER_UNIT).unwrap().wall);
+    assert!(near(place(&world, hero), [4.0, 0.0]));
+    assert!(!world.move_by(ghost, [0.0, -1.0], PER_UNIT).unwrap().ground);
+    assert!(near(place(&world, ghost), [2.0, -1.0]));
+}
+
+#[test]
+fn its_own_children_dont_block_it_and_a_child_moves_in_its_parents_terms() {
+    let mut world = ground();
+    let hero = character(&mut world, [0.0, 2.0]);
+    let sword = world.spawn_child(hero, "Sword", Transform::at([0.0, -0.5]));
+    world.get_mut(sword).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    // The sword under the hero doesn't hold it up.
+    world.move_by(hero, [0.0, -1.0], PER_UNIT).unwrap();
+    assert!(near(place(&world, hero), [0.0, 1.0]));
+
+    let mut world = ground();
+    let parent = world.spawn(
+        "Big",
+        Transform {
+            scale: 2.0,
+            flip_x: true,
+            ..Transform::at([1.0, 5.0])
+        },
+    );
+    let child = world.spawn_child(parent, "Small", Transform::default());
+    world.get_mut(child).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let touched = world.move_by(child, [0.0, -100.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    // Its box is grown with its parent: two units, standing on the ground.
+    assert!(near(place(&world, child), [1.0, 0.0]));
+}
+
+#[test]
+fn something_already_overlapped_lets_it_out_and_nonsense_moves_nothing() {
+    let mut world = ground();
+    let hero = character(&mut world, [5.0, 0.5]);
+    world.move_by(hero, [-3.0, 0.0], PER_UNIT).unwrap();
+    assert!(near(place(&world, hero), [2.0, 0.5]));
+    world
+        .move_by(hero, [f32::NAN, f32::INFINITY], PER_UNIT)
+        .unwrap();
+    assert!(near(place(&world, hero), [2.0, 0.5]));
+    world.despawn(hero);
+    assert_eq!(world.move_by(hero, [1.0, 0.0], PER_UNIT), None);
+}
+
+#[test]
+fn a_point_without_a_box_moves_and_lands_too() {
+    let mut world = ground();
+    let dot = world.spawn("Dot", Transform::at([0.5, 3.0]));
+    let touched = world.move_by(dot, [0.0, -10.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    assert!(near(place(&world, dot), [0.5, 0.0]));
+}
+
+#[test]
+fn a_turned_character_doesn_t_sink_into_the_ground() {
+    let mut world = ground();
+    let hero = character(&mut world, [0.0, 0.0]);
+    world.get_mut(hero).unwrap().local.rotation = 0.3;
+    for _ in 0..10 {
+        let touched = world.move_by(hero, [0.1, -0.01], PER_UNIT).unwrap();
+        assert!(touched.ground);
+    }
+    assert!(near(place(&world, hero), [1.0, 0.0]));
+}
