@@ -982,8 +982,40 @@ impl Editor {
         let inner = bar.shrink2(vec2(size::ROW_PAD, 0.0));
         let after_dot = frame::status_dot(ui, inner.left(), bar.center().y, colour::SUCCESS);
         let font = text::small();
+        // At the right, as Solis's: snapping, the level and its kind, and
+        // Veer's version.
+        let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+        widgets::words_cut(
+            ui,
+            inner,
+            Align2::RIGHT_CENTER,
+            &version,
+            text::mono(),
+            colour::TEXT_LABEL,
+        );
+        let mut right =
+            inner.right() - widgets::width_of(ui, &version, text::mono()) - size::STATUS_GAP;
+        let snap = match self.snapping.snap {
+            snapping::Snap::Off => "Snap off".to_string(),
+            snapping::Snap::Pixels => "Snap to pixels".to_string(),
+            snapping::Snap::Grid => format!("Snap to grid · {} px", self.snapping.grid),
+        };
+        for words in [format!("{} · 2D", self.level_name()), snap] {
+            let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
+            widgets::words_cut(
+                ui,
+                room,
+                Align2::RIGHT_CENTER,
+                &words,
+                font.clone(),
+                colour::TEXT_LABEL,
+            );
+            right -= widgets::width_of(ui, &words, font.clone()) + size::STATUS_GAP;
+        }
+        // The left's words stop short of the right's.
+        let inner = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
         let ready = Rect::from_min_max(pos2(after_dot, bar.top()), inner.max);
-        widgets::words(
+        widgets::words_cut(
             ui,
             ready,
             Align2::LEFT_CENTER,
@@ -992,6 +1024,15 @@ impl Editor {
             colour::TEXT_LABEL,
         );
         let mut left = after_dot + widgets::width_of(ui, "Ready", font.clone()) + size::STATUS_GAP;
+        // Saved or not, as Solis's: quiet when saved, amber when not.
+        let (saved, ink) = if self.has_unsaved() {
+            ("Not saved", colour::WARNING)
+        } else {
+            ("Saved", colour::TEXT_LABEL)
+        };
+        let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
+        widgets::words_cut(ui, room, Align2::LEFT_CENTER, saved, font.clone(), ink);
+        left += widgets::width_of(ui, saved, font.clone()) + size::STATUS_GAP;
         if self.running() {
             let state = if self.clock.paused {
                 "Paused"
@@ -999,7 +1040,7 @@ impl Editor {
                 "Playing"
             };
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
-            widgets::words(
+            widgets::words_cut(
                 ui,
                 room,
                 Align2::LEFT_CENTER,
@@ -1017,7 +1058,7 @@ impl Editor {
             let words_at = frame::status_dot(ui, left, bar.center().y, ink);
             let count = n.to_string();
             let room = Rect::from_min_max(pos2(words_at, bar.top()), inner.max);
-            widgets::words(
+            widgets::words_cut(
                 ui,
                 room,
                 Align2::LEFT_CENTER,
@@ -1044,7 +1085,7 @@ impl Editor {
         }
         if let Some(picked) = self.picked_words() {
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
-            widgets::words(
+            widgets::words_cut(
                 ui,
                 room,
                 Align2::LEFT_CENTER,
@@ -1056,7 +1097,7 @@ impl Editor {
         }
         if let Some(message) = &self.message {
             let room = Rect::from_min_max(pos2(left, bar.top()), inner.max);
-            widgets::words(
+            widgets::words_cut(
                 ui,
                 room,
                 Align2::LEFT_CENTER,
@@ -1065,16 +1106,6 @@ impl Editor {
                 colour::TEXT_LABEL,
             );
         }
-        let [w, h] = self.pixels.resolution;
-        let right = format!("{w} × {h} · v{}", env!("CARGO_PKG_VERSION"));
-        widgets::words(
-            ui,
-            inner,
-            Align2::RIGHT_CENTER,
-            &right,
-            text::mono(),
-            colour::TEXT_LABEL,
-        );
     }
 }
 

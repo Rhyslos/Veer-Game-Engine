@@ -348,6 +348,31 @@ pub(crate) fn words(ui: &Ui, room: Rect, align: Align2, words: &str, font: FontI
     ui.painter().text(at, align, words, font, ink);
 }
 
+/// `words` painted in `room` like [`words`], but cut with "…" where they
+/// would run past its width, so they never draw over what's beside them.
+pub(crate) fn words_cut(
+    ui: &Ui,
+    room: Rect,
+    align: Align2,
+    words: &str,
+    font: FontId,
+    ink: Color32,
+) {
+    if room.width() <= 0.0 {
+        return;
+    }
+    let mut job = egui::text::LayoutJob::simple_singleline(words.to_string(), font, ink);
+    job.wrap = egui::text::TextWrapping {
+        max_width: room.width(),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let galley = ui.painter().layout_job(job);
+    let at = align.align_size_within_rect(galley.size(), room).min;
+    ui.painter().galley(at, galley, ink);
+}
+
 /// A pop-up's card: the ribbon's grey, a strong line round it, rounded as
 /// a card, with the dialog's room inside. Every pop-up uses it.
 pub(crate) fn dialog_frame() -> egui::Frame {
