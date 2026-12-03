@@ -58,7 +58,7 @@ So games are written in Veer from here on, and each feature after this gets its 
 28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
-31. ➡️ Sound: moved after Firefight, to be its own milestone (the project lead, 2026-12-03). Skipped here.
+31. ⬜ An empty entity: Create › Empty makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
 32. ⬜ Background layers moving at their own speed (parallax).
 33. ⬜ The camera following a target, and shaking.
 34. ⬜ Saved entities: an entity saved to its own file with its children, and placed many times as copies linked to it, each with its own changes, and links inside it pointing at its own children (PLAN.md, "Things in a game").
