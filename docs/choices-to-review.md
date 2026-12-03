@@ -300,3 +300,7 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 3. **The million-cell map's "before" in docs/scale.md says "not measured"** in place of an estimate.
 4. **The library's `Collider` and `Colliders` lines are laid out like the rest** (they were indented by nine spaces in `game.vr`); a test keeps every line indented in whole steps.
 
+## For later: the top bar's arrangement
+
+The project lead (2026-12-03): the ribbon's tools feel randomly placed. Modern engines keep their top nearly empty, while Veer puts tools there. Not changed now (the Home tab copies Solis's), but to be brought up again: which tools earn a place at the top, and which belong in the view, a panel or the search.
+
