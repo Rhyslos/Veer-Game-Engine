@@ -134,9 +134,20 @@ impl Editor {
                     }
                 }
                 Err(error) => {
+                    self.take_printed();
                     self.game_code_failed(&error);
                     return;
                 }
+            }
+        }
+        self.take_printed();
+    }
+
+    /// What game code printed, into the Console.
+    fn take_printed(&mut self) {
+        if let Some(bridge) = &mut self.game {
+            for line in bridge.take_printed() {
+                self.console.add(super::console::Level::Info, &line);
             }
         }
     }
@@ -146,7 +157,10 @@ impl Editor {
     fn game_code_failed(&mut self, error: &ScriptError) {
         self.game = None;
         self.clock.paused = true;
-        self.message = Some(format!("Game code stopped: {error}"));
+        let words = format!("Game code stopped: {error}");
+        self.console.add(super::console::Level::Error, &words);
+        self.console.last_said = Some(words.clone());
+        self.message = Some(words);
     }
 }
 
