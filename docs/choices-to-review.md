@@ -467,3 +467,14 @@ The project lead chose (2026-12-03): a table is a `.vtable` file, TOML (`items.v
 15. **A table whose file is gone from the disk closes, saying so;** one renamed or moved in the Library is followed. A renamed or moved table outside the editor closes, as nothing points at a table by an ID.
 16. **Pressing Play brings the level's tab forward** from a table's or the clips', so the game is seen. Before, Play with the clips page in front ran a game no one could see.
 17. **Problems says when a table file can't be read,** and a click on it opens it if it can. A clip cell naming a clip no clips file has is a warning in Problems, on the table, as well as a note in the Console at Play.
+
+## Step 36: components written in code
+
+The project lead chose (2026-12-04): the component card is Solis's (its file and Open code at the top, a slider with a number box for a range, the tip and range written under the field, group headings in capitals); a component is added from + Component's Game code section or by dragging a `.vr` file from the Library onto an entity or Properties, and removed from its card's ⋯ menu (with Reset to starting values, Open code and Show in the Library); a value saved for a field renamed or removed in code, or one that no longer fits its field, is kept in the file and flagged, in Problems and on the card, with Forget it; the Library makes `.vr` files (New code), with a starter as a choice; and the test scene's code becomes components on its entities, shown in Properties. Veer moved to mlua 0.12 so its host tools can share the engine's Luau.
+
+### 36a: the bridge on Veer's host tools
+
+1. **Nothing a user sees changes.** Game code is translated as before, then run by `veer::host::Hosted` on the engine's own Luau, which keeps the engine's sandbox, its one-second limit a tick, its `engine` table and its seeded random numbers. The engine's side of the library (`host.luau`) is loaded with Hosted's helpers, before the top of the file runs.
+2. **A problem reads as it did:** `scene.vr:12: what happened`, its file named as shown, now with names Veer renamed inside put back as written.
+3. **Veer's `Random` reaches the engine's numbers through a weak hold on its Luau** (`Chance`), so the program never keeps its own Luau alive. *Alternative:* the numbers shared between the engine's calls and Veer's, which would need the engine's calls changed.
+4. **Plain translation for now,** not the editor's (which can be reloaded): reloading comes with 36c, if it's built.
