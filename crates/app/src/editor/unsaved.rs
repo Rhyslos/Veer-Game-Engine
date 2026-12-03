@@ -21,6 +21,8 @@ pub(crate) enum Leaving {
     Project(PathBuf),
     /// Open the test scene.
     TestScene,
+    /// Start a new entity file.
+    NewEntity,
     /// Close Veer.
     Quit,
 }
@@ -85,6 +87,7 @@ impl Editor {
                 self.unsaved.project_opened = Some(opened);
             }
             Leaving::TestScene => self.open_test_scene(),
+            Leaving::NewEntity => self.new_entity(),
             Leaving::Quit => {
                 self.unsaved.quit_agreed = true;
                 self.quit_now = true;
@@ -166,7 +169,12 @@ impl Editor {
                         } else {
                             self.level_name()
                         };
-                        self.file_window.ask(Purpose::Save, &name);
+                        let extension = if self.entity_file {
+                            crate::level_file::ENTITY_EXTENSION
+                        } else {
+                            crate::level_file::EXTENSION
+                        };
+                        self.file_window.ask(Purpose::Save, &name, extension);
                     }
                 }
             }

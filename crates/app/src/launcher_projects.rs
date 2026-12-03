@@ -86,7 +86,9 @@ impl Launcher {
                 }
                 if widgets::plain(ui, "Open…").clicked() {
                     self.projects.choosing_folder = false;
-                    self.projects.window.ask(Purpose::Folder, "");
+                    self.projects
+                        .window
+                        .ask(Purpose::Folder, "", crate::level_file::EXTENSION);
                 }
                 if widgets::plain(ui, "Test scene")
                     .on_hover_text("Open the editor on the test scene, without a project")
@@ -207,7 +209,9 @@ impl Launcher {
                     ui.add_space(size::FIELD_LABEL_W + size::GAP);
                     if widgets::plain(ui, "Choose the folder…").clicked() {
                         self.projects.choosing_folder = true;
-                        self.projects.window.ask(Purpose::Folder, "");
+                        self.projects
+                            .window
+                            .ask(Purpose::Folder, "", crate::level_file::EXTENSION);
                     }
                 });
                 if let Some(problem) = &problem {

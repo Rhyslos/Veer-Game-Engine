@@ -192,6 +192,14 @@ icons! {
             "M2.5 4.5h7a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z",
             "M10.5 7l4-2v6l-4-2",
         ];
+    /// An entity's three spokes in a frame: a saved entity's file.
+    EntityFile = "entity-file", Line,
+        lines: [
+            "M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-9a1 1 0 0 1 1 -1z",
+            "M8 8.5V5",
+            "M8 8.5l-3 2",
+            "M8 8.5l3 2",
+        ];
     /// A page of lines: a file of a kind Veer doesn't use.
     TextFile = "text-file", Line,
         lines: ["M3.5 2.5H9l3.5 3.5v7.5h-9z", "M9 2.5V6h3.5", "M5.5 8.5h5M5.5 11h3.5"];

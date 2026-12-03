@@ -86,6 +86,8 @@ pub(crate) enum Kind {
     Picture,
     /// A level (`.vlevel`).
     Level,
+    /// A saved entity (`.entity`): placed in levels as linked copies.
+    Entity,
     /// A sprite's clips (`.vclips`).
     Clips,
     /// A tile map (`.vmap`).
@@ -109,6 +111,7 @@ impl Kind {
             e if e == game::tiles::EXTENSION => Self::TileMap,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
+            e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
             _ => Self::Other,
         }
     }
@@ -117,7 +120,7 @@ impl Kind {
     pub(crate) fn has_id(self) -> bool {
         matches!(
             self,
-            Self::Picture | Self::Level | Self::Clips | Self::TileMap
+            Self::Picture | Self::Level | Self::Entity | Self::Clips | Self::TileMap
         )
     }
 
@@ -127,6 +130,7 @@ impl Kind {
             Self::Folder => "Folder",
             Self::Picture => "Picture",
             Self::Level => "Level",
+            Self::Entity => "Entity",
             Self::Clips => "Clips",
             Self::TileMap => "Tile map",
             Self::Project => "Project",

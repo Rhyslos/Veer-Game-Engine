@@ -9,6 +9,10 @@ use std::sync::mpsc::{Receiver, channel};
 /// The extension of level files.
 pub(crate) const EXTENSION: &str = "vlevel";
 
+/// The extension of saved entity files: a level holding one entity at the
+/// top, its children under it.
+pub(crate) const ENTITY_EXTENSION: &str = "entity";
+
 /// What a file window was opened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Purpose {
@@ -30,18 +34,29 @@ impl FileWindow {
     /// Shows the system's Open or Save window, suggesting `name` to save
     /// as. The choice comes back from [`Self::chosen`]. Nothing happens if
     /// one is open already.
-    pub(crate) fn ask(&mut self, purpose: Purpose, name: &str) {
+    pub(crate) fn ask(&mut self, purpose: Purpose, name: &str, extension: &'static str) {
         if self.open.is_some() {
             return;
         }
         let (sender, receiver) = channel();
-        let name = format!("{name}.{EXTENSION}");
+        let name = format!("{name}.{extension}");
         std::thread::spawn(move || {
-            let window = rfd::FileDialog::new().add_filter("Level", &[EXTENSION]);
+            let saving_entity = extension == ENTITY_EXTENSION;
+            let window = if purpose == Purpose::Open {
+                rfd::FileDialog::new().add_filter("Level or entity", &[EXTENSION, ENTITY_EXTENSION])
+            } else if saving_entity {
+                rfd::FileDialog::new().add_filter("Entity", &[ENTITY_EXTENSION])
+            } else {
+                rfd::FileDialog::new().add_filter("Level", &[EXTENSION])
+            };
             let choice = match purpose {
-                Purpose::Open => window.set_title("Open level").pick_file(),
+                Purpose::Open => window.set_title("Open a level or entity").pick_file(),
                 Purpose::Save => window
-                    .set_title("Save level")
+                    .set_title(if saving_entity {
+                        "Save entity"
+                    } else {
+                        "Save level"
+                    })
                     .set_file_name(name)
                     .save_file(),
                 Purpose::Folder => rfd::FileDialog::new()

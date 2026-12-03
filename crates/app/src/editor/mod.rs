@@ -62,6 +62,9 @@ const BACKGROUND: [f32; 4] = [
 /// The level's name before it's saved or opened.
 const UNSAVED_NAME: &str = "Test scene";
 
+/// A new entity's name before it's saved.
+const UNSAVED_ENTITY: &str = "New entity";
+
 /// What the editor asks the window to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asked {
@@ -83,6 +86,10 @@ pub(crate) struct Editor {
     history: History,
     /// Its file, once it's been saved or opened.
     path: Option<PathBuf>,
+    /// Whether what's open is a saved entity (an `.entity` file, or a new
+    /// one not saved yet), not a level: one entity at the top, everything
+    /// made going under it.
+    entity_file: bool,
     /// The Open or Save window, while one is open.
     file_window: FileWindow,
     /// What the last save, open, undo or redo said, shown in the status
@@ -256,6 +263,7 @@ impl Editor {
             game: None,
             camera: Camera::default(),
             looked_before_play: None,
+            entity_file: false,
             pixels: PixelSettings::default(),
             ticks_per_second: game::TICKS_PER_SECOND,
             scrolled: 0.0,
@@ -396,24 +404,76 @@ impl Editor {
                     self.level.rename(id, &name);
                 }
             }
-            (Command::Open, _) => self.file_window.ask(Purpose::Open, ""),
+            (Command::Open, _) => self
+                .file_window
+                .ask(Purpose::Open, "", level_file::EXTENSION),
+            (Command::NewEntity, _) => self.leave(Leaving::NewEntity),
             (Command::Save, Some(path)) => {
                 self.save(path.clone());
             }
             (Command::Save | Command::SaveAs, _) => {
+                // An entity file is named after its entity, as it starts.
+                let first = || {
+                    self.world
+                        .iter()
+                        .find(|(_, e)| e.parent().is_none())
+                        .map(|(_, e)| e.name.clone())
+                };
                 let name = self
                     .path
                     .as_ref()
                     .and_then(|p| p.file_stem())
-                    .map_or_else(|| "Level".to_string(), |n| n.to_string_lossy().into_owned());
-                self.file_window.ask(Purpose::Save, &name);
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .or_else(|| self.entity_file.then(first).flatten())
+                    .unwrap_or_else(|| "Level".to_string());
+                let extension = if self.entity_file {
+                    level_file::ENTITY_EXTENSION
+                } else {
+                    level_file::EXTENSION
+                };
+                self.file_window.ask(Purpose::Save, &name, extension);
             }
         }
+    }
+
+    /// In an entity file, puts `id`, just made at the top, under the
+    /// file's one entity, keeping where it is in the world.
+    fn put_under_the_top(&mut self, id: game::world::EntityId) {
+        if self.entity_file {
+            under_the_top(&mut self.world, id);
+        }
+    }
+
+    /// Starts a new entity file, not saved yet: one empty entity, named
+    /// Entity, at the world's middle.
+    pub(super) fn new_entity(&mut self) {
+        let mut world = game::World::default();
+        world.spawn("Entity", Transform::default());
+        self.show_level(world);
+        self.path = None;
+        self.entity_file = true;
+        self.camera.centre = [0.0, 0.0];
+        self.message = Some(
+            "A new entity: build it here, then save it as an .entity file to place copies of it in levels"
+                .to_string(),
+        );
+    }
+
+    /// Why what's open can't be saved as an entity file, if it can't.
+    fn not_one_entity(&self) -> Option<String> {
+        not_one_entity(&self.world)
     }
 
     /// Saves the level to `path`, saying how it went.
     /// Whether it was saved.
     fn save(&mut self, path: PathBuf) -> bool {
+        let as_entity = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(level_file::ENTITY_EXTENSION));
+        if as_entity && let Some(why) = self.not_one_entity() {
+            self.message = Some(format!("Couldn't save {}: {why}", file_name(&path)));
+            return false;
+        }
         let saved = self
             .write_tile_maps()
             .and_then(|world| level_file::save(&path, &world));
@@ -423,6 +483,7 @@ impl Editor {
                 self.history.mark_saved();
                 self.note_tile_files();
                 self.follow_folder(&path);
+                self.entity_file = as_entity;
                 self.path = Some(path);
                 said
             }
@@ -440,6 +501,9 @@ impl Editor {
                 self.show_level(world);
                 self.note_tile_files();
                 let said = format!("Opened {}", file_name(&path));
+                self.entity_file = path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(level_file::ENTITY_EXTENSION));
                 self.path = Some(path);
                 said
             }
@@ -492,6 +556,7 @@ impl Editor {
     /// Opens the test scene, with no project and no Library.
     pub(crate) fn open_test_scene(&mut self) {
         self.show_level(scene::test_level());
+        self.entity_file = false;
         self.project = None;
         self.library = None;
         self.clips_page = None;
@@ -526,12 +591,11 @@ impl Editor {
         if let Some(entity) = self.world.get_mut(sprite) {
             entity.look = Some(game::world::Look::new(game::world::NO_PICTURE));
         }
+        self.put_under_the_top(sprite);
         self.commit("Add a sprite");
         self.selection.only(sprite);
     }
 
-    /// Adds an empty entity at `place`, with only a name and a place: to
-    /// group things under, or to mark a spot. Picked; one undo step.
     /// Adds a camera at `place`, picked: active if the level has no active
     /// camera yet, so the first one is the one the game looks through.
     fn add_camera(&mut self, place: [f32; 2]) {
@@ -544,13 +608,17 @@ impl Editor {
                 ..game::cameras::Camera::default()
             });
         }
+        self.put_under_the_top(camera);
         self.commit("Add a camera");
         self.selection.only(camera);
     }
 
+    /// Adds an empty entity at `place`, with only a name and a place: to
+    /// group things under, or to mark a spot. Picked; one undo step.
     fn add_entity(&mut self, place: [f32; 2]) {
         let name = free_name(&self.world, "Entity");
         let entity = self.world.spawn(&name, Transform::at(place));
+        self.put_under_the_top(entity);
         self.commit("Add an entity");
         self.selection.only(entity);
     }
@@ -619,7 +687,13 @@ impl Editor {
     /// The level's name: its file's, or the test scene's.
     fn level_name(&self) -> String {
         self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(
-            || UNSAVED_NAME.to_string(),
+            || {
+                if self.entity_file {
+                    UNSAVED_ENTITY.to_string()
+                } else {
+                    UNSAVED_NAME.to_string()
+                }
+            },
             |n| n.to_string_lossy().into_owned(),
         )
     }
@@ -980,7 +1054,12 @@ impl Editor {
         if self.has_unsaved() {
             name.push_str(" •");
         }
-        if frame::doc_tab(&mut tabs, Icon::LevelFile, &name, !self.front_clips).clicked() {
+        let icon = if self.entity_file {
+            Icon::EntityFile
+        } else {
+            Icon::LevelFile
+        };
+        if frame::doc_tab(&mut tabs, icon, &name, !self.front_clips).clicked() {
             self.front_clips = false;
         }
         if let Some(page) = &self.clips_page {
@@ -1388,6 +1467,8 @@ pub(super) fn framing(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     Open,
+    /// Starts a new entity file.
+    NewEntity,
     Save,
     SaveAs,
     Undo,
@@ -1514,6 +1595,7 @@ fn file_menu(tab: &egui::Response, asked: &mut Asked, command: &mut Option<Comma
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_width(size::FILE_MENU_W);
         for (row, keys, chosen) in [
+            ("New entity", "", Command::NewEntity),
             ("Open…", "Ctrl + O", Command::Open),
             ("Save", "Ctrl + S", Command::Save),
             ("Save as…", "Ctrl + Shift + S", Command::SaveAs),
@@ -1560,3 +1642,44 @@ fn load_picture(
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+/// Why `world` can't be saved as an entity file, if it can't: it must have
+/// exactly one entity at the top.
+pub(super) fn not_one_entity(world: &game::World) -> Option<String> {
+    let tops: Vec<&str> = world
+        .iter()
+        .filter(|(_, e)| e.parent().is_none())
+        .map(|(_, e)| e.name.as_str())
+        .collect();
+    match tops.as_slice() {
+        [_] => None,
+        [] => Some(
+            "An entity file holds one entity, and this has none: Create › Entity makes one"
+                .to_string(),
+        ),
+        [first, rest @ ..] => Some(format!(
+            "An entity file holds one entity at the top, and this has {}: drag {} under {first} in the Level list",
+            tops.len(),
+            rest.join(", ")
+        )),
+    }
+}
+
+/// Puts `id`, just made at the top of an entity file, under the file's one
+/// entity, keeping where it is in the world.
+pub(super) fn under_the_top(world: &mut game::World, id: game::world::EntityId) {
+    let root = world
+        .iter()
+        .find(|(other, e)| *other != id && e.parent().is_none())
+        .map(|(other, _)| other);
+    let Some(root) = root else {
+        return;
+    };
+    let at = world.world_transform(id).map(|t| t.position);
+    if world.set_parent(id, Some(root)).is_ok()
+        && let (Some(at), Some(parent)) = (at, world.world_transform(root))
+        && let Some(entity) = world.get_mut(id)
+    {
+        entity.local.position = parent.into_local(at);
+    }
+}

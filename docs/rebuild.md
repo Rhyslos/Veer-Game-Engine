@@ -81,6 +81,9 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 32. ✅ Background layers moving at their own speed (parallax), against the game's camera, built after step 33, which it needs (the project lead, 2026-12-03): a sprite with a Parallax (+ Component › Parallax) scrolls with the camera at its own speed across and up, repeats across or up, and is drawn behind everything (the slowest furthest back) or in front. The test scene has far hills.
 33. ✅ The camera following a target, and shaking: a camera is an entity (Create › Camera), the game looking through the one ticked Active; it follows an entity with a dead zone and smoothing and stays inside a tile map, set on its card; game code shakes it (`Camera.shake(intensity, seconds)`); while playing, the view looks through it. Built before step 32.
 34. ⬜ Saved entities: an entity saved to its own file with its children, and placed many times as copies linked to it, each with its own changes, and links inside it pointing at its own children (PLAN.md, "Things in a game").
+    - ✅ 34a: entity files (`.entity`, the project lead's choice): File › New entity, or the Library's right-click, opens one in its own tab; whatever's made goes under its one entity; it saves as an `.entity` file with its own icon in the Library.
+    - ⬜ 34b: placing copies linked to the file, each keeping its own changes; Save as an entity file from a level.
+    - ⬜ 34c: the Level list's link icon and greyed children; Properties' marks with a reset each.
 35. ⬜ Data tables: rows and typed columns (numbers, words, clips, sounds) for a game's data.
 36. ⬜ Pixel settings for high-resolution 2D.
 37. ⬜ Trigger zones: knowing when something walks in or out.
