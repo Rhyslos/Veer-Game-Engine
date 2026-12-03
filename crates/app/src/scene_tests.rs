@@ -7,14 +7,15 @@ fn action_names() -> Vec<String> {
 }
 
 /// The test level after `ticks` ticks of its game code, with `keys` held
-/// for the first `held` of them.
+/// for `held` of them, from the second (after the first, the player knows
+/// it's on the ground).
 fn played(ticks: u64, keys: &[&str], held: u64) -> World {
     let mut world = test_level();
     let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=ticks {
         for key in keys {
-            devices.set(key, tick <= held);
+            devices.set(key, tick > 1 && tick <= held + 1);
         }
         let frame = devices.sample(&Actions::default());
         bridge.tick(&mut world, &frame, tick).unwrap();
@@ -26,29 +27,69 @@ fn player(world: &World) -> &game::world::Entity {
     world.iter().find(|(_, e)| e.name == PLAYER).unwrap().1
 }
 
+/// Whether the player stands at height `y`.
+fn stands_at(world: &World, y: f32) -> bool {
+    (player(world).local.position[1] - y).abs() < 1e-3
+}
+
 #[test]
-fn the_player_walks_a_unit_a_quarter_second() {
-    let world = played(15, &["D"], 15);
-    let [x, y] = player(&world).local.position;
+fn the_player_walks_a_unit_a_quarter_second_on_the_ground() {
+    let world = played(16, &["D"], 15);
+    let x = player(&world).local.position[0];
     assert!((x - 1.0).abs() < 1e-4, "{x}");
-    assert!((y + 0.5).abs() < 1e-5);
+    assert!(stands_at(&world, START[1]));
     assert!(!player(&world).local.flip_x);
-    let world = played(15, &["A"], 15);
+    let world = played(16, &["A"], 15);
     assert!(player(&world).local.flip_x, "faces the way it walks");
 }
 
 #[test]
 fn the_player_jumps_and_lands_and_cant_jump_in_the_air() {
     let up = played(10, &["Space"], 10);
-    assert!(player(&up).local.position[1] > 0.0, "in the air");
+    assert!(player(&up).local.position[1] > START[1] + 1.0, "in the air");
     let down = played(120, &["Space"], 1);
-    assert!(
-        (player(&down).local.position[1] + 0.5).abs() < 1e-5,
-        "landed"
-    );
+    assert!(stands_at(&down, START[1]), "landed");
     // Held all along: one jump, landing, then (pressed only once) no more.
     let held = played(120, &["Space"], 120);
-    assert!((player(&held).local.position[1] + 0.5).abs() < 1e-5);
+    assert!(stands_at(&held, START[1]));
+}
+
+#[test]
+fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step() {
+    // Walking right, the step (from 4 across) stops it.
+    let world = played(120, &["D"], 119);
+    let x = player(&world).local.position[0];
+    assert!((x - 3.5).abs() < 1e-3, "against the step: {x}");
+    // Walking right and jumping, it lands on the step and walks on to the
+    // wall at the right, which is too high to jump.
+    let mut world = test_level();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut devices = Devices::default();
+    devices.set("D", true);
+    for tick in 1..=240 {
+        devices.set("Space", tick % 40 == 20 && tick < 180);
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let [x, _] = player(&world).local.position;
+    assert!((x - 8.5).abs() < 1e-3, "against the right wall: {x}");
+    assert!(stands_at(&world, START[1]));
+}
+
+#[test]
+fn the_player_jumps_up_through_a_platform_and_lands_on_it() {
+    // Under the lowest platform (its top at -2, from -7 to -3 across).
+    let mut world = test_level();
+    let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
+    world.get_mut(id).unwrap().local.position = [-5.0, START[1]];
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut devices = Devices::default();
+    for tick in 1..=120 {
+        devices.set("Space", tick == 2);
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    assert!(stands_at(&world, -2.0), "on the platform");
 }
 
 #[test]
@@ -112,9 +153,15 @@ fn every_play_runs_the_same() {
 }
 
 #[test]
-fn the_test_level_has_a_crowd_a_player_and_its_rider() {
+fn the_test_level_has_a_crowd_ground_platforms_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 2);
+    assert_eq!(world.len(), CROWD as usize + 4);
+    for (name, one_way) in [("Ground", false), ("Platforms", true)] {
+        let (_, map) = world.iter().find(|(_, e)| e.name == name).unwrap();
+        assert!(map.tiles.is_some());
+        assert_eq!(map.collider.unwrap().one_way, one_way, "{name}");
+    }
+    assert!(player(&world).collider.is_some());
     let rider = player(&world).children()[0];
     assert_eq!(world.get(rider).unwrap().name, "Rider");
 }
@@ -131,7 +178,13 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
         |_, _| None,
         |_| None,
     );
-    assert_eq!(shown.len(), world.len());
+    let cells: usize = world
+        .iter()
+        .filter_map(|(_, e)| e.tiles.as_ref())
+        .map(|map| map.cells_in_chunks(|_, _| true).count())
+        .sum();
+    let looks = world.iter().filter(|(_, e)| e.look.is_some()).count();
+    assert_eq!(shown.len(), looks + cells);
     let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
     let sprites: Vec<Sprite> = shown.into_iter().map(|(_, s)| s).collect();
@@ -187,7 +240,17 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
         },
         |_| None,
     );
-    assert_eq!(shown.len(), 2, "a tile whose piece isn't known isn't drawn");
+    assert_eq!(shown.len(), 3);
+    let missing: Vec<_> = shown
+        .iter()
+        .filter(|(_, s)| s.tint == MISSING_TILE)
+        .collect();
+    assert_eq!(
+        missing.len(),
+        1,
+        "a tile whose piece isn't known shows the placeholder, darkened"
+    );
+    assert_eq!(missing[0].1.position, [13.5, 8.0]);
     assert!(
         shown
             .iter()
@@ -246,42 +309,6 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
     };
     let standing = drawn(&mut world, Some(view));
     assert!(!standing.is_empty() && standing.len() < 100);
-}
-
-/// The player's place, turn and facing after each of 240 ticks of walking,
-/// turning back, going up and jumping (some presses in the air), as the
-/// hand-written Luau game code it replaces gave them: tick, across, up,
-/// turn (radians), mirrored.
-const AS_BEFORE: &[(u64, f32, f32, f32, bool)] = &[
-    (1, 0.0, -0.5, 0.0, false),
-    (20, 0.733_333_35, -0.391_111_1, -0.182_820_11, false),
-    (100, 3.218_949_8, 2.827_840_6, -0.000_140_047_85, false),
-    (240, 1.218_950_3, 2.718_951_7, 0.000_000_037_969_4, true),
-];
-
-#[test]
-fn the_player_moves_exactly_as_the_luau_game_code_did() {
-    let mut world = test_level();
-    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
-    let mut devices = Devices::default();
-    let mut seen = Vec::new();
-    for tick in 1..=240u64 {
-        devices.set("D", (10..70).contains(&tick));
-        devices.set("A", (120..150).contains(&tick));
-        devices.set("W", (30..90).contains(&tick));
-        devices.set("Space", [20, 25, 100, 160].contains(&tick));
-        let frame = devices.sample(&Actions::default());
-        bridge.tick(&mut world, &frame, tick).unwrap();
-        seen.push(player(&world).local);
-    }
-    for &(tick, x, y, turn, mirrored) in AS_BEFORE {
-        let p = seen[tick as usize - 1];
-        assert!((p.position[0] - x).abs() < 1e-5, "tick {tick}: {p:?}");
-        assert!((p.position[1] - y).abs() < 1e-5, "tick {tick}: {p:?}");
-        assert!((p.rotation - turn).abs() < 1e-5, "tick {tick}: {p:?}");
-        assert_eq!(p.flip_x, mirrored, "tick {tick}");
-    }
-    assert!(bridge.take_printed().is_empty(), "no problems shown");
 }
 
 #[test]

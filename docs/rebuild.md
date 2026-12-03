@@ -70,7 +70,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 25. ✅ Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
 26. ✅ Tile maps and tilesets while playing, with only the chunks in the camera's view drawn (view culling).
 27. ✅ 2D colliders: boxes and tiles, solid or one-way, found through a grid of what's where, which also lets the view skip entities out of sight. Game code asks what blocks at a point (`Colliders.at`).
-28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
+28. ✅ Moving characters against colliders, with knowing when they're on the ground: game code moves an entity by an amount and it stops against solid colliders, and against one-way ones only from above (`entity.move`), and asks whether it's on the ground, hit a wall or a ceiling. Colliders are on up to 16 layers, and two things block each other only on a layer they share. The test scene has ground, a step and one-way platforms to try it on.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
 31. ✅ An empty entity (built with the Home tab, above): Create › Entity makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).

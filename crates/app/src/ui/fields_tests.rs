@@ -255,3 +255,21 @@ fn a_number_sits_at_the_left_and_the_whole_box_drags_it() {
     assert!((17.0..=20.0).contains(&value), "{value}");
     assert_eq!(value.fract(), 0.0, "whole steps");
 }
+
+#[test]
+fn a_layer_turns_on_and_off_with_clicks() {
+    let mut window = Window::new();
+    let mut bits = 1u16;
+    let mut draw = |ui: &mut Ui| {
+        layers(ui, &mut bits);
+    };
+    window.frame(vec![], &mut draw);
+    let third = window.find("Layer 3").center();
+    let sixteenth = window.find("Layer 16").center();
+    click(&mut window, third, &mut draw);
+    click(&mut window, sixteenth, &mut draw);
+    let first = window.find("Layer 1").center();
+    click(&mut window, first, &mut draw);
+
+    assert_eq!(bits, 0b1000_0000_0000_0100);
+}

@@ -23,13 +23,14 @@
 //!
 //! A collider is a box (`size` and `offset`, each `[across, up]`) or its
 //! tile map's cells (`tiles = true`), with `one_way = true` for one solid
-//! only from above: `[entity.collider]` under its entity.
+//! only from above, and `layers = [1, 3]` for the layers it's on (left out
+//! for layer 1 alone): `[entity.collider]` under its entity.
 //!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
 
 use crate::clips::{Facing, Playing};
-use crate::colliders::{BIGGEST, Collider, Shape};
+use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, Shape};
 use crate::world::{EntityId, Look, Transform, World};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -101,6 +102,10 @@ struct SavedCollider {
     offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "is_false")]
     one_way: bool,
+    /// The layers it's on, by number (1 to 16); left out for layer 1
+    /// alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layers: Option<Vec<i64>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -234,12 +239,14 @@ pub fn write(world: &World) -> String {
                     size: Some(size.map(written)),
                     offset: Some(offset.map(written)),
                     one_way: collider.one_way,
+                    layers: saved_layers(collider.layers),
                 },
                 Shape::Tiles => SavedCollider {
                     tiles: true,
                     size: None,
                     offset: None,
                     one_way: collider.one_way,
+                    layers: saved_layers(collider.layers),
                 },
             }),
             tiles: entity.tiles.as_ref().map(|map| {
@@ -377,9 +384,25 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                     offset: pair(saved.offset, "offset")?,
                 }
             };
+            let layers = match &saved.layers {
+                None => FIRST_LAYER,
+                Some(numbers) => {
+                    let mut layers = 0u16;
+                    for &number in numbers {
+                        if !(1..=i64::from(LAYERS)).contains(&number) {
+                            return Err(LevelError(format!(
+                                "entity {n}'s collider is on layer {number}, and layers go from 1 to {LAYERS}"
+                            )));
+                        }
+                        layers |= 1 << (number - 1);
+                    }
+                    layers
+                }
+            };
             entity.collider = Some(Collider {
                 shape,
                 one_way: saved.one_way,
+                layers,
             });
         }
         ids.push(id);
@@ -400,4 +423,15 @@ pub fn read(text: &str) -> Result<World, LevelError> {
         })?;
     }
     Ok(world)
+}
+
+/// A collider's `layers` as written: their numbers, or nothing for layer 1
+/// alone.
+fn saved_layers(layers: u16) -> Option<Vec<i64>> {
+    (layers != FIRST_LAYER).then(|| {
+        (0..LAYERS)
+            .filter(|bit| layers & (1 << bit) != 0)
+            .map(|bit| i64::from(bit) + 1)
+            .collect()
+    })
 }

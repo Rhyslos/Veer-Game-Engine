@@ -120,9 +120,50 @@ module Patrol {
 }
 ```
 
-- **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there.
+- **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
 - Colliders are made in the editor (Properties' Collider card): a box, or a tile map's painted cells. A box stays upright however its entity is turned.
+- **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other.
 - Asking is cheap: colliders are found through a grid of what's where, so a thousand units can each ask every tick.
+
+## Moving against colliders
+
+An entity moves by an amount and stops against what blocks it, instead of passing through:
+
+```
+import Input, Action from "game";
+
+lock float WALK: 5;                       -- units a second
+lock float JUMP: 9;                       -- units a second, leaving the ground
+lock float FALL: 30;                      -- units a second, each second
+
+module Runner {
+    has {
+        float rising: 0;
+    }
+    update {
+        rising -: FALL * delta;
+        is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
+            rising: JUMP;
+        }
+        Vector2 move: Input.axis(Action.Move);
+        entity.move([move.x * WALK, rising] * delta);
+        is entity.isOnGround() || entity.hitCeiling()? then {
+            rising: 0;                     -- landed, or bumped its head
+        }
+    }
+}
+end
+```
+
+- **`entity.move(distance)`**: moves it by `distance` in the world (a `Vector2`, so multiply by `delta` for a speed), as far as colliders let it. It goes across first, then up or down, so it slides along a wall or the ground. However fast it goes, it doesn't skip through anything thin.
+- **`entity.isOnGround()`**: `true` if, after its last move, it stands on something: solid or one-way, right under any part of it, so it's still on the ground half off a ledge.
+- **`entity.hitWall()`**: `true` if something stopped its last move going across.
+- **`entity.hitCeiling()`**: `true` if something stopped its last move going up.
+- The three say what the entity's last `move` found, and stay so until its next one; before its first, all three are `false`. So move every tick, even with nothing to add but falling: that's how it knows it's still on the ground.
+- **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), never by its own or its children's.
+- **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
+- **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
+- Slopes and free-form ground come later.
 
 ## Ticks
 
