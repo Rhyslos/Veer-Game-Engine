@@ -14,6 +14,7 @@ Naming is fine only where it's a technical fact Veer needs: the licence of code 
 - **Read before working.** Before working on a file, read the `description.md` of its folder and the folders around it, so you know what already exists. Never make a file or a part that duplicates one already there.
 - **Update after working.** When you add something, add it to the `description.md`. When you change, move, rename or remove something, change that part of the `description.md` in the same pull request.
 - **Descriptions are never out of date.** A `description.md` that doesn't match what's in its folder is a bug.
+- **Tools without a UI are listed in [docs/no-ui-yet.md](docs/no-ui-yet.md).** Before building a UI, check there: the tool may exist already, so build on it instead of making it again. A change that adds a tool with no way to use it in the editor adds it there; a change that gives one a UI takes it off.
 
 ## 3. The interface grows with the features
 
