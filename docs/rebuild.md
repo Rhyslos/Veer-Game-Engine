@@ -50,6 +50,21 @@ So games are written in Veer from here on, and each feature after this gets its 
 23. ✅ The bridge: Luau, which Veer is turned into, is added to the engine. Game code runs each tick and calls the engine through one fixed list of calls, starting with what exists (entities, their transforms and looks, input actions, the clock), with random numbers from the engine, seeded, and no reading the wall clock. Until step 24, it runs a hand-written Luau script: the lime slime's walk and jump, moved out of the engine's Rust. Play feels exactly as before. The script is never offered to game makers. Veer became Veer Game Engine in the same step.
 24. ✅ The Veer language plugged in: `.vr` files compiled to Luau using the same calls, the engine giving Veer its library (`entity`, `Input`, the game's `Action`s; docs/game-code.md) as Veer's host, and ticks a second a game setting. The lime slime's script is rewritten in Veer, and the hand-written Luau one is deleted.
 
+### The Home tab, as Solis's (slotted in before step 28)
+
+The project lead asked for the Home tab to look and work exactly as Solis's (2026-12-03), with the visual review's problems fixed on the way: overlays covering each other, words cut off without "…", checkboxes hard to see when off, faint hover and focus, and counters coloured at zero. Each piece is checked against Solis's own pictures side by side. Nothing is shown that isn't built.
+- ✅ The bottom panel's Console, and the panel folding with `Ctrl + Space` (pull request 87).
+- ✅ Search for everything with `Space`, and the Console's command line (pull request 88).
+- ⬜ The tab bar as Solis's: the Home tab's look, the search placed between the tabs and the names, and a button folding the ribbon.
+- ⬜ Play, Pause and Step in a small strip at the ribbon's right, above the Properties column.
+- ⬜ Create: Entity (an empty one, drawn as a small marker; step 31 brought forward), Sprite and Tile map.
+- ⬜ Grid and snapping: the ribbon's Grid, Snap to tiles and Pixel perfect; the grid drawn; moves snapping to it; the view's Lock X Y, Snap and Grid pills along its foot.
+- ⬜ The view's top pills: "2D · zoom" and Show (grid, colliders, the game screen's frame) at the left, the game's state at the right.
+- ⬜ The Level list: Solis's header (search, fold all, count, menu), and each family on its own grey, a family inside a family a step lighter, a thin line between groups, indents and no tree lines (the project lead's choice).
+- ⬜ Properties as Solis's: its header, and a Hints card when nothing is picked.
+- ⬜ The status bar as Solis's: Saved, what's picked, snapping, the level and the version.
+- ⬜ The review's fixes in the shared parts: checkboxes with an outline that shows, hover and focus that show, counters quiet at zero, and long words ending with "…".
+
 ### Stage C: what games are made of (about 13 features)
 
 25. ✅ Sprite animation while playing: clips, looks and frame events. The green slime becomes the placeholder picture: what a sprite shows when it has no picture yet, or its picture is missing.
@@ -58,7 +73,7 @@ So games are written in Veer from here on, and each feature after this gets its 
 28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
-31. ⬜ An empty entity: Create › Empty makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
+31. ⬜ An empty entity (built with the Home tab, above): Create › Entity makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
 32. ⬜ Background layers moving at their own speed (parallax).
 33. ⬜ The camera following a target, and shaking.
 34. ⬜ Saved entities: an entity saved to its own file with its children, and placed many times as copies linked to it, each with its own changes, and links inside it pointing at its own children (PLAN.md, "Things in a game").
