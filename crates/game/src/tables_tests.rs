@@ -467,7 +467,8 @@ proptest! {
 
 #[test]
 fn the_data_tables_example_in_docs_game_code_md_runs() {
-    let docs = include_str!("../../../docs/game-code.md");
+    // Windows checks the docs out with \r\n line ends.
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
     let section = &docs[docs.find("## Data tables").unwrap()..];
     let start = section.find("```\n").unwrap() + 4;
     let example = &section[start..start + section[start..].find("```").unwrap()];
