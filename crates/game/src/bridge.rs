@@ -1121,7 +1121,16 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         let [x, y] = real("collider_at", [x, y])?;
         context(lua, |c| {
             let point = [x as f32, y as f32];
-            let found = c.world.blocks_in([point, point], c.per_unit);
+            // A line counts within touching distance of the point, as a
+            // point on a slope is seldom exactly on it.
+            let t = crate::moving::TOUCHING;
+            let near = [[point[0] - t, point[1] - t], [point[0] + t, point[1] + t]];
+            let found: Vec<_> = c
+                .world
+                .blocks_in(near, c.per_unit)
+                .into_iter()
+                .filter(|b| b.line.is_some() || crate::grid::meet(&b.area, &[point, point]))
+                .collect();
             if found.iter().any(|b| !b.one_way) {
                 Some("Solid")
             } else if found.is_empty() {
@@ -1160,7 +1169,10 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     // A collider's layers, one bit each, layer 1 the lowest: nothing for
     // an entity with no collider. Setting them says whether it had one.
     call!("layers", |lua, id: f64| {
-        Ok(on_entity(lua, id, |e| e.collider.map(|c| f64::from(c.layers)))?.flatten())
+        Ok(on_entity(lua, id, |e| {
+            e.collider.as_ref().map(|c| f64::from(c.layers))
+        })?
+        .flatten())
     });
     call!("set_layers", |lua, (id, bits): (f64, f64)| {
         if !(0.0..=f64::from(u16::MAX)).contains(&bits) || bits.fract() != 0.0 {

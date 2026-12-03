@@ -22,8 +22,9 @@
 //! made (its own picture, facing right).
 //!
 //! A collider is a box (`size` and `offset`, each `[across, up]`) or its
-//! tile map's cells (`tiles = true`), with `one_way = true` for one solid
-//! only from above, `layers = [1, 3]` for the layers it's on (left out
+//! tile map's cells (`tiles = true`), or a line of points for ground
+//! (`line = [[-1, 0], [1, 0.5]]`, each from the entity), with
+//! `one_way = true` for one solid only from above, `layers = [1, 3]` for the layers it's on (left out
 //! for layer 1 alone), and `carries = true` for one that carries what
 //! stands on it: `[entity.collider]` under its entity.
 //!
@@ -31,7 +32,7 @@
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
 
 use crate::clips::{Facing, Playing};
-use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, Shape};
+use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shape};
 use crate::world::{EntityId, Look, Transform, World};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -101,6 +102,9 @@ struct SavedCollider {
     size: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     offset: Option<[f64; 2]>,
+    /// A line's points, each from the entity's place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line: Option<Vec<[f64; 2]>>,
     #[serde(default, skip_serializing_if = "is_false")]
     one_way: bool,
     /// The layers it's on, by number (1 to 16); left out for layer 1
@@ -237,24 +241,38 @@ pub fn write(world: &World) -> String {
                     facing: playing.facing,
                 }),
             }),
-            collider: entity.collider.map(|collider| match collider.shape {
-                Shape::Box { size, offset } => SavedCollider {
-                    tiles: false,
-                    size: Some(size.map(written)),
-                    offset: Some(offset.map(written)),
-                    one_way: collider.one_way,
-                    layers: saved_layers(collider.layers),
-                    carries: collider.carries,
-                },
-                Shape::Tiles => SavedCollider {
-                    tiles: true,
-                    size: None,
-                    offset: None,
-                    one_way: collider.one_way,
-                    layers: saved_layers(collider.layers),
-                    carries: collider.carries,
-                },
-            }),
+            collider: entity
+                .collider
+                .as_ref()
+                .map(|collider| match &collider.shape {
+                    Shape::Box { size, offset } => SavedCollider {
+                        tiles: false,
+                        size: Some(size.map(written)),
+                        offset: Some(offset.map(written)),
+                        line: None,
+                        one_way: collider.one_way,
+                        layers: saved_layers(collider.layers),
+                        carries: collider.carries,
+                    },
+                    Shape::Tiles => SavedCollider {
+                        tiles: true,
+                        size: None,
+                        offset: None,
+                        line: None,
+                        one_way: collider.one_way,
+                        layers: saved_layers(collider.layers),
+                        carries: collider.carries,
+                    },
+                    Shape::Line { points } => SavedCollider {
+                        tiles: false,
+                        size: None,
+                        offset: None,
+                        line: Some(points.iter().map(|p| p.map(written)).collect()),
+                        one_way: false,
+                        layers: saved_layers(collider.layers),
+                        carries: collider.carries,
+                    },
+                }),
             tiles: entity.tiles.as_ref().map(|map| {
                 if !map.file.is_empty() {
                     return SavedTiles {
@@ -369,6 +387,32 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                     )));
                 }
                 Shape::Tiles
+            } else if let Some(line) = &saved.line {
+                if saved.size.is_some() || saved.offset.is_some() {
+                    return Err(LevelError(format!(
+                        "entity {n}'s collider is a line and a box at once"
+                    )));
+                }
+                if !(2..=MOST_POINTS).contains(&line.len()) {
+                    return Err(LevelError(format!(
+                        "entity {n}'s collider line has {} points, and a line has from 2 to {MOST_POINTS}",
+                        line.len()
+                    )));
+                }
+                let mut points = Vec::with_capacity(line.len());
+                for p in line {
+                    let point = [
+                        read_number(p[0], "collider", n)?,
+                        read_number(p[1], "collider", n)?,
+                    ];
+                    if point.iter().any(|v| v.abs() > BIGGEST) {
+                        return Err(LevelError(format!(
+                            "entity {n}'s collider line goes farther than {BIGGEST} units from it"
+                        )));
+                    }
+                    points.push(point);
+                }
+                Shape::Line { points }
             } else {
                 let pair = |v: Option<[f64; 2]>, what: &str| -> Result<[f32; 2], LevelError> {
                     let v = v.ok_or_else(|| {

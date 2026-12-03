@@ -392,3 +392,128 @@ fn a_turned_character_doesn_t_sink_into_the_ground() {
     }
     assert!(near(place(&world, hero), [1.0, 0.0]));
 }
+
+/// A hill: a line from (0, 0) up a 30° slope to (4, 2.31), flat to
+/// (6, 2.31), down 45° to (8.31, 0), and a cliff up to (9, 5): steeper
+/// than can be walked.
+/// The ground's wall is taken away, as it stands where the hill does.
+fn hill(world: &mut World) -> EntityId {
+    let ground = world.iter().find(|(_, e)| e.name == "Ground").unwrap().0;
+    let map = world.get_mut(ground).unwrap().tiles.as_mut().unwrap();
+    map.set((5, 0), None);
+    map.set((5, 1), None);
+    let rise = 4.0 * 30f32.to_radians().tan();
+    let id = world.spawn("Hill", Transform::default());
+    world.get_mut(id).unwrap().collider = Some(Collider::solid(Shape::Line {
+        points: vec![
+            [0.0, 0.0],
+            [4.0, rise],
+            [6.0, rise],
+            [6.0 + rise, 0.0],
+            [9.0, 5.0],
+        ],
+    }));
+    id
+}
+
+/// Walks `id` across by `step` a tick for `ticks` ticks, falling as a
+/// character does: what the last move touched.
+fn walk(world: &mut World, id: EntityId, step: f32, ticks: usize) -> Touched {
+    let mut touched = Touched::default();
+    for _ in 0..ticks {
+        touched = world.move_by(id, [step, -0.05], PER_UNIT).unwrap();
+    }
+    touched
+}
+
+#[test]
+fn it_walks_up_and_down_a_hill_staying_on_the_ground() {
+    let mut world = ground();
+    hill(&mut world);
+    let hero = character(&mut world, [-2.0, 0.0]);
+    let rise = 4.0 * 30f32.to_radians().tan();
+    // From the tiles onto the slope, and up it, on the ground all along.
+    for _ in 0..40 {
+        let touched = world.move_by(hero, [0.1, -0.05], PER_UNIT).unwrap();
+        assert!(touched.ground, "at {:?}", place(&world, hero));
+        assert!(!touched.wall);
+    }
+    let at = place(&world, hero);
+    assert!((at[0] - 2.0).abs() < 1.0e-3, "{at:?}");
+    assert!((at[1] - 2.0 / 4.0 * rise).abs() < 1.0e-3, "{at:?}");
+    // Over the top, and down the 45° side without leaving the ground.
+    for _ in 0..55 {
+        let was = place(&world, hero);
+        let touched = world.move_by(hero, [0.1, -0.05], PER_UNIT).unwrap();
+        assert!(touched.ground, "from {was:?} to {:?}", place(&world, hero));
+    }
+    let at = place(&world, hero);
+    assert!((at[0] - 7.5).abs() < 1.0e-3, "{at:?}");
+    assert!((at[1] - (6.0 + rise - 7.5)).abs() < 1.0e-3, "{at:?}");
+}
+
+#[test]
+fn a_slope_too_steep_to_walk_up_is_a_wall() {
+    let mut world = ground();
+    hill(&mut world);
+    let rise = 4.0 * 30f32.to_radians().tan();
+    let hero = character(&mut world, [6.0 + rise, 0.0]);
+    let touched = walk(&mut world, hero, 0.1, 20);
+    assert!(touched.wall && touched.ground);
+    let at = place(&world, hero);
+    assert!(
+        (at[0] - (6.0 + rise)).abs() < 0.15 && at[1].abs() < 0.15,
+        "{at:?}"
+    );
+}
+
+#[test]
+fn it_lands_on_a_slope_from_above_and_jumps_up_through_it() {
+    let mut world = ground();
+    hill(&mut world);
+    let rise = 4.0 * 30f32.to_radians().tan();
+    // Up through the slope from under it (inside the hill).
+    let hero = character(&mut world, [2.0, 0.0]);
+    let touched = world.move_by(hero, [0.0, 3.0], PER_UNIT).unwrap();
+    assert!(!touched.ceiling);
+    assert!(near(place(&world, hero), [2.0, 3.0]));
+    // And down onto it, however fast.
+    let touched = world.move_by(hero, [0.0, -100.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    assert!(near(place(&world, hero), [2.0, rise / 2.0]));
+}
+
+#[test]
+fn it_drops_down_through_a_line_and_walks_off_its_end() {
+    let mut world = ground();
+    let id = world.spawn("Ledge", Transform::default());
+    world.get_mut(id).unwrap().collider = Some(Collider::solid(Shape::Line {
+        points: vec![[-1.0, 2.0], [1.0, 2.0]],
+    }));
+    let hero = character(&mut world, [0.0, 3.0]);
+    assert!(world.move_by(hero, [0.0, -5.0], PER_UNIT).unwrap().ground);
+    assert!(near(place(&world, hero), [0.0, 2.0]));
+    // Down through it.
+    assert!(world.drop_down(hero, PER_UNIT));
+    world.move_by(hero, [0.0, -5.0], PER_UNIT);
+    assert!(near(place(&world, hero), [0.0, 0.0]));
+    // Back up on it, and off its end: it falls.
+    world.move_by(hero, [0.0, 3.0], PER_UNIT);
+    world.move_by(hero, [0.0, -5.0], PER_UNIT);
+    let touched = walk(&mut world, hero, 0.25, 6);
+    assert!(!touched.ground);
+    assert!(place(&world, hero)[1] < 2.0);
+}
+
+#[test]
+fn a_ledge_line_overhead_isnt_a_wall() {
+    let mut world = ground();
+    let id = world.spawn("Ledge", Transform::default());
+    world.get_mut(id).unwrap().collider = Some(Collider::solid(Shape::Line {
+        points: vec![[1.0, 0.6], [3.0, 0.6]],
+    }));
+    let hero = character(&mut world, [0.0, 0.0]);
+    let touched = walk(&mut world, hero, 0.1, 30);
+    assert!(!touched.wall && touched.ground);
+    assert!(near(place(&world, hero), [3.0, 0.0]));
+}

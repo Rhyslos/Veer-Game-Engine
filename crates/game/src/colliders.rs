@@ -1,7 +1,9 @@
 //! Colliders: what stops things moving through an entity. A collider is a
 //! box, or the painted cells of the entity's tile map, and it's solid from
 //! every side or one-way: solid only from above, so something falling
-//! onto it lands, and something jumping up from below passes through.
+//! onto it lands, and something jumping up from below passes through. Or
+//! it's a line: ground drawn point to point, for hills and slopes, always
+//! stood on from above as a one-way platform is.
 //!
 //! Colliders are found through a grid of what's where the world keeps
 //! ([`crate::world::World::blocks_in`]), so asking what's solid in a
@@ -16,7 +18,7 @@ use crate::tiles::TileMap;
 use crate::world::{Entity, EntityId, Transform};
 
 /// An entity's collider.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Collider {
     /// Its shape.
     pub shape: Shape,
@@ -39,7 +41,7 @@ pub const LAYERS: u32 = 16;
 pub const FIRST_LAYER: u16 = 1;
 
 /// A collider's shape.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
     /// A box, `size` units across and up (at the entity's size 1), its
     /// middle `offset` from the entity's place. It moves, grows and
@@ -54,7 +56,25 @@ pub enum Shape {
     /// Each painted cell of the entity's tile map; none for an entity with
     /// no tile map.
     Tiles,
+    /// Ground drawn from point to point, each point from the entity's
+    /// place (at its size 1), moving, growing, mirroring and turning with
+    /// it. Stood on from above; jumped up through from below.
+    Line {
+        /// At least two, in order along the ground.
+        points: Vec<[f32; 2]>,
+    },
 }
+
+/// The line a new line collider is: two units of flat ground under the
+/// entity's place.
+pub fn new_line() -> Shape {
+    Shape::Line {
+        points: vec![[-1.0, 0.0], [1.0, 0.0]],
+    }
+}
+
+/// The most points a line collider may have.
+pub const MOST_POINTS: usize = 1_000;
 
 /// The box a new collider is: one unit square, standing on the entity's
 /// feet, as a slime does.
@@ -78,14 +98,17 @@ impl Collider {
     }
 }
 
-/// One thing that blocks, as the world sees it: an entity's box, or one
-/// painted cell of its tile map.
+/// One thing that blocks, as the world sees it: an entity's box, one
+/// painted cell of its tile map, or one piece of its line.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Block {
     /// The entity it belongs to.
     pub entity: EntityId,
     /// The cell of its tile map, for a tile.
     pub cell: Option<(i32, i32)>,
+    /// For a piece of a line: its number along the line (0 is from the
+    /// first point to the second), and its two ends in the world.
+    pub line: Option<(usize, [[f32; 2]; 2])>,
     /// Where it is: the upright box round it.
     pub area: Area,
     /// Solid only from above.
@@ -110,6 +133,50 @@ pub fn box_area(placed: &Transform, size: [f32; 2], offset: [f32; 2]) -> Area {
     ]
 }
 
+/// A line collider's points in the world, for its entity standing at
+/// `placed`.
+pub fn line_points(placed: &Transform, points: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    points
+        .iter()
+        .map(|p| placed.then(&Transform::at(*p)).position)
+        .collect()
+}
+
+/// The box round a piece of a line from `a` to `b`.
+fn piece_area(a: [f32; 2], b: [f32; 2]) -> Area {
+    [
+        [a[0].min(b[0]), a[1].min(b[1])],
+        [a[0].max(b[0]), a[1].max(b[1])],
+    ]
+}
+
+/// Whether the piece of line from `a` to `b` passes through `area` (its
+/// edges counted in).
+pub(crate) fn piece_meets(a: [f32; 2], b: [f32; 2], area: &Area) -> bool {
+    // The part of the line inside the box, narrowed one way at a time.
+    let (mut from, mut to) = (0.0f32, 1.0f32);
+    for axis in 0..2 {
+        let d = b[axis] - a[axis];
+        let (low, high) = (area[0][axis], area[1][axis]);
+        if d == 0.0 {
+            if a[axis] < low || a[axis] > high {
+                return false;
+            }
+            continue;
+        }
+        let (mut t0, mut t1) = ((low - a[axis]) / d, (high - a[axis]) / d);
+        if t0 > t1 {
+            std::mem::swap(&mut t0, &mut t1);
+        }
+        from = from.max(t0);
+        to = to.min(t1);
+        if from > to {
+            return false;
+        }
+    }
+    true
+}
+
 /// A tile map's cell size in units, at `per_unit` pixels a unit.
 fn cell_size(map: &TileMap, per_unit: f32) -> [f32; 2] {
     let per_unit = per_unit.max(f32::EPSILON);
@@ -119,9 +186,18 @@ fn cell_size(map: &TileMap, per_unit: f32) -> [f32; 2] {
 /// The box round `entity`'s collider standing at `placed`, for the grid
 /// of what's where: none for no collider, or tiles with none painted.
 pub(crate) fn area_of(entity: &Entity, placed: &Transform, per_unit: f32) -> Option<Area> {
-    let collider = entity.collider?;
-    match collider.shape {
-        Shape::Box { size, offset } => Some(box_area(placed, size, offset)),
+    let collider = entity.collider.as_ref()?;
+    match &collider.shape {
+        Shape::Box { size, offset } => Some(box_area(placed, *size, *offset)),
+        Shape::Line { points } => line_points(placed, points)
+            .windows(2)
+            .map(|w| piece_area(w[0], w[1]))
+            .reduce(|a, b| {
+                [
+                    [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
+                    [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
+                ]
+            }),
         Shape::Tiles => {
             let map = entity.tiles.as_ref()?;
             let (least, most) = map.chunk_bounds()?;
@@ -152,16 +228,17 @@ pub(crate) fn blocks(
     per_unit: f32,
     found: &mut Vec<Block>,
 ) {
-    let Some(collider) = entity.collider else {
+    let Some(collider) = entity.collider.as_ref() else {
         return;
     };
-    match collider.shape {
+    match &collider.shape {
         Shape::Box { size, offset } => {
-            let own = box_area(placed, size, offset);
+            let own = box_area(placed, *size, *offset);
             if meet(&own, &area) {
                 found.push(Block {
                     entity: id,
                     cell: None,
+                    line: None,
                     area: own,
                     one_way: collider.one_way,
                     layers: collider.layers,
@@ -199,6 +276,7 @@ pub(crate) fn blocks(
                     found.push(Block {
                         entity: id,
                         cell: Some(at),
+                        line: None,
                         area: own,
                         one_way: collider.one_way,
                         layers: collider.layers,
@@ -225,6 +303,23 @@ pub(crate) fn blocks(
                             push((x, y));
                         }
                     }
+                }
+            }
+        }
+        Shape::Line { points } => {
+            // Only the pieces passing through the area, so a point under a
+            // hill's slope isn't counted as on it.
+            let world = line_points(placed, points);
+            for (n, w) in world.windows(2).enumerate() {
+                if piece_meets(w[0], w[1], &area) {
+                    found.push(Block {
+                        entity: id,
+                        cell: None,
+                        line: Some((n, [w[0], w[1]])),
+                        area: piece_area(w[0], w[1]),
+                        one_way: true,
+                        layers: collider.layers,
+                    });
                 }
             }
         }

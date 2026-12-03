@@ -121,7 +121,8 @@ module Patrol {
 ```
 
 - **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
-- Colliders are made in the editor (Properties' Collider card): a box, or a tile map's painted cells. A box stays upright however its entity is turned.
+- Colliders are made in the editor (Properties' Collider card): a box, a tile map's painted cells, or a line. A box stays upright however its entity is turned.
+- **A line** is ground drawn from point to point, for hills and slopes: it's always stood on from above, like a one-way platform. `Colliders.at` gives `Collider.OneWay` on it, and nothing just under or over it.
 - **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other.
 - **`entity.layers`**: the layers its collider is on, as a list of layer numbers, 1 to 16, the numbers the Collider card and the level file use. Set it like its position, and read it like any list:
 
@@ -185,7 +186,7 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
 ```
 - **Moving platforms:** a collider with "Carries what stands on it" ticked (Properties' Collider card) takes along whatever ends its `move` standing on it, by however far the platform moved this tick, however it was moved: by its own code setting `entity.position`, by its parent, or by hand. The carrying happens at the start of the carried one's next `move`, before its own distance, so move every tick, as above. Walls still stop it while carried. Being pushed from the side by a moving platform comes later.
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
-- Slopes and free-form ground come later.
+- **Lines (hills and slopes):** a line is met by the middle of the entity's feet. It walks along a line up and down slopes as steep as 50°, staying on the ground, so `isOnGround()` stays `true` going downhill. A steeper slope stops it like a wall while it walks (`hitWall()`); from the air it lands on any slope. Like a one-way platform, a line lets it jump up through from below, and `dropDown()` drops through it.
 
 ## Ticks
 

@@ -635,12 +635,15 @@ pub(super) fn entity_cards(
     pending.step.take()
 }
 
-/// The collider's shapes, in the dropdown's order.
-const SHAPES: [&str; 2] = ["A box", "Its tiles"];
+/// The collider's shapes, in the dropdown's order; its tiles only for an
+/// entity with a tile map.
+const SHAPES: [&str; 3] = ["A box", "A line", "Its tiles"];
 
 /// The Collider card of the entity `id`, picked alone: its shape (a box,
-/// or its tile map's cells, offered when it has a tile map), a box's size
-/// and offset, whether it's one-way, whether it carries what stands on it,
+/// a line, or its tile map's cells, offered when it has a tile map), a
+/// box's size and offset or a line's points (with Add a point and Remove
+/// the last), whether it's one-way (not for a line, always stood on from
+/// above), whether it carries what stands on it,
 /// the layers it's on, and Remove the
 /// collider; or Add a collider for an entity without one (its tiles for a
 /// tile map, otherwise a box a unit square standing on its feet, on layer
@@ -653,12 +656,12 @@ pub(super) fn collider_card(
     id: EntityId,
     add: bool,
 ) -> Option<String> {
-    use game::colliders::{BIGGEST, Collider, NEW_BOX, Shape};
+    use game::colliders::{BIGGEST, Collider, MOST_POINTS, NEW_BOX, Shape, new_line};
     let entity = world.get(id)?;
     let name = entity.name.clone();
     let has_map = entity.tiles.is_some();
-    let before = entity.collider;
-    let mut collider = before;
+    let before = entity.collider.clone();
+    let mut collider = before.clone();
     let mut holding = false;
     let mut remove = false;
     let whose = |what: &str| format!("Change {name}'s {what}");
@@ -675,17 +678,78 @@ pub(super) fn collider_card(
                     }
                 },
                 |ui| {
-                    if has_map || shown.shape == Shape::Tiles {
-                        fields::row(ui, "Shape", |ui| {
-                            let at = usize::from(shown.shape == Shape::Tiles);
-                            let mut chosen = at;
-                            if fields::dropdown(ui, "Shape", &mut chosen, &SHAPES, f32::INFINITY)
-                                && chosen != at
+                    fields::row(ui, "Shape", |ui| {
+                        let at = match shown.shape {
+                            Shape::Box { .. } => 0,
+                            Shape::Line { .. } => 1,
+                            Shape::Tiles => 2,
+                        };
+                        let offered = if has_map || at == 2 { 3 } else { 2 };
+                        let mut chosen = at;
+                        if fields::dropdown(
+                            ui,
+                            "Shape",
+                            &mut chosen,
+                            &SHAPES[..offered],
+                            f32::INFINITY,
+                        ) && chosen != at
+                        {
+                            shown.shape = match chosen {
+                                1 => new_line(),
+                                2 => Shape::Tiles,
+                                _ => NEW_BOX,
+                            };
+                            pending.step = Some(whose("collider's shape"));
+                        }
+                    });
+                    if let Shape::Line { points } = &mut shown.shape {
+                        for (n, point) in points.iter_mut().enumerate() {
+                            fields::row(ui, &format!("Point {}", n + 1), |ui| {
+                                let width = fields::share_of(ui, 2);
+                                for (i, axis, field) in [(0, Axis::X, "across"), (1, Axis::Y, "up")]
+                                {
+                                    let number = Number {
+                                        range: -f64::from(BIGGEST)..=f64::from(BIGGEST),
+                                        ..Number::default()
+                                    }
+                                    .on(axis);
+                                    let r = fields::number_box(
+                                        ui,
+                                        &format!("Point {} {field}", n + 1),
+                                        &mut point[i],
+                                        &number,
+                                        width,
+                                    );
+                                    holding |= pending.note(&r, || whose("collider's line"));
+                                }
+                            });
+                        }
+                        ui.horizontal(|ui| {
+                            let more = points.len() < MOST_POINTS;
+                            if ui
+                                .add_enabled_ui(more, |ui| widgets::plain(ui, "Add a point"))
+                                .inner
+                                .clicked()
                             {
-                                shown.shape = if chosen == 1 { Shape::Tiles } else { NEW_BOX };
-                                pending.step = Some(whose("collider's shape"));
+                                let last = points[points.len() - 1];
+                                points.push([last[0] + 1.0, last[1]]);
+                                pending.step = Some(whose("collider's line"));
+                            }
+                            if ui
+                                .add_enabled_ui(points.len() > 2, |ui| {
+                                    widgets::plain(ui, "Remove the last")
+                                })
+                                .inner
+                                .clicked()
+                            {
+                                points.pop();
+                                pending.step = Some(whose("collider's line"));
                             }
                         });
+                        widgets::sentence(
+                            ui,
+                            "Ground stood on from above: walked up and down slopes up to 50°, jumped up through from below.",
+                        );
                     }
                     if let Shape::Box { size, offset } = &mut shown.shape {
                         fields::row(ui, "Size", |ui| {
@@ -713,11 +777,14 @@ pub(super) fn collider_card(
                             }
                         });
                     }
-                    fields::row(ui, "One-way", |ui| {
-                        let r = fields::checkbox_of(ui, "One-way", &mut shown.one_way, false);
-                        pending.note(&r, || whose("collider"));
-                    });
-                    if shown.one_way {
+                    let is_line = matches!(shown.shape, Shape::Line { .. });
+                    if !is_line {
+                        fields::row(ui, "One-way", |ui| {
+                            let r = fields::checkbox_of(ui, "One-way", &mut shown.one_way, false);
+                            pending.note(&r, || whose("collider"));
+                        });
+                    }
+                    if shown.one_way && !is_line {
                         widgets::sentence(
                             ui,
                             "Solid only from above: things land on it, and jump up through it.",

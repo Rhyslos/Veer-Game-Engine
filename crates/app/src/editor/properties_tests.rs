@@ -418,6 +418,49 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
 }
 
 #[test]
+fn a_line_collider_gets_and_loses_points_in_its_card() {
+    let (mut world, mut history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::new_line()));
+    history.commit(&world, "Give Slime a collider");
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false) {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    // A line has no One-way: it's always stood on from above.
+    assert_eq!(window.find("One-way"), egui::Rect::NOTHING);
+    let add = window.find("Add a point").center();
+    click(&mut window, add, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_ne!(window.find("Point 3 across"), egui::Rect::NOTHING);
+    let remove = window.find("Remove the last").center();
+    click(&mut window, remove, &mut draw);
+    window.frame(vec![], &mut draw);
+    // Not below two: Remove the last does nothing now.
+    let remove = window.find("Remove the last").center();
+    click(&mut window, remove, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        kept,
+        vec![
+            "Change Slime's collider's line".to_string(),
+            "Change Slime's collider's line".to_string()
+        ]
+    );
+    let game::colliders::Shape::Line { points } =
+        world.get(id).unwrap().collider.clone().unwrap().shape
+    else {
+        panic!("still a line");
+    };
+    assert_eq!(points, vec![[-1.0, 0.0], [1.0, 0.0]]);
+}
+
+#[test]
 fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let (mut world, mut history, mut pending, id) = level();
     world.get_mut(id).unwrap().collider =
@@ -455,7 +498,7 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
             "Change Slime's collider".to_string()
         ]
     );
-    let collider = world.get(id).unwrap().collider.unwrap();
+    let collider = world.get(id).unwrap().collider.clone().unwrap();
     assert!(collider.one_way && collider.carries);
     let game::colliders::Shape::Box { size, .. } = collider.shape else {
         panic!("still a box");
