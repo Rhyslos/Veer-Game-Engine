@@ -65,8 +65,10 @@ fn frame(world: &mut World, seen: Option<scene::Seen>) -> usize {
         1.0,
         16.0,
         found.as_ref().map(|(view, ids)| (*view, ids.as_slice())),
+        [0.0, 0.0],
         PictureId::nth(0),
         |_, _| Some((PictureId::nth(0), None)),
+        |_| None,
         |_| None,
     )
     .into_iter()

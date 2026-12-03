@@ -317,6 +317,17 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 32: parallax layers
+
+The project lead chose (2026-12-03): as Solis's, a sprite with a Parallax component (+ Component › Parallax): Scroll across and up, Repeat across and up, In front; drawn on the game's whole pixels for now, the smooth drawing of each layer as a picture of its own waiting until it's needed.
+
+1. **"Where the camera starts" is the active camera's place when Play is pressed;** while stopped, or with no active camera, layers stand where they were put. A shake moves layers too, by their share.
+2. **A new layer scrolls 0.5 each way and repeats across,** as Solis's.
+3. **Behind layers are drawn behind everything, tile maps included, the slowest furthest back; in front ones over everything.** Their children aren't layers: only the entity with the Parallax is.
+4. **Layers are drawn wherever the view is,** not found through the grid of what's where, since they're seldom where they stand; a repeated layer draws only the copies covering what's seen, at most 256 each way.
+5. **In the editor, layers stand where they're put, repeated across the view;** a click on any copy picks the layer, but only where nothing in front is in the way, as a layer behind is drawn first. The Level list always finds it.
+6. **The test scene has far hills:** big, dark slimes behind everything at 0.3 scroll, repeated across, so they drift as the camera follows the player.
+
 ## Step 33: the game's camera (before parallax)
 
 The project lead chose (2026-12-03): the camera before parallax (step 32 waits for it); a camera is an entity with a Camera, made with Create › Camera; following is settings on its card (Follows, Dead zone, Smoothing, Stays inside), as game code can't name another entity yet; `Camera.shake(intensity, seconds, camera)`, the camera given being which one to shake; and while playing, the view looks through the camera ticked Active.

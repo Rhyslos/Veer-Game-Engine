@@ -266,6 +266,7 @@ fn copy_family(
         made.look = entity.look.clone();
         made.collider = entity.collider.clone();
         made.camera = entity.camera;
+        made.parallax = entity.parallax;
     }
     for child in entity.children() {
         copy_family(world, *child, Some(copy), false);

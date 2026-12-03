@@ -185,8 +185,10 @@ fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
             time,
             16.0,
             None,
+            [0.0, 0.0],
             render_picture(),
             |_, _| Some((render_picture(), None)),
+            |_| None,
             |_| None,
         )
         .into_iter()
@@ -209,7 +211,7 @@ fn every_play_runs_the_same() {
 #[test]
 fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 9);
+    assert_eq!(world.len(), CROWD as usize + 10);
     for (name, one_way, carries) in [
         ("Ground", false, false),
         ("Platforms", true, false),
@@ -234,8 +236,10 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
         0.0,
         16.0,
         None,
+        [0.0, 0.0],
         render_picture(),
         |_, _| None,
+        |_| None,
         |_| None,
     );
     let cells: usize = world
@@ -247,7 +251,12 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
     assert_eq!(shown.len(), looks + cells);
     let player_id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
     assert!(shown.iter().any(|(id, _)| *id == player_id));
-    let sprites: Vec<Sprite> = shown.into_iter().map(|(_, s)| s).collect();
+    // The far hills, a parallax layer, are drawn behind everything.
+    let sprites: Vec<Sprite> = shown
+        .into_iter()
+        .map(|(_, s)| s)
+        .filter(|s| s.layer != BEHIND_LAYER)
+        .collect();
     let rider = sprites.last().unwrap();
     let player = &sprites[sprites.len() - 2];
     assert!(rider.depth > player.depth);
@@ -264,12 +273,15 @@ fn a_child_is_drawn_with_its_parent() {
         0.0,
         16.0,
         None,
+        [0.0, 0.0],
         render_picture(),
         |_, _| Some((render_picture(), None)),
+        |_| None,
         |_| None,
     )
     .into_iter()
     .map(|(_, s)| s)
+    .filter(|s| s.layer != BEHIND_LAYER)
     .collect();
     assert_eq!(sprites[sprites.len() - 2].position, [0.0, 0.5]);
     assert!((sprites.last().unwrap().position[1] - 1.25).abs() < 1e-5);
@@ -293,11 +305,13 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
         0.0,
         16.0,
         None,
+        [0.0, 0.0],
         render_picture(),
         |name, piece| {
             (name == "tiles" && piece != Some("lost"))
                 .then(|| (render_picture(), Some([0, 0, 16, 16])))
         },
+        |_| None,
         |_| None,
     );
     assert_eq!(shown.len(), 3);
@@ -339,8 +353,10 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
             0.0,
             16.0,
             found.as_ref().map(|(view, ids)| (*view, ids.as_slice())),
+            [0.0, 0.0],
             render_picture(),
             |_, _| Some((render_picture(), None)),
+            |_| None,
             |_| None,
         )
         .into_iter()
@@ -397,11 +413,13 @@ fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() 
         0.0,
         16.0,
         None,
+        [0.0, 0.0],
         slime,
         |name, piece| match (name, piece) {
             ("hero", Some("arm")) => Some((hero, Some([0, 0, 8, 8]))),
             _ => None,
         },
+        |_| None,
         |_| None,
     );
     let seen: Vec<(PictureId, Option<[u32; 4]>)> =
@@ -458,6 +476,7 @@ fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
             time,
             16.0,
             None,
+            [0.0, 0.0],
             slime,
             |picture, piece| {
                 let n = match picture {
@@ -472,6 +491,7 @@ fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
                 };
                 Some((PictureId::nth(n), Some([x, 0, 8, 8])))
             },
+            |_| None,
             |file| (file == "walker").then_some(&clips),
         )
         .into_iter()
@@ -546,8 +566,10 @@ fn only_the_entities_in_view_are_drawn() {
         0.0,
         16.0,
         Some((view, &found)),
+        [0.0, 0.0],
         render_picture(),
         |_, _| Some((render_picture(), None)),
+        |_| None,
         |_| None,
     )
     .into_iter()
@@ -689,4 +711,52 @@ fn the_camera_follows_the_player_once_it_leaves_the_dead_zone() {
     // three units (its dead zone) to its right.
     let x = world.world_transform(camera).unwrap().position[0];
     assert!((x + 5.5).abs() < 0.05, "{x}");
+}
+
+#[test]
+fn a_parallax_layer_moves_its_share_of_the_camera_and_repeats_across_what_s_seen() {
+    let mut world = World::default();
+    let layer = world.spawn("Hills", game::world::Transform::at([0.0, 0.0]));
+    if let Some(entity) = world.get_mut(layer) {
+        entity.look = Some(game::world::Look::new(game::world::NO_PICTURE));
+        entity.parallax = Some(game::parallax::Parallax {
+            scroll: [0.25, 1.0],
+            ..game::parallax::Parallax::default()
+        });
+    }
+    // A picture a unit wide (16 pixels at 16 a unit), the view 6 across.
+    let seen = [[-3.0, -1.0], [3.0, 2.0]];
+    let drawn = |moved: [f32; 2]| -> Vec<Sprite> {
+        sprites(
+            &world,
+            0.0,
+            16.0,
+            Some((seen, &[])),
+            moved,
+            PictureId::nth(0),
+            |_, _| Some((PictureId::nth(0), None)),
+            |_| Some([16, 16]),
+            |_| None,
+        )
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect()
+    };
+    let still = drawn([0.0, 0.0]);
+    // Copies a unit apart, covering the view from -3 to 3 and a bit.
+    let xs: Vec<f32> = still.iter().map(|s| s.position[0]).collect();
+    assert!(
+        xs.contains(&0.0) && xs.contains(&-3.0) && xs.contains(&3.0),
+        "{xs:?}"
+    );
+    assert!(
+        still
+            .iter()
+            .all(|s| s.layer == BEHIND_LAYER && s.position[1] == 0.0)
+    );
+    // The camera moved 4 across and 2 up: the layer moved 3 across with it
+    // (three quarters), and not at all up (it moves with the world).
+    let moved = drawn([4.0, 2.0]);
+    assert!(moved.iter().any(|s| (s.position[0] - 3.0).abs() < 1e-5));
+    assert!(moved.iter().all(|s| s.position[1] == 0.0));
 }
