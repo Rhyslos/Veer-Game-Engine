@@ -4,7 +4,7 @@ Everything the engine can already do that has no way to be done, set or seen in 
 
 Keep this list current: a change that adds a tool with no UI adds it here, and a change that gives one a UI takes it off (CLAUDE.md, section 2).
 
-Checked against the code on 2026-12-03, after pull request 119.
+Checked against the code on 2026-12-03, after pull request 120.
 
 ## 1. Set nowhere at all
 
