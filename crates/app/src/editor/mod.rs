@@ -995,10 +995,10 @@ impl Editor {
         );
         let mut right =
             inner.right() - widgets::width_of(ui, &version, text::mono()) - size::STATUS_GAP;
+        // Worded as the view's Snap pill is.
         let snap = match self.snapping.snap {
-            snapping::Snap::Off => "Snap off".to_string(),
-            snapping::Snap::Pixels => "Snap to pixels".to_string(),
-            snapping::Snap::Grid => format!("Snap to grid · {} px", self.snapping.grid),
+            snapping::Snap::Grid => format!("Snap: Grid · {} px", self.snapping.grid),
+            other => format!("Snap: {}", other.name()),
         };
         for words in [format!("{} · 2D", self.level_name()), snap] {
             let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));

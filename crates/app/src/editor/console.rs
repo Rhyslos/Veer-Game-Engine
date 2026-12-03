@@ -203,8 +203,9 @@ impl Editor {
             if !room(ui, chip_width(ui, &label)) {
                 return;
             }
+            let quiet = console.count(level) == 0;
             let on = &mut console.shown[level.slot()];
-            if chip(ui, level, &label, *on).clicked() {
+            if chip(ui, level, &label, *on, quiet).clicked() {
                 *on = !*on;
             }
         }
@@ -372,8 +373,10 @@ fn chip_width(ui: &egui::Ui, label: &str) -> f32 {
     size::GAP * 3.0 + size::ICON_SMALL + widgets::width_of(ui, label, text::small())
 }
 
-/// A level's chip: its icon, name and count, lit while its lines show.
-fn chip(ui: &mut egui::Ui, level: Level, label: &str, on: bool) -> egui::Response {
+/// A level's chip: its icon, name and count, lit while its lines show;
+/// in its level's colour only while it has lines (`quiet` when none), so
+/// "Errors 0" doesn't look like trouble.
+fn chip(ui: &mut egui::Ui, level: Level, label: &str, on: bool, quiet: bool) -> egui::Response {
     let font = text::small();
     let width = chip_width(ui, label);
     let (rect, response) = ui.allocate_exact_size(vec2(width, size::CHIP_H), Sense::click());
@@ -387,6 +390,7 @@ fn chip(ui: &mut egui::Ui, level: Level, label: &str, on: bool) -> egui::Respons
         let (fill, ink) = match (on, level) {
             (false, _) => (colour::FIELD, colour::TEXT_FAINT),
             (true, Level::Info) => (colour::PRESSED, colour::TEXT_PRIMARY),
+            (true, _) if quiet => (colour::PRESSED, colour::TEXT_LABEL),
             (true, _) => (level.ink().gamma_multiply(0.22), level.ink()),
         };
         painter.rect_filled(rect, radius, fill);
@@ -394,10 +398,11 @@ fn chip(ui: &mut egui::Ui, level: Level, label: &str, on: bool) -> egui::Respons
             painter.rect_stroke(
                 rect,
                 radius,
-                egui::Stroke::new(size::LINE, colour::STRONG_LINE),
+                egui::Stroke::new(size::LINE, colour::TEXT_META),
                 egui::StrokeKind::Inside,
             );
         }
+        widgets::focus_ring(ui, rect, &response, radius);
         let spot = Rect::from_min_size(
             pos2(
                 rect.left() + size::GAP,

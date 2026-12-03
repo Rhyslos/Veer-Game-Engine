@@ -428,7 +428,7 @@ impl Editor {
                 }
             }
         } else {
-            widgets::words(ui, words_at, Align2::LEFT_CENTER, &name, text::row(), ink);
+            widgets::words_cut(ui, words_at, Align2::LEFT_CENTER, &name, text::row(), ink);
         }
         let ctrl = ui.input(|i| i.modifiers.command);
         if response.clicked() {

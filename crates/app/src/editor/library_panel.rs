@@ -796,7 +796,7 @@ fn folder_row(ui: &mut egui::Ui, name: &str, depth: usize, front: bool) -> egui:
         if front { ink } else { colour::TEXT_META },
     );
     let room = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
-    widgets::words(ui, room, Align2::LEFT_CENTER, name, text::row(), ink);
+    widgets::words_cut(ui, room, Align2::LEFT_CENTER, name, text::row(), ink);
     response
 }
 
