@@ -307,6 +307,12 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 4. **Asking for, or setting, the layers of an entity with no collider is a mistake** that names the entity and says to give it one (Properties, + Component › Collider), rather than an empty list. Numbers outside 1 to 16 are a mistake too. An empty list is allowed: on no layer, it blocks nothing, as in the level file.
 5. **The list `entity.layers` gives is a copy:** `entity.layers.add(3)` changes the copy, not the collider. Setting the whole list is the way, as with `entity.position`'s parts.
 
+6. **Carrying happens at the start of the carried one's next `move`,** by how far the platform moved since its last one, not at the end of the tick. So it doesn't matter whose code runs first: a platform moving up into its rider is never "already inside", which would let the rider fall through. *Alternatives:* the engine carrying everything after game code runs each tick. *Why:* that falls through a rising platform when the rider's code runs after the platform's.
+7. **Only the platform's place carries,** not its turn or size: a turning platform moves its rider with where its place goes, not round its middle. Enough for lifts and moving ledges.
+8. **While carried, walls still stop it, and the platform itself doesn't block it.** Standing on two carrying platforms at once, the first found carries it.
+9. **The Collider card's new row is a checkbox with its words after it,** as Solis's (too long for the label column, which would show only "…"); it's a new shared part, `checkbox_row`, in `ui/fields.rs`. When it's ticked, a sentence under it says what it does, as One-way's does.
+10. **The test scene's lift** is a one-way tile map three units wide, its top at 4, going five units either way over the highest platform and back in ten seconds, moved by a `Lift` module in `scene.vr` (put on the entity named Lift), a little each tick so a lift moved by hand carries on from where it's put. Jump up through it from the highest platform.
+
 **For the language (to review, not changed):** reading `has` as "is this value in the list?" is the natural guess for a list written without keys (`[1, 2].has(2)`), and here it gives the wrong answer silently. Worth a look: a note from the checker when `has` is asked of a plain list with a value that looks like an item rather than a position, or a rulebook line next to `has` pointing at `contains`.
 
 ## Fix: every slime stands where it is while stopped

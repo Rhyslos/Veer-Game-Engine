@@ -73,7 +73,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 28. ✅ Moving characters against colliders, with knowing when they're on the ground: game code moves an entity by an amount and it stops against solid colliders, and against one-way ones only from above (`entity.move`), and asks whether it's on the ground, hit a wall or a ceiling. Colliders are on up to 16 layers, and two things block each other only on a layer they share. The test scene has ground, a step and one-way platforms to try it on. Its follow-ups, done while the systems are small (the project lead, 2026-12-03):
     - ✅ Dropping through one-way platforms: `entity.dropDown()`, the platforms it stands on letting it through until it has fallen clear of them. Down and Jump in the test scene.
     - ✅ Changing layers from game code: `entity.layers`, a list of layer numbers (1 to 16).
-    - ⬜ Moving platforms: a collider can carry what stands on it, however it's moved.
+    - ✅ Moving platforms: a collider can carry what stands on it, however it's moved ("Carries what stands on it" on the Collider card). A lift goes back and forth in the test scene.
     - ⬜ Family: an entity is never blocked by its parents or children, all the way up and down.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".

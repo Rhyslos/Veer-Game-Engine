@@ -23,8 +23,9 @@
 //!
 //! A collider is a box (`size` and `offset`, each `[across, up]`) or its
 //! tile map's cells (`tiles = true`), with `one_way = true` for one solid
-//! only from above, and `layers = [1, 3]` for the layers it's on (left out
-//! for layer 1 alone): `[entity.collider]` under its entity.
+//! only from above, `layers = [1, 3]` for the layers it's on (left out
+//! for layer 1 alone), and `carries = true` for one that carries what
+//! stands on it: `[entity.collider]` under its entity.
 //!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
@@ -106,6 +107,9 @@ struct SavedCollider {
     /// alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
+    /// Carries what stands on it; left out when it doesn't.
+    #[serde(default, skip_serializing_if = "is_false")]
+    carries: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -240,6 +244,7 @@ pub fn write(world: &World) -> String {
                     offset: Some(offset.map(written)),
                     one_way: collider.one_way,
                     layers: saved_layers(collider.layers),
+                    carries: collider.carries,
                 },
                 Shape::Tiles => SavedCollider {
                     tiles: true,
@@ -247,6 +252,7 @@ pub fn write(world: &World) -> String {
                     offset: None,
                     one_way: collider.one_way,
                     layers: saved_layers(collider.layers),
+                    carries: collider.carries,
                 },
             }),
             tiles: entity.tiles.as_ref().map(|map| {
@@ -403,6 +409,7 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                 shape,
                 one_way: saved.one_way,
                 layers,
+                carries: saved.carries,
             });
         }
         ids.push(id);

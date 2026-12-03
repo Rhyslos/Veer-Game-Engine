@@ -113,6 +113,29 @@ fn down_and_jump_drop_the_player_through_a_platform() {
 }
 
 #[test]
+fn the_lift_goes_back_and_forth_carrying_the_player() {
+    let mut world = test_level();
+    let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
+    world.get_mut(id).unwrap().local.position = [0.0, 4.0];
+    let lift = world.iter().find(|(_, e)| e.name == LIFT).unwrap().0;
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let frame = Devices::default().sample(&Actions::default());
+    let mut furthest = 0.0f32;
+    for tick in 1..=300 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        let moved = world.get(lift).unwrap().local.position[0] - LIFT_START[0];
+        furthest = furthest.max(moved.abs());
+        let carried = player(&world).local.position[0];
+        assert!(
+            (carried - moved).abs() < 0.1,
+            "tick {tick}: {carried} with {moved}"
+        );
+        assert!(stands_at(&world, 4.0), "tick {tick}: on the lift");
+    }
+    assert!(furthest > 4.9, "it went its whole way: {furthest}");
+}
+
+#[test]
 fn the_player_leans_into_its_walk_and_straightens_up() {
     let leaning = played(30, &["D"], 30);
     assert!((player(&leaning).local.rotation + 0.2).abs() < 0.01);
@@ -173,13 +196,19 @@ fn every_play_runs_the_same() {
 }
 
 #[test]
-fn the_test_level_has_a_crowd_ground_platforms_a_player_and_its_rider() {
+fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 4);
-    for (name, one_way) in [("Ground", false), ("Platforms", true)] {
+    assert_eq!(world.len(), CROWD as usize + 5);
+    for (name, one_way, carries) in [
+        ("Ground", false, false),
+        ("Platforms", true, false),
+        (LIFT, true, true),
+    ] {
         let (_, map) = world.iter().find(|(_, e)| e.name == name).unwrap();
         assert!(map.tiles.is_some());
-        assert_eq!(map.collider.unwrap().one_way, one_way, "{name}");
+        let collider = map.collider.unwrap();
+        assert_eq!(collider.one_way, one_way, "{name}");
+        assert_eq!(collider.carries, carries, "{name}");
     }
     assert!(player(&world).collider.is_some());
     let rider = player(&world).children()[0];

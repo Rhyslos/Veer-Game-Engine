@@ -266,6 +266,7 @@ fn colliders_are_saved_and_read_back() {
         shape: Shape::Tiles,
         one_way: true,
         layers: 0b1000_0000_0000_0101,
+        carries: true,
     });
     world.spawn("Cloud", Transform::default());
     let text = write(&world);
@@ -274,7 +275,9 @@ fn colliders_are_saved_and_read_back() {
         "{text}"
     );
     assert!(
-        text.contains("[entity.collider]\ntiles = true\none_way = true\nlayers = [1, 3, 16]\n"),
+        text.contains(
+            "[entity.collider]\ntiles = true\none_way = true\nlayers = [1, 3, 16]\ncarries = true\n"
+        ),
         "{text}"
     );
     let colliders: Vec<_> = read(&text)

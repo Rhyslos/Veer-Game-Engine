@@ -87,6 +87,7 @@ fn one_way_is_said() {
             shape: NEW_BOX,
             one_way: true,
             layers: crate::colliders::FIRST_LAYER,
+            carries: false,
         },
     );
     assert!(world.blocks_in([[0.0, 0.0], [0.0, 0.0]], 16.0)[0].one_way);
@@ -204,6 +205,7 @@ mod random {
                         shape: Shape::Box { size: [*w, *h], offset: [0.0, *h / 2.0] },
                         one_way: *one_way,
                         layers: crate::colliders::FIRST_LAYER,
+                        carries: false,
                     })
                 })
                 .collect();

@@ -183,6 +183,7 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
     }
 }
 ```
+- **Moving platforms:** a collider with "Carries what stands on it" ticked (Properties' Collider card) takes along whatever ends its `move` standing on it, by however far the platform moved this tick, however it was moved: by its own code setting `entity.position`, by its parent, or by hand. The carrying happens at the start of the carried one's next `move`, before its own distance, so move every tick, as above. Walls still stop it while carried. Being pushed from the side by a moving platform comes later.
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
 - Slopes and free-form ground come later.
 

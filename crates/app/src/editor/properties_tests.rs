@@ -444,19 +444,24 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let one_way = window.find("One-way").center();
     click(&mut window, one_way, &mut draw);
     window.frame(vec![], &mut draw);
+    let carries = window.find("Carries what stands on it").center();
+    click(&mut window, carries, &mut draw);
+    window.frame(vec![], &mut draw);
     assert_eq!(
         kept,
         vec![
             "Change Slime's collider's size".to_string(),
+            "Change Slime's collider".to_string(),
             "Change Slime's collider".to_string()
         ]
     );
     let collider = world.get(id).unwrap().collider.unwrap();
-    assert!(collider.one_way);
+    assert!(collider.one_way && collider.carries);
     let game::colliders::Shape::Box { size, .. } = collider.shape else {
         panic!("still a box");
     };
     assert!(size[0] > 1.0, "wider: {size:?}");
+    history.undo(&mut world);
     history.undo(&mut world);
     history.undo(&mut world);
     assert_eq!(

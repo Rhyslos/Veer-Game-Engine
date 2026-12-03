@@ -1,10 +1,12 @@
 //! The test scene the editor opens on until projects exist: a crowd of
-//! slimes, ground with walls and a step, one-way platforms over it, and a
+//! slimes, ground with walls and a step, one-way platforms over it, a
+//! lift going back and forth over them, carrying what stands on it, and a
 //! lime slime, the player, carrying a little one on its head. It's a level
 //! like any other: saved, opened and added to. Its game code (`scene.vr`,
 //! written in Veer, through the bridge) makes the player walk, lean, jump
 //! and land on the ground and platforms with the game's Move and Jump
-//! actions; the crowd hops on the game's clock as it's drawn.
+//! actions, and moves the lift; the crowd hops on the game's clock as it's
+//! drawn.
 
 use game::clips::Clips;
 use game::colliders::{Collider, NEW_BOX, Shape};
@@ -58,6 +60,19 @@ pub(crate) fn test_level() -> World {
             });
         }
     }
+    let lift = world.spawn(LIFT, Transform::at(LIFT_START));
+    if let Some(entity) = world.get_mut(lift) {
+        let mut map = TileMap::new("", [16, 16]);
+        for x in 0..3 {
+            map.set((x, 0), Some("Lift"));
+        }
+        entity.tiles = Some(map);
+        entity.collider = Some(Collider {
+            one_way: true,
+            carries: true,
+            ..Collider::solid(Shape::Tiles)
+        });
+    }
     let player = world.spawn(PLAYER, Transform::at(START));
     let rider = world.spawn_child(
         player,
@@ -80,6 +95,14 @@ pub(crate) fn test_level() -> World {
     }
     world
 }
+
+/// The name of the lift: a one-way platform three units wide that goes
+/// back and forth over the highest platform, carrying what stands on it.
+pub(crate) const LIFT: &str = "Lift";
+
+/// Where the lift starts: in the middle of its way, its top at 4, a jump
+/// above the highest platform.
+pub(crate) const LIFT_START: [f32; 2] = [-1.5, 3.0];
 
 /// Where the player starts: on the ground, in the middle.
 pub(crate) const START: [f32; 2] = [0.0, -4.0];
@@ -132,10 +155,13 @@ pub(crate) const GAME_CODE: &str = include_str!("scene.vr");
 /// The module in [`GAME_CODE`] put on the player.
 pub(crate) const PLAYER_MODULE: &str = "Player";
 
+/// The module in [`GAME_CODE`] put on the lift.
+pub(crate) const LIFT_MODULE: &str = "Lift";
+
 /// The game code read and ready to run on `world`, with the game's
 /// `actions` (by name), `clips` files (by ID) and `tiles` (by name): its
-/// `Player` module put on the top-level entity named Player, if there is
-/// one.
+/// `Player` module put on the top-level entity named Player, and its
+/// `Lift` module on the one named Lift, if there are.
 pub(crate) fn game_code(
     world: &World,
     actions: &[String],
@@ -144,12 +170,14 @@ pub(crate) fn game_code(
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
     let mut bridge =
         game::bridge::Bridge::veer_with_tiles(GAME_CODE, "scene.vr", SEED, actions, clips, tiles)?;
-    let player = world
-        .iter()
-        .find(|(_, e)| e.parent().is_none() && e.name == PLAYER)
-        .map(|(id, _)| id);
-    if let Some(player) = player {
-        bridge.put_on(player, PLAYER_MODULE);
+    for (name, module) in [(PLAYER, PLAYER_MODULE), (LIFT, LIFT_MODULE)] {
+        let found = world
+            .iter()
+            .find(|(_, e)| e.parent().is_none() && e.name == name)
+            .map(|(id, _)| id);
+        if let Some(id) = found {
+            bridge.put_on(id, module);
+        }
     }
     Ok(bridge)
 }

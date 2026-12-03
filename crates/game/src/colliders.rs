@@ -7,7 +7,8 @@
 //! ([`crate::world::World::blocks_in`]), so asking what's solid in a
 //! small part of the world costs what's there, not the whole world.
 //! Each collider is on one or more of 16 layers: two things block each
-//! other only if they share a layer. Moving against colliders is in
+//! other only if they share a layer. A collider can carry what stands on
+//! it, as a moving platform does. Moving against colliders is in
 //! [`crate::moving`].
 
 use crate::grid::{Area, around, meet};
@@ -25,6 +26,10 @@ pub struct Collider {
     /// The layers it's on, one bit each (layer 1 is the lowest bit): two
     /// things block each other only if they share a layer.
     pub layers: u16,
+    /// Carries what stands on it: something whose move ends standing on it
+    /// is moved with it by however far it moved since, however it was
+    /// moved (a moving platform).
+    pub carries: bool,
 }
 
 /// How many layers there are.
@@ -68,6 +73,7 @@ impl Collider {
             shape,
             one_way: false,
             layers: FIRST_LAYER,
+            carries: false,
         }
     }
 }

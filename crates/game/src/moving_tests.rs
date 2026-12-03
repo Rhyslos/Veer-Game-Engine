@@ -174,6 +174,90 @@ fn dropping_down_is_nothing_on_solid_ground_or_in_the_air() {
     assert!(!world.drop_down(hero, PER_UNIT));
 }
 
+/// A platform two units wide, its top at 1, on `world`, carrying what
+/// stands on it if `carries`.
+fn lift(world: &mut World, carries: bool) -> EntityId {
+    let lift = world.spawn("Lift", Transform::at([0.0, 1.0]));
+    world.get_mut(lift).unwrap().collider = Some(Collider {
+        carries,
+        ..Collider::solid(Shape::Box {
+            size: [2.0, 0.5],
+            offset: [0.0, -0.25],
+        })
+    });
+    lift
+}
+
+#[test]
+fn a_platform_that_carries_takes_what_stands_on_it_along() {
+    let mut world = World::default();
+    let lift = lift(&mut world, true);
+    let hero = character(&mut world, [0.5, 1.0]);
+    assert!(world.move_by(hero, [0.0, -0.01], PER_UNIT).unwrap().ground);
+    // Across, up and down, however it's moved: the hero goes with it,
+    // still standing on it, on top of its own move.
+    for (shift, own) in [
+        ([1.0, 0.0], [0.0, -0.01]),
+        ([0.0, 0.5], [0.25, -0.01]),
+        ([-0.5, -0.75], [0.0, -0.01]),
+    ] {
+        let was = place(&world, hero);
+        let at = world.get(lift).unwrap().local.position;
+        world.get_mut(lift).unwrap().local.position = [at[0] + shift[0], at[1] + shift[1]];
+        assert!(
+            world.move_by(hero, own, PER_UNIT).unwrap().ground,
+            "{shift:?}"
+        );
+        let to = [was[0] + shift[0] + own[0], was[1] + shift[1]];
+        assert!(
+            near(place(&world, hero), to),
+            "{shift:?}: {:?}",
+            place(&world, hero)
+        );
+    }
+}
+
+#[test]
+fn a_platform_that_doesnt_carry_leaves_what_stands_on_it_behind() {
+    let mut world = World::default();
+    let lift = lift(&mut world, false);
+    let hero = character(&mut world, [0.5, 1.0]);
+    world.move_by(hero, [0.0, -0.01], PER_UNIT);
+    world.get_mut(lift).unwrap().local.position = [1.0, 1.0];
+    world.move_by(hero, [0.0, -0.01], PER_UNIT);
+    assert!(near(place(&world, hero), [0.5, 1.0]));
+}
+
+#[test]
+fn a_platform_moved_by_its_parent_carries_too_and_walls_still_stop() {
+    let mut world = World::default();
+    let mover = world.spawn("Mover", Transform::default());
+    let lift = world.spawn_child(mover, "Lift", Transform::at([0.0, 1.0]));
+    world.get_mut(lift).unwrap().collider = Some(Collider {
+        carries: true,
+        ..Collider::solid(Shape::Box {
+            size: [2.0, 0.5],
+            offset: [0.0, -0.25],
+        })
+    });
+    let wall = world.spawn("Wall", Transform::at([2.0, 1.0]));
+    world.get_mut(wall).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 3.0],
+        offset: [0.5, 0.0],
+    }));
+    let hero = character(&mut world, [0.5, 1.0]);
+    world.move_by(hero, [0.0, -0.01], PER_UNIT);
+    world.get_mut(mover).unwrap().local.position = [3.0, 0.0];
+    let touched = world.move_by(hero, [0.0, -0.01], PER_UNIT).unwrap();
+    // The wall's left side is at 2; the hero is half a unit wide.
+    assert!(
+        near(place(&world, hero), [1.5, 0.99]),
+        "{:?}",
+        place(&world, hero)
+    );
+    assert!(!touched.ground, "the lift went on without it");
+}
+
 #[test]
 fn half_off_a_ledge_is_still_on_the_ground() {
     let mut world = ground();

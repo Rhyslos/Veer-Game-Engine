@@ -640,7 +640,8 @@ const SHAPES: [&str; 2] = ["A box", "Its tiles"];
 
 /// The Collider card of the entity `id`, picked alone: its shape (a box,
 /// or its tile map's cells, offered when it has a tile map), a box's size
-/// and offset, whether it's one-way, the layers it's on, and Remove the
+/// and offset, whether it's one-way, whether it carries what stands on it,
+/// the layers it's on, and Remove the
 /// collider; or Add a collider for an entity without one (its tiles for a
 /// tile map, otherwise a box a unit square standing on its feet, on layer
 /// 1). Once a field lets go, the
@@ -720,6 +721,15 @@ pub(super) fn collider_card(
                         widgets::sentence(
                             ui,
                             "Solid only from above: things land on it, and jump up through it.",
+                        );
+                    }
+                    let r =
+                        fields::checkbox_row(ui, "Carries what stands on it", &mut shown.carries);
+                    pending.note(&r, || whose("collider"));
+                    if shown.carries {
+                        widgets::sentence(
+                            ui,
+                            "What stands on it moves with it, however it's moved: a moving platform.",
                         );
                     }
                     fields::row(ui, "Layers", |ui| {
