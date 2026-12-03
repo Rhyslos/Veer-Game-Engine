@@ -108,6 +108,7 @@ pub(crate) mod colour {
     pub(crate) const KIND_LEVEL: Color32 = Color32::from_rgb(0x6c, 0xc2, 0x8a);
     pub(crate) const KIND_CLIPS: Color32 = Color32::from_rgb(0xb4, 0x8c, 0xff);
     pub(crate) const KIND_TILE_MAP: Color32 = Color32::from_rgb(0x5f, 0xc4, 0xd6);
+    pub(crate) const KIND_ENTITY: Color32 = Color32::from_rgb(0xe0, 0x9a, 0x5c);
     /// A warning, as a dot or an icon; an error.
     pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
     pub(crate) const ERROR: Color32 = Color32::from_rgb(0xf0, 0x6a, 0x6a);

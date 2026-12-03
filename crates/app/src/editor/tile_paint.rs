@@ -439,6 +439,7 @@ impl Editor {
         if let Some(made) = self.world.get_mut(entity) {
             made.tiles = Some(map);
         }
+        self.put_under_the_top(entity);
         let step = format!("Add {name}");
         self.commit(&step);
         self.selection.only(entity);

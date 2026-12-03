@@ -46,3 +46,22 @@ fn a_new_entity_takes_the_first_name_free() {
     assert_eq!(free_name(&world, "Entity"), "Entity 3");
     assert_eq!(free_name(&world, "Sprite"), "Sprite");
 }
+
+#[test]
+fn an_entity_file_holds_one_entity_at_the_top_and_says_how_to_fix_more() {
+    let mut world = game::World::default();
+    assert!(not_one_entity(&world).unwrap().contains("Create › Entity"));
+    let slime = world.spawn("Slime", game::world::Transform::at([2.0, 1.0]));
+    assert_eq!(not_one_entity(&world), None);
+    let hat = world.spawn("Hat", game::world::Transform::at([2.5, 2.0]));
+    let said = not_one_entity(&world).unwrap();
+    assert!(
+        said.contains("has 2") && said.contains("drag Hat under Slime"),
+        "{said}"
+    );
+    // Made at the top, it goes under the one entity, where it stood.
+    under_the_top(&mut world, hat);
+    assert_eq!(world.get(hat).unwrap().parent(), Some(slime));
+    assert_eq!(world.world_transform(hat).unwrap().position, [2.5, 2.0]);
+    assert_eq!(not_one_entity(&world), None);
+}

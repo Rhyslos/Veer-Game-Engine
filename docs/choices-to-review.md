@@ -317,6 +317,16 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 34a: entity files
+
+The project lead chose (2026-12-03): saved entities are `.entity` files (not `.ventity`: the one Veer file without a v); made first in their own tab (File › New entity, like a new scene), then, in a later step, saved out of a level; and a saved entity may hold copies of other saved entities.
+
+1. **An entity file is a level file holding one entity at the top,** its children under it, in the same format: everything a level can hold, an entity can.
+2. **While an entity file is open, whatever Create makes goes under its one entity,** where it was made in the world. Something put at the top another way (a paste, a drag in the Level list) makes saving refuse, naming it and saying to drag it under.
+3. **File › New entity starts an unsaved one** named Entity at the world's middle; Save asks where, named after its entity. **The Library's right-click › New entity** makes `Entity.entity` (or `Entity 2.entity`…) in the open folder and opens it.
+4. **An entity file has its own icon (an entity's spokes in a frame) and colour (orange) in the Library and on its tab,** opens with a double-click, and is checked by Problems as a level is.
+5. **Placing copies in levels comes next (34b),** then the Level list's link icon and Properties' marks (34c).
+
 ## Step 32: parallax layers
 
 The project lead chose (2026-12-03): as Solis's, a sprite with a Parallax component (+ Component › Parallax): Scroll across and up, Repeat across and up, In front; drawn on the game's whole pixels for now, the smooth drawing of each layer as a picture of its own waiting until it's needed.

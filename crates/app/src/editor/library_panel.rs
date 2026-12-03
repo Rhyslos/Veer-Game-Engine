@@ -163,7 +163,11 @@ impl Editor {
             );
             room.add_space(size::GAP);
             if widgets::plain(&mut room, "Choose a folder…").clicked() {
-                self.file_window.ask(crate::level_file::Purpose::Folder, "");
+                self.file_window.ask(
+                    crate::level_file::Purpose::Folder,
+                    "",
+                    crate::level_file::EXTENSION,
+                );
             }
             return;
         };
@@ -282,6 +286,7 @@ impl Editor {
         let mut deleted: Option<String> = None;
         let mut moved: Option<(String, String)> = None;
         let mut new_folder = false;
+        let mut new_entity = false;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
             .id_salt("library tiles")
@@ -316,6 +321,10 @@ impl Editor {
                 new_folder = true;
                 ui.close();
             }
+            if widgets::menu_row(ui, "New entity", "").clicked() {
+                new_entity = true;
+                ui.close();
+            }
         });
         if let Some(path) = open_folder {
             self.library_panel.folder = path;
@@ -341,6 +350,9 @@ impl Editor {
                 }
                 Err(why) => format!("Couldn't make a folder: {why}"),
             });
+        }
+        if new_entity {
+            self.new_entity_file();
         }
         if let Some(path) = deleted {
             self.delete_file(&path);
@@ -372,6 +384,33 @@ impl Editor {
     /// Opens a file of the Library as its kind is opened: a folder shown,
     /// a level opened, a picture cut, clips opened on their page. From a
     /// double-click here, or the search.
+    /// Makes an entity file in the Library's open folder, one empty
+    /// entity named Entity (Entity 2.entity if Entity.entity is taken), and
+    /// opens it to be built, unless the level has unsaved changes to ask
+    /// about first.
+    pub(super) fn new_entity_file(&mut self) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let folder = self.library_panel.folder.clone();
+        let extension = crate::level_file::ENTITY_EXTENSION;
+        let mut name = format!("Entity.{extension}");
+        let mut n = 2;
+        while library.root().join(&folder).join(&name).exists() {
+            name = format!("Entity {n}.{extension}");
+            n += 1;
+        }
+        let full = library.root().join(&folder).join(&name);
+        let mut world = game::World::default();
+        world.spawn("Entity", game::world::Transform::default());
+        if let Err(why) = crate::level_file::save(&full, &world) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        self.leave(super::Leaving::Level(full));
+    }
+
     pub(super) fn open_entry(&mut self, ctx: &egui::Context, entry: &Entry) {
         match entry.kind {
             Kind::Folder => {
@@ -379,7 +418,7 @@ impl Editor {
                 self.bottom_tab = super::BottomTab::Library;
                 self.drawer_open = true;
             }
-            Kind::Level => {
+            Kind::Level | Kind::Entity => {
                 if let Some(library) = &self.library {
                     let full = library.full_path(entry);
                     self.leave(super::Leaving::Level(full));
@@ -444,6 +483,7 @@ impl Editor {
                 let icon = match entry.kind {
                     Kind::Folder => Icon::Library,
                     Kind::Level => Icon::LevelFile,
+                    Kind::Entity => Icon::EntityFile,
                     Kind::Clips => Icon::Clips,
                     Kind::TileMap => Icon::TileMap,
                     Kind::Project => Icon::Properties,
@@ -558,6 +598,7 @@ impl Editor {
             let open = match entry.kind {
                 Kind::Folder => Some("Open the folder"),
                 Kind::Level => Some("Open the level"),
+                Kind::Entity => Some("Open the entity"),
                 Kind::Picture => Some("Atlas…"),
                 Kind::Clips => Some("Open the clips"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
@@ -751,6 +792,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Folder => colour::KIND_FOLDER,
         Kind::Picture => colour::KIND_PICTURE,
         Kind::Level => colour::KIND_LEVEL,
+        Kind::Entity => colour::KIND_ENTITY,
         Kind::Clips => colour::KIND_CLIPS,
         Kind::TileMap => colour::KIND_TILE_MAP,
         Kind::Project => colour::ACCENT,
