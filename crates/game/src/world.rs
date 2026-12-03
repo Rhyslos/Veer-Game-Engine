@@ -185,6 +185,10 @@ pub struct World {
     /// Where each collider is, kept current the same way: what blocks is
     /// found through it ([`World::blocks_in`]).
     colliders: crate::grid::Kept,
+    /// What moving remembers about each entity between its moves (the
+    /// one-way platforms it's dropping through), while the game runs;
+    /// never saved.
+    pub(crate) moves: crate::moving::Moves,
 }
 
 /// One place for an entity: the entity in it now, if any, and how many

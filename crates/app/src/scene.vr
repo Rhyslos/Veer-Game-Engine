@@ -1,6 +1,7 @@
 -- The test scene's game code: the player (the entity named Player) walks with Move, leans
 -- into its walk, and jumps with Jump, landing on the ground and on one-way platforms
--- (jumping up through them from below). It's never offered to game makers.
+-- (jumping up through them from below); Down and Jump together drop it through the one-way
+-- platform it stands on. It's never offered to game makers.
 --
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
@@ -29,7 +30,11 @@ module Player {
 
         rising -: FALL * delta;
         is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
-            rising: JUMP;
+            is move.y < 0? then {
+                entity.dropDown();        -- Down and Jump: through a one-way platform
+            } or {
+                rising: JUMP;
+            }
         }
         entity.move([move.x * WALK, rising] * delta);
         is entity.isOnGround() || entity.hitCeiling()? then {

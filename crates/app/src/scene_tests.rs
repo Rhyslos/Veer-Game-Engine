@@ -93,6 +93,26 @@ fn the_player_jumps_up_through_a_platform_and_lands_on_it() {
 }
 
 #[test]
+fn down_and_jump_drop_the_player_through_a_platform() {
+    // On the lowest platform (its top at -2, from -7 to -3 across).
+    let mut world = test_level();
+    let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
+    world.get_mut(id).unwrap().local.position = [-5.0, -2.0];
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let mut devices = Devices::default();
+    for tick in 1..=120 {
+        devices.set("S", tick == 30);
+        devices.set("Space", tick == 30);
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        if tick == 29 {
+            assert!(stands_at(&world, -2.0), "on the platform");
+        }
+    }
+    assert!(stands_at(&world, START[1]), "dropped to the ground");
+}
+
+#[test]
 fn the_player_leans_into_its_walk_and_straightens_up() {
     let leaning = played(30, &["D"], 30);
     assert!((player(&leaning).local.rotation + 0.2).abs() < 0.01);

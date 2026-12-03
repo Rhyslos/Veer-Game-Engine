@@ -71,6 +71,7 @@ pub const CALLS: &[&str] = &[
     // entity against them.
     "collider_at",
     "move_by",
+    "drop_down",
     // Input actions.
     "held",
     "pressed",
@@ -343,6 +344,7 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20   method bool isOnGround() {{ return false; }}\n\
          \x20   method bool hitWall() {{ return false; }}\n\
          \x20   method bool hitCeiling() {{ return false; }}\n\
+         \x20   method dropDown() {{ }}\n\
          }}\n\
          \n\
          -- What blocks at a point: solid from every side, or one-way (solid\n\
@@ -1140,6 +1142,14 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         .map(|touched| match touched {
             Some(t) => (Some(t.ground), Some(t.wall), Some(t.ceiling)),
             None => (None, None, None),
+        })
+    });
+
+    // Letting an entity drop down through the one-way platforms it
+    // stands on, until it has fallen clear of them.
+    call!("drop_down", |lua, id: f64| {
+        context(lua, |c| {
+            from_number(&c.world, id).is_some_and(|id| c.world.drop_down(id, c.per_unit))
         })
     });
 

@@ -162,6 +162,17 @@ end
 - The three say what the entity's last `move` found, and stay so until its next one; before its first, all three are `false`. So move every tick, even with nothing to add but falling: that's how it knows it's still on the ground.
 - **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), never by its own or its children's.
 - **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
+- **`entity.dropDown()`**: the one-way platforms it stands on stop holding it until it has fallen clear of them, so it drops through. Solid ground under it still holds it. Which key does it is the game's choice; Down and Jump together, say:
+
+```
+is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
+    is move.y < 0? then {
+        entity.dropDown();                -- Down and Jump: through the platform
+    } or {
+        rising: JUMP;
+    }
+}
+```
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
 - Slopes and free-form ground come later.
 
