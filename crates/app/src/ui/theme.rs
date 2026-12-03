@@ -78,8 +78,6 @@ pub(crate) mod colour {
     pub(crate) const ACCENT: Color32 = Color32::from_rgb(0x5c, 0x9c, 0xff);
     /// Words on the accent.
     pub(crate) const ON_ACCENT: Color32 = grey(0x0e);
-    /// The Play button: the one light button on screen.
-    pub(crate) const PLAY_FILL: Color32 = grey(0xe6);
     /// Went well: the status bar's dot. Always beside a word.
     pub(crate) const SUCCESS: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
     /// A picked entity's collider, outlined in the view.
