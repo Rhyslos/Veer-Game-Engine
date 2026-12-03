@@ -177,6 +177,7 @@ fn apply(world: &mut World, slots: &[(usize, Option<Slot>, Option<Slot>)], free:
             Way::Forward => after,
             Way::Back => before,
         };
+        world.mark(*index);
         if let Some(slot) = wanted {
             if *index < world.slots.len() {
                 world.slots[*index] = slot.clone();

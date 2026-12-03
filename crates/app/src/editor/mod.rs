@@ -156,6 +156,11 @@ pub(crate) struct Editor {
     /// The clips files the level's looks play, read, by ID, with when
     /// their file last changed; none for one that can't be read.
     clips_files: HashMap<String, (Option<game::clips::Clips>, Option<std::time::SystemTime>)>,
+    /// Counts each change to how big the level's looks are (a picture
+    /// loaded or changed, a clips file read, a picture cut again), so the
+    /// grid of what's where works out every entity's box again
+    /// ([`game::world::World::seen_in`]).
+    sights_stamp: u64,
 }
 
 /// A drag with the left button in the view.
@@ -259,6 +264,7 @@ impl Editor {
             checked_files: problems::CheckedFiles::default(),
             pictures: HashMap::new(),
             clips_files: HashMap::new(),
+            sights_stamp: 0,
         };
         editor.show_level(scene::test_level());
         Ok(editor)
@@ -1045,6 +1051,7 @@ impl Editor {
                 .and_then(|text| game::clips::read(&text).ok());
             self.clips_files
                 .insert(key.to_string(), (read, entry.modified));
+            self.sights_stamp += 1;
         }
     }
 
@@ -1138,6 +1145,7 @@ impl Editor {
                 }
             };
             self.pictures.insert(key, (uploaded, entry.modified));
+            self.sights_stamp += 1;
         }
     }
 }

@@ -6,9 +6,8 @@
 //! the game's clock as it's drawn.
 
 use game::clips::Clips;
-use game::world::{EntityId, Look, NO_PICTURE, Transform, World};
+use game::world::{Entity, EntityId, Look, NO_PICTURE, Transform, World};
 use render::{PictureId, Sprite};
-use std::collections::HashMap;
 
 /// The name of the entity the game's actions steer.
 pub(crate) const PLAYER: &str = "Player";
@@ -105,36 +104,134 @@ pub(crate) fn game_code(
 pub(crate) const SEED: u64 = 1;
 
 /// A box of the world, in units: its least and most corners.
-pub(crate) type Seen = [[f32; 2]; 2];
+pub(crate) type Seen = game::grid::Area;
 
-/// The sprites showing every entity with a look, each with its entity, at
-/// game time `time`. A tile map's cells are drawn only for its chunks in
-/// `seen`, the box of the world the camera shows (all of them for none),
-/// so a frame costs what's on screen, not the whole map. Each look shows
+/// What the view shows: the box of the world the camera sees, and the
+/// entities found there through the grid of what's where
+/// ([`game::world::World::seen_in`], with [`area_of`] and [`looked_for`]).
+pub(crate) type InView<'s> = (Seen, &'s [EntityId]);
+
+/// How far past the box the camera sees the view looks for entities:
+/// room for what's drawn but isn't where the level puts it, such as the
+/// crowd's hops.
+const SEEN_ROOM: f32 = 1.0;
+
+/// The box the view asks the grid about when the camera sees `seen`.
+pub(crate) fn looked_for(seen: Seen) -> Seen {
+    [
+        [seen[0][0] - SEEN_ROOM, seen[0][1] - SEEN_ROOM],
+        [seen[1][0] + SEEN_ROOM, seen[1][1] + SEEN_ROOM],
+    ]
+}
+
+/// The box of the world `entity` is seen in, standing at `placed`, for the
+/// grid of what's where: its look standing on its feet, grown, turned and
+/// mirrored as it stands, and its tile map's painted chunks, grown by
+/// [`TILE_REACH`] cells; none for an entity with neither. A look's size
+/// is its picture's, or its piece's (`size_of` gives them in pixels), or
+/// for a look playing clips the biggest frame of its clip facing its way,
+/// from the clips file `clips_of` gives; the `placeholder`'s for anything
+/// missing, as it's drawn.
+pub(crate) fn area_of<'a>(
+    entity: &Entity,
+    placed: &Transform,
+    per_unit: f32,
+    size_of: impl Fn(&str, Option<&str>) -> Option<[u32; 2]>,
+    placeholder: [u32; 2],
+    clips_of: impl Fn(&str) -> Option<&'a Clips>,
+) -> Option<Seen> {
+    let per_unit = per_unit.max(f32::EPSILON);
+    let look = entity.look.as_ref().map(|look| {
+        let [w, h] = match &look.clips {
+            None => size_of(&look.picture, look.piece.as_deref()).unwrap_or(placeholder),
+            Some(playing) => clips_of(&playing.file)
+                .and_then(|clips| {
+                    let clip = clips.clip(&playing.clip)?;
+                    clip.frames(playing.facing)
+                        .iter()
+                        .map(|piece| size_of(&clips.picture, Some(piece)).unwrap_or(placeholder))
+                        .reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1])])
+                })
+                .unwrap_or(placeholder),
+        };
+        let [w, h] = [w as f32 / per_unit, h as f32 / per_unit];
+        box_of(placed, [[-w / 2.0, 0.0], [w / 2.0, h]])
+    });
+    let tiles = entity.tiles.as_ref().and_then(|map| {
+        let (least, most) = map.chunk_bounds()?;
+        let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
+        Some(box_of(
+            placed,
+            [
+                [
+                    (least.0 as f32 - TILE_REACH) * w,
+                    (least.1 as f32 - TILE_REACH) * h,
+                ],
+                [
+                    (most.0 as f32 + 1.0 + TILE_REACH) * w,
+                    (most.1 as f32 + 1.0 + TILE_REACH) * h,
+                ],
+            ],
+        ))
+    });
+    match (look, tiles) {
+        (Some(a), Some(b)) => Some([
+            [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
+            [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
+        ]),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The box in the world round `local`, a box as something standing at
+/// `placed` sees it: its four corners carried into the world.
+fn box_of(placed: &Transform, local: Seen) -> Seen {
+    let [[x0, y0], [x1, y1]] = local;
+    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]
+        .map(|corner| placed.then(&Transform::at(corner)).position);
+    let fold =
+        |n: usize, f: fn(f32, f32) -> f32| corners.iter().map(|c| c[n]).reduce(f).unwrap_or(0.0);
+    [
+        [fold(0, f32::min), fold(1, f32::min)],
+        [fold(0, f32::max), fold(1, f32::max)],
+    ]
+}
+
+/// The sprites showing the entities with a look, each with its entity, at
+/// game time `time`: every entity for no `view`, or only those it found,
+/// with a tile map's cells drawn only for its chunks in the box it sees,
+/// so a frame costs what's on screen, not the whole world. Each look shows
 /// its picture, or the part of it its piece names, as
 /// `picture_of` finds them; for a look playing clips, its clip's frame
 /// at that time, from the clips file `clips_of` gives by its ID; or the
 /// `placeholder` (the green slime, whole) when it has no picture, or its
-/// picture, piece, clips, clip or frame is missing. Every top-level entity but the player hops, its
-/// children with it (the test scene's crowd; drawn only, not part of the
-/// level). Each is sorted by where the entity at the top of its family
-/// stands, a child just in front of its parent.
+/// picture, piece, clips, clip or frame is missing. Every top-level entity
+/// but the player hops, its children with it (the test scene's crowd;
+/// drawn only, not part of the level). Each is sorted by where the entity
+/// at the top of its family stands, a child just in front of its parent.
 pub(crate) fn sprites<'a>(
     world: &World,
     time: f64,
     per_unit: f32,
-    seen: Option<Seen>,
+    view: Option<InView<'_>>,
     placeholder: PictureId,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
     clips_of: impl Fn(&str) -> Option<&'a Clips>,
 ) -> Vec<(EntityId, Sprite)> {
-    let numbers: HashMap<EntityId, u32> = world
-        .iter()
-        .enumerate()
-        .map(|(n, (id, _))| (id, n as u32))
-        .collect();
-    let mut sprites = Vec::with_capacity(world.len());
-    for (id, entity) in world.iter() {
+    let every: Vec<EntityId>;
+    let ids = match view {
+        Some((_, found)) => found,
+        None => {
+            every = world.iter().map(|(id, _)| id).collect();
+            &every
+        }
+    };
+    let seen = view.map(|(seen, _)| seen);
+    let mut sprites = Vec::with_capacity(ids.len());
+    for &id in ids {
+        let Some(entity) = world.get(id) else {
+            continue;
+        };
         if let Some(map) = &entity.tiles {
             tile_sprites(world, id, map, per_unit, seen, &picture_of, &mut sprites);
         }
@@ -164,8 +261,7 @@ pub(crate) fn sprites<'a>(
             depth += 1;
         }
         if root.name != PLAYER {
-            let n = numbers.get(&root_id).copied().unwrap_or(0);
-            seen.position[1] += hop(time, n);
+            seen.position[1] += hop(time, root_id.slot() as u32);
         }
         let ground = root.local.position[1];
         sprites.push((

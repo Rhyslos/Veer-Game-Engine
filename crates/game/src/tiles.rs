@@ -206,6 +206,26 @@ impl TileMap {
         }))
     }
 
+    /// The least and most cells of the painted chunks, each way: the
+    /// painted cells lie within, and it costs a look at each chunk, never
+    /// at its cells.
+    pub fn chunk_bounds(&self) -> Option<((i32, i32), (i32, i32))> {
+        let least = self
+            .chunks
+            .keys()
+            .copied()
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1)))?;
+        let most = self
+            .chunks
+            .keys()
+            .copied()
+            .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))?;
+        Some((
+            (least.0 * CHUNK, least.1 * CHUNK),
+            (most.0 * CHUNK + CHUNK - 1, most.1 * CHUNK + CHUNK - 1),
+        ))
+    }
+
     /// Paints `tile` (or empties, with none) over every cell joined to
     /// `from` that shows what `from` shows, going across and up and down.
     /// An empty `from` fills only within the painted cells' bounds, so a

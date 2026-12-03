@@ -85,12 +85,14 @@ impl Editor {
         };
         self.load_pictures(gpu);
         let slime = self.slime;
+        let seen = view.seen();
+        let found = self.seen_in(seen);
         let pictures = &self.pictures;
         let shown = scene::sprites(
             &self.world,
             self.clock.time(),
             self.pixels.per_unit,
-            Some(view.seen()),
+            Some((seen, &found)),
             slime,
             |key: &str, piece: Option<&str>| {
                 let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
@@ -145,6 +147,37 @@ impl Editor {
         self.scaling_switch(ui, area);
         self.game_clock(ui, area);
         self.tool_bar(ui, area);
+    }
+
+    /// The entities seen within `seen`, found through the level's grid of
+    /// what's where, each with the box its look and tile map take.
+    fn seen_in(&mut self, seen: scene::Seen) -> Vec<EntityId> {
+        let (pictures, renderer, library) = (&self.pictures, &self.renderer, &self.library);
+        let clips_files = &self.clips_files;
+        let per_unit = self.pixels.per_unit;
+        let placeholder = renderer.picture_size(self.slime).unwrap_or([1, 1]);
+        let size_of = |key: &str, piece: Option<&str>| {
+            let picture = pictures.get(key)?.0?;
+            let whole = renderer.picture_size(picture)?;
+            let part = match piece {
+                None => None,
+                Some(name) => {
+                    let id = crate::library::AssetId::parse(key)?;
+                    let pieces = library.as_ref()?.pieces_of(&id);
+                    Some(pieces.iter().find(|p| p.name == name)?.rect())
+                }
+            };
+            let [_, _, w, h] = render::shown_part(part, whole);
+            Some([w, h])
+        };
+        let clips_of = |key: &str| clips_files.get(key)?.0.as_ref();
+        self.world.seen_in(
+            scene::looked_for(seen),
+            self.sights_stamp,
+            |_, entity, placed| {
+                scene::area_of(entity, placed, per_unit, size_of, placeholder, clips_of)
+            },
+        )
     }
 
     /// The camera the game is drawn through: on whole pixels when
