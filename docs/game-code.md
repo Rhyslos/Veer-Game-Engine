@@ -93,7 +93,7 @@ module Hoe {
 ```
 
 - **A cell is a `Vector2` of whole numbers,** across and up from the map's place: `[0, 0]` is the cell at its place, `[-1, 0]` the one to its left. A cell given in fractions is the one they fall in.
-- **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell.
+- **`entity.tileAt(cell)`**: the tile the cell shows, or `nothing` for an empty cell, and for a tile `Tile` doesn't hold (a name Veer can't use, or one no longer a piece of the level's tile maps' pictures).
 - **`entity.setTile(cell, tile)`**: paints the cell with a tile, or empties it with `nothing`.
 - **`entity.cellAt(point)`**: the cell a point in the world is in, however the map is moved, turned or sized: the cell under a player's feet, or where the mouse points. Asked of an entity with no tile map, it's a mistake that says so.
 - `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Veer can't use is left out, with a note saying so, as with `Clip`.
