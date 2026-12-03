@@ -333,9 +333,12 @@ fn tile_sprites(
 }
 
 /// How high slime `n` is off the ground, in units, at game time `time`:
-/// a hop every second or so, each slime at its own moment.
+/// a hop every second or so, each slime at its own moment. At time 0 (the
+/// editor stopped, or Play just pressed) every slime rests on the ground,
+/// so a level being edited shows each where it stands.
 pub(crate) fn hop(time: f64, n: u32) -> f32 {
-    let phase = f64::from(scatter(n, 4));
+    // Each slime starts somewhere in its rest, never in the air.
+    let phase = (1.0 + 2.0 * f64::from(scatter(n, 4))) / 3.0;
     let rate = 0.8 + 0.4 * f64::from(scatter(n, 5));
     let along = (time * rate + phase).fract();
     // In the air for the first third of each hop, resting the rest.

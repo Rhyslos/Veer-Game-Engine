@@ -60,6 +60,15 @@ fn the_player_leans_into_its_walk_and_straightens_up() {
 }
 
 #[test]
+fn every_slime_stands_where_it_is_while_stopped() {
+    // Slot 0, the first slime made in a new level, once stood half a pixel
+    // up; others up to six pixels.
+    for n in 0..10_000 {
+        assert_eq!(hop(0.0, n), 0.0, "slime {n}");
+    }
+}
+
+#[test]
 fn slimes_hop_off_the_ground_and_land() {
     for n in 0..CROWD {
         let heights: Vec<f32> = (0..120).map(|t| hop(f64::from(t) / 60.0, n)).collect();
