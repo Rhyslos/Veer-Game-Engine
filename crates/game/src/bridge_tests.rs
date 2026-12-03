@@ -1061,9 +1061,9 @@ fn moving_nonsense_is_refused_and_a_removed_entity_touches_nothing() {
 fn a_veer_module_reads_and_sets_its_collider_s_layers() {
     use crate::colliders::{Collider, NEW_BOX};
     let source = "module Layered {\n    update {\n        \
-                  print(entity.layers.has(1), entity.layers.has(2));\n        \
+                  print(entity.layers.has(value: 1), entity.layers.has(value: 2));\n        \
                   entity.layers: [2, 16];\n        \
-                  print(entity.layers.has(1), entity.layers.has(2), entity.layers.count());\n    \
+                  print(entity.layers.has(value: 1), entity.layers.has(value: 2), entity.layers[1]);\n    \
                   }\n}\nend\n";
     let mut world = world_with(&["Slime"]);
     let slime = world.iter().next().unwrap().0;
@@ -1072,9 +1072,13 @@ fn a_veer_module_reads_and_sets_its_collider_s_layers() {
     bridge.put_on(slime, "Layered");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     let printed = bridge.take_printed().join("\n");
-    assert!(printed.contains("true false\nfalse true 2"), "{printed}");
+    assert!(printed.contains("true false\nfalse true 16"), "{printed}");
     let layers = world.get(slime).unwrap().collider.unwrap().layers;
     assert_eq!(layers, 0b1000_0000_0000_0010);
+    // Asking without saying key or value is Veer's own mistake, found first.
+    let unnamed = source.replace("has(value: 1)", "has(1)");
+    let error = Bridge::veer(&unnamed, "layered.vr", 1, &action_names()).unwrap_err();
+    assert!(error.0.contains("has(value: 1)"), "{error}");
 }
 
 #[test]

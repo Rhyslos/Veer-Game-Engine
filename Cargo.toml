@@ -33,7 +33,7 @@ serde_json = "1.0"
 mlua = { version = "0.12", features = ["luau"] }
 # Veer's translator, which turns `.vr` files into Luau: on its own, without
 # its runner (the engine runs the Luau itself).
-veer = { git = "https://github.com/Rhyslos/veer", rev = "5a63071e08d9f38dffd6fce6eeb44dcda45d9105", default-features = false }
+veer = { git = "https://github.com/Rhyslos/veer", rev = "a19cafda797f771e2665969b8c178e6a82686d9d", default-features = false }
 # Level files are TOML.
 toml = "1.1"
 # Deleting files to the Recycle Bin.
