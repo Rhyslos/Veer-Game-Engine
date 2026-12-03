@@ -179,8 +179,24 @@ pub(crate) fn area_of<'a>(
             [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
             [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
         ]),
+        // An entity with nothing to see: the editor's marker for it, so
+        // it's found where it stands.
+        (None, None) => {
+            let m = MARKER_REACH / per_unit;
+            Some(game::grid::around(placed, [[-m, -m], [m, m]]))
+        }
         (a, b) => a.or(b),
     }
+}
+
+/// How far round an entity with nothing to see its marker reaches, in game
+/// pixels, for finding it in the grid.
+pub(crate) const MARKER_REACH: f32 = 8.0;
+
+/// Whether `entity` has nothing to see: no look and no tile map. The
+/// editor draws a marker where it stands.
+pub(crate) fn is_empty(entity: &Entity) -> bool {
+    entity.look.is_none() && entity.tiles.is_none()
 }
 
 /// The sprites showing the entities with a look, each with its entity, at

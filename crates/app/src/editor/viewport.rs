@@ -9,6 +9,7 @@ use super::selection::{self, Quad};
 use super::transform_tools::Tool;
 use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::scene;
+use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::{egui, egui_wgpu, wgpu};
@@ -110,7 +111,8 @@ impl Editor {
             |key: &str| self.clips_of(key),
         );
         let per_unit = self.pixels.per_unit;
-        let shapes = selection::in_drawing_order(
+        let markers = self.markers(&view, &found);
+        let mut shapes = selection::in_drawing_order(
             shown
                 .iter()
                 .filter_map(|(id, sprite)| {
@@ -120,6 +122,7 @@ impl Editor {
                 })
                 .collect(),
         );
+        shapes.extend(markers.iter().map(|(id, quad, _)| (*id, *quad)));
         self.steer(ui, area, &view, &shapes);
         self.shapes.clone_from(&shapes);
         let filter = match self.pixels.scaling {
@@ -141,6 +144,7 @@ impl Editor {
         );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
+        draw_markers(ui, &markers);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
@@ -178,6 +182,32 @@ impl Editor {
                 scene::area_of(entity, placed, per_unit, size_of, placeholder, clips_of)
             },
         )
+    }
+
+    /// The markers for the entities seen with nothing to see: each with
+    /// its box for picking, the same size on screen at any zoom, and
+    /// where it's drawn.
+    fn markers(&self, view: &View, found: &[EntityId]) -> Vec<(EntityId, Quad, egui::Pos2)> {
+        let [a, b] = [
+            view.world_at(egui::pos2(0.0, 0.0)),
+            view.world_at(egui::pos2(1.0, 0.0)),
+        ];
+        let per_point = (b[0] - a[0]).abs().max(f32::EPSILON);
+        let reach = size::MARKER / 2.0 * per_point;
+        found
+            .iter()
+            .filter(|id| self.world.get(**id).is_some_and(scene::is_empty))
+            .filter_map(|id| {
+                let [x, y] = self.world.world_transform(*id)?.position;
+                let quad = [
+                    [x - reach, y - reach],
+                    [x + reach, y - reach],
+                    [x + reach, y + reach],
+                    [x - reach, y + reach],
+                ];
+                Some((*id, quad, view.screen_of([x, y])))
+            })
+            .collect()
     }
 
     /// The camera the game is drawn through: on whole pixels when
@@ -639,6 +669,24 @@ pub(super) fn detail(zoom: f32, fit_scale: f32) -> u32 {
         return 1;
     }
     (fit_scale.floor() as u32).clamp(1, 8)
+}
+
+/// Draws each marker: the entity's three spokes, with a dark edge so it
+/// shows on any picture.
+fn draw_markers(ui: &egui::Ui, markers: &[(EntityId, Quad, egui::Pos2)]) {
+    let painter = ui.painter();
+    for (_, _, at) in markers {
+        let spot = egui::Rect::from_center_size(*at, egui::vec2(size::MARKER, size::MARKER));
+        for nudge in [
+            egui::vec2(-1.0, 0.0),
+            egui::vec2(1.0, 0.0),
+            egui::vec2(0.0, -1.0),
+            egui::vec2(0.0, 1.0),
+        ] {
+            icons::icon(painter, spot.translate(nudge), Icon::Empty, colour::APP);
+        }
+        icons::icon(painter, spot, Icon::Empty, colour::TEXT_PRIMARY);
+    }
 }
 
 #[cfg(test)]

@@ -170,6 +170,8 @@ pub(crate) mod size {
     pub(crate) const SEARCH_LIST_W: f32 = 460.0;
     pub(crate) const SEARCH_LIST_H: f32 = 360.0;
     pub(crate) const SEARCH_ROW_H: f32 = 26.0;
+    /// An empty entity's marker in the view, the same size at any zoom.
+    pub(crate) const MARKER: f32 = 16.0;
     /// A bottom panel's tab: its height and the room each side.
     pub(crate) const BOTTOM_TAB_H: f32 = 26.0;
     pub(crate) const BOTTOM_TAB_PAD: f32 = 10.0;

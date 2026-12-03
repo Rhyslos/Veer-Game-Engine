@@ -363,7 +363,8 @@ impl Editor {
             (Command::FoldDrawer, _) => self.drawer_open = !self.drawer_open,
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
-            (Command::AddSlime, _) => self.add_slime(self.camera.centre),
+            (Command::AddEntity, _) => self.add_entity(self.camera.centre),
+            (Command::AddSprite, _) => self.add_sprite(self.camera.centre),
             (Command::AddTileMap, _) => self.add_tile_map(),
             (Command::Play, _) => self.play(),
             (Command::Stop, _) => self.stop(),
@@ -505,16 +506,23 @@ impl Editor {
     }
 
     /// Adds a slime to the level with its feet at `place`.
-    fn add_slime(&mut self, place: [f32; 2]) {
-        let n = self.world.len() as u32;
-        let slime = self
-            .world
-            .spawn(&format!("Slime {}", n + 1), Transform::at(place));
-        if let Some(entity) = self.world.get_mut(slime) {
-            entity.look = Some(scene::slime_look(n));
+    fn add_sprite(&mut self, place: [f32; 2]) {
+        let name = free_name(&self.world, "Sprite");
+        let sprite = self.world.spawn(&name, Transform::at(place));
+        if let Some(entity) = self.world.get_mut(sprite) {
+            entity.look = Some(game::world::Look::new(game::world::NO_PICTURE));
         }
-        self.commit("Add a slime");
-        self.selection.only(slime);
+        self.commit("Add a sprite");
+        self.selection.only(sprite);
+    }
+
+    /// Adds an empty entity at `place`, with only a name and a place: to
+    /// group things under, or to mark a spot. Picked; one undo step.
+    fn add_entity(&mut self, place: [f32; 2]) {
+        let name = free_name(&self.world, "Entity");
+        let entity = self.world.spawn(&name, Transform::at(place));
+        self.commit("Add an entity");
+        self.selection.only(entity);
     }
 
     /// Deletes what's picked, with its children: one undo step.
@@ -777,11 +785,18 @@ impl Editor {
             });
         });
         ribbon::group(&mut row, "Create", |ui| {
-            let slime = ribbon::big(ui, Icon::Sprite, "Slime", false);
-            if slime.clicked() {
-                *command = Some(Command::AddSlime);
+            let entity = ribbon::big(ui, Icon::Empty, "Entity", false);
+            if entity.clicked() {
+                *command = Some(Command::AddEntity);
             }
-            slime.on_hover_text("Add a slime in the middle of the view");
+            entity.on_hover_text(
+                "Add an empty entity in the middle of the view: a place to group things under, or to mark a spot",
+            );
+            let sprite = ribbon::big(ui, Icon::Sprite, "Sprite", false);
+            if sprite.clicked() {
+                *command = Some(Command::AddSprite);
+            }
+            sprite.on_hover_text("Add a sprite in the middle of the view");
             let map = ribbon::big(ui, Icon::TileMap, "Tile map", false);
             if map.clicked() {
                 *command = Some(Command::AddTileMap);
@@ -1308,7 +1323,8 @@ enum Command {
     SaveAs,
     Undo,
     Redo,
-    AddSlime,
+    AddEntity,
+    AddSprite,
     AddTileMap,
     Play,
     Stop,
@@ -1361,6 +1377,20 @@ fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command> {
     } else {
         None
     }
+}
+
+/// `base`, then `base 2`, `base 3`…: the first name no entity in `world`
+/// has.
+fn free_name(world: &World, base: &str) -> String {
+    let taken: std::collections::HashSet<&str> =
+        world.iter().map(|(_, e)| e.name.as_str()).collect();
+    if !taken.contains(base) {
+        return base.to_string();
+    }
+    (2..)
+        .map(|n| format!("{base} {n}"))
+        .find(|name| !taken.contains(name.as_str()))
+        .unwrap_or_else(|| base.to_string())
 }
 
 /// Folds the bottom panel, or opens it again.

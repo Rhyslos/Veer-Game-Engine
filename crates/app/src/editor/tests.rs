@@ -36,3 +36,13 @@ fn framing_centres_on_what_s_picked_at_the_closest_step_that_shows_it_all() {
     );
     assert_eq!(framing(&[], 16.0, [320, 180]), None);
 }
+
+#[test]
+fn a_new_entity_takes_the_first_name_free() {
+    let mut world = World::default();
+    assert_eq!(free_name(&world, "Entity"), "Entity");
+    world.spawn("Entity", Transform::default());
+    world.spawn("Entity 2", Transform::default());
+    assert_eq!(free_name(&world, "Entity"), "Entity 3");
+    assert_eq!(free_name(&world, "Sprite"), "Sprite");
+}

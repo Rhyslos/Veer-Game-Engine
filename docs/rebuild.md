@@ -57,7 +57,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 - ✅ Search for everything with `Space`, and the Console's command line (pull request 88).
 - ⬜ The tab bar as Solis's: the Home tab's look, the search placed between the tabs and the names, and a button folding the ribbon.
 - ⬜ Play, Pause and Step in a small strip at the ribbon's right, above the Properties column.
-- ⬜ Create: Entity (an empty one, drawn as a small marker; step 31 brought forward), Sprite and Tile map.
+- ✅ Create: Entity (an empty one, drawn as a small marker; step 31 brought forward), Sprite and Tile map.
 - ⬜ Grid and snapping: the ribbon's Grid, Snap to tiles and Pixel perfect; the grid drawn; moves snapping to it; the view's Lock X Y, Snap and Grid pills along its foot.
 - ⬜ The view's top pills: "2D · zoom" and Show (grid, colliders, the game screen's frame) at the left, the game's state at the right.
 - ⬜ The Level list: Solis's header (search, fold all, count, menu), and each family on its own grey, a family inside a family a step lighter, a thin line between groups, indents and no tree lines (the project lead's choice).
@@ -73,7 +73,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
-31. ⬜ An empty entity (built with the Home tab, above): Create › Entity makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
+31. ✅ An empty entity (built with the Home tab, above): Create › Entity makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
 32. ⬜ Background layers moving at their own speed (parallax).
 33. ⬜ The camera following a target, and shaking.
 34. ⬜ Saved entities: an entity saved to its own file with its children, and placed many times as copies linked to it, each with its own changes, and links inside it pointing at its own children (PLAN.md, "Things in a game").
