@@ -1,7 +1,7 @@
 //! The running game: the clock that drives it, its input as named
 //! actions, its entities and the grid of what's where, levels saved as
 //! text, undo and redo,
-//! sprites' clips, tile maps, colliders, seeded random numbers, and the bridge game
+//! sprites' clips, tile maps, colliders, data tables, seeded random numbers, and the bridge game
 //! code calls the engine through.
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
@@ -20,6 +20,8 @@ pub mod moving;
 pub mod parallax;
 pub mod random;
 pub mod rays;
+pub mod tables;
+pub mod tables_text;
 pub mod tiles;
 pub mod world;
 
@@ -44,3 +46,7 @@ mod level_tests;
 #[cfg(test)]
 #[path = "history_tests.rs"]
 mod history_tests;
+
+#[cfg(test)]
+#[path = "tables_tests.rs"]
+mod tables_tests;
