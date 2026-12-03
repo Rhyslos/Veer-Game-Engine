@@ -355,3 +355,58 @@ pub(crate) fn dialog_frame() -> egui::Frame {
         .corner_radius(egui::CornerRadius::same(size::radius::CARD))
         .inner_margin(egui::Margin::same(size::DIALOG_PAD as i8))
 }
+
+/// How wide a view pill with `words` (and a menu's arrow, if `menu`) is.
+pub(crate) fn pill_width(ui: &Ui, words: &str, menu: bool) -> f32 {
+    let arrow = if menu {
+        size::PILL_ARROW + size::GAP
+    } else {
+        0.0
+    };
+    width_of(ui, words, text::small()) + 2.0 * size::PILL_PAD + arrow
+}
+
+/// A pill floating on the view, as Solis's: `words` on a dark plate with
+/// no edge, a small arrow after them if it opens a `menu`, an accent edge
+/// while `on`.
+pub(crate) fn pill(ui: &Ui, spot: Rect, words: &str, menu: bool, on: bool, id: &str) -> Response {
+    let response = ui.interact(spot, egui::Id::new(id), Sense::click());
+    let painter = ui.painter();
+    let radius = CornerRadius::same(size::radius::CONTROL);
+    let fill = if response.hovered() {
+        colour::PRESSED
+    } else {
+        colour::PILL
+    };
+    painter.rect_filled(spot, radius, fill);
+    if on {
+        painter.rect_stroke(
+            spot,
+            radius,
+            egui::Stroke::new(size::LINE, colour::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let ink = if on {
+        colour::TEXT_PRIMARY
+    } else {
+        colour::TEXT_BODY
+    };
+    let words_at = egui::pos2(spot.left() + size::PILL_PAD, spot.center().y);
+    let shown = painter.text(words_at, Align2::LEFT_CENTER, words, text::small(), ink);
+    if menu {
+        let x = shown.right() + size::GAP + size::PILL_ARROW / 2.0;
+        let y = spot.center().y + 1.0;
+        let half = size::PILL_ARROW / 2.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                egui::pos2(x - half, y - half / 2.0),
+                egui::pos2(x + half, y - half / 2.0),
+                egui::pos2(x, y + half / 2.0),
+            ],
+            ink,
+            egui::Stroke::NONE,
+        ));
+    }
+    response
+}

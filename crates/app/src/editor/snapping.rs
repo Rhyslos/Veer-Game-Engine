@@ -9,7 +9,7 @@ use crate::ui::fields::{self, Number};
 use crate::ui::ribbon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
-use eframe::egui::{self, Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, pos2};
+use eframe::egui::{self, Align2, CornerRadius, Rect, Sense, Stroke, pos2};
 use render::Scaling;
 
 /// Where a moved thing lands.
@@ -143,9 +143,9 @@ impl Editor {
         let grid_words = format!("Grid {} px", self.snapping.grid);
         let snap_words = format!("Snap: {}", self.snapping.snap.name());
         let widths = [
-            pill_width(ui, "Lock X Y"),
-            pill_width(ui, &snap_words),
-            pill_width(ui, &grid_words),
+            widgets::pill_width(ui, "Lock X Y", false),
+            widgets::pill_width(ui, &snap_words, true),
+            widgets::pill_width(ui, &grid_words, false),
         ];
         let gap = size::GAP;
         let all = widths.iter().sum::<f32>() + 2.0 * gap;
@@ -163,7 +163,7 @@ impl Editor {
         if shown <= 2 {
             let spot = Rect::from_min_max(pos2(x - widths[2], room.top()), pos2(x, room.bottom()));
             let shown = self.snapping.show_grid;
-            if pill(ui, spot, &grid_words, shown, "grid pill")
+            if widgets::pill(ui, spot, &grid_words, false, shown, "grid pill")
                 .on_hover_text(if shown {
                     "Hide the grid"
                 } else {
@@ -178,7 +178,7 @@ impl Editor {
         // Snap: a menu of where moved things land.
         if shown <= 1 {
             let spot = Rect::from_min_max(pos2(x - widths[1], room.top()), pos2(x, room.bottom()));
-            let response = pill(ui, spot, &snap_words, false, "snap pill")
+            let response = widgets::pill(ui, spot, &snap_words, true, false, "snap pill")
                 .on_hover_text("Where moved things land");
             egui::Popup::menu(&response).show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -200,7 +200,7 @@ impl Editor {
         // Lock X Y: each letter locks its axis.
         if shown == 0 {
             let spot = Rect::from_min_max(pos2(x - widths[0], room.top()), pos2(x, room.bottom()));
-            pill(ui, spot, "", false, "lock pill");
+            widgets::pill(ui, spot, "", false, false, "lock pill");
             let painter = ui.painter();
             let mut at = spot.left() + size::PILL_PAD;
             painter.text(
@@ -277,50 +277,6 @@ impl Editor {
             y += cell;
         }
     }
-}
-
-/// How wide a pill with `words` is.
-fn pill_width(ui: &egui::Ui, words: &str) -> f32 {
-    widgets::width_of(ui, words, text::small()) + 2.0 * size::PILL_PAD
-}
-
-/// A pill on the view: `words` on a dark plate, lit while `on`.
-fn pill(ui: &egui::Ui, spot: Rect, words: &str, on: bool, id: &str) -> egui::Response {
-    let response = ui.interact(spot, egui::Id::new(id), Sense::click());
-    let painter = ui.painter();
-    let fill = if response.hovered() {
-        colour::PRESSED
-    } else {
-        colour::TOOL_BAR
-    };
-    painter.rect(
-        spot,
-        CornerRadius::same(size::radius::CONTROL),
-        fill,
-        Stroke::new(
-            size::LINE,
-            if on {
-                colour::ACCENT
-            } else {
-                colour::STRONG_LINE
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    if !words.is_empty() {
-        painter.text(
-            spot.center(),
-            Align2::CENTER_CENTER,
-            words,
-            text::small(),
-            if on {
-                colour::TEXT_PRIMARY
-            } else {
-                colour::TEXT_BODY
-            },
-        );
-    }
-    response
 }
 
 #[cfg(test)]

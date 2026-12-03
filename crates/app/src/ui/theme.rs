@@ -85,6 +85,8 @@ pub(crate) mod colour {
     /// Went well: the status bar's dot. Always beside a word.
     pub(crate) const SUCCESS: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
     /// A picked entity's collider, outlined in the view.
+    /// A pill floating on the view.
+    pub(crate) const PILL: Color32 = grey(0x14);
     /// The grid's lines over the level.
     pub(crate) const GRID: Color32 = Color32::from_rgba_premultiplied(0x30, 0x30, 0x30, 0x30);
     pub(crate) const COLLIDER: Color32 = Color32::from_rgb(0x7f, 0xe0, 0x9a);
@@ -177,8 +179,10 @@ pub(crate) mod size {
     /// The view's overlays: how far in from its edges they sit, and a
     /// pill's height and the room either side of its words.
     pub(crate) const OVERLAY_INSET: f32 = 8.0;
-    pub(crate) const PILL_H: f32 = 24.0;
-    pub(crate) const PILL_PAD: f32 = 10.0;
+    pub(crate) const PILL_H: f32 = 22.0;
+    pub(crate) const PILL_PAD: f32 = 8.0;
+    /// The small arrow after a pill's words when it opens a menu.
+    pub(crate) const PILL_ARROW: f32 = 6.0;
     /// The ribbon's grid box, the room between its rows of small parts,
     /// and how far apart the grid's lines must be on screen to be drawn.
     pub(crate) const GRID_BOX_W: f32 = 64.0;

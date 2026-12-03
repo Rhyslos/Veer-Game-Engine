@@ -25,6 +25,7 @@ mod tile_files;
 mod tile_paint;
 mod transform_tools;
 mod unsaved;
+mod view_pills;
 
 pub(crate) use unsaved::Leaving;
 mod viewport;
@@ -115,6 +116,9 @@ pub(crate) struct Editor {
     search: search::Search,
     /// The grid, and where moved things land.
     snapping: snapping::Snapping,
+    /// Whether every collider on screen is outlined (Show), not only the
+    /// picked ones'.
+    show_colliders: bool,
     /// A command asked for by the search or the Console, done this frame.
     asked_command: Option<Command>,
     /// Changes made while playing, to keep or throw away.
@@ -258,6 +262,7 @@ impl Editor {
             console: started(),
             search: search::Search::default(),
             snapping: snapping::Snapping::default(),
+            show_colliders: false,
             asked_command: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),
