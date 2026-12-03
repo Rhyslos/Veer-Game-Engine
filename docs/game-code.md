@@ -170,7 +170,7 @@ end
 - **`entity.hitWall()`**: `true` if something stopped its last move going across.
 - **`entity.hitCeiling()`**: `true` if something stopped its last move going up.
 - The three say what the entity's last `move` found, and stay so until its next one; before its first, all three are `false`. So move every tick, even with nothing to add but falling: that's how it knows it's still on the ground.
-- **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), never by its own or its children's.
+- **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), and never by its family: its own, its parents', grandparents' and so on up, or its children's, grandchildren's and so on down. So a sword's box under a character doesn't hold it up, and a sailor walks on a ship's deck without the ship's own box holding it. Brothers and sisters (children of the same parent) still block each other.
 - **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
 - **`entity.dropDown()`**: the one-way platforms it stands on stop holding it until it has fallen clear of them, so it drops through. Solid ground under it still holds it. Which key does it is the game's choice; Down and Jump together, say:
 

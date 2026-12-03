@@ -9,8 +9,9 @@
 //! can't skip through something thin. It's blocked by solid colliders,
 //! and by one-way colliders only from above: when it comes down onto one
 //! from over its top. It's blocked only by colliders sharing one of its
-//! layers (a pointlike mover is on layer 1), and never by its own or its
-//! children's. Something it already overlaps doesn't hold it, so it can
+//! layers (a pointlike mover is on layer 1), and never by its own, its
+//! parents' or its children's, all the way up and down; brothers and
+//! sisters still block each other. Something it already overlaps doesn't hold it, so it can
 //! always get out.
 //!
 //! An entity can drop down through the one-way platforms it stands on
@@ -130,7 +131,8 @@ impl World {
         let mut touched = Touched::default();
 
         // What could block it: within the box swept the whole way, sharing
-        // a layer, not its own family's, not overlapped already.
+        // a layer, not its own, its parents' or its children's, not
+        // overlapped already.
         let swept = [
             [
                 area[0][0] + by[0].min(0.0),
@@ -301,12 +303,18 @@ impl World {
             .collect()
     }
 
-    /// Whether `other` is `id` or one of its children, grandchildren and
-    /// so on.
+    /// Whether `other` is `id`, one of its children, grandchildren and so
+    /// on, or one of its parents, grandparents and so on: never brothers
+    /// and sisters, cousins or the like.
     fn is_family(&self, id: EntityId, other: EntityId) -> bool {
-        let mut at = Some(other);
+        self.is_below(other, id) || self.is_below(id, other)
+    }
+
+    /// Whether `low` is `high` or below it: its child, grandchild and so on.
+    fn is_below(&self, low: EntityId, high: EntityId) -> bool {
+        let mut at = Some(low);
         while let Some(now) = at {
-            if now == id {
+            if now == high {
                 return true;
             }
             at = self.get(now).and_then(|e| e.parent());

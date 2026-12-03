@@ -313,6 +313,8 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 9. **The Collider card's new row is a checkbox with its words after it,** as Solis's (too long for the label column, which would show only "…"); it's a new shared part, `checkbox_row`, in `ui/fields.rs`. When it's ticked, a sentence under it says what it does, as One-way's does.
 10. **The test scene's lift** is a one-way tile map three units wide, its top at 4, going five units either way over the highest platform and back in ten seconds, moved by a `Lift` module in `scene.vr` (put on the entity named Lift), a little each tick so a lift moved by hand carries on from where it's put. Jump up through it from the highest platform.
 
+11. **Family works both ways:** an entity is never blocked by its parents and grandparents, nor are they blocked by it, as with its children. Only the line straight up and down counts: brothers and sisters, cousins, and an uncle's children still block each other (the project lead's choice). `Colliders.at` is unchanged: it sees everything.
+
 **For the language (to review, not changed):** reading `has` as "is this value in the list?" is the natural guess for a list written without keys (`[1, 2].has(2)`), and here it gives the wrong answer silently. Worth a look: a note from the checker when `has` is asked of a plain list with a value that looks like an item rather than a position, or a rulebook line next to `has` pointing at `contains`.
 
 ## Fix: every slime stands where it is while stopped

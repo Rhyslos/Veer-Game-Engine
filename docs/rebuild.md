@@ -74,7 +74,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
     - ✅ Dropping through one-way platforms: `entity.dropDown()`, the platforms it stands on letting it through until it has fallen clear of them. Down and Jump in the test scene.
     - ✅ Changing layers from game code: `entity.layers`, a list of layer numbers (1 to 16).
     - ✅ Moving platforms: a collider can carry what stands on it, however it's moved ("Carries what stands on it" on the Collider card). A lift goes back and forth in the test scene.
-    - ⬜ Family: an entity is never blocked by its parents or children, all the way up and down.
+    - ✅ Family: an entity is never blocked by its parents or children, all the way up and down; brothers and sisters still block each other.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
 31. ✅ An empty entity (built with the Home tab, above): Create › Entity makes an entity with only a name and a place, for grouping things under it or marking a spot. Drawn in the viewport as a small marker (it has no picture) so it can be seen and picked. Sound, which was here, moved after Firefight as its own milestone (the project lead, 2026-12-03).
