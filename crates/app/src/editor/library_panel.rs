@@ -365,17 +365,38 @@ impl Editor {
             });
         }
         if let Some(entry) = opened {
-            match entry.kind {
-                Kind::Folder => self.library_panel.folder = entry.path.clone(),
-                Kind::Level => {
-                    if let Some(library) = &self.library {
-                        let full = library.full_path(&entry);
-                        self.leave(super::Leaving::Level(full));
-                    }
+            self.open_entry(ui.ctx(), &entry);
+        }
+    }
+
+    /// Opens a file of the Library as its kind is opened: a folder shown,
+    /// a level opened, a picture cut, clips opened on their page. From a
+    /// double-click here, or the search.
+    pub(super) fn open_entry(&mut self, ctx: &egui::Context, entry: &Entry) {
+        match entry.kind {
+            Kind::Folder => {
+                self.library_panel.folder = entry.path.clone();
+                self.bottom_tab = super::BottomTab::Library;
+                self.drawer_open = true;
+            }
+            Kind::Level => {
+                if let Some(library) = &self.library {
+                    let full = library.full_path(entry);
+                    self.leave(super::Leaving::Level(full));
                 }
-                Kind::Picture => self.start_cutting(ui.ctx(), &entry),
-                Kind::Clips => self.open_clips(&entry.path),
-                Kind::TileMap | Kind::Project | Kind::Other => {}
+            }
+            Kind::Picture => self.start_cutting(ctx, entry),
+            Kind::Clips => self.open_clips(&entry.path),
+            Kind::TileMap | Kind::Project | Kind::Other => {
+                // Shown in the Library, picked.
+                self.library_panel.folder = entry
+                    .path
+                    .rsplit_once('/')
+                    .map(|(folder, _)| folder.to_string())
+                    .unwrap_or_default();
+                self.library_panel.picked = Some(entry.path.clone());
+                self.bottom_tab = super::BottomTab::Library;
+                self.drawer_open = true;
             }
         }
     }

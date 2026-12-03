@@ -95,6 +95,8 @@ pub(crate) struct Console {
     pub(crate) search: String,
     /// The status bar's last words, so each is written here once.
     pub(crate) last_said: Option<String>,
+    /// What's being typed on the command line.
+    pub(crate) typed: String,
 }
 
 impl Default for Console {
@@ -105,6 +107,7 @@ impl Default for Console {
             shown: [true; 3],
             search: String::new(),
             last_said: None,
+            typed: String::new(),
         }
     }
 }
@@ -207,8 +210,11 @@ impl Editor {
         }
     }
 
-    /// The Console's lines, in `area`: the newest at the foot.
+    /// The Console's lines, in `area`: the newest at the foot, over the
+    /// command line.
     pub(super) fn console_panel(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let (area, line) = area.split_top_bottom_at_y(area.bottom() - size::CONSOLE_LINE_H);
+        self.command_line(ui, line);
         let lines = self.console.shown_lines();
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(area));
         inside.set_clip_rect(area);
@@ -275,6 +281,79 @@ impl Editor {
                     }
                 },
             );
+    }
+
+    /// The command line along the Console's foot: a command's name, and
+    /// Enter does it; `help` lists them.
+    fn command_line(&mut self, ui: &mut egui::Ui, room: Rect) {
+        ui.painter().hline(
+            room.x_range(),
+            room.top() + 0.5,
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let mut inside = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(room.shrink2(vec2(size::ROW_PAD, size::GAP)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        widgets::label(&mut inside, "›", text::mono(), colour::TEXT_META);
+        let edit = inside.add(
+            egui::TextEdit::singleline(&mut self.console.typed)
+                .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
+                .font(text::mono())
+                .text_color(colour::TEXT_PRIMARY)
+                .hint_text(
+                    egui::RichText::new("Type a command (help lists them)")
+                        .color(colour::TEXT_META),
+                )
+                .desired_width(f32::INFINITY),
+        );
+        let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if entered {
+            let typed = std::mem::take(&mut self.console.typed);
+            self.run_typed(&typed);
+            edit.request_focus();
+        }
+    }
+
+    /// Runs what was typed on the command line.
+    pub(super) fn run_typed(&mut self, typed: &str) {
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return;
+        }
+        self.console.add(Level::Info, &format!("› {typed}"));
+        if typed.eq_ignore_ascii_case("help") {
+            for (command, name, keys) in super::search::COMMANDS {
+                let keys = if keys.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({keys})")
+                };
+                let now = if self.can_do(*command) {
+                    ""
+                } else {
+                    ", not now"
+                };
+                self.console
+                    .add(Level::Info, &format!("  {name}{keys}{now}"));
+            }
+            return;
+        }
+        match super::search::command_named(typed) {
+            Some(command) if self.can_do(command) => self.asked_command = Some(command),
+            Some(_) => self.console.add(
+                Level::Warning,
+                &format!(
+                    "\"{typed}\" can't be done now: the game must be running, or stopped, for it."
+                ),
+            ),
+            None => self.console.add(
+                Level::Warning,
+                &format!("No command is called \"{typed}\". Type help to list them."),
+            ),
+        }
     }
 
     /// Writes the status bar's newest words to the Console, once each.
