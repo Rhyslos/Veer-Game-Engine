@@ -10,8 +10,7 @@ use super::transform_tools::Tool;
 use super::{BACKGROUND, Drag, Editor, Shown};
 use crate::scene;
 use crate::ui::icons::{self, Icon};
-use crate::ui::theme::{colour, size, text};
-use crate::ui::widgets;
+use crate::ui::theme::{colour, size};
 use eframe::{egui, egui_wgpu, wgpu};
 use game::input::PAD_BUTTONS;
 use game::world::EntityId;
@@ -149,8 +148,7 @@ impl Editor {
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
-        self.zoom_shown(ui, area);
-        self.game_clock(ui, area);
+        self.view_pills(ui, area);
         let tool_bar = self.tool_bar(ui, area);
         self.snapping_pills(ui, area, tool_bar);
     }
@@ -270,17 +268,6 @@ impl Editor {
                 .set(&format!("Pad {button}"), pad.buttons.contains(button));
         }
         self.devices.set_sticks(pad.sticks);
-    }
-
-    /// The game's time in the viewport's top-left corner.
-    fn game_clock(&self, ui: &mut egui::Ui, area: egui::Rect) {
-        let mut place = corner_row(ui, area, egui::Layout::left_to_right(egui::Align::Center));
-        widgets::label(
-            &mut place,
-            &game_time(self.clock.time()),
-            text::mono(),
-            colour::TEXT_META,
-        );
     }
 
     /// The mouse over `area`: a left click picks what's under it (with
@@ -519,14 +506,24 @@ impl Editor {
             };
             painter.add(egui::Shape::closed_line(points, stroke));
         }
-        self.collider_outlines(&painter, view);
+        self.collider_outlines(&painter, view, shapes);
     }
 
-    /// The box colliders of what's picked, outlined: upright, as they
+    /// The box colliders of what's picked, and with Show › Every collider
+    /// of everything on screen (`shapes`), outlined: upright, as they
     /// block, the top edge of a one-way one drawn heavier, the side it
     /// blocks from. A tile map's collider is its cells, outlined already.
-    fn collider_outlines(&self, painter: &egui::Painter, view: &View) {
-        for id in self.selection.ids() {
+    fn collider_outlines(&self, painter: &egui::Painter, view: &View, shapes: &[(EntityId, Quad)]) {
+        let mut ids: Vec<EntityId> = self.selection.ids().to_vec();
+        if self.show_colliders {
+            ids.extend(
+                shapes
+                    .iter()
+                    .map(|(id, _)| *id)
+                    .filter(|id| !self.selection.has(*id)),
+            );
+        }
+        for id in &ids {
             let Some(entity) = self.world.get(*id) else {
                 continue;
             };
@@ -557,16 +554,6 @@ impl Editor {
                 egui::Stroke::new(top, colour::COLLIDER),
             );
         }
-    }
-
-    /// Pixel-perfect or Smooth in the viewport's top-right corner, and the
-    /// camera's zoom beside it.
-    /// The zoom, at the view's top right. (Pixel perfect is the ribbon's,
-    /// in the Snapping group.)
-    fn zoom_shown(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
-        let mut place = corner_row(ui, area, egui::Layout::right_to_left(egui::Align::Center));
-        let zoom = format!("{}×", self.camera.zoom);
-        widgets::label(&mut place, &zoom, text::mono(), colour::TEXT_META);
     }
 
     /// The game's picture, made again when its size changes, and its
@@ -635,16 +622,6 @@ fn mouse_name(button: egui::PointerButton) -> Option<&'static str> {
         egui::PointerButton::Middle => Some("Mouse Middle"),
         _ => None,
     }
-}
-
-/// A row along the top of the viewport's `area`, as tall as a switch, for
-/// the controls in its corners: `layout` says which corner, and centres
-/// words against the switches.
-fn corner_row(ui: &mut egui::Ui, area: egui::Rect, layout: egui::Layout) -> egui::Ui {
-    let inner = area.shrink(8.0);
-    let height = size::SEGMENT_H + 2.0 * size::SEGMENT_WELL_PAD;
-    let row = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), height));
-    ui.new_child(egui::UiBuilder::new().max_rect(row).layout(layout))
 }
 
 /// The game's time as minutes, seconds and tenths: `1:05.3`.
