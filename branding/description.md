@@ -1,6 +1,6 @@
 # branding
 
-Veer's logo: a blue core inside an open grey ring and an open green ring. It's the earlier engine's logo in Veer's colours: the core takes the accent blue, the outer ring the design's green.
+Veer's logo: a white core inside an open grey ring and an open blue ring. It's the earlier engine's logo, the same files, by the project lead's choice (2026-12-03): the earlier engine is to be retired once Veer catches up.
 
 | File | Used for |
 | --- | --- |
