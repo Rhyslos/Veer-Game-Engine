@@ -13,11 +13,27 @@
 //! children's. Something it already overlaps doesn't hold it, so it can
 //! always get out.
 //!
+//! An entity can drop down through the one-way platforms it stands on
+//! ([`World::drop_down`]): they stop holding it until it has fallen clear
+//! of them.
+//!
 //! Slopes and free-form ground come later; this is boxes and tiles.
 
 use crate::colliders::{Block, FIRST_LAYER, Shape, box_area};
 use crate::grid::Area;
 use crate::world::{EntityId, Transform, World};
+use std::collections::BTreeMap;
+
+/// What moving remembers about each entity between its moves.
+pub(crate) type Moves = BTreeMap<EntityId, Memory>;
+
+/// What moving remembers about one entity.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Memory {
+    /// The one-way blocks it's dropping through, by their entity and cell,
+    /// until it has fallen clear of them.
+    dropping: Vec<(EntityId, Option<(i32, i32)>)>,
+}
 
 /// What a move touched.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -42,21 +58,7 @@ impl World {
     /// A child is moved in its parent's terms, so it ends up where the
     /// world sees it moved to.
     pub fn move_by(&mut self, id: EntityId, by: [f32; 2], per_unit: f32) -> Option<Touched> {
-        let placed = self.world_transform(id)?;
-        let entity = self.get(id)?;
-        // Its box as if it weren't turned, so leaning or spinning doesn't
-        // sink it into the ground.
-        let upright = Transform {
-            rotation: 0.0,
-            ..placed
-        };
-        let (mut area, layers) = match entity.collider {
-            Some(collider) => match collider.shape {
-                Shape::Box { size, offset } => (box_area(&upright, size, offset), collider.layers),
-                Shape::Tiles => ([placed.position, placed.position], collider.layers),
-            },
-            None => ([placed.position, placed.position], FIRST_LAYER),
-        };
+        let (placed, mut area, layers) = self.mover(id)?;
         let by = by.map(|v| if v.is_finite() { v } else { 0.0 });
         let start = area;
         let mut touched = Touched::default();
@@ -70,11 +72,17 @@ impl World {
             ],
             [area[1][0] + by[0].max(0.0), area[1][1] + by[1].max(0.0)],
         ];
+        let dropping = self
+            .moves
+            .get(&id)
+            .map(|m| m.dropping.clone())
+            .unwrap_or_default();
+        let holds = |b: &Block| !(b.one_way && dropping.contains(&(b.entity, b.cell)));
         let blocks: Vec<Block> = self
             .blocks_in(swept, per_unit)
             .into_iter()
             .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
-            .filter(|b| !overlap(&b.area, &start))
+            .filter(|b| !overlap(&b.area, &start) && holds(b))
             .collect();
 
         // Across: only solid blocks, level with it.
@@ -122,19 +130,26 @@ impl World {
 
         // Standing on something: a top just under its feet, under any
         // part of it.
-        let feet = [
-            [area[0][0], area[0][1] - TOUCHING],
-            [area[1][0], area[0][1]],
-        ];
-        touched.ground = self
-            .blocks_in(feet, per_unit)
-            .iter()
-            .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
-            .any(|b| {
-                level(&b.area, &area, 0)
-                    && (b.area[1][1] - area[0][1]).abs() <= TOUCHING
-                    && b.area[0][1] < area[0][1]
-            });
+        touched.ground = self.under(id, area, layers, per_unit).iter().any(holds);
+
+        // The platforms it's dropping through, until it's clear of them.
+        if !dropping.is_empty() {
+            let near = [
+                [area[0][0] - TOUCHING, area[0][1] - TOUCHING],
+                [area[1][0] + TOUCHING, area[1][1] + TOUCHING],
+            ];
+            let still: Vec<_> = self
+                .blocks_in(near, per_unit)
+                .iter()
+                .map(|b| (b.entity, b.cell))
+                .filter(|b| dropping.contains(b))
+                .collect();
+            if still.is_empty() {
+                self.moves.remove(&id);
+            } else if let Some(memory) = self.moves.get_mut(&id) {
+                memory.dropping = still;
+            }
+        }
 
         if dx != 0.0 || dy != 0.0 {
             let to = [placed.position[0] + dx, placed.position[1] + dy];
@@ -146,6 +161,71 @@ impl World {
             self.get_mut(id)?.local.position = local;
         }
         Some(touched)
+    }
+
+    /// Lets `id` drop down through the one-way platforms it stands on:
+    /// they stop holding it until it has fallen clear of them. Whether it
+    /// stood on any.
+    pub fn drop_down(&mut self, id: EntityId, per_unit: f32) -> bool {
+        let Some((_, area, layers)) = self.mover(id) else {
+            return false;
+        };
+        let platforms: Vec<_> = self
+            .under(id, area, layers, per_unit)
+            .iter()
+            .filter(|b| b.one_way)
+            .map(|b| (b.entity, b.cell))
+            .collect();
+        if platforms.is_empty() {
+            return false;
+        }
+        let memory = self.moves.entry(id).or_default();
+        for platform in platforms {
+            if !memory.dropping.contains(&platform) {
+                memory.dropping.push(platform);
+            }
+        }
+        true
+    }
+
+    /// Where `id` stands as a mover, and the layers it's on: its
+    /// collider's box upright on its place (so leaning or spinning doesn't
+    /// sink it into the ground), or a point at its place on layer 1.
+    fn mover(&self, id: EntityId) -> Option<(Transform, Area, u16)> {
+        let placed = self.world_transform(id)?;
+        let entity = self.get(id)?;
+        let upright = Transform {
+            rotation: 0.0,
+            ..placed
+        };
+        let (area, layers) = match entity.collider {
+            Some(collider) => match collider.shape {
+                Shape::Box { size, offset } => (box_area(&upright, size, offset), collider.layers),
+                Shape::Tiles => ([placed.position, placed.position], collider.layers),
+            },
+            None => ([placed.position, placed.position], FIRST_LAYER),
+        };
+        Some((placed, area, layers))
+    }
+
+    /// What `id`, standing in `area` on `layers`, stands on: the blocks
+    /// sharing a layer with it, not its own family's, whose top is just
+    /// under its feet, under any part of it.
+    fn under(&mut self, id: EntityId, area: Area, layers: u16, per_unit: f32) -> Vec<Block> {
+        let feet = [
+            [area[0][0], area[0][1] - TOUCHING],
+            [area[1][0], area[0][1]],
+        ];
+        let found = self.blocks_in(feet, per_unit);
+        found
+            .into_iter()
+            .filter(|b| b.layers & layers != 0 && !self.is_family(id, b.entity))
+            .filter(|b| {
+                level(&b.area, &area, 0)
+                    && (b.area[1][1] - area[0][1]).abs() <= TOUCHING
+                    && b.area[0][1] < area[0][1]
+            })
+            .collect()
     }
 
     /// Whether `other` is `id` or one of its children, grandchildren and

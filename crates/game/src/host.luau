@@ -90,6 +90,12 @@ local function toucher(what: string)
 end
 local isOnGround, hitWall, hitCeiling = toucher("ground"), toucher("wall"), toucher("ceiling")
 
+-- `entity.dropDown()`: the one-way platforms it stands on stop holding it until it has fallen
+-- clear of them.
+local function dropDown(e)
+	engine.drop_down(ids[e])
+end
+
 meta.__index = function(e, key)
 	local id = ids[e]
 	if key == "__gone" then
@@ -129,6 +135,8 @@ meta.__index = function(e, key)
 		return hitWall
 	elseif key == "v_hitCeiling" then
 		return hitCeiling
+	elseif key == "v_dropDown" then
+		return dropDown
 	end
 	return nil
 end
@@ -180,6 +188,7 @@ V.hosted = {
 		isOnGround = isOnGround,
 		hitWall = hitWall,
 		hitCeiling = hitCeiling,
+		dropDown = dropDown,
 	},
 	-- `Colliders.at(point)`: what blocks at a point in the world: `Collider.Solid` if anything
 	-- solid is there, `Collider.OneWay` if only one-way colliders are, nothing if nothing is.

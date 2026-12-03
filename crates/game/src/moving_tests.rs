@@ -124,6 +124,56 @@ fn one_way_platforms_block_only_from_above() {
     assert!(!touched.wall && !touched.ground);
 }
 
+/// A one-way shelf four units wide, its top at 2, over `world`.
+fn shelf(world: &mut World) -> EntityId {
+    let shelf = world.spawn("Shelf", Transform::at([0.0, 2.0]));
+    world.get_mut(shelf).unwrap().collider = Some(Collider {
+        one_way: true,
+        ..Collider::solid(Shape::Box {
+            size: [4.0, 0.25],
+            offset: [0.0, -0.125],
+        })
+    });
+    shelf
+}
+
+#[test]
+fn dropping_down_falls_through_a_one_way_platform_until_clear_of_it() {
+    let mut world = ground();
+    shelf(&mut world);
+    let hero = character(&mut world, [0.0, 2.0]);
+    assert!(world.move_by(hero, [0.0, -0.01], PER_UNIT).unwrap().ground);
+    assert!(world.drop_down(hero, PER_UNIT));
+    // It no longer stands on the shelf, and falls a little at a time
+    // through it onto the ground below.
+    let mut on_ground = false;
+    for _ in 0..200 {
+        on_ground = world.move_by(hero, [0.0, -0.02], PER_UNIT).unwrap().ground;
+        if on_ground {
+            break;
+        }
+    }
+    assert!(on_ground);
+    assert!(near(place(&world, hero), [0.0, 0.0]));
+    // Clear of it, the shelf holds again: jumping up through it, it lands
+    // back on top.
+    world.move_by(hero, [0.0, 2.5], PER_UNIT);
+    let touched = world.move_by(hero, [0.0, -1.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    assert!(near(place(&world, hero), [0.0, 2.0]));
+}
+
+#[test]
+fn dropping_down_is_nothing_on_solid_ground_or_in_the_air() {
+    let mut world = ground();
+    let hero = character(&mut world, [0.0, 0.0]);
+    assert!(!world.drop_down(hero, PER_UNIT));
+    assert!(world.move_by(hero, [0.0, -1.0], PER_UNIT).unwrap().ground);
+    assert!(near(place(&world, hero), [0.0, 0.0]));
+    world.move_by(hero, [0.0, 1.0], PER_UNIT);
+    assert!(!world.drop_down(hero, PER_UNIT));
+}
+
 #[test]
 fn half_off_a_ledge_is_still_on_the_ground() {
     let mut world = ground();

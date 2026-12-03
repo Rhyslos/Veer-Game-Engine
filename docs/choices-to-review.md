@@ -297,6 +297,13 @@ The project lead chose (2026-12-03): `entity.move` with three questions after it
 10. **The test scene's player now falls,** in any level: on a level with no ground, an entity named Player drops until the level has ground under it. Jumps go higher (2.4 units), so the platforms are reached.
 11. **The method's input is called `distance`,** since `by` is one of Veer's own words. No change to the language was needed.
 
+## Step 28's follow-ups
+
+The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a collider that carries what stands on it, and families never blocking themselves.
+
+1. **Dropping down remembers the platforms, not a time:** the one-way blocks it stood on (each tile of a map on its own) stop holding it until no part of it touches or overlaps them, however long that takes. A platform it lands on next, even another tile of the same map, holds it as usual. *Alternatives:* ignoring one-way platforms for a set time. *Why:* the project lead's "until it has fallen clear", and nothing to tune.
+2. **What moving remembers is kept with the world while the game runs,** never saved, so Stop forgets it with everything else game code did.
+
 ## Fix: every slime stands where it is while stopped
 
 1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).
