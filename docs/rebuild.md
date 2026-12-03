@@ -62,7 +62,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 - ✅ The view's top pills: "2D · zoom" and Show (grid, colliders, the game screen's frame) at the left, the game's state at the right.
 - ✅ The Level list: Solis's header (search, fold all, count, menu), and each family on its own grey, a family inside a family a step lighter, a thin line between groups, indents and no tree lines (the project lead's choice).
 - ✅ Properties as Solis's: its header, + Component, each card's ⋯ menu, and a Hints card.
-- ⬜ The status bar as Solis's: Saved, what's picked, snapping, the level and the version.
+- ✅ The status bar as Solis's: Saved, what's picked, snapping, the level and the version.
 - ⬜ The review's fixes in the shared parts: checkboxes with an outline that shows, hover and focus that show, counters quiet at zero, and long words ending with "…".
 
 ### Stage C: what games are made of (about 13 features)
