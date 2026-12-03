@@ -111,3 +111,39 @@ fn a_file_can_never_hold_a_copy_of_itself_and_a_missing_file_says_so() {
     let said = expand(&mut lost, &library, &mut Vec::new());
     assert!(said[0].contains("isn't in the Library"), "{said:?}");
 }
+
+#[test]
+fn a_copy_s_changed_parts_are_found_and_its_place_never_counts() {
+    let file = slime();
+    let top = file.iter().next().unwrap().0;
+    let theirs = file.get(top).unwrap();
+    let mut mine = theirs.clone();
+    mine.local = Transform::at([9.0, 9.0]);
+    mine.name = "Slime 2".to_string();
+    assert!(differing(&mine, theirs).is_empty());
+    mine.look.as_mut().unwrap().tint = [1.0, 0.0, 0.0, 1.0];
+    mine.parallax = Some(game::parallax::Parallax::default());
+    assert_eq!(differing(&mine, theirs), vec![Part::Look, Part::Parallax]);
+}
+
+#[test]
+fn a_copy_is_found_from_any_of_its_file_s_children() {
+    let folder = Folder::new("copy-of");
+    let (library, file) = saved(&folder, "Slime", &slime());
+    let mut level = World::default();
+    let copy = copy_of(&mut level, &file, vec![]);
+    expand(&mut level, &library, &mut Vec::new());
+    let hat = level.get(copy).unwrap().children()[0];
+    assert_eq!(super::copy_of(&level, hat), Some(copy));
+    assert_eq!(super::copy_of(&level, copy), Some(copy));
+    let plain = level.spawn("Rock", Transform::default());
+    assert_eq!(super::copy_of(&level, plain), None);
+    // The Level list never moves a child from the file, nor anything into
+    // a copy's children from its file.
+    assert!(!super::super::level_panel::reparent(&mut level, hat, None));
+    assert!(!super::super::level_panel::reparent(
+        &mut level,
+        plain,
+        Some(hat)
+    ));
+}

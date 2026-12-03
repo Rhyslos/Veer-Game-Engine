@@ -317,6 +317,13 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 34c: copies shown
+
+1. **A copy's own changes are listed on one Copy card at the top of Properties,** each marked Its own with a Reset putting its file's back, with Open the file; not as a mark on each card, as PLAN.md describes. *Why:* one place to see what a copy changed, and the cards stay as they are. *Alternatives:* a mark and a reset on each card's title (the plan's), which can follow if the one card feels far away.
+2. **A part counts as changed when it differs from its file's,** worked out as Properties shows it (the file read once while the level is open), the same rule saving uses. Resetting a camera keeps what it follows and stays inside.
+3. **A copy's children from its file are greyed in the Level list,** can't be renamed, moved, deleted or edited in Properties (its cards greyed, under a From a file card with Open the file). Delete on one says to open the file. A copy's own children, added in the level, are edited as usual.
+4. **A copy has a link icon at its row's end** (Solis's chain links), and its right-click menu has Open its file in place of Save as an entity file.
+
 ## Step 34b: linked copies
 
 1. **A copy is a real entity in its level with a link to its file;** its children from the file are grafted in when the level opens, and never saved with the level. So a change to the file reaches every copy the next time its level opens. While a level is open, the file is edited in its own tab, so the level is closed meanwhile.

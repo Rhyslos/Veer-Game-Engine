@@ -157,9 +157,15 @@ pub(super) fn kept_in_place(
 }
 
 /// Makes `id` a child of `parent` (or of nothing), staying where it is in
-/// the world. Whether it moved: never under itself or its own children.
+/// the world. Whether it moved: never under itself or its own children,
+/// and never into or out of a copy's children from its file, which the
+/// file has.
 pub(super) fn reparent(world: &mut World, id: EntityId, parent: Option<EntityId>) -> bool {
     if world.get(id).and_then(|e| e.parent()) == parent {
+        return false;
+    }
+    let from_file = |id: Option<EntityId>| id.and_then(|i| world.get(i)).is_some_and(|e| e.in_copy);
+    if from_file(Some(id)) || from_file(parent) {
         return false;
     }
     let Some(local) = kept_in_place(world, id, parent) else {
@@ -334,6 +340,8 @@ impl Editor {
         let entity = self.world.get(row.id)?;
         let name = entity.name.clone();
         let has_look = entity.look.is_some();
+        let is_copy = entity.link.is_some() && !entity.in_copy;
+        let from_file = entity.in_copy;
         let picked = self.selection.has(row.id);
         let painter = ui.painter();
         let dragging_other = self.level.dragged.is_some_and(|d| d != row.id);
@@ -386,11 +394,25 @@ impl Editor {
                 return None;
             }
         }
+        // A copy's children from its file are greyed: its file has them.
         let ink = if picked {
             colour::TEXT_EMPHASIS
+        } else if from_file {
+            colour::TEXT_META
         } else {
             colour::TEXT_BODY
         };
+        // A copy has a link at the row's end.
+        if is_copy {
+            let link = Rect::from_center_size(
+                pos2(
+                    rect.right() - size::ROW_PAD - size::ROW_ICON / 2.0,
+                    rect.center().y,
+                ),
+                vec2(size::ROW_ICON, size::ROW_ICON),
+            );
+            icons::icon(ui.painter(), link, Icon::Link, colour::KIND_ENTITY);
+        }
         let icon = if has_look { Icon::Sprite } else { Icon::Empty };
         let spot = Rect::from_center_size(
             pos2(left + size::ROW_ICON / 2.0, rect.center().y),
@@ -406,7 +428,15 @@ impl Editor {
                 colour::TEXT_META
             },
         );
-        let words_at = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
+        let words_end = if is_copy {
+            rect.right() - size::ROW_PAD - size::ROW_ICON - size::GAP
+        } else {
+            rect.right()
+        };
+        let words_at = Rect::from_min_max(
+            pos2(spot.right() + size::GAP, rect.top()),
+            pos2(words_end, rect.bottom()),
+        );
         let renaming = matches!(&self.level.renaming, Some((id, ..)) if *id == row.id);
         if renaming {
             if let Some((id, typed, first)) = &mut self.level.renaming {
@@ -435,12 +465,12 @@ impl Editor {
             self.selection.click(Some(row.id), ctrl);
             self.level.picked_here = true;
         }
-        if response.double_clicked() {
+        if response.double_clicked() && !from_file {
             self.selection.only(row.id);
             self.level.picked_here = true;
             self.level.rename(row.id, &name);
         }
-        if response.drag_started_by(egui::PointerButton::Primary) {
+        if response.drag_started_by(egui::PointerButton::Primary) && !from_file {
             self.level.dragged = Some(row.id);
             if !self.selection.has(row.id) {
                 self.selection.only(row.id);
@@ -476,6 +506,15 @@ impl Editor {
                 self.selection.only(row.id);
                 self.level.picked_here = true;
             }
+            if from_file {
+                // Its file has it: changed there.
+                widgets::sentence(ui, "From a copy's file: open the file to change it.");
+                if widgets::menu_row(ui, "Open its file", "").clicked() {
+                    *command = Some(Command::OpenCopyFile);
+                    ui.close();
+                }
+                return;
+            }
             if widgets::menu_row(ui, "Rename", "F2").clicked() {
                 self.level.rename(row.id, &name);
                 ui.close();
@@ -484,7 +523,12 @@ impl Editor {
                 *command = Some(Command::Duplicate);
                 ui.close();
             }
-            if widgets::menu_row(ui, "Save as an entity file", "").clicked() {
+            if is_copy {
+                if widgets::menu_row(ui, "Open its file", "").clicked() {
+                    *command = Some(Command::OpenCopyFile);
+                    ui.close();
+                }
+            } else if widgets::menu_row(ui, "Save as an entity file", "").clicked() {
                 *command = Some(Command::SaveAsEntityFile);
                 ui.close();
             }
