@@ -304,3 +304,10 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 
 The project lead (2026-12-03): the ribbon's tools feel randomly placed. Modern engines keep their top nearly empty, while Veer puts tools there. Not changed now (the Home tab copies Solis's), but to be brought up again: which tools earn a place at the top, and which belong in the view, a panel or the search.
 
+## Grid and snapping (the Home tab)
+
+1. **Snapping and the grid are kept while the editor is open, not saved** with the project. *Alternative:* saved in the project's file, per project.
+2. **Moves snap to whole pixels at first**, whether the view is pixel perfect or smooth, as Solis's "Snap: Whole pixels". Before, only a pixel-perfect view snapped.
+3. **The grid starts hidden**; the Grid pill shows it. Its cell starts at 16 game pixels.
+4. **The zoom shows once**, at the view's top right, as the review asked; Pixel perfect moved to the ribbon.
+

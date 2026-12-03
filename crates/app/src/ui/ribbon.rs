@@ -13,11 +13,16 @@ use eframe::egui::{
 
 /// A group of the ribbon at the cursor of `ribbon` (a left-to-right row
 /// filling the ribbon's band): `add` puts its buttons in, and its
-/// `label` goes underneath, with a line after it.
+/// `label` goes underneath, with a line after it. With no label, as
+/// Solis's grid group, its rows take the whole height.
 pub(crate) fn group(ribbon: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     let band = ribbon.max_rect();
     let left = ribbon.cursor().min.x;
-    let label_top = band.bottom() - size::RIBBON_LABEL_H - size::RIBBON_TOP_PAD;
+    let label_top = if label.is_empty() {
+        band.bottom() - size::RIBBON_TOP_PAD
+    } else {
+        band.bottom() - size::RIBBON_LABEL_H - size::RIBBON_TOP_PAD
+    };
     let body = Rect::from_min_max(
         pos2(
             left + size::RIBBON_GROUP_PAD,
@@ -204,4 +209,85 @@ pub(crate) fn strip(
 pub(crate) fn light_width(ui: &Ui, label: &str) -> f32 {
     let [least_w, _] = size::RIBBON_BIG;
     least_w.max(width_of(ui, label, text::ribbon_label()) + 2.0 * size::RIBBON_BIG_PAD) + 8.0
+}
+
+/// A compact row of the ribbon with a checkbox: its box and `label`,
+/// clickable as one, as Solis's grid group's rows. An empty box keeps an
+/// outline that shows.
+pub(crate) fn check_row(ui: &mut Ui, label: &str, on: &mut bool) -> Response {
+    let font = text::ribbon_label();
+    let width = size::RIBBON_CHECK + size::GAP * 1.5 + width_of(ui, label, font.clone());
+    let (rect, mut response) =
+        ui.allocate_exact_size(vec2(width, size::RIBBON_ROW_H), Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let enabled = ui.is_enabled();
+    let checked = *on;
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, checked, label));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let mark = Rect::from_min_size(
+            pos2(rect.left(), rect.center().y - size::RIBBON_CHECK / 2.0),
+            vec2(size::RIBBON_CHECK, size::RIBBON_CHECK),
+        );
+        let radius = CornerRadius::same(size::radius::SMALL - 1);
+        if checked {
+            painter.rect_filled(mark, radius, colour::ACCENT);
+            icons::icon(painter, mark.shrink(1.0), Icon::Check, colour::ON_ACCENT);
+        } else {
+            let edge = if response.hovered() {
+                colour::TEXT_BODY
+            } else {
+                colour::TEXT_META
+            };
+            painter.rect_stroke(
+                mark,
+                radius,
+                Stroke::new(size::LINE, edge),
+                eframe::egui::StrokeKind::Inside,
+            );
+        }
+        let ink = if !enabled {
+            colour::TEXT_FAINT
+        } else if response.hovered() {
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_BODY
+        };
+        painter.text(
+            pos2(mark.right() + size::GAP * 1.5, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            font,
+            ink,
+        );
+    }
+    response
+}
+
+/// A compact row of the ribbon with words, `name · value`, clickable: as
+/// Solis's "Grid · 16 px".
+pub(crate) fn words_row(ui: &mut Ui, name: &str, value: &str) -> Response {
+    let font = text::ribbon_label();
+    let words_shown = format!("{name} · {value}");
+    let width = width_of(ui, &words_shown, font.clone());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::RIBBON_ROW_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &words_shown));
+    if ui.is_rect_visible(rect) {
+        let ink = if response.hovered() {
+            colour::TEXT_PRIMARY
+        } else {
+            colour::TEXT_BODY
+        };
+        ui.painter().text(
+            pos2(rect.left(), rect.center().y),
+            Align2::LEFT_CENTER,
+            words_shown,
+            font,
+            ink,
+        );
+    }
+    response
 }
