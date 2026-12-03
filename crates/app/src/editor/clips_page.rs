@@ -123,6 +123,7 @@ impl Editor {
             Ok((clips, text)) => {
                 self.clips_page = Some(OpenClips::new(path, id, clips, text));
                 self.front_clips = true;
+                self.front_table = None;
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
         }

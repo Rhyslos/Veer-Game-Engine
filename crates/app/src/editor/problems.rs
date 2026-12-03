@@ -270,6 +270,16 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            Kind::Table => {
+                if let Err(why) = read(entry)
+                    .and_then(|text| game::tables::read(&text).map_err(|e| e.to_string()))
+                {
+                    problem(
+                        Weight::Error,
+                        format!("{} can't be read: {why}", entry.name()),
+                    );
+                }
+            }
             Kind::Folder | Kind::Picture | Kind::TileMap | Kind::Project | Kind::Other => {}
         }
     }
@@ -574,6 +584,7 @@ impl super::Editor {
             Cause::Entity(id) => {
                 if self.world.get(*id).is_some() {
                     self.front_clips = false;
+                    self.front_table = None;
                     self.selection.only(*id);
                     self.frame_selection();
                 }
@@ -586,6 +597,8 @@ impl super::Editor {
                     .map(|e| e.kind);
                 if kind == Some(Kind::Clips) {
                     self.open_clips(path);
+                } else if kind == Some(Kind::Table) {
+                    self.open_table(path);
                 } else {
                     self.show_in_library(path);
                 }

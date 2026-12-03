@@ -249,7 +249,7 @@ end
 
 ## Data tables
 
-A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.vtable`). Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
+A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.vtable`), made with the Library's right-click › New table and edited on its own tab like a spreadsheet. Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:
 
 ```
 import Item, Clip from "game";

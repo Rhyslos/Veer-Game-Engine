@@ -29,6 +29,59 @@ pub(crate) fn primary(ui: &mut Ui, label: &str) -> Response {
     button(ui, label, Kind::Primary)
 }
 
+/// A plain button that opens a menu: `label` and a small drawn arrow after
+/// it (the fonts lack ▾), as Solis's "+ Column ▾".
+pub(crate) fn menu_button(ui: &mut Ui, label: &str) -> Response {
+    let font = text::tab_active();
+    let arrow = size::PILL_ARROW + size::GAP;
+    let width = width_of(ui, label, font.clone()) + 2.0 * size::PAGE_BUTTON_PAD + arrow;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::PAGE_BUTTON_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let fill = if response.is_pointer_button_down_on() {
+        colour::STRONG_LINE
+    } else if response.hovered() {
+        colour::PRESSED
+    } else {
+        colour::LINE
+    };
+    let radius = CornerRadius::same(size::radius::TAB);
+    let painter = ui.painter();
+    painter.rect_filled(rect, radius, fill);
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(size::LINE, colour::STRONG_LINE),
+        StrokeKind::Inside,
+    );
+    let ink = colour::TEXT_PRIMARY;
+    let room = Rect::from_min_max(rect.min, pos2(rect.right() - arrow, rect.bottom()));
+    let shown = painter.text(
+        pos2(room.left() + size::PAGE_BUTTON_PAD, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font,
+        ink,
+    );
+    let half = size::PILL_ARROW / 2.0;
+    let (x, y) = (shown.right() + size::GAP + half, rect.center().y + 1.0);
+    painter.add(Shape::convex_polygon(
+        vec![
+            pos2(x - half, y - half / 2.0),
+            pos2(x + half, y - half / 2.0),
+            pos2(x, y + half / 2.0),
+        ],
+        ink,
+        Stroke::NONE,
+    ));
+    focus_ring(ui, rect, &response, radius);
+    #[cfg(test)]
+    super::test_window::note(&response, label);
+    response
+}
+
 /// How wide a plain button saying `label` is.
 pub(crate) fn plain_width(ui: &Ui, label: &str) -> f32 {
     width_of(ui, label, text::tab_active()) + 2.0 * size::PAGE_BUTTON_PAD

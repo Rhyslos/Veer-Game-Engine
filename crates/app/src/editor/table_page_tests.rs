@@ -1,0 +1,259 @@
+use super::*;
+use crate::ui::test_window::{self, Window};
+use eframe::egui::Event;
+
+/// A shop's items open on a tab: words, a whole number and a clip.
+fn items() -> OpenTable {
+    let mut table = Table::new("Item");
+    table.columns = vec![
+        Column::new("name", Kind::Words),
+        Column::new("price", Kind::Whole),
+        Column::new("icon", Kind::Clip),
+    ];
+    for (id, name, price) in [("Apple", "Apple", 5), ("Sword", "Iron sword", 120)] {
+        table.rows.push(Arc::new(tables::Row {
+            id: id.into(),
+            cells: vec![
+                Cell::Words(name.into()),
+                Cell::Whole(price),
+                Cell::Clip(String::new()),
+            ],
+        }));
+    }
+    OpenTable::new("data/items.vtable", table, String::new())
+}
+
+#[test]
+fn rows_and_columns_are_added_after_the_cursor_with_free_names() {
+    let mut open = items();
+    open.pick((0, 1));
+    open.add_row().unwrap();
+    assert_eq!(open.table.rows[1].id, "Item");
+    assert_eq!(open.cursor, Some((1, 0)));
+    open.add_row().unwrap();
+    assert_eq!(open.table.rows[2].id, "Item2");
+    open.pick((0, 1));
+    open.add_column(Kind::Number).unwrap();
+    assert_eq!(open.table.columns[1], Column::new("amount", Kind::Number));
+    assert_eq!(open.table.rows[3].cells[1], Cell::Number(0.0));
+    assert_eq!(open.cursor, Some((0, 2)));
+}
+
+#[test]
+fn typed_text_sets_a_cell_or_says_why_not() {
+    let mut open = items();
+    open.set_text((0, 2), "7").unwrap();
+    assert_eq!(open.table.rows[0].cells[1], Cell::Whole(7));
+    let why = open.set_text((0, 2), "lots").unwrap_err();
+    assert_eq!(why, "\"lots\" isn't a whole number.");
+    open.set_text((1, 0), "IronSword").unwrap();
+    assert_eq!(open.table.rows[1].id, "IronSword");
+    assert!(
+        open.set_text((1, 0), "apple")
+            .unwrap_err()
+            .contains("capital")
+    );
+    assert!(
+        open.set_text((1, 0), "Apple")
+            .unwrap_err()
+            .contains("already")
+    );
+    open.set_text((0, 3), "Clip.Walk").unwrap();
+    assert_eq!(open.table.rows[0].cells[2], Cell::Clip("Walk".into()));
+}
+
+#[test]
+fn every_change_is_one_step_undone_and_redone_in_order() {
+    let mut open = items();
+    assert!(!open.step_history(true), "nothing yet");
+    open.set_text((0, 2), "7").unwrap();
+    open.rename_column(1, "cost").unwrap();
+    assert!(open.rename_column(0, "Cost").is_err());
+    open.delete_rows(0..=0);
+    assert_eq!(open.table.rows.len(), 1);
+    assert!(open.step_history(true));
+    assert_eq!(open.table.rows[0].id, "Apple");
+    assert!(open.step_history(true));
+    assert_eq!(open.table.columns[1].name, "price");
+    assert!(open.step_history(false));
+    assert_eq!(open.table.columns[1].name, "cost");
+    open.set_text((0, 1), "Pear").unwrap();
+    assert!(!open.step_history(false), "a new change clears redo");
+    assert!(!open.set_cell((0, 1), Cell::Words("Pear".into())));
+}
+
+#[test]
+fn columns_move_change_kind_and_go_with_their_cells() {
+    let mut open = items();
+    open.pick((1, 2));
+    assert!(open.move_column(1, 0));
+    assert_eq!(open.table.columns[0].name, "price");
+    assert_eq!(open.table.rows[1].cells[0], Cell::Whole(120));
+    assert_eq!(open.cursor, Some((1, 1)), "the cursor goes with it");
+    assert!(open.set_kind(0, Kind::Words));
+    assert_eq!(open.table.rows[1].cells[0], Cell::Words("120".into()));
+    assert!(open.delete_column(0));
+    assert_eq!(open.table.columns.len(), 2);
+    assert!(open.set_row_name("Thing").is_ok());
+    assert!(open.set_row_name("thing").is_err());
+    assert_eq!(open.table.row_name, "Thing");
+}
+
+#[test]
+fn rows_move_and_a_block_is_cleared_copied_and_pasted() {
+    let mut open = items();
+    open.pick((0, 0));
+    assert!(open.move_row(0, 1));
+    assert_eq!(open.table.rows[1].id, "Apple");
+    assert_eq!(open.cursor, Some((1, 0)));
+    open.pick((0, 1));
+    open.step(1, 1, true);
+    assert_eq!(open.copy().unwrap(), "Iron sword\t120\r\nApple\t5\r\n");
+    assert!(open.clear());
+    assert_eq!(open.table.rows[0].cells[1], Cell::Whole(0));
+    assert_eq!(open.table.rows[1].id, "Apple", "IDs stay");
+    open.pick((1, 1));
+    assert!(open.paste("Pear\t3\nPlum\tfour\n"));
+    assert_eq!(open.table.rows[2].cells[0], Cell::Words("Plum".into()));
+    assert!(open.said[0].contains("four"), "{:?}", open.said);
+}
+
+#[test]
+fn search_and_sort_change_only_what_is_shown() {
+    let mut open = items();
+    open.search = "iron".into();
+    assert_eq!(open.shown(), &[1]);
+    open.search.clear();
+    open.sort = Some(Sort {
+        place: 2,
+        rising: false,
+    });
+    assert_eq!(open.shown(), &[1, 0]);
+    assert_eq!(open.table.rows[0].id, "Apple", "the file keeps its order");
+    open.pick((1, 0));
+    open.step(1, 0, false);
+    assert_eq!(open.cursor, Some((0, 0)), "moving goes in the order shown");
+}
+
+#[test]
+fn csv_is_imported_as_one_step() {
+    let mut open = items();
+    let done = open
+        .import_csv("id,price,stock\nApple,9,2\nPear,1,x\n")
+        .unwrap();
+    assert_eq!((done.added, done.changed, done.columns), (1, 1, 1));
+    assert_eq!(open.table.rows[0].cells[1], Cell::Whole(9));
+    assert!(open.step_history(true));
+    assert_eq!(open.table.columns.len(), 3);
+    assert_eq!(csv_path("data/items.vtable"), "data/items.csv");
+}
+
+#[test]
+fn a_table_follows_its_file_or_folder_moving() {
+    let mut open = items();
+    open.moved("data", "stuff/data");
+    assert_eq!(open.path, "stuff/data/items.vtable");
+    open.moved("stuff/data/items.vtable", "stuff/data/shop.vtable");
+    assert_eq!(open.name(), "shop.vtable");
+    open.moved("dat", "x");
+    assert_eq!(open.name(), "shop.vtable");
+}
+
+/// The grid drawn in a test window, and what it asked for.
+fn draw(window: &mut Window, open: &mut OpenTable, events: Vec<Event>) -> Out {
+    let mut out = Out::default();
+    window.frame(events, |ui| {
+        grid(ui, open, &["Idle".into(), "Walk".into()], &mut out)
+    });
+    out
+}
+
+/// The middle of the cell at `row`, `place` (the grid drawn from the
+/// window's corner).
+fn cell(window: &mut Window, open: &mut OpenTable, row: usize, place: usize) -> Pos2 {
+    let places = places_of(&open.table);
+    let mut at = Pos2::ZERO;
+    // Drawn once first, so the window knows where the grid is.
+    window.frame(vec![], |ui| {
+        let origin = ui.max_rect().min;
+        let (x, w) = places[place];
+        at = origin + vec2(x + w / 2.0, HEAD_H + row as f32 * ROW_H + ROW_H / 2.0);
+        grid(ui, open, &[], &mut Out::default());
+    });
+    at
+}
+
+fn typed(text: &str) -> Vec<Event> {
+    vec![Event::Text(text.to_string())]
+}
+
+#[test]
+fn a_click_picks_a_cell_and_the_spreadsheet_keys_move_and_type() {
+    let mut window = Window::new();
+    let mut open = items();
+    let at = cell(&mut window, &mut open, 0, 2);
+    draw(&mut window, &mut open, test_window::press(at));
+    draw(&mut window, &mut open, test_window::release(at));
+    assert_eq!(open.cursor, Some((0, 2)));
+    draw(&mut window, &mut open, test_window::key(Key::ArrowDown));
+    assert_eq!(open.cursor, Some((1, 2)));
+    draw(&mut window, &mut open, test_window::key(Key::Tab));
+    assert_eq!(open.cursor, Some((1, 3)));
+    // A key typed starts typing over the cell; Enter keeps it and moves down.
+    draw(&mut window, &mut open, test_window::key(Key::ArrowLeft));
+    draw(&mut window, &mut open, typed("4"));
+    assert_eq!(open.typing.as_ref().map(|t| t.text.as_str()), Some("4"));
+    draw(&mut window, &mut open, typed("2"));
+    let out = draw(&mut window, &mut open, test_window::key(Key::Enter));
+    assert!(out.changed);
+    assert_eq!(open.table.rows[1].cells[1], Cell::Whole(42));
+    assert!(open.typing.is_none());
+    // F2 types with what's there; Esc leaves it as it was.
+    open.pick((0, 1));
+    draw(&mut window, &mut open, test_window::key(Key::F2));
+    assert_eq!(open.typing.as_ref().map(|t| t.text.as_str()), Some("Apple"));
+    draw(&mut window, &mut open, typed("s"));
+    draw(&mut window, &mut open, test_window::key(Key::Escape));
+    assert!(open.typing.is_none());
+    assert_eq!(open.table.rows[0].cells[0], Cell::Words("Apple".into()));
+    // Delete empties the cell.
+    let out = draw(&mut window, &mut open, test_window::key(Key::Delete));
+    assert!(out.changed);
+    assert_eq!(open.table.rows[0].cells[0], Cell::Words(String::new()));
+}
+
+#[test]
+fn a_value_that_doesn_t_fit_is_said_and_typing_goes_on() {
+    let mut window = Window::new();
+    let mut open = items();
+    let at = cell(&mut window, &mut open, 0, 2);
+    test_window::click(&mut window, at, &mut |ui| {
+        grid(ui, &mut open, &[], &mut Out::default())
+    });
+    draw(&mut window, &mut open, typed("x"));
+    let out = draw(&mut window, &mut open, test_window::key(Key::Enter));
+    assert_eq!(out.said.as_deref(), Some("\"x\" isn't a whole number."));
+    assert!(open.typing.is_some());
+}
+
+#[test]
+fn a_heading_click_sorts_and_again_turns_it_round() {
+    let mut window = Window::new();
+    let mut open = items();
+    let mut at = cell(&mut window, &mut open, 0, 2);
+    at.y -= ROW_H;
+    test_window::click(&mut window, at, &mut |ui| {
+        grid(ui, &mut open, &[], &mut Out::default())
+    });
+    assert_eq!(
+        open.sort,
+        Some(Sort {
+            place: 2,
+            rising: true
+        })
+    );
+    test_window::click(&mut window, at, &mut |ui| {
+        grid(ui, &mut open, &[], &mut Out::default())
+    });
+    assert_eq!(open.shown(), &[1, 0]);
+}
