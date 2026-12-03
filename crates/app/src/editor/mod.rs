@@ -607,7 +607,7 @@ impl Editor {
         );
         let places = frame::place_folding(room, &self.sizes, open);
         self.tab_bar(ui, places.tab_bar, &mut asked, &mut command);
-        self.ribbon(ui, places.ribbon, &mut command);
+        self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
         self.level_panel(ui, places.left, &mut command);
         self.slots(ui, &places);
         let view = self.document_strip(ui, places.centre);
@@ -724,16 +724,25 @@ impl Editor {
 
     /// Home's ribbon: Edit (Undo, Redo) and Create (a slime), and the Play
     /// group at the right end.
-    fn ribbon(&mut self, ui: &mut egui::Ui, band: Rect, command: &mut Option<Command>) {
+    fn ribbon(
+        &mut self,
+        ui: &mut egui::Ui,
+        band: Rect,
+        over_properties: egui::Rangef,
+        command: &mut Option<Command>,
+    ) {
         if band.height() < 1.0 {
             return;
         }
         ui.painter().rect_filled(band, 0.0, colour::RIBBON);
+        // The groups stop where the play strip, over Properties, starts.
+        let groups = Rect::from_min_max(band.min, pos2(over_properties.min, band.bottom()));
         let mut row = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(band)
+                .max_rect(groups)
                 .layout(egui::Layout::left_to_right(egui::Align::Min)),
         );
+        row.set_clip_rect(groups);
         row.spacing_mut().item_spacing.x = 0.0;
         let bring_back = self.review.can_bring_back(self.history.steps_made());
         ribbon::group(&mut row, "Edit", |ui| {
@@ -782,12 +791,12 @@ impl Editor {
         self.paint_group(&mut row);
         let running = self.running();
         let paused = self.clock.paused;
-        let width = if running {
-            ribbon::light_width(ui, "Stop") + 2.0 * (size::RIBBON_BIG[0] + size::RIBBON_GAP)
-        } else {
-            ribbon::light_width(ui, "Play")
-        };
-        ribbon::end_group(ui, band, "Play", width, |ui| {
+        // The play strip, over the Properties column: Play (Stop while the
+        // game runs), Pause and Step, always in the same places; Pause and
+        // Step wait greyed until the game runs.
+        let width =
+            ribbon::light_width(ui, "Play") + 2.0 * (size::RIBBON_BIG[0] + size::RIBBON_GAP);
+        ribbon::strip(ui, band, over_properties, "Play", width, |ui| {
             if !running {
                 if ribbon::light(ui, Icon::Play, "Play")
                     .on_hover_text("Play the level; Stop puts it back")
@@ -795,19 +804,22 @@ impl Editor {
                 {
                     *command = Some(Command::Play);
                 }
-                return;
-            }
-            if ribbon::light(ui, Icon::Stop, "Stop")
+            } else if ribbon::light(ui, Icon::Stop, "Stop")
                 .on_hover_text("Stop, putting the level back as it was")
                 .clicked()
             {
                 *command = Some(Command::Stop);
             }
-            if ribbon::big(ui, Icon::Pause, "Pause", paused).clicked() {
+            let pause = ui
+                .add_enabled_ui(running, |ui| ribbon::big(ui, Icon::Pause, "Pause", paused))
+                .inner;
+            if pause.clicked() {
                 *command = Some(Command::Pause);
             }
             let step = ui
-                .add_enabled_ui(paused, |ui| ribbon::big(ui, Icon::Step, "Step", false))
+                .add_enabled_ui(running && paused, |ui| {
+                    ribbon::big(ui, Icon::Step, "Step", false)
+                })
                 .inner;
             if step.on_hover_text("Run one tick").clicked() {
                 *command = Some(Command::Step);
