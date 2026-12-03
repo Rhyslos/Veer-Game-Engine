@@ -55,8 +55,8 @@ So games are written in Veer from here on, and each feature after this gets its 
 The project lead asked for the Home tab to look and work exactly as Solis's (2026-12-03), with the visual review's problems fixed on the way: overlays covering each other, words cut off without "…", checkboxes hard to see when off, faint hover and focus, and counters coloured at zero. Each piece is checked against Solis's own pictures side by side. Nothing is shown that isn't built.
 - ✅ The bottom panel's Console, and the panel folding with `Ctrl + Space` (pull request 87).
 - ✅ Search for everything with `Space`, and the Console's command line (pull request 88).
-- ⬜ The tab bar as Solis's: the Home tab's look, the search placed between the tabs and the names, and a button folding the ribbon.
-- ⬜ Play, Pause and Step in a small strip at the ribbon's right, above the Properties column.
+- ✅ The tab bar as Solis's: the Home tab's look, the search placed between the tabs and the names, and a button folding the ribbon (pull request 90).
+- ✅ Play, Pause and Step in a small strip at the ribbon's right, above the Properties column (pull request 91).
 - ✅ Create: Entity (an empty one, drawn as a small marker; step 31 brought forward), Sprite and Tile map.
 - ✅ Grid and snapping: the ribbon's Grid, Snap to tiles and Pixel perfect; the grid drawn; moves snapping to it; the view's Lock X Y, Snap and Grid pills along its foot.
 - ✅ The view's top pills: "2D · zoom" and Show (grid, colliders, the game screen's frame) at the left, the game's state at the right.
