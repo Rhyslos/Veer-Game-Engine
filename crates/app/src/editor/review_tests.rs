@@ -86,6 +86,43 @@ fn a_cell_painted_by_hand_keeps_only_that_cell_never_the_game_s() {
 }
 
 #[test]
+fn a_tint_changed_by_hand_keeps_only_the_tint_never_the_game_s_clip() {
+    let (level, ids) = level();
+    let mut level = level;
+    let mut look = Look::new("slime");
+    look.clips = Some(game::clips::Playing::new("walk-file", "Idle"));
+    level.get_mut(ids[0]).unwrap().look = Some(look);
+    let mut world = level.clone();
+    let mut review = Review::default();
+    review.start(&world);
+    // The game sets the clip and the way it faces, then the tint is changed by hand.
+    {
+        let look = world.get_mut(ids[0]).unwrap().look.as_mut().unwrap();
+        let playing = look.clips.as_mut().unwrap();
+        playing.clip = "Walk".into();
+        playing.facing = game::clips::Facing::Left;
+    }
+    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    world.get_mut(ids[0]).unwrap().look.as_mut().unwrap().tint = [1.0, 0.5, 0.5, 1.0];
+    review.record(&world, "Tint Slime 0");
+    assert_eq!(
+        review.changes[0].edits,
+        vec![(
+            ids[0],
+            Edit::Changed(vec![Field::Tint([1.0, 0.5, 0.5, 1.0])])
+        )]
+    );
+    review.stop();
+    let change = review.take(0).unwrap();
+    review.apply(&change, &mut level);
+    let look = level.get(ids[0]).unwrap().look.as_ref().unwrap();
+    assert_eq!(look.tint, [1.0, 0.5, 0.5, 1.0], "the hand's tint is kept");
+    let playing = look.clips.as_ref().unwrap();
+    assert_eq!(playing.clip, "Idle", "the game's clip isn't");
+    assert_eq!(playing.facing, game::clips::Facing::Right);
+}
+
+#[test]
 fn a_move_kept_after_stopping_moves_only_what_was_moved() {
     let (level, ids) = level();
     let mut world = level.clone();
