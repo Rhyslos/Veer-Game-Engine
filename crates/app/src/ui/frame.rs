@@ -25,6 +25,9 @@ pub(crate) struct Sizes {
     pub(crate) right: f32,
     /// The bottom panel, under the centre.
     pub(crate) bottom: f32,
+    /// Whether the ribbon is folded away, leaving the tab bar.
+    #[serde(default)]
+    pub(crate) ribbon_folded: bool,
 }
 
 impl Default for Sizes {
@@ -35,6 +38,7 @@ impl Default for Sizes {
             left: LEFT,
             right: RIGHT,
             bottom: BOTTOM,
+            ribbon_folded: false,
         }
     }
 }
@@ -54,6 +58,7 @@ impl Sizes {
             left: fit(self.left, LEFT),
             right: fit(self.right, RIGHT),
             bottom: fit(self.bottom, BOTTOM),
+            ribbon_folded: self.ribbon_folded,
         }
     }
 }
@@ -118,7 +123,13 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
         pos2(room.left(), tab_bar.bottom()),
         pos2(
             room.right(),
-            (tab_bar.bottom() + size::RIBBON_H).min(room.bottom()),
+            (tab_bar.bottom()
+                + if sizes.ribbon_folded {
+                    0.0
+                } else {
+                    size::RIBBON_H
+                })
+            .min(room.bottom()),
         ),
     );
     let status_top = (room.bottom() - size::STATUS_BAR_H).max(ribbon.bottom());
@@ -174,6 +185,7 @@ pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
             left,
             right,
             bottom,
+            ribbon_folded: sizes.ribbon_folded,
         },
         open,
     }

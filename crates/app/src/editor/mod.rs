@@ -671,40 +671,63 @@ impl Editor {
         let file = widgets::tab(&mut strip, "File", false);
         file_menu(&file, asked, command);
         widgets::tab(&mut strip, "Home", true);
-        // The search, in the middle of the bar.
-        let search = Rect::from_center_size(
-            pos2(bar.center().x, bar.center().y),
-            vec2(
-                size::SEARCH_BOX_W.min(bar.width() / 3.0),
-                size::SEARCH_BOX_H,
-            ),
+        let tabs_end = strip.min_rect().right();
+
+        // At the right end, as Solis's: the button that folds the ribbon,
+        // then the project's and the level's names, an amber dot after the
+        // level's while it has changes not saved.
+        let fold = Rect::from_center_size(
+            pos2(inner.right() - size::ICON_BUTTON / 2.0, bar.center().y),
+            vec2(size::ICON_BUTTON, size::ICON_BUTTON),
         );
-        self.search_box(ui, search);
+        let (icon, name) = if self.sizes.ribbon_folded {
+            (Icon::ChevronDown, "Show the ribbon")
+        } else {
+            (Icon::ChevronUp, "Fold the ribbon away")
+        };
+        let mut button = ui.new_child(egui::UiBuilder::new().max_rect(fold));
+        if fields::icon_button(&mut button, icon, name).clicked() {
+            self.sizes.ribbon_folded = !self.sizes.ribbon_folded;
+        }
+        let mut right = fold.left() - size::TAB_BAR_PAD * 2.0;
+        if self.has_unsaved() {
+            ui.painter().circle_filled(
+                pos2(right - size::STATUS_DOT / 2.0, bar.center().y),
+                size::STATUS_DOT / 2.0,
+                colour::WARNING,
+            );
+            right -= size::STATUS_DOT + size::GAP;
+        }
         let level = self.level_name();
-        widgets::words(
-            ui,
-            inner,
-            Align2::RIGHT_CENTER,
-            &level,
-            text::tab(),
-            colour::TEXT_PRIMARY,
-        );
+        let mut names: Vec<(String, egui::Color32)> = vec![(level, colour::TEXT_PRIMARY)];
         if let Some(project) = &self.project {
-            let mut right = inner.right() - widgets::width_of(ui, &level, text::tab()) - 4.0;
-            for (words, ink) in [
-                (" / ", colour::TEXT_SEPARATOR),
-                (project.file.name.as_str(), colour::TEXT_LABEL),
-            ] {
-                let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
-                widgets::words(ui, room, Align2::RIGHT_CENTER, words, text::tab(), ink);
-                right -= widgets::width_of(ui, words, text::tab());
-            }
+            names.push((" / ".to_string(), colour::TEXT_SEPARATOR));
+            names.push((project.file.name.clone(), colour::TEXT_LABEL));
+        }
+        for (words, ink) in names {
+            let room = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
+            widgets::words(ui, room, Align2::RIGHT_CENTER, &words, text::tab(), ink);
+            right -= widgets::width_of(ui, &words, text::tab());
+        }
+
+        // The search, in the middle of the room between the tabs and the
+        // names, as Solis's.
+        let width = size::SEARCH_BOX_W.min((right - tabs_end - 4.0 * size::GAP).max(0.0));
+        let search = Rect::from_center_size(
+            pos2((tabs_end + right) / 2.0, bar.center().y),
+            vec2(width, size::SEARCH_BOX_H),
+        );
+        if width > size::SEARCH_BOX_H * 4.0 {
+            self.search_box(ui, search);
         }
     }
 
     /// Home's ribbon: Edit (Undo, Redo) and Create (a slime), and the Play
     /// group at the right end.
     fn ribbon(&mut self, ui: &mut egui::Ui, band: Rect, command: &mut Option<Command>) {
+        if band.height() < 1.0 {
+            return;
+        }
         ui.painter().rect_filled(band, 0.0, colour::RIBBON);
         let mut row = ui.new_child(
             egui::UiBuilder::new()

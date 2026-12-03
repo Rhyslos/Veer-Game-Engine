@@ -166,7 +166,7 @@ pub(crate) mod size {
     pub(crate) const CHIP_H: f32 = 22.0;
     /// The tab bar's search box, and its list of results.
     pub(crate) const SEARCH_BOX_W: f32 = 380.0;
-    pub(crate) const SEARCH_BOX_H: f32 = 26.0;
+    pub(crate) const SEARCH_BOX_H: f32 = 24.0;
     pub(crate) const SEARCH_LIST_W: f32 = 460.0;
     pub(crate) const SEARCH_LIST_H: f32 = 360.0;
     pub(crate) const SEARCH_ROW_H: f32 = 26.0;
