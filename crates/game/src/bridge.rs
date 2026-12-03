@@ -72,6 +72,9 @@ pub const CALLS: &[&str] = &[
     "collider_at",
     "move_by",
     "drop_down",
+    // A collider's layers, one bit each (layer 1 the lowest), read and set.
+    "layers",
+    "set_layers",
     // Input actions.
     "held",
     "pressed",
@@ -335,6 +338,7 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20       Clip clip: nothing;\n\
          \x20       Look look: nothing;\n\
          \x20       Facing facing: Facing.Right;\n\
+         \x20       Array(int) layers: [1];\n\
          \x20   }}\n\
          \x20   method bool heard(FrameEvent frameEvent) {{ return false; }}\n\
          \x20   method Tile tileAt(Vector2 cell) {{ return nothing; }}\n\
@@ -1151,6 +1155,27 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         context(lua, |c| {
             from_number(&c.world, id).is_some_and(|id| c.world.drop_down(id, c.per_unit))
         })
+    });
+
+    // A collider's layers, one bit each, layer 1 the lowest: nothing for
+    // an entity with no collider. Setting them says whether it had one.
+    call!("layers", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| e.collider.map(|c| f64::from(c.layers)))?.flatten())
+    });
+    call!("set_layers", |lua, (id, bits): (f64, f64)| {
+        if !(0.0..=f64::from(u16::MAX)).contains(&bits) || bits.fract() != 0.0 {
+            return Err(mlua::Error::runtime(format!(
+                "set_layers was given {bits}, which isn't a set of layers"
+            )));
+        }
+        let mut had = false;
+        change_entity(lua, id, |e| {
+            if let Some(collider) = &mut e.collider {
+                collider.layers = bits as u16;
+                had = true;
+            }
+        })?;
+        Ok(had)
     });
 
     // Input actions.

@@ -1055,3 +1055,53 @@ fn moving_nonsense_is_refused_and_a_removed_entity_touches_nothing() {
     )
     .unwrap();
 }
+
+#[test]
+fn a_veer_module_reads_and_sets_its_collider_s_layers() {
+    use crate::colliders::{Collider, NEW_BOX};
+    let source = "module Layered {\n    update {\n        \
+                  print(entity.layers.has(1), entity.layers.has(2));\n        \
+                  entity.layers: [2, 16];\n        \
+                  print(entity.layers.has(1), entity.layers.has(2), entity.layers.count());\n    \
+                  }\n}\nend\n";
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    world.get_mut(slime).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut bridge = Bridge::veer(source, "layered.vr", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Layered");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed().join("\n");
+    assert!(printed.contains("true false\nfalse true 2"), "{printed}");
+    let layers = world.get(slime).unwrap().collider.unwrap().layers;
+    assert_eq!(layers, 0b1000_0000_0000_0010);
+}
+
+#[test]
+fn layers_out_of_range_or_without_a_collider_say_how_to_fix_it() {
+    use crate::colliders::{Collider, NEW_BOX};
+    let asking = |line: &str, collider: bool| {
+        let source = format!("module Layered {{\n    update {{\n        {line}\n    }}\n}}\nend\n");
+        let mut world = world_with(&["Slime"]);
+        let slime = world.iter().next().unwrap().0;
+        if collider {
+            world.get_mut(slime).unwrap().collider = Some(Collider::solid(NEW_BOX));
+        }
+        let mut bridge = Bridge::veer(&source, "layered.vr", 1, &action_names()).unwrap();
+        bridge.put_on(slime, "Layered");
+        let ran = bridge.tick(&mut world, &Frame::default(), 1);
+        let printed = bridge.take_printed().join("\n");
+        format!("{printed} {ran:?}")
+    };
+    for line in ["entity.layers: [1];", "print(entity.layers);"] {
+        let said = asking(line, false);
+        assert!(
+            said.contains("Slime has none: give it one in Properties, with + Component › Collider"),
+            "{said}"
+        );
+    }
+    let said = asking("entity.layers: [0, 17];", true);
+    assert!(
+        said.contains("entity.layers takes layer numbers from 1 to 16, and was given 0"),
+        "{said}"
+    );
+}
