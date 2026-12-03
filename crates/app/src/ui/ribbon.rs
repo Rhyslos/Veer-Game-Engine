@@ -249,6 +249,7 @@ pub(crate) fn check_row(ui: &mut Ui, label: &str, on: &mut bool) -> Response {
                 eframe::egui::StrokeKind::Inside,
             );
         }
+        super::widgets::focus_ring(ui, mark.expand(2.0), &response, radius);
         let ink = if !enabled {
             colour::TEXT_FAINT
         } else if response.hovered() {

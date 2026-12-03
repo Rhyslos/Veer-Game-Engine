@@ -69,8 +69,22 @@ fn button(ui: &mut Ui, label: &str, kind: Kind) -> Response {
             StrokeKind::Inside,
         );
     }
+    focus_ring(ui, rect, &response, radius);
     words(ui, rect, Align2::CENTER_CENTER, label, font, ink);
     response
+}
+
+/// The accent ring round `rect` while the keyboard is on `response`
+/// (moved there with Tab), so it's clear what Enter or Space will press.
+pub(crate) fn focus_ring(ui: &Ui, rect: Rect, response: &Response, radius: CornerRadius) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(size::LINE, colour::ACCENT),
+            StrokeKind::Inside,
+        );
+    }
 }
 
 /// A filled button's colour under the pointer: a touch lighter.
@@ -154,6 +168,12 @@ pub(crate) fn menu_row(ui: &mut Ui, label: &str, after: &str) -> Response {
             words(ui, room, Align2::RIGHT_CENTER, after, text::mono(), quiet);
         }
     }
+    focus_ring(
+        ui,
+        response.rect,
+        &response,
+        CornerRadius::same(size::radius::SMALL),
+    );
     #[cfg(test)]
     super::test_window::note(&response, label);
     response

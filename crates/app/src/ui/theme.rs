@@ -45,9 +45,9 @@ pub(crate) mod colour {
     /// front.
     pub(crate) const GROUP_GAP: Color32 = grey(0x1e);
     /// A row of a list under the pointer.
-    pub(crate) const ROW_HOVER: Color32 = grey(0x22);
+    pub(crate) const ROW_HOVER: Color32 = grey(0x27);
     /// A dropdown menu's row or a ribbon button under the pointer.
-    pub(crate) const HOVER: Color32 = grey(0x24);
+    pub(crate) const HOVER: Color32 = grey(0x2b);
     /// A card.
     pub(crate) const CARD: Color32 = grey(0x1f);
     /// A plain button's fill; lines between parts.
@@ -58,8 +58,6 @@ pub(crate) mod colour {
     pub(crate) const PRESSED: Color32 = grey(0x2e);
     /// A plain button's border.
     pub(crate) const STRONG_LINE: Color32 = grey(0x33);
-    /// A checkbox that's off.
-    pub(crate) const STRONGER_LINE: Color32 = grey(0x3a);
     /// A field's border; the chosen part of a segmented switch.
     pub(crate) const FIELD_BORDER: Color32 = grey(0x2c);
     /// The brightest words: titles, what's in front.

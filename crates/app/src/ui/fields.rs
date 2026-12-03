@@ -475,10 +475,12 @@ pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -
                 colour::ON_ACCENT,
             );
         } else {
+            // Off, its outline stands out from the dark around it (the
+            // review: at least 3 to 1), brighter under the pointer.
             let edge = if response.hovered() {
-                colour::TEXT_META
+                colour::TEXT_BODY
             } else {
-                colour::STRONGER_LINE
+                colour::TEXT_META
             };
             ui.painter().rect_stroke(
                 box_rect,
@@ -495,6 +497,7 @@ pub(crate) fn checkbox_of(ui: &mut Ui, name: &str, on: &mut bool, mixed: bool) -
                 );
             }
         }
+        super::widgets::focus_ring(ui, box_rect.expand(2.0), &response, radius);
     }
     response
 }
@@ -581,6 +584,12 @@ pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
         };
         let spot = Rect::from_center_size(rect.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
         icons::icon(ui.painter(), spot, icon, ink);
+        super::widgets::focus_ring(
+            ui,
+            rect,
+            &response,
+            CornerRadius::same(size::radius::CONTROL),
+        );
     }
     #[cfg(test)]
     super::test_window::note(&response, name);
