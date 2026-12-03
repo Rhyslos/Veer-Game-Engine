@@ -206,6 +206,39 @@ impl TileMap {
         }))
     }
 
+    /// The cells painted differently in this map than in `before`, each
+    /// with what it shows now (none for emptied), by row then across.
+    /// Chunks the two still share are passed over without looking inside,
+    /// so it costs what was painted since the copy, not the whole map.
+    pub fn cells_changed_since(&self, before: &TileMap) -> Vec<((i32, i32), Option<String>)> {
+        let mut places: Vec<(i32, i32)> = self.chunks.keys().copied().collect();
+        places.extend(before.chunks.keys().copied());
+        places.sort_unstable();
+        places.dedup();
+        let mut changed = Vec::new();
+        for place in places {
+            let (now, was) = (self.chunks.get(&place), before.chunks.get(&place));
+            if let (Some(now), Some(was)) = (now, was)
+                && Arc::ptr_eq(now, was)
+            {
+                continue;
+            }
+            let mut cells: Vec<(i32, i32)> =
+                now.into_iter().flat_map(|c| c.keys()).copied().collect();
+            cells.extend(was.into_iter().flat_map(|c| c.keys()).copied());
+            cells.sort_unstable();
+            cells.dedup();
+            for at in cells {
+                let tile = self.get(at);
+                if tile != before.get(at) {
+                    changed.push((at, tile.map(str::to_string)));
+                }
+            }
+        }
+        changed.sort_unstable_by_key(|(at, _)| (at.1, at.0));
+        changed
+    }
+
     /// The least and most cells of the painted chunks, each way: the
     /// painted cells lie within, and it costs a look at each chunk, never
     /// at its cells.

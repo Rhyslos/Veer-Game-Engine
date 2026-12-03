@@ -24,6 +24,10 @@ pub(super) enum Field {
     Mirrored(bool),
     Look(Option<Look>),
     Tiles(Option<TileMap>),
+    /// Cells of its tile map painted (or emptied, with none), the map
+    /// otherwise the same: only those, so painting by hand while playing
+    /// never keeps the cells the game painted.
+    Cells(Vec<((i32, i32), Option<String>)>),
     Collider(Option<Collider>),
     Parent(Option<EntityId>),
 }
@@ -95,7 +99,15 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
             fields.push(Field::Look(now.look.clone()));
         }
         if was.tiles != now.tiles {
-            fields.push(Field::Tiles(now.tiles.clone()));
+            fields.push(match (&was.tiles, &now.tiles) {
+                (Some(was), Some(now))
+                    if (&was.file, &was.picture, was.cell)
+                        == (&now.file, &now.picture, now.cell) =>
+                {
+                    Field::Cells(now.cells_changed_since(was))
+                }
+                _ => Field::Tiles(now.tiles.clone()),
+            });
         }
         if was.collider != now.collider {
             fields.push(Field::Collider(now.collider));
@@ -281,6 +293,13 @@ impl Review {
                             Field::Mirrored(flip) => entity.local.flip_x = *flip,
                             Field::Look(look) => entity.look = look.clone(),
                             Field::Tiles(tiles) => entity.tiles = tiles.clone(),
+                            Field::Cells(cells) => {
+                                if let Some(map) = &mut entity.tiles {
+                                    for (at, tile) in cells {
+                                        map.set(*at, tile.as_deref());
+                                    }
+                                }
+                            }
                             Field::Collider(collider) => entity.collider = *collider,
                             Field::Parent(_) => {}
                         }

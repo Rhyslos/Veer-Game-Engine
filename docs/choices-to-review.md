@@ -285,3 +285,7 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 
 1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).
 
+## Fix: painting by hand while playing keeps only the cells painted
+
+1. **A tile map painted by hand while the game runs is kept as the cells painted,** not the whole map, so keeping the change after Stop never brings in the cells game code painted (step 26 let it paint). A change to the map's picture, cell size or file, or adding or removing the map, is still kept whole. *Alternatives:* none simpler that keeps the game's painting out.
+
