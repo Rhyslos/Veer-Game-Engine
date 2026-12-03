@@ -7,6 +7,7 @@
 //! editor, and the renderer only draws what it's handed.
 
 pub mod bridge;
+pub mod cameras;
 pub mod clips;
 mod clock;
 pub mod colliders;

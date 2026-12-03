@@ -1165,3 +1165,35 @@ end
         "{printed}"
     );
 }
+
+#[test]
+fn game_code_shakes_the_camera_and_without_one_says_how_to_make_it() {
+    let source = r#"import Camera from "game";
+
+module Shaker {
+    update {
+        is entity.position.x == 0? then {
+            Camera.shake(0.5, 1);
+        }
+    }
+}
+end
+"#;
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(source, "shaker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Shaker");
+    // The problem is shown, as game code's problems are, and the game
+    // carries on.
+    let ran = bridge.tick(&mut world, &Frame::default(), 1);
+    let said = format!("{} {ran:?}", bridge.take_printed().join("\n"));
+    assert!(said.contains("Create › Camera"), "{said}");
+    let cam = world.spawn("Camera", Transform::default());
+    world.get_mut(cam).unwrap().camera = Some(crate::cameras::Camera::default());
+    let mut bridge = Bridge::veer(source, "shaker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Shaker");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let seen = world.looking_at(2).unwrap();
+    assert!(seen != [0.0, 0.0], "shaking: {seen:?}");
+    assert_eq!(world.world_transform(cam).unwrap().position, [0.0, 0.0]);
+}

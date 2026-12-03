@@ -335,3 +335,55 @@ fn damaged_colliders_are_refused_saying_why() {
         assert!(error.contains(why), "{bad}: {error}");
     }
 }
+
+#[test]
+fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
+    use crate::cameras::Camera;
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let hero = world.spawn("Hero", Transform::at([1.0, 2.0]));
+    let cam = world.spawn("Camera", Transform::at([1.0, 2.0]));
+    world.get_mut(cam).unwrap().camera = Some(Camera {
+        active: true,
+        follows: Some(hero),
+        dead_zone: [1.5, 0.5],
+        smoothing: 0.25,
+        stay_inside: Some(ground),
+    });
+    let text = write(&world);
+    assert!(
+        text.contains(
+            "[entity.camera]\nactive = true\nfollows = 1\ndead_zone = [1.5, 0.5]\nsmoothing = 0.25\nstay_inside = 0\n"
+        ),
+        "{text}"
+    );
+    let read_back = read(&text).unwrap();
+    let (cam2, entity) = read_back.iter().find(|(_, e)| e.camera.is_some()).unwrap();
+    let camera = entity.camera.unwrap();
+    assert_eq!(read_back.get(camera.follows.unwrap()).unwrap().name, "Hero");
+    assert_eq!(
+        read_back.get(camera.stay_inside.unwrap()).unwrap().name,
+        "Ground"
+    );
+    assert_eq!(
+        (camera.dead_zone, camera.smoothing, camera.active),
+        ([1.5, 0.5], 0.25, true)
+    );
+    assert_ne!(cam2, camera.follows.unwrap());
+    // Damaged: a missing entity, or numbers out of range, say why.
+    for (bad, why) in [
+        (
+            "{ follows = 7, dead_zone = [1.0, 1.0], smoothing = 0.2 }",
+            "isn't in the level",
+        ),
+        ("{ dead_zone = [-1.0, 1.0], smoothing = 0.2 }", "below 0"),
+        ("{ dead_zone = [1.0, 1.0], smoothing = 99.0 }", "over 10"),
+    ] {
+        let error = read(&format!(
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\ncamera = {bad}\n"
+        ))
+        .unwrap_err()
+        .0;
+        assert!(error.contains(why), "{bad}: {error}");
+    }
+}

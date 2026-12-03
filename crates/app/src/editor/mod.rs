@@ -97,6 +97,9 @@ pub(crate) struct Editor {
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
     camera: Camera,
+    /// Where the view looked when Play was pressed, put back on Stop: while
+    /// playing it looks through the level's active camera, if it has one.
+    looked_before_play: Option<[f32; 2]>,
     /// The game's pixels: drawn at its resolution, then scaled.
     pixels: PixelSettings,
     /// The game's ticks a second: 60 unless its settings say otherwise.
@@ -252,6 +255,7 @@ impl Editor {
             actions: Actions::default(),
             game: None,
             camera: Camera::default(),
+            looked_before_play: None,
             pixels: PixelSettings::default(),
             ticks_per_second: game::TICKS_PER_SECOND,
             scrolled: 0.0,
@@ -373,6 +377,7 @@ impl Editor {
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddEntity, _) => self.add_entity(self.camera.centre),
+            (Command::AddCamera, _) => self.add_camera(self.camera.centre),
             (Command::AddSprite, _) => self.add_sprite(self.camera.centre),
             (Command::AddTileMap, _) => self.add_tile_map(),
             (Command::Play, _) => self.play(),
@@ -527,6 +532,22 @@ impl Editor {
 
     /// Adds an empty entity at `place`, with only a name and a place: to
     /// group things under, or to mark a spot. Picked; one undo step.
+    /// Adds a camera at `place`, picked: active if the level has no active
+    /// camera yet, so the first one is the one the game looks through.
+    fn add_camera(&mut self, place: [f32; 2]) {
+        let name = free_name(&self.world, "Camera");
+        let active = self.world.active_camera().is_none();
+        let camera = self.world.spawn(&name, Transform::at(place));
+        if let Some(entity) = self.world.get_mut(camera) {
+            entity.camera = Some(game::cameras::Camera {
+                active,
+                ..game::cameras::Camera::default()
+            });
+        }
+        self.commit("Add a camera");
+        self.selection.only(camera);
+    }
+
     fn add_entity(&mut self, place: [f32; 2]) {
         let name = free_name(&self.world, "Entity");
         let entity = self.world.spawn(&name, Transform::at(place));
@@ -806,6 +827,13 @@ impl Editor {
                 *command = Some(Command::AddSprite);
             }
             sprite.on_hover_text("Add a sprite in the middle of the view");
+            let camera = ribbon::big(ui, Icon::Camera, "Camera", false);
+            if camera.clicked() {
+                *command = Some(Command::AddCamera);
+            }
+            camera.on_hover_text(
+                "Add a camera in the middle of the view: what the game looks through, once ticked Active",
+            );
             let map = ribbon::big(ui, Icon::TileMap, "Tile map", false);
             if map.clicked() {
                 *command = Some(Command::AddTileMap);
@@ -1365,6 +1393,8 @@ enum Command {
     Undo,
     Redo,
     AddEntity,
+    /// Adds a camera in the middle of the view.
+    AddCamera,
     AddSprite,
     AddTileMap,
     Play,

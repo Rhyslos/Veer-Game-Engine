@@ -317,6 +317,20 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 33: the game's camera (before parallax)
+
+The project lead chose (2026-12-03): the camera before parallax (step 32 waits for it); a camera is an entity with a Camera, made with Create › Camera; following is settings on its card (Follows, Dead zone, Smoothing, Stays inside), as game code can't name another entity yet; `Camera.shake(intensity, seconds, camera)`, the camera given being which one to shake; and while playing, the view looks through the camera ticked Active.
+
+1. **One active camera at a time:** ticking Active on one unticks the others in the same undo step; if a level has several ticked anyway (a level file written by hand), the first by number is used. The first camera made in a level is active; the next ones aren't.
+2. **A new camera's dead zone is 1 across and 0.75 up, and its smoothing 0.2 seconds,** as Solis's follow camera; Follows and Stays inside start as Nothing.
+3. **Smoothing eases in, about 95% of the way in that many seconds,** and never goes past; 0 follows at once. Dead zone up to 1,000 units, smoothing up to 10 seconds.
+4. **Following happens in the engine after game code each tick,** so a camera moved by game code that tick follows from there. A camera's moves while playing count as the game's, not edits.
+5. **Stays inside uses the box round the tile map's painted cells.** A map smaller than the picture one way keeps the camera in its middle that way.
+6. **A shake moves only what's seen, never the camera's place,** so following isn't thrown off; it dies away (strongest at first), shakes add up, and it's worked out from the tick, so it's the same every Play and uses none of game code's random numbers. With no camera to shake, it's a problem that says how to make one.
+7. **While stopped, each camera's frame is drawn in the view,** the active one's in the accent; while playing, the view looks through the active camera (shakes and all), keeping your zoom, and goes back where it was on Stop. With no active camera, the view is left alone while playing.
+8. **The test scene has a camera following the player,** with a dead zone of 3 across and 4.5 up so it follows only sideways there, and the player's code shakes it on a hard landing (falling faster than 14 units a second).
+9. **Parallax (step 32) comes next,** moving against this camera.
+
 ## Step 30: line traces
 
 The project lead chose (2026-12-03): two points, start and target; `Colliders.lineTrace` seeing every layer and `entity.lineTrace` blind to its own family and seeing its layers; a `Hit` with its point, normal, distance and entity; layers and one-way as settings; an `infinite` setting; the name `lineTrace`.

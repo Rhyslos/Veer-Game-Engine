@@ -147,6 +147,8 @@ pub struct Entity {
     pub tiles: Option<crate::tiles::TileMap>,
     /// What stops things moving through it, if anything.
     pub collider: Option<crate::colliders::Collider>,
+    /// A camera the game can look through, if it is one.
+    pub camera: Option<crate::cameras::Camera>,
     parent: Option<EntityId>,
     children: Vec<EntityId>,
 }
@@ -189,6 +191,8 @@ pub struct World {
     /// one-way platforms it's dropping through), while the game runs;
     /// never saved.
     pub(crate) moves: crate::moving::Moves,
+    /// The cameras' shakes going on, while the game runs; never saved.
+    pub(crate) shakes: Vec<crate::cameras::Shake>,
 }
 
 /// One place for an entity: the entity in it now, if any, and how many
@@ -208,6 +212,7 @@ impl World {
             look: None,
             tiles: None,
             collider: None,
+            camera: None,
             parent: None,
             children: Vec::new(),
         };

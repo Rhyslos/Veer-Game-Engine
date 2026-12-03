@@ -6,6 +6,7 @@
 //! level, as an undo step) or thrown away (and Undo brings it back). A
 //! change picked in the list picks what it changed, in the game too.
 
+use game::cameras::Camera;
 use game::clips::{Facing, Playing};
 use game::colliders::Collider;
 use game::tiles::TileMap;
@@ -42,6 +43,8 @@ pub(super) enum Field {
     /// never keeps the cells the game painted.
     Cells(Vec<((i32, i32), Option<String>)>),
     Collider(Option<Collider>),
+    /// Its camera given, taken away or changed, whole.
+    Camera(Option<Camera>),
     Parent(Option<EntityId>),
 }
 
@@ -52,9 +55,10 @@ pub(super) enum Edit {
     Added {
         name: String,
         local: Transform,
-        look: Option<Look>,
+        look: Option<Box<Look>>,
         tiles: Option<Box<TileMap>>,
         collider: Option<Box<Collider>>,
+        camera: Option<Box<Camera>>,
         parent: Option<EntityId>,
     },
     Removed,
@@ -81,9 +85,10 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                 Edit::Added {
                     name: now.name.clone(),
                     local: now.local,
-                    look: now.look.clone(),
+                    look: now.look.clone().map(Box::new),
                     tiles: now.tiles.clone().map(Box::new),
                     collider: now.collider.clone().map(Box::new),
+                    camera: now.camera.map(Box::new),
                     parent: now.parent(),
                 },
             ));
@@ -126,6 +131,9 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         }
         if was.collider != now.collider {
             fields.push(Field::Collider(now.collider.clone()));
+        }
+        if was.camera != now.camera {
+            fields.push(Field::Camera(now.camera));
         }
         if was.parent() != now.parent() {
             fields.push(Field::Parent(now.parent()));
@@ -293,13 +301,15 @@ impl Review {
                     look,
                     tiles,
                     collider,
+                    camera,
                     parent,
                 } => {
                     let made = level.spawn(name, *local);
                     if let Some(entity) = level.get_mut(made) {
-                        entity.look = look.clone();
+                        entity.look = look.as_deref().cloned();
                         entity.tiles = tiles.as_deref().cloned();
                         entity.collider = collider.as_deref().cloned();
+                        entity.camera = camera.as_deref().copied();
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);
@@ -386,6 +396,7 @@ impl Review {
                                 }
                             }
                             Field::Collider(collider) => entity.collider = collider.clone(),
+                            Field::Camera(camera) => entity.camera = *camera,
                             Field::Parent(_) => {}
                         }
                     }

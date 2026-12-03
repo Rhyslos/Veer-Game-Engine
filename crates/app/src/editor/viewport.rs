@@ -145,6 +145,7 @@ impl Editor {
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
+        self.camera_frames(ui, &view);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
@@ -507,6 +508,40 @@ impl Editor {
             painter.add(egui::Shape::closed_line(points, stroke));
         }
         self.collider_outlines(&painter, view, shapes);
+    }
+
+    /// Each camera's frame, while stopped: the game's picture round its
+    /// place, what the game shows looking through it. The active camera's
+    /// in the accent, the others quieter. While playing, the view looks
+    /// through the active camera instead, so none is drawn.
+    fn camera_frames(&self, ui: &egui::Ui, view: &View) {
+        if self.running() {
+            return;
+        }
+        let per_unit = self.pixels.per_unit.max(1.0);
+        let [w, h] = self.pixels.resolution;
+        let half = [w as f32 / per_unit / 2.0, h as f32 / per_unit / 2.0];
+        let active = self.world.active_camera();
+        let painter = ui.painter_at(view.picture);
+        for (id, entity) in self.world.iter() {
+            if entity.camera.is_none() {
+                continue;
+            }
+            let Some(placed) = self.world.world_transform(id) else {
+                continue;
+            };
+            let [x, y] = placed.position;
+            let rect = egui::Rect::from_two_pos(
+                view.screen_of([x - half[0], y + half[1]]),
+                view.screen_of([x + half[0], y - half[1]]),
+            );
+            let stroke = if Some(id) == active {
+                egui::Stroke::new(1.5, colour::ACCENT)
+            } else {
+                egui::Stroke::new(1.0, colour::TEXT_META)
+            };
+            painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Middle);
+        }
     }
 
     /// The box colliders of what's picked, and with Show › Every collider

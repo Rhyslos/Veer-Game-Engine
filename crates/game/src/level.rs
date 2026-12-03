@@ -28,6 +28,10 @@
 //! for layer 1 alone), and `carries = true` for one that carries what
 //! stands on it: `[entity.collider]` under its entity.
 //!
+//! A camera is `[entity.camera]` under its entity: `active = true` for the
+//! one the game looks through, `dead_zone` and `smoothing`, and the
+//! entities it `follows` and `stay_inside`s by their numbers, as a parent.
+//!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
 
@@ -89,6 +93,23 @@ struct Saved {
     tiles: Option<SavedTiles>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     collider: Option<SavedCollider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera: Option<SavedCamera>,
+}
+
+/// A camera as written: what it follows and stays inside by their numbers
+/// in the file, as a parent is.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCamera {
+    #[serde(default, skip_serializing_if = "is_false")]
+    active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    follows: Option<usize>,
+    dead_zone: [f64; 2],
+    smoothing: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stay_inside: Option<usize>,
 }
 
 /// A collider as written: a box's size and offset, or its tile map's
@@ -273,6 +294,13 @@ pub fn write(world: &World) -> String {
                         carries: collider.carries,
                     },
                 }),
+            camera: entity.camera.map(|camera| SavedCamera {
+                active: camera.active,
+                follows: camera.follows.and_then(|f| number.get(&f).copied()),
+                dead_zone: camera.dead_zone.map(written),
+                smoothing: written(camera.smoothing),
+                stay_inside: camera.stay_inside.and_then(|m| number.get(&m).copied()),
+            }),
             tiles: entity.tiles.as_ref().map(|map| {
                 if !map.file.is_empty() {
                     return SavedTiles {
@@ -457,6 +485,57 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             });
         }
         ids.push(id);
+    }
+    // Cameras, once every entity they may name is in.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(camera) = &saved.camera else {
+            continue;
+        };
+        let named = |number: Option<usize>, what: &str| -> Result<Option<EntityId>, LevelError> {
+            match number {
+                None => Ok(None),
+                Some(m) => ids.get(m).copied().map(Some).ok_or_else(|| {
+                    LevelError(format!(
+                        "entity {n}'s camera {what} entity {m}, which isn't in the level"
+                    ))
+                }),
+            }
+        };
+        let number = |v: f64, most: f32, what: &str| -> Result<f32, LevelError> {
+            let v = read_number(v, "camera", n)?;
+            if (0.0..=most).contains(&v) {
+                Ok(v)
+            } else {
+                Err(LevelError(format!(
+                    "entity {n}'s camera {what} is below 0 or over {most}"
+                )))
+            }
+        };
+        let read = crate::cameras::Camera {
+            active: camera.active,
+            follows: named(camera.follows, "follows")?,
+            dead_zone: [
+                number(
+                    camera.dead_zone[0],
+                    crate::cameras::MOST_DEAD_ZONE,
+                    "dead zone",
+                )?,
+                number(
+                    camera.dead_zone[1],
+                    crate::cameras::MOST_DEAD_ZONE,
+                    "dead zone",
+                )?,
+            ],
+            smoothing: number(
+                camera.smoothing,
+                crate::cameras::MOST_SMOOTHING,
+                "smoothing",
+            )?,
+            stay_inside: named(camera.stay_inside, "stays inside")?,
+        };
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.camera = Some(read);
+        }
     }
     for (n, saved) in file.entities.iter().enumerate() {
         let Some(parent) = saved.parent else {

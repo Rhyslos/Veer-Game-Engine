@@ -226,6 +226,27 @@ end
 Hit shot: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 ```
 
+## The camera
+
+The game looks through its active camera: an entity with a Camera (Create › Camera), whose place is the middle of the game's picture. Its card in Properties says what it follows, its dead zone and smoothing, and a tile map it stays inside, so following needs no code. Game code shakes it, brought in with `import Camera from "game";`:
+
+```
+import Camera from "game";
+
+module Crate {
+    update {
+        is entity.isOnGround() && entity.position.y < -10? then {
+            Camera.shake(0.3, 0.5);
+        }
+    }
+}
+end
+```
+
+- **`Camera.shake(intensity, seconds)`**: shakes the active camera by up to `intensity` units, dying away over `seconds`. Shakes add up. It moves only what's seen, never the camera's place, and is the same every Play.
+- **`Camera.shake(intensity, seconds, camera)`**: shakes that camera entity instead, if it has a Camera.
+- With no camera to shake, it's a problem that says how to make one.
+
 ## Ticks
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings say otherwise,** for a particular feel. `delta` is always one tick's length.
