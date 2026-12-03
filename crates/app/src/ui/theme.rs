@@ -85,6 +85,11 @@ pub(crate) mod colour {
     /// Went well: the status bar's dot. Always beside a word.
     pub(crate) const SUCCESS: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
     /// A picked entity's collider, outlined in the view.
+    /// The Level list's families: each a step lighter than the panel, a
+    /// family inside a family lighter again.
+    pub(crate) const FAMILY_1: Color32 = grey(0x20);
+    pub(crate) const FAMILY_2: Color32 = grey(0x26);
+    pub(crate) const FAMILY_3: Color32 = grey(0x2b);
     /// A pill floating on the view.
     pub(crate) const PILL: Color32 = grey(0x14);
     /// The grid's lines over the level.

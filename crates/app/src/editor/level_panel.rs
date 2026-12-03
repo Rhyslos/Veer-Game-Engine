@@ -32,6 +32,8 @@ pub(super) struct LevelPanel {
     shown_pick: Option<EntityId>,
     /// Whether the list itself picked this frame, so it doesn't jump.
     picked_here: bool,
+    /// The words the rows are filtered by, while the search is open.
+    search: Option<String>,
 }
 
 impl LevelPanel {
@@ -42,25 +44,31 @@ impl LevelPanel {
 }
 
 /// One row of the tree: an entity, how deep it is, whether it has
-/// children.
+/// children, how many families it's inside (its grey: a top-level entity
+/// with children and everything under it is one family; a child with
+/// children of its own starts a family inside it, a step lighter), and
+/// whether a thin line goes above it, between one group and the next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Row {
     pub(super) id: EntityId,
     pub(super) depth: usize,
     pub(super) has_children: bool,
+    pub(super) family: usize,
+    pub(super) line_above: bool,
 }
 
 /// The rows of `world`'s tree, parents before their children, leaving
 /// out the children of `folded` families.
 pub(super) fn rows(world: &World, folded: &HashSet<EntityId>) -> Vec<Row> {
     let mut rows = Vec::with_capacity(world.len());
-    let mut stack: Vec<(EntityId, usize)> = world
+    // Each on the stack with its depth and the families it's inside.
+    let mut stack: Vec<(EntityId, usize, usize)> = world
         .iter()
         .filter(|(_, e)| e.parent().is_none())
-        .map(|(id, _)| (id, 0))
+        .map(|(id, _)| (id, 0, 0))
         .collect();
     stack.reverse();
-    while let Some((id, depth)) = stack.pop() {
+    while let Some((id, depth, outside)) = stack.pop() {
         let Some(entity) = world.get(id) else {
             continue;
         };
@@ -68,18 +76,53 @@ pub(super) fn rows(world: &World, folded: &HashSet<EntityId>) -> Vec<Row> {
             break;
         }
         let children = entity.children();
+        let has_children = !children.is_empty();
+        let family = outside + usize::from(has_children);
+        // A line between groups: above a top-level row, unless it and the
+        // row before are both on their own, outside any family.
+        let line_above = depth == 0
+            && rows
+                .last()
+                .is_some_and(|before: &Row| before.family > 0 || has_children);
         rows.push(Row {
             id,
             depth,
-            has_children: !children.is_empty(),
+            has_children,
+            family,
+            line_above,
         });
         if !folded.contains(&id) {
             for child in children.iter().rev() {
-                stack.push((*child, depth + 1));
+                stack.push((*child, depth + 1, family));
             }
         }
     }
     rows
+}
+
+/// `rows` with only the entities whose names hold `typed` (any case), and
+/// the families they're in, so each stays where it sits in the tree.
+pub(super) fn filtered(world: &World, rows: Vec<Row>, typed: &str) -> Vec<Row> {
+    let typed = typed.trim().to_lowercase();
+    if typed.is_empty() {
+        return rows;
+    }
+    let mut kept: HashSet<EntityId> = HashSet::new();
+    for row in &rows {
+        let matches = world
+            .get(row.id)
+            .is_some_and(|e| e.name.to_lowercase().contains(&typed));
+        if matches {
+            let mut up = Some(row.id);
+            while let Some(id) = up {
+                if !kept.insert(id) {
+                    break;
+                }
+                up = world.get(id).and_then(|e| e.parent());
+            }
+        }
+    }
+    rows.into_iter().filter(|r| kept.contains(&r.id)).collect()
 }
 
 /// The local transform that keeps `id` where it is in the world once
@@ -139,8 +182,8 @@ impl Editor {
         slot: Rect,
         command: &mut Option<Command>,
     ) {
-        let count = self.world.len().to_string();
-        let under = frame::column_head(ui, slot, "Level", &self.level_name(), &count);
+        let under = frame::column_head(ui, slot, "Level", "", "");
+        let under = self.level_head_tools(ui, slot, under);
         // Something picked elsewhere: unfold its family and bring its row
         // into view.
         let first = self.selection.ids().first().copied();
@@ -154,7 +197,12 @@ impl Editor {
                 up = self.world.get(parent).and_then(|e| e.parent());
             }
         }
-        let rows = rows(&self.world, &self.level.folded);
+        let rows = match &self.level.search {
+            Some(typed) if !typed.trim().is_empty() => {
+                filtered(&self.world, rows(&self.world, &HashSet::new()), typed)
+            }
+            _ => rows(&self.world, &self.level.folded),
+        };
         let scroll_to = picked_elsewhere
             .then(|| first.and_then(|id| rows.iter().position(|r| r.id == id)))
             .flatten();
@@ -202,6 +250,74 @@ impl Editor {
         }
     }
 
+    /// The Level list's tools at its header's right, as Solis's: search
+    /// (a field under the header filtering the rows by name), fold all
+    /// (every family folded, or all unfolded again) and the count. What's
+    /// left under them for the rows.
+    fn level_head_tools(&mut self, ui: &mut egui::Ui, slot: Rect, under: Rect) -> Rect {
+        let head = Rect::from_min_max(slot.min, pos2(slot.right(), under.top()));
+        let mut tools = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(head.shrink2(vec2(size::ROW_PAD / 2.0, 0.0)))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        tools.spacing_mut().item_spacing.x = 2.0;
+        widgets::label(
+            &mut tools,
+            &self.world.len().to_string(),
+            text::row(),
+            colour::TEXT_META,
+        );
+        tools.add_space(size::GAP);
+        let any_open = self
+            .world
+            .iter()
+            .any(|(id, e)| !e.children().is_empty() && !self.level.folded.contains(&id));
+        let (fold_name, fold_all) = if any_open {
+            ("Fold every family", true)
+        } else {
+            ("Unfold every family", false)
+        };
+        if fields::icon_button(&mut tools, Icon::FoldAll, fold_name).clicked() {
+            if fold_all {
+                self.level.folded = self
+                    .world
+                    .iter()
+                    .filter(|(_, e)| !e.children().is_empty())
+                    .map(|(id, _)| id)
+                    .collect();
+            } else {
+                self.level.folded.clear();
+            }
+        }
+        let searching = self.level.search.is_some();
+        if fields::icon_button(&mut tools, Icon::Search, "Search the level by name").clicked() {
+            self.level.search = if searching { None } else { Some(String::new()) };
+        }
+        let Some(typed) = &mut self.level.search else {
+            return under;
+        };
+        let field = Rect::from_min_size(
+            pos2(under.left() + size::ROW_PAD, under.top() + size::GAP),
+            vec2(under.width() - 2.0 * size::ROW_PAD, size::FIELD_H),
+        );
+        let mut room = ui.new_child(egui::UiBuilder::new().max_rect(field));
+        let response = fields::text_box(
+            &mut room,
+            "Search the level",
+            typed,
+            "Search by name",
+            f32::INFINITY,
+        );
+        if !searching {
+            response.request_focus();
+        }
+        if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.level.search = None;
+        }
+        Rect::from_min_max(pos2(under.left(), field.bottom() + size::GAP), under.max)
+    }
+
     /// One row: its fold arrow, icon and name, picked, renamed, dragged
     /// or dropped on. The entity a dragged row was let go on, if it's
     /// this one.
@@ -222,6 +338,16 @@ impl Editor {
         let painter = ui.painter();
         let dragging_other = self.level.dragged.is_some_and(|d| d != row.id);
         let hovered_drop = dragging_other && response.contains_pointer();
+        if row.family > 0 {
+            painter.rect_filled(rect, 0.0, family_grey(row.family));
+        }
+        if row.line_above {
+            painter.hline(
+                rect.x_range(),
+                rect.top() + 0.5,
+                egui::Stroke::new(size::LINE, colour::STRONG_LINE),
+            );
+        }
         if picked {
             painter.rect_filled(rect, 0.0, colour::SELECT_ROW);
         } else if hovered_drop {
@@ -408,6 +534,17 @@ impl Editor {
         }
         self.commit(&step);
         self.message = Some(step);
+    }
+}
+
+/// A family's grey, a step lighter for each family it's inside (the
+/// project lead's choice: no colours, no tree lines).
+fn family_grey(family: usize) -> egui::Color32 {
+    match family {
+        0 => colour::PANEL,
+        1 => colour::FAMILY_1,
+        2 => colour::FAMILY_2,
+        _ => colour::FAMILY_3,
     }
 }
 

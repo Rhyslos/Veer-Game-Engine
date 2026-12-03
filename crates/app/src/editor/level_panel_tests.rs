@@ -102,3 +102,68 @@ proptest! {
         prop_assert_eq!(before.flip_x, after.flip_x);
     }
 }
+
+/// The test level of the families: Ground; House (Walls, Door, Lamp);
+/// Player (Hat, Sword (Sword glow)); Camera.
+fn families() -> (World, Vec<(&'static str, EntityId)>) {
+    let mut world = World::default();
+    let mut ids = Vec::new();
+    let mut add = |world: &mut World, name: &'static str, parent: Option<EntityId>| {
+        let id = world.spawn(name, Transform::default());
+        if let Some(parent) = parent {
+            world.set_parent(id, Some(parent)).unwrap();
+        }
+        ids.push((name, id));
+        id
+    };
+    add(&mut world, "Ground", None);
+    let house = add(&mut world, "House", None);
+    for name in ["Walls", "Door", "Lamp"] {
+        add(&mut world, name, Some(house));
+    }
+    let player = add(&mut world, "Player", None);
+    add(&mut world, "Hat", Some(player));
+    let sword = add(&mut world, "Sword", Some(player));
+    add(&mut world, "Sword glow", Some(sword));
+    add(&mut world, "Camera", None);
+    (world, ids)
+}
+
+#[test]
+fn each_family_has_its_grey_and_a_line_goes_between_groups() {
+    let (world, ids) = families();
+    let name_of = |id: EntityId| ids.iter().find(|(_, i)| *i == id).unwrap().0;
+    let shown: Vec<(&str, usize, bool)> = rows(&world, &HashSet::new())
+        .iter()
+        .map(|r| (name_of(r.id), r.family, r.line_above))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Ground", 0, false),
+            ("House", 1, true),
+            ("Walls", 1, false),
+            ("Door", 1, false),
+            ("Lamp", 1, false),
+            ("Player", 1, true),
+            ("Hat", 1, false),
+            ("Sword", 2, false),
+            ("Sword glow", 2, false),
+            ("Camera", 0, true),
+        ]
+    );
+}
+
+#[test]
+fn the_search_keeps_matches_and_the_families_they_re_in() {
+    let (world, ids) = families();
+    let name_of = |id: EntityId| ids.iter().find(|(_, i)| *i == id).unwrap().0;
+    let all = rows(&world, &HashSet::new());
+    let found: Vec<&str> = filtered(&world, all.clone(), "GLOW")
+        .iter()
+        .map(|r| name_of(r.id))
+        .collect();
+    assert_eq!(found, ["Player", "Sword", "Sword glow"]);
+    assert_eq!(filtered(&world, all.clone(), "  ").len(), all.len());
+    assert!(filtered(&world, all, "nothing like it").is_empty());
+}
