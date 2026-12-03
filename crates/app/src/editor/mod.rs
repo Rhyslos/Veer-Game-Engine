@@ -964,52 +964,50 @@ impl Editor {
         // The play strip, over the Properties column: Play (Stop while the
         // game runs), Pause and Step, always in the same places; Pause and
         // Step wait greyed until the game runs.
-        // Compact and flat: Play (Stop while it runs) as a light button,
-        // then Pause and Step as small icon buttons, greyed until the game
+        // A bar sitting on Properties, its width in three equal cells:
+        // Play (Stop while it runs), Pause and Step, greyed until the game
         // runs (Step until it's paused).
-        let width = ribbon::light_small_width(ui, "Play")
-            .max(ribbon::light_small_width(ui, "Stop"))
-            + 2.0 * (size::ICON_BUTTON + size::GAP);
-        ribbon::flat_strip(ui, band, over_properties, width, |ui| {
-            let (icon, words, hint, then) = if running {
-                (
-                    Icon::Stop,
-                    "Stop",
-                    "Stop, putting the level back as it was",
-                    Command::Stop,
-                )
-            } else {
-                (
-                    Icon::Play,
-                    "Play",
-                    "Play the level; Stop puts it back",
-                    Command::Play,
-                )
-            };
-            if ribbon::light_small(ui, icon, words)
-                .on_hover_text(hint)
-                .clicked()
-            {
-                *command = Some(then);
-            }
-            let pause = ui
-                .add_enabled_ui(running, |ui| {
-                    let hint = if paused { "Go on" } else { "Pause" };
-                    fields::icon_button(ui, Icon::Pause, hint)
-                })
-                .inner;
-            if pause.clicked() {
-                *command = Some(Command::Pause);
-            }
-            let step = ui
-                .add_enabled_ui(running && paused, |ui| {
-                    fields::icon_button(ui, Icon::Step, "Step: run one tick")
-                })
-                .inner;
-            if step.clicked() {
-                *command = Some(Command::Step);
-            }
-        });
+        let (icon, word, hint, then) = if running {
+            (
+                Icon::Stop,
+                "Stop",
+                "Stop, putting the level back as it was",
+                Command::Stop,
+            )
+        } else {
+            (
+                Icon::Play,
+                "Play",
+                "Play the level; Stop puts it back",
+                Command::Play,
+            )
+        };
+        let cells = [
+            ribbon::Cell {
+                icon,
+                word: Some(word),
+                enabled: true,
+                hint,
+            },
+            ribbon::Cell {
+                icon: Icon::Pause,
+                word: None,
+                enabled: running,
+                hint: if paused { "Go on" } else { "Pause" },
+            },
+            ribbon::Cell {
+                icon: Icon::Step,
+                word: None,
+                enabled: running && paused,
+                hint: "Step: run one tick",
+            },
+        ];
+        match ribbon::cell_bar(ui, band, over_properties, &cells) {
+            Some(0) => *command = Some(then),
+            Some(1) => *command = Some(Command::Pause),
+            Some(2) => *command = Some(Command::Step),
+            _ => {}
+        }
     }
 
     /// The bottom panel: its bar of tabs, and for now a note of what will

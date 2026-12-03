@@ -56,7 +56,7 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 - ✅ The bottom panel's Console, and the panel folding with `Ctrl + Space` (pull request 87).
 - ✅ Search for everything with `Space`, and the Console's command line (pull request 88).
 - ✅ The tab bar as Solis's: the Home tab's look, the search placed between the tabs and the names, and a button folding the ribbon (pull request 90).
-- ✅ Play, Pause and Step in a small strip at the ribbon's right, above the Properties column (pull request 91); made flat and compact, one row of small buttons, at the project lead's asking (2026-12-03).
+- ✅ Play, Pause and Step in a small strip at the ribbon's right, above the Properties column (pull request 91); then a bar sitting on Properties, as wide as it, in three equal cells, at the project lead's asking (2026-12-03).
 - ✅ Create: Entity (an empty one, drawn as a small marker; step 31 brought forward), Sprite and Tile map.
 - ✅ Grid and snapping: the ribbon's Grid, Snap to tiles and Pixel perfect; the grid drawn; moves snapping to it; the view's Lock X Y, Snap and Grid pills along its foot.
 - ✅ The view's top pills: "2D · zoom" and Show (grid, colliders, the game screen's frame) at the left, the game's state at the right.

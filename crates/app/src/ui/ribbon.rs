@@ -141,80 +141,97 @@ pub(crate) fn row(ui: &mut Ui, icon: Icon, label: &str) -> Response {
     response
 }
 
-/// A flat, compact strip in the ribbon's band, centred `over` a column
-/// (Properties'): one row of small buttons at a control's height, with no
-/// label under it, and the line on its left as a group's. `add` fills it
-/// from the left.
-pub(crate) fn flat_strip(
+/// One cell of a [`cell_bar`]: its icon, its word (if any), whether it
+/// can be pressed, and its name on hover.
+pub(crate) struct Cell<'a> {
+    pub(crate) icon: Icon,
+    pub(crate) word: Option<&'a str>,
+    pub(crate) enabled: bool,
+    pub(crate) hint: &'a str,
+}
+
+/// A bar at the bottom of the ribbon's band over a column (Properties'),
+/// as wide as the column and sitting on it: `cells` side by side in equal
+/// parts, a thin line between each, the line on its left as a group's.
+/// The cell pressed, if any.
+pub(crate) fn cell_bar(
     ui: &mut Ui,
     band: Rect,
     over: eframe::egui::Rangef,
-    width: f32,
-    add: impl FnOnce(&mut Ui),
-) {
-    let width = width
-        .min(over.span() - 2.0 * size::RIBBON_GROUP_PAD)
-        .max(0.0);
-    let left = over.center() - width / 2.0;
-    let row = Rect::from_center_size(
-        pos2(left + width / 2.0, band.center().y),
-        vec2(width, size::ICON_BUTTON),
+    cells: &[Cell<'_>],
+) -> Option<usize> {
+    let bar = Rect::from_x_y_ranges(over, (band.bottom() - size::ICON_BUTTON)..=band.bottom());
+    let painter = ui.painter_at(bar.expand(1.0));
+    painter.rect_filled(bar, 0.0, colour::PANEL);
+    painter.hline(
+        bar.x_range(),
+        bar.top() + 0.5,
+        Stroke::new(size::LINE, colour::LINE),
     );
-    let mut inside = ui.new_child(
-        UiBuilder::new()
-            .max_rect(row)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    inside.spacing_mut().item_spacing = vec2(size::GAP, 0.0);
-    add(&mut inside);
-    let line = band.shrink2(vec2(0.0, 8.0)).y_range();
-    ui.painter()
-        .vline(over.min - 0.5, line, Stroke::new(size::LINE, colour::LINE));
-}
-
-/// The light button, compact: `icon` and `label` side by side at a
-/// control's height, for [`flat_strip`].
-pub(crate) fn light_small(ui: &mut Ui, icon: Icon, label: &str) -> Response {
-    let font = text::row();
-    let width =
-        2.0 * size::GAP + size::ICON_SMALL + 4.0 + width_of(ui, label, font.clone()) + size::GAP;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, size::ICON_BUTTON), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let fill = if response.hovered() {
+    let mut pressed = None;
+    let width = bar.width() / cells.len().max(1) as f32;
+    for (n, cell) in cells.iter().enumerate() {
+        let rect = Rect::from_min_size(
+            pos2(bar.left() + n as f32 * width, bar.top() + 1.0),
+            vec2(width, bar.height() - 1.0),
+        );
+        let sense = if cell.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(rect, ui.id().with(("cell", cell.hint)), sense);
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, cell.enabled, cell.hint));
+        if cell.enabled && response.hovered() {
+            painter.rect_filled(rect, 0.0, colour::HOVER);
+        }
+        let ink = if !cell.enabled {
+            colour::TEXT_FAINT
+        } else if response.hovered() {
             colour::TEXT_EMPHASIS
         } else {
-            colour::PLAY_FILL
+            colour::TEXT_PRIMARY
         };
-        let radius = CornerRadius::same(size::radius::CONTROL);
-        ui.painter().rect_filled(rect, radius, fill);
+        let font = text::row();
+        let words_w = cell
+            .word
+            .map_or(0.0, |w| width_of(ui, w, font.clone()) + 4.0);
+        let left = rect.center().x - (size::ICON_SMALL + words_w) / 2.0;
         let spot = Rect::from_center_size(
-            pos2(
-                rect.left() + size::GAP + size::ICON_SMALL / 2.0,
-                rect.center().y,
-            ),
+            pos2(left + size::ICON_SMALL / 2.0, rect.center().y),
             vec2(size::ICON_SMALL, size::ICON_SMALL),
         );
-        icons::icon(ui.painter(), spot, icon, colour::ON_ACCENT);
-        let room = Rect::from_min_max(pos2(spot.right() + 4.0, rect.top()), rect.max);
-        words(
-            ui,
-            room,
-            Align2::LEFT_CENTER,
-            label,
-            font,
-            colour::ON_ACCENT,
-        );
-        super::widgets::focus_ring(ui, rect, &response, radius);
+        icons::icon(&painter, spot, cell.icon, ink);
+        if let Some(word) = cell.word {
+            painter.text(
+                pos2(spot.right() + 4.0, rect.center().y),
+                Align2::LEFT_CENTER,
+                word,
+                font,
+                ink,
+            );
+        }
+        if n > 0 {
+            painter.vline(
+                rect.left() - 0.5,
+                rect.y_range(),
+                Stroke::new(size::LINE, colour::LINE),
+            );
+        }
+        #[cfg(test)]
+        super::test_window::note(&response, cell.hint);
+        if response.clicked() {
+            pressed = Some(n);
+        }
+        response.on_hover_text(cell.hint);
     }
-    #[cfg(test)]
-    super::test_window::note(&response, label);
-    response
-}
-
-/// How wide the compact light button is with `label`.
-pub(crate) fn light_small_width(ui: &Ui, label: &str) -> f32 {
-    2.0 * size::GAP + size::ICON_SMALL + 4.0 + width_of(ui, label, text::row()) + size::GAP
+    let line = band.shrink2(vec2(0.0, 8.0)).y_range();
+    ui.painter().vline(
+        over.min - 0.5,
+        line.min..=band.bottom(),
+        Stroke::new(size::LINE, colour::LINE),
+    );
+    pressed
 }
 
 /// A compact row of the ribbon with a checkbox: its box and `label`,
