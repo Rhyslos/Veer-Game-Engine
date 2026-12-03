@@ -87,25 +87,6 @@ pub(crate) fn big(ui: &mut Ui, icon: Icon, label: &str, on: bool) -> Response {
     response
 }
 
-/// The Play group's button: the one light button on screen, `icon` over
-/// `label` in dark ink.
-pub(crate) fn light(ui: &mut Ui, icon: Icon, label: &str) -> Response {
-    let width = light_width(ui, label);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, size::RIBBON_BIG[1]), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let fill = if response.hovered() {
-            colour::TEXT_EMPHASIS
-        } else {
-            colour::PLAY_FILL
-        };
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(size::radius::TAB), fill);
-        paint_big(ui, rect, icon, label, colour::ON_ACCENT);
-    }
-    response
-}
-
 fn paint_big(ui: &Ui, rect: Rect, icon: Icon, label: &str, ink: eframe::egui::Color32) {
     let spot = Rect::from_center_size(
         pos2(
@@ -160,55 +141,80 @@ pub(crate) fn row(ui: &mut Ui, icon: Icon, label: &str) -> Response {
     response
 }
 
-/// A strip of the ribbon over `over`, a column under it (the play strip,
-/// over Properties): `width` points of buttons (as `add` puts them in),
-/// centred over the column, its `label` underneath, and a line where the
-/// column starts.
-pub(crate) fn strip(
+/// A flat, compact strip in the ribbon's band, centred `over` a column
+/// (Properties'): one row of small buttons at a control's height, with no
+/// label under it, and the line on its left as a group's. `add` fills it
+/// from the left.
+pub(crate) fn flat_strip(
     ui: &mut Ui,
     band: Rect,
     over: eframe::egui::Rangef,
-    label: &str,
     width: f32,
     add: impl FnOnce(&mut Ui),
 ) {
-    let centre = over.center();
     let width = width
         .min(over.span() - 2.0 * size::RIBBON_GROUP_PAD)
         .max(0.0);
-    let left = centre - width / 2.0;
-    let right = centre + width / 2.0;
-    let label_top = band.bottom() - size::RIBBON_LABEL_H - size::RIBBON_TOP_PAD;
-    let body = Rect::from_min_max(
-        pos2(left, band.top() + size::RIBBON_TOP_PAD),
-        pos2(right, label_top),
+    let left = over.center() - width / 2.0;
+    let row = Rect::from_center_size(
+        pos2(left + width / 2.0, band.center().y),
+        vec2(width, size::ICON_BUTTON),
     );
     let mut inside = ui.new_child(
         UiBuilder::new()
-            .max_rect(body)
-            .layout(Layout::left_to_right(Align::Min)),
+            .max_rect(row)
+            .layout(Layout::left_to_right(Align::Center)),
     );
-    inside.spacing_mut().item_spacing = vec2(size::RIBBON_GAP, 0.0);
+    inside.spacing_mut().item_spacing = vec2(size::GAP, 0.0);
     add(&mut inside);
-    let label_room =
-        Rect::from_x_y_ranges(left..=right, label_top..=(label_top + size::RIBBON_LABEL_H));
-    words(
-        ui,
-        label_room,
-        Align2::CENTER_CENTER,
-        label,
-        text::ribbon_label(),
-        colour::TEXT_META,
-    );
     let line = band.shrink2(vec2(0.0, 8.0)).y_range();
     ui.painter()
         .vline(over.min - 0.5, line, Stroke::new(size::LINE, colour::LINE));
 }
 
-/// How wide the light button is with `label`, for [`strip`].
-pub(crate) fn light_width(ui: &Ui, label: &str) -> f32 {
-    let [least_w, _] = size::RIBBON_BIG;
-    least_w.max(width_of(ui, label, text::ribbon_label()) + 2.0 * size::RIBBON_BIG_PAD) + 8.0
+/// The light button, compact: `icon` and `label` side by side at a
+/// control's height, for [`flat_strip`].
+pub(crate) fn light_small(ui: &mut Ui, icon: Icon, label: &str) -> Response {
+    let font = text::row();
+    let width =
+        2.0 * size::GAP + size::ICON_SMALL + 4.0 + width_of(ui, label, font.clone()) + size::GAP;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::ICON_BUTTON), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let fill = if response.hovered() {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::PLAY_FILL
+        };
+        let radius = CornerRadius::same(size::radius::CONTROL);
+        ui.painter().rect_filled(rect, radius, fill);
+        let spot = Rect::from_center_size(
+            pos2(
+                rect.left() + size::GAP + size::ICON_SMALL / 2.0,
+                rect.center().y,
+            ),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(ui.painter(), spot, icon, colour::ON_ACCENT);
+        let room = Rect::from_min_max(pos2(spot.right() + 4.0, rect.top()), rect.max);
+        words(
+            ui,
+            room,
+            Align2::LEFT_CENTER,
+            label,
+            font,
+            colour::ON_ACCENT,
+        );
+        super::widgets::focus_ring(ui, rect, &response, radius);
+    }
+    #[cfg(test)]
+    super::test_window::note(&response, label);
+    response
+}
+
+/// How wide the compact light button is with `label`.
+pub(crate) fn light_small_width(ui: &Ui, label: &str) -> f32 {
+    2.0 * size::GAP + size::ICON_SMALL + 4.0 + width_of(ui, label, text::row()) + size::GAP
 }
 
 /// A compact row of the ribbon with a checkbox: its box and `label`,

@@ -964,34 +964,49 @@ impl Editor {
         // The play strip, over the Properties column: Play (Stop while the
         // game runs), Pause and Step, always in the same places; Pause and
         // Step wait greyed until the game runs.
-        let width =
-            ribbon::light_width(ui, "Play") + 2.0 * (size::RIBBON_BIG[0] + size::RIBBON_GAP);
-        ribbon::strip(ui, band, over_properties, "Play", width, |ui| {
-            if !running {
-                if ribbon::light(ui, Icon::Play, "Play")
-                    .on_hover_text("Play the level; Stop puts it back")
-                    .clicked()
-                {
-                    *command = Some(Command::Play);
-                }
-            } else if ribbon::light(ui, Icon::Stop, "Stop")
-                .on_hover_text("Stop, putting the level back as it was")
+        // Compact and flat: Play (Stop while it runs) as a light button,
+        // then Pause and Step as small icon buttons, greyed until the game
+        // runs (Step until it's paused).
+        let width = ribbon::light_small_width(ui, "Play")
+            .max(ribbon::light_small_width(ui, "Stop"))
+            + 2.0 * (size::ICON_BUTTON + size::GAP);
+        ribbon::flat_strip(ui, band, over_properties, width, |ui| {
+            let (icon, words, hint, then) = if running {
+                (
+                    Icon::Stop,
+                    "Stop",
+                    "Stop, putting the level back as it was",
+                    Command::Stop,
+                )
+            } else {
+                (
+                    Icon::Play,
+                    "Play",
+                    "Play the level; Stop puts it back",
+                    Command::Play,
+                )
+            };
+            if ribbon::light_small(ui, icon, words)
+                .on_hover_text(hint)
                 .clicked()
             {
-                *command = Some(Command::Stop);
+                *command = Some(then);
             }
             let pause = ui
-                .add_enabled_ui(running, |ui| ribbon::big(ui, Icon::Pause, "Pause", paused))
+                .add_enabled_ui(running, |ui| {
+                    let hint = if paused { "Go on" } else { "Pause" };
+                    fields::icon_button(ui, Icon::Pause, hint)
+                })
                 .inner;
             if pause.clicked() {
                 *command = Some(Command::Pause);
             }
             let step = ui
                 .add_enabled_ui(running && paused, |ui| {
-                    ribbon::big(ui, Icon::Step, "Step", false)
+                    fields::icon_button(ui, Icon::Step, "Step: run one tick")
                 })
                 .inner;
-            if step.on_hover_text("Run one tick").clicked() {
+            if step.clicked() {
                 *command = Some(Command::Step);
             }
         });
