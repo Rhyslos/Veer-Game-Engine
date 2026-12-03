@@ -156,6 +156,47 @@ fn scale_drawing_a_view_of_a_big_world() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_colliders_under_1000_moving_units() {
+    use game::colliders::{Collider, NEW_BOX, Shape};
+    // 1,000 units with box colliders over a 1,000 × 1,000 tile map with
+    // its own collider, among 100,000 other units: each unit moves, then
+    // asks what blocks just under its feet, every tick.
+    let mut world = wide_world(100_000);
+    let units: Vec<_> = world.iter().map(|(id, _)| id).step_by(100).collect();
+    for id in &units {
+        world.get_mut(*id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    }
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for x in 0..1_000 {
+        for y in 0..1_000 {
+            map.set((x, y), Some("grass"));
+        }
+    }
+    let entity = world.get_mut(ground).unwrap();
+    entity.tiles = Some(map);
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    let mut tick = 0;
+    report(
+        "1,000 units moving and each asking what blocks under its feet, among 100,000 and a million-cell map, a tick",
+        time(30, || {
+            tick += 1;
+            let mut found = 0;
+            for id in &units {
+                let entity = world.get_mut(*id).unwrap();
+                entity.local.position[0] += if tick % 2 == 0 { 0.5 } else { -0.5 };
+                let [x, y] = entity.local.position;
+                found += world
+                    .blocks_in([[x - 0.5, y - 0.1], [x + 0.5, y]], 16.0)
+                    .len();
+            }
+            found
+        }),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_game_code_moving_1000_units() {
     // Each unit read and moved through the bridge, every tick: what
     // game code steering 1,000 units costs before it thinks at all.

@@ -1,6 +1,6 @@
 # game
 
-The running game (its clock, its input as named actions, its entities and the grid of what's where, levels saved as text, undo and redo, seeded random numbers, and the bridge game code calls the engine through), apart from the editor and from drawing: games ship without the editor, and the renderer only draws what it's handed.
+The running game (its clock, its input as named actions, its entities, their colliders and the grid of what's where, levels saved as text, undo and redo, seeded random numbers, and the bridge game code calls the engine through), apart from the editor and from drawing: games ship without the editor, and the renderer only draws what it's handed.
 
 | File or folder | What it's for |
 | --- | --- |

@@ -21,10 +21,15 @@
 //! "Walk", look = "Red", facing = "Down" }`, the last two left out as
 //! made (its own picture, facing right).
 //!
+//! A collider is a box (`size` and `offset`, each `[across, up]`) or its
+//! tile map's cells (`tiles = true`), with `one_way = true` for one solid
+//! only from above: `[entity.collider]` under its entity.
+//!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
 
 use crate::clips::{Facing, Playing};
+use crate::colliders::{BIGGEST, Collider, Shape};
 use crate::world::{EntityId, Look, Transform, World};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -79,6 +84,23 @@ struct Saved {
     look: Option<SavedLook>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tiles: Option<SavedTiles>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    collider: Option<SavedCollider>,
+}
+
+/// A collider as written: a box's size and offset, or its tile map's
+/// cells.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCollider {
+    #[serde(default, skip_serializing_if = "is_false")]
+    tiles: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    offset: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    one_way: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -206,6 +228,20 @@ pub fn write(world: &World) -> String {
                     facing: playing.facing,
                 }),
             }),
+            collider: entity.collider.map(|collider| match collider.shape {
+                Shape::Box { size, offset } => SavedCollider {
+                    tiles: false,
+                    size: Some(size.map(written)),
+                    offset: Some(offset.map(written)),
+                    one_way: collider.one_way,
+                },
+                Shape::Tiles => SavedCollider {
+                    tiles: true,
+                    size: None,
+                    offset: None,
+                    one_way: collider.one_way,
+                },
+            }),
             tiles: entity.tiles.as_ref().map(|map| {
                 if !map.file.is_empty() {
                     return SavedTiles {
@@ -311,6 +347,40 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                 map
             };
             entity.tiles = Some(map);
+        }
+        if let (Some(saved), Some(entity)) = (&saved.collider, world.get_mut(id)) {
+            let shape = if saved.tiles {
+                if saved.size.is_some() || saved.offset.is_some() {
+                    return Err(LevelError(format!(
+                        "entity {n}'s collider is its tiles and a box at once"
+                    )));
+                }
+                Shape::Tiles
+            } else {
+                let pair = |v: Option<[f64; 2]>, what: &str| -> Result<[f32; 2], LevelError> {
+                    let v = v.ok_or_else(|| {
+                        LevelError(format!("entity {n}'s collider box has no {what}"))
+                    })?;
+                    Ok([
+                        read_number(v[0], "collider", n)?,
+                        read_number(v[1], "collider", n)?,
+                    ])
+                };
+                let size = pair(saved.size, "size")?;
+                if size.iter().any(|v| !(0.0..=BIGGEST).contains(v)) {
+                    return Err(LevelError(format!(
+                        "entity {n}'s collider box is smaller than nothing or bigger than {BIGGEST} units"
+                    )));
+                }
+                Shape::Box {
+                    size,
+                    offset: pair(saved.offset, "offset")?,
+                }
+            };
+            entity.collider = Some(Collider {
+                shape,
+                one_way: saved.one_way,
+            });
         }
         ids.push(id);
     }

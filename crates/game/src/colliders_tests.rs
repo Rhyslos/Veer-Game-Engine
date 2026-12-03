@@ -1,0 +1,232 @@
+use super::*;
+use crate::world::World;
+
+/// A world with an entity at `at` carrying `collider`.
+fn with(world: &mut World, at: Transform, collider: Collider) -> EntityId {
+    let id = world.spawn("Thing", at);
+    world.get_mut(id).unwrap().collider = Some(collider);
+    id
+}
+
+fn close(a: Area, b: Area) -> bool {
+    a.iter()
+        .flatten()
+        .zip(b.iter().flatten())
+        .all(|(x, y)| (x - y).abs() < 1e-4)
+}
+
+#[test]
+fn a_box_is_found_where_it_stands() {
+    let mut world = World::default();
+    let id = with(
+        &mut world,
+        Transform::at([5.0, 1.0]),
+        Collider::solid(NEW_BOX),
+    );
+    let found = world.blocks_in([[4.0, 1.0], [5.0, 1.5]], 16.0);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].entity, id);
+    assert_eq!(found[0].cell, None);
+    assert!(!found[0].one_way);
+    assert!(close(found[0].area, [[4.5, 1.0], [5.5, 2.0]]));
+    assert!(world.blocks_in([[6.0, 0.0], [7.0, 1.0]], 16.0).is_empty());
+}
+
+#[test]
+fn a_box_moves_grows_and_mirrors_with_its_entity_but_stays_upright() {
+    let mut world = World::default();
+    let shape = Shape::Box {
+        size: [2.0, 1.0],
+        offset: [1.0, 0.5],
+    };
+    let id = with(&mut world, Transform::default(), Collider::solid(shape));
+    let area =
+        |world: &mut World| world.blocks_in([[-100.0, -100.0], [100.0, 100.0]], 16.0)[0].area;
+    assert!(close(area(&mut world), [[0.0, 0.0], [2.0, 1.0]]));
+    world.get_mut(id).unwrap().local = Transform {
+        flip_x: true,
+        scale: 2.0,
+        ..Transform::at([10.0, 0.0])
+    };
+    assert!(
+        close(area(&mut world), [[6.0, 0.0], [10.0, 2.0]]),
+        "mirrored to the left, twice as big"
+    );
+    world.get_mut(id).unwrap().local = Transform {
+        rotation: std::f32::consts::FRAC_PI_2,
+        ..Transform::at([0.0, 0.0])
+    };
+    let turned = area(&mut world);
+    assert!(
+        close(turned, [[-1.5, 0.5], [0.5, 1.5]]),
+        "its middle turns round with it, but it stays upright: {turned:?}"
+    );
+}
+
+#[test]
+fn a_child_s_box_follows_its_parent() {
+    let mut world = World::default();
+    let parent = world.spawn("Cart", Transform::at([0.0, 0.0]));
+    let wheel = world.spawn_child(parent, "Wheel", Transform::at([1.0, 0.0]));
+    world.get_mut(wheel).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let here = [[29.0, 0.0], [32.0, 1.0]];
+    assert!(world.blocks_in(here, 16.0).is_empty());
+    world.get_mut(parent).unwrap().local.position = [30.0, 0.0];
+    let found = world.blocks_in(here, 16.0);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].entity, wheel);
+}
+
+#[test]
+fn one_way_is_said() {
+    let mut world = World::default();
+    with(
+        &mut world,
+        Transform::default(),
+        Collider {
+            shape: NEW_BOX,
+            one_way: true,
+        },
+    );
+    assert!(world.blocks_in([[0.0, 0.0], [0.0, 0.0]], 16.0)[0].one_way);
+}
+
+#[test]
+fn removing_a_collider_or_its_entity_takes_it_away() {
+    let mut world = World::default();
+    let a = with(&mut world, Transform::default(), Collider::solid(NEW_BOX));
+    let b = with(&mut world, Transform::default(), Collider::solid(NEW_BOX));
+    let here = [[0.0, 0.0], [0.1, 0.1]];
+    assert_eq!(world.blocks_in(here, 16.0).len(), 2);
+    world.get_mut(a).unwrap().collider = None;
+    world.despawn(b);
+    assert!(world.blocks_in(here, 16.0).is_empty());
+}
+
+/// A tile map of 16-pixel cells, painted at `cells`, on an entity with a
+/// tiles collider.
+fn ground(world: &mut World, at: Transform, cells: &[(i32, i32)]) -> EntityId {
+    let id = with(world, at, Collider::solid(Shape::Tiles));
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for cell in cells {
+        map.set(*cell, Some("dirt"));
+    }
+    world.get_mut(id).unwrap().tiles = Some(map);
+    id
+}
+
+#[test]
+fn a_tile_map_blocks_with_each_painted_cell() {
+    let mut world = World::default();
+    let id = ground(
+        &mut world,
+        Transform::default(),
+        &[(0, 0), (1, 0), (2, 0), (1, 1), (5, 0)],
+    );
+    let found = world.blocks_in([[0.5, 0.5], [2.5, 1.5]], 16.0);
+    let cells: Vec<_> = found.iter().map(|b| b.cell.unwrap()).collect();
+    assert_eq!(
+        cells,
+        vec![(0, 0), (1, 0), (2, 0), (1, 1)],
+        "the painted cells under the box, row by row"
+    );
+    assert!(found.iter().all(|b| b.entity == id));
+    assert!(close(found[3].area, [[1.0, 1.0], [2.0, 2.0]]));
+    assert!(
+        world.blocks_in([[3.2, 0.2], [4.8, 0.8]], 16.0).is_empty(),
+        "an empty cell blocks nothing"
+    );
+    // At 32 pixels a unit, each cell is half a unit.
+    let small = world.blocks_in([[0.6, 0.1], [0.9, 0.2]], 32.0);
+    assert_eq!(small.len(), 1);
+    assert_eq!(small[0].cell, Some((1, 0)));
+}
+
+#[test]
+fn painting_and_moving_a_map_keep_its_cells_found() {
+    let mut world = World::default();
+    let id = ground(&mut world, Transform::default(), &[(0, 0)]);
+    let far = [[40.5, 0.5], [40.6, 0.6]];
+    assert!(world.blocks_in(far, 16.0).is_empty());
+    let map = world.get_mut(id).unwrap().tiles.as_mut().unwrap();
+    map.set((40, 0), Some("dirt"));
+    assert_eq!(world.blocks_in(far, 16.0)[0].cell, Some((40, 0)));
+    world.get_mut(id).unwrap().local.position = [100.0, 0.0];
+    assert!(world.blocks_in(far, 16.0).is_empty());
+    assert_eq!(
+        world.blocks_in([[140.5, 0.5], [140.6, 0.6]], 16.0)[0].cell,
+        Some((40, 0))
+    );
+}
+
+#[test]
+fn tiles_without_a_map_block_nothing() {
+    let mut world = World::default();
+    with(
+        &mut world,
+        Transform::default(),
+        Collider::solid(Shape::Tiles),
+    );
+    assert!(world.blocks_in([[-9.0, -9.0], [9.0, 9.0]], 16.0).is_empty());
+}
+
+#[test]
+fn a_big_question_over_a_big_map_finds_the_same_cells() {
+    let mut world = World::default();
+    let cells: Vec<(i32, i32)> = (0..300).flat_map(|x| [(x, 0), (x, x % 7)]).collect();
+    ground(&mut world, Transform::at([0.5, 0.0]), &cells);
+    // A box over more cells than are looked at one by one.
+    let big = world.blocks_in([[-10.0, -10.0], [400.0, 100.0]], 16.0);
+    let mut expected: Vec<(i32, i32)> = cells.clone();
+    expected.sort_unstable_by_key(|at| (at.1, at.0));
+    expected.dedup();
+    let found: Vec<_> = big.iter().map(|b| b.cell.unwrap()).collect();
+    assert_eq!(found, expected, "row by row, each once");
+}
+
+mod random {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn what_blocks_is_what_looking_at_everything_finds(
+            boxes in prop::collection::vec((-40.0f32..40.0, -40.0f32..40.0, 0.0f32..6.0, 0.0f32..6.0, any::<bool>()), 0..30),
+            moves in prop::collection::vec((0usize..30, -40.0f32..40.0, -40.0f32..40.0), 0..20),
+            asks in prop::collection::vec((-50.0f32..50.0, -50.0f32..50.0, 0.0f32..20.0), 1..6),
+        ) {
+            let mut world = World::default();
+            let ids: Vec<EntityId> = boxes
+                .iter()
+                .map(|(x, y, w, h, one_way)| {
+                    with(&mut world, Transform::at([*x, *y]), Collider {
+                        shape: Shape::Box { size: [*w, *h], offset: [0.0, *h / 2.0] },
+                        one_way: *one_way,
+                    })
+                })
+                .collect();
+            world.blocks_in([[0.0, 0.0], [1.0, 1.0]], 16.0);
+            for (n, x, y) in moves {
+                if let Some(id) = ids.get(n) {
+                    world.get_mut(*id).unwrap().local.position = [x, y];
+                }
+            }
+            for (x, y, side) in asks {
+                let area = [[x, y], [x + side, y + side]];
+                let found: Vec<EntityId> = world.blocks_in(area, 16.0).iter().map(|b| b.entity).collect();
+                let every: Vec<EntityId> = world
+                    .iter()
+                    .filter(|(id, e)| {
+                        let placed = world.world_transform(*id).unwrap();
+                        let Some(Collider { shape: Shape::Box { size, offset }, .. }) = e.collider else {
+                            return false;
+                        };
+                        meet(&box_area(&placed, size, offset), &area)
+                    })
+                    .map(|(id, _)| id)
+                    .collect();
+                prop_assert_eq!(found, every);
+            }
+        }
+    }
+}

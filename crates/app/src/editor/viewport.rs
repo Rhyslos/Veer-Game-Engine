@@ -487,6 +487,44 @@ impl Editor {
             };
             painter.add(egui::Shape::closed_line(points, stroke));
         }
+        self.collider_outlines(&painter, view);
+    }
+
+    /// The box colliders of what's picked, outlined: upright, as they
+    /// block, the top edge of a one-way one drawn heavier, the side it
+    /// blocks from. A tile map's collider is its cells, outlined already.
+    fn collider_outlines(&self, painter: &egui::Painter, view: &View) {
+        for id in self.selection.ids() {
+            let Some(entity) = self.world.get(*id) else {
+                continue;
+            };
+            let Some(collider) = entity.collider else {
+                continue;
+            };
+            let game::colliders::Shape::Box { size, offset } = collider.shape else {
+                continue;
+            };
+            let Some(placed) = self.world.world_transform(*id) else {
+                continue;
+            };
+            let [[x0, y0], [x1, y1]] = game::colliders::box_area(&placed, size, offset);
+            let rect = egui::Rect::from_two_pos(view.screen_of([x0, y1]), view.screen_of([x1, y0]));
+            let (line, top) = if collider.one_way {
+                (0.75, 2.5)
+            } else {
+                (1.25, 1.25)
+            };
+            painter.rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(line, colour::COLLIDER),
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [rect.left_top(), rect.right_top()],
+                egui::Stroke::new(top, colour::COLLIDER),
+            );
+        }
     }
 
     /// Pixel-perfect or Smooth in the viewport's top-right corner, and the

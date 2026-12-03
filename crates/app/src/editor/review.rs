@@ -6,6 +6,7 @@
 //! level, as an undo step) or thrown away (and Undo brings it back). A
 //! change picked in the list picks what it changed, in the game too.
 
+use game::colliders::Collider;
 use game::tiles::TileMap;
 use game::world::{Entity, EntityId, Look, Transform, World};
 use std::collections::HashMap;
@@ -23,6 +24,7 @@ pub(super) enum Field {
     Mirrored(bool),
     Look(Option<Look>),
     Tiles(Option<TileMap>),
+    Collider(Option<Collider>),
     Parent(Option<EntityId>),
 }
 
@@ -35,6 +37,7 @@ pub(super) enum Edit {
         local: Transform,
         look: Option<Look>,
         tiles: Option<Box<TileMap>>,
+        collider: Option<Box<Collider>>,
         parent: Option<EntityId>,
     },
     Removed,
@@ -63,6 +66,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     local: now.local,
                     look: now.look.clone(),
                     tiles: now.tiles.clone().map(Box::new),
+                    collider: now.collider.map(Box::new),
                     parent: now.parent(),
                 },
             ));
@@ -92,6 +96,9 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         }
         if was.tiles != now.tiles {
             fields.push(Field::Tiles(now.tiles.clone()));
+        }
+        if was.collider != now.collider {
+            fields.push(Field::Collider(now.collider));
         }
         if was.parent() != now.parent() {
             fields.push(Field::Parent(now.parent()));
@@ -151,6 +158,7 @@ impl Review {
             entity.local = now.local;
             entity.look.clone_from(&now.look);
             entity.tiles.clone_from(&now.tiles);
+            entity.collider = now.collider;
         }
     }
 
@@ -228,12 +236,14 @@ impl Review {
                     local,
                     look,
                     tiles,
+                    collider,
                     parent,
                 } => {
                     let made = level.spawn(name, *local);
                     if let Some(entity) = level.get_mut(made) {
                         entity.look = look.clone();
                         entity.tiles = tiles.as_deref().cloned();
+                        entity.collider = collider.as_deref().copied();
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);
@@ -271,6 +281,7 @@ impl Review {
                             Field::Mirrored(flip) => entity.local.flip_x = *flip,
                             Field::Look(look) => entity.look = look.clone(),
                             Field::Tiles(tiles) => entity.tiles = tiles.clone(),
+                            Field::Collider(collider) => entity.collider = *collider,
                             Field::Parent(_) => {}
                         }
                     }

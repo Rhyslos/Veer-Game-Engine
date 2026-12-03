@@ -369,3 +369,24 @@ fn a_look_s_clips_missing_or_its_clip_or_look_not_in_them_is_a_problem() {
         ]
     );
 }
+
+#[test]
+fn a_collider_of_tiles_without_a_tile_map_is_a_warning() {
+    use game::colliders::{Collider, Shape};
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    world.get_mut(ground).unwrap().collider = Some(Collider::solid(Shape::Tiles));
+    let found = in_level(&world, None, &HashSet::new(), &|_| None);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].weight, Weight::Warning);
+    assert_eq!(
+        found[0].words,
+        "Ground's collider is its tiles, but it has no tile map"
+    );
+    world.get_mut(ground).unwrap().tiles = Some(game::tiles::TileMap::new("", [16, 16]));
+    let found = in_level(&world, None, &HashSet::new(), &|_| None);
+    assert!(
+        !found.iter().any(|p| p.words.contains("collider")),
+        "{found:?}"
+    );
+}

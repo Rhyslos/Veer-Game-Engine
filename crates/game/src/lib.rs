@@ -1,7 +1,7 @@
 //! The running game: the clock that drives it, its input as named
 //! actions, its entities and the grid of what's where, levels saved as
 //! text, undo and redo,
-//! sprites' clips, tile maps, seeded random numbers, and the bridge game
+//! sprites' clips, tile maps, colliders, seeded random numbers, and the bridge game
 //! code calls the engine through.
 //! It knows nothing of drawing or the editor: games ship without the
 //! editor, and the renderer only draws what it's handed.
@@ -9,6 +9,7 @@
 pub mod bridge;
 pub mod clips;
 mod clock;
+pub mod colliders;
 pub mod grid;
 pub mod history;
 pub mod input;

@@ -66,6 +66,19 @@ pub(crate) fn in_level<'c>(
                 cause: Cause::Entity(id),
             });
         };
+        if entity
+            .collider
+            .is_some_and(|c| c.shape == game::colliders::Shape::Tiles)
+            && entity.tiles.is_none()
+        {
+            problem(
+                Weight::Warning,
+                format!(
+                    "{}'s collider is its tiles, but it has no tile map",
+                    entity.name
+                ),
+            );
+        }
         if let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) {
             let file = library.and_then(|l| l.get(&AssetId::parse(&playing.file)?));
             match (file, clips_of(&playing.file)) {
