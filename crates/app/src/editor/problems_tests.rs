@@ -390,3 +390,36 @@ fn a_collider_of_tiles_without_a_tile_map_is_a_warning() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
+    let folder = Folder::new("table-clips");
+    let (_, knight, _) = library(&folder);
+    let mut clips = game::clips::Clips::new(&knight);
+    clips.clips.push(Clip::new("Walk", vec!["knight 1".into()]));
+    std::fs::write(folder.0.join("knight.vclips"), game::clips::write(&clips)).unwrap();
+    let mut table = game::tables::Table::new("Item");
+    table.columns = vec![game::tables::Column::new("icon", game::tables::Kind::Clip)];
+    for (id, clip) in [("Boots", "Walk"), ("Sword", "Swing"), ("Coin", "")] {
+        table.rows.push(std::sync::Arc::new(game::tables::Row {
+            id: id.into(),
+            cells: vec![game::tables::Cell::Clip(clip.into())],
+        }));
+    }
+    std::fs::write(folder.0.join("items.vtable"), game::tables::write(&table)).unwrap();
+    let library = Library::open(&folder.0);
+    let mut read = ReadFiles::default();
+    let found =
+        CheckedFiles::default().find(&library, None, &mut |entry| read.text(&library, entry));
+    let about_table: Vec<&Problem> = found
+        .iter()
+        .filter(|p| p.cause == Cause::File("items.vtable".into()))
+        .collect();
+    assert_eq!(about_table.len(), 1, "{found:?}");
+    assert_eq!(about_table[0].weight, Weight::Warning);
+    assert_eq!(
+        about_table[0].words,
+        "In items.vtable, row Sword's icon names the clip Swing, which no clips file has: \
+         game code reads it as nothing."
+    );
+}

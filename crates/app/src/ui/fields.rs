@@ -149,19 +149,32 @@ pub(crate) fn text_box(
     width: f32,
 ) -> Response {
     let (_, response) = boxed(ui, width, |ui| {
-        let response = ui.add(
-            egui::TextEdit::singleline(value)
-                .frame(Frame::NONE)
-                .margin(Margin::ZERO)
-                .font(text::row())
-                .text_color(colour::TEXT_PRIMARY)
-                .hint_text(RichText::new(hint).color(colour::TEXT_META))
-                .desired_width(f32::INFINITY),
-        );
-        named(&response, WidgetType::TextEdit, name, value);
+        let response = bare_line(ui, name, value, hint, text::row());
         let lit = response.has_focus();
         (response, lit)
     });
+    response
+}
+
+/// A line to type on with no box around it, filling the width left,
+/// showing `hint` quietly while empty. `name` is what it's for.
+pub(crate) fn bare_line(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut String,
+    hint: &str,
+    font: egui::FontId,
+) -> Response {
+    let response = ui.add(
+        egui::TextEdit::singleline(value)
+            .frame(Frame::NONE)
+            .margin(Margin::ZERO)
+            .font(font)
+            .text_color(colour::TEXT_PRIMARY)
+            .hint_text(RichText::new(hint).color(colour::TEXT_META))
+            .desired_width(f32::INFINITY),
+    );
+    named(&response, WidgetType::TextEdit, name, value);
     response
 }
 
@@ -178,16 +191,7 @@ pub(crate) fn search_box(
         let (spot, _) =
             ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());
         super::icons::icon(ui.painter(), spot, Icon::Search, colour::TEXT_META);
-        let response = ui.add(
-            egui::TextEdit::singleline(value)
-                .frame(Frame::NONE)
-                .margin(Margin::ZERO)
-                .font(text::row())
-                .text_color(colour::TEXT_PRIMARY)
-                .hint_text(RichText::new(hint).color(colour::TEXT_META))
-                .desired_width(f32::INFINITY),
-        );
-        named(&response, WidgetType::TextEdit, name, value);
+        let response = bare_line(ui, name, value, hint, text::row());
         let lit = response.has_focus();
         (response, lit)
     });

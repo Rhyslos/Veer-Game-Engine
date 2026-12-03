@@ -298,17 +298,12 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         widgets::label(&mut inside, "›", text::mono(), colour::TEXT_META);
-        let edit = inside.add(
-            egui::TextEdit::singleline(&mut self.console.typed)
-                .frame(egui::Frame::NONE)
-                .margin(egui::Margin::ZERO)
-                .font(text::mono())
-                .text_color(colour::TEXT_PRIMARY)
-                .hint_text(
-                    egui::RichText::new("Type a command (help lists them)")
-                        .color(colour::TEXT_META),
-                )
-                .desired_width(f32::INFINITY),
+        let edit = fields::bare_line(
+            &mut inside,
+            "Command",
+            &mut self.console.typed,
+            "Type a command (help lists them)",
+            text::mono(),
         );
         let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if entered {

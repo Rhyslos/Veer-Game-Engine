@@ -478,3 +478,17 @@ fn the_data_tables_example_in_docs_game_code_md_runs() {
         "Sold: Iron \"sword\", {sharp}\nand old \\\nIron \"sword\", {sharp}\nand old \\: 120 gold"
     );
 }
+
+#[test]
+fn missing_clips_names_each_cell_naming_an_unknown_clip_and_skips_empty_ones() {
+    let table = items();
+    let known = vec!["Idle".to_string(), "Walk".to_string()];
+    assert!(tables::missing_clips(&table, &known).is_empty());
+    let only_idle = vec!["Idle".to_string()];
+    assert_eq!(
+        tables::missing_clips(&table, &only_idle),
+        vec!["row IronSword's icon names the clip Walk, which no clips file has"]
+    );
+    assert_eq!(tables::missing_clips(&table, &[]).len(), 2);
+    assert!(tables::missing_clips(&Table::new("Item"), &[]).is_empty());
+}
