@@ -854,3 +854,109 @@ fn a_cell_asked_of_an_entity_with_no_tile_map_says_so() {
         "{printed}"
     );
 }
+
+/// A ledge: a tile map of four cells, solid, from 0 to 4 units across at
+/// 16 pixels a unit, and a one-way platform above it.
+fn ledge() -> World {
+    use crate::colliders::{Collider, Shape};
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = crate::tiles::TileMap::new("tiles", [16, 16]);
+    for x in 0..4 {
+        map.set((x, -1), Some("Grass"));
+    }
+    let entity = world.get_mut(ground).unwrap();
+    entity.tiles = Some(map);
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    let shelf = world.spawn("Shelf", Transform::at([2.0, 3.0]));
+    world.get_mut(shelf).unwrap().collider = Some(Collider {
+        shape: Shape::Box {
+            size: [2.0, 0.25],
+            offset: [0.0, 0.0],
+        },
+        one_way: true,
+    });
+    world
+}
+
+#[test]
+fn game_code_asks_what_blocks_at_a_point() {
+    let mut world = ledge();
+    let source = "
+        function tick()
+            seen = tostring(engine.collider_at(1.5, -0.75)) .. ' '
+                .. tostring(engine.collider_at(2.5, 3.0)) .. ' '
+                .. tostring(engine.collider_at(5.5, -0.5))
+        end
+    ";
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let seen: String = bridge.lua.globals().get("seen").unwrap();
+    assert_eq!(seen, "Solid OneWay nil");
+    // At 32 pixels a unit, the map's cells are half as big.
+    bridge.set_pixels_per_unit(32.0);
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    let seen: String = bridge.lua.globals().get("seen").unwrap();
+    assert_eq!(seen, "nil OneWay nil");
+    let error = run(
+        "function tick() engine.collider_at(0/0, 0) end",
+        &mut world,
+        1,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("collider_at was given something that isn't a number"),
+        "{error}"
+    );
+}
+
+/// The colliders example in docs/game-code.md.
+const PATROL: &str = r#"import Collider, Colliders from "game";
+
+module Patrol {
+    has {
+        float way: 1;                      -- 1 walking right, -1 left
+    }
+    update {
+        Vector2 ahead: entity.position + [way * 0.5, -0.25];
+        is Colliders.at(ahead) == nothing? then {
+            way: -way;                     -- no ground ahead: turn round
+        }
+        entity.position +: [way * 2, 0] * delta;
+    }
+}
+end
+"#;
+
+#[test]
+fn a_veer_module_turns_round_at_the_edge_of_the_ground() {
+    let text = library(&action_names(), &ClipNames::default(), &[]);
+    assert!(
+        text.contains("export state Collider = [Solid, OneWay];"),
+        "{text}"
+    );
+    let mut world = ledge();
+    let walker = world.spawn("Walker", Transform::at([2.0, 0.0]));
+    let mut bridge = Bridge::veer(PATROL, "patrol.vr", 1, &action_names()).unwrap();
+    bridge.put_on(walker, "Patrol");
+    let mut least = f32::MAX;
+    let mut most = f32::MIN;
+    for tick in 1..=600 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+        let x = world.get(walker).unwrap().local.position[0];
+        least = least.min(x);
+        most = most.max(x);
+    }
+    assert!(
+        least < 0.6 && least > 0.3 && most > 3.4 && most < 3.7,
+        "walks to each edge and back, never off: {least} to {most}"
+    );
+    let misspelt = PATROL.replace("== nothing", "== Collider.Soild");
+    let error = Bridge::veer(&misspelt, "patrol.vr", 1, &action_names()).unwrap_err();
+    assert!(
+        error.0.contains("`Collider` has no option called `Soild`"),
+        "{error}"
+    );
+}

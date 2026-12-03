@@ -67,6 +67,8 @@ pub const CALLS: &[&str] = &[
     "tile",
     "set_tile",
     "cell_at",
+    // Colliders: what blocks at a point in the world.
+    "collider_at",
     // Input actions.
     "held",
     "pressed",
@@ -296,7 +298,8 @@ fn facing_named(word: &str) -> Option<Facing> {
 /// its look plays, the look it's shown in and the way it faces, the frame
 /// events it heard, and its tile map's tiles and cells), the game's
 /// actions, clips, looks, frame events and tiles as states, the ways to
-/// face, and `Input`. Its methods
+/// face, what blocks at a point (`Collider`, `Colliders`), and `Input`.
+/// Its methods
 /// are stand-ins for running outside the engine; the engine's own take
 /// their place (`host.luau`). Names Veer can't use ([`usable_action`])
 /// are left out; every state and `Input` are there even when none is
@@ -336,6 +339,14 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20   method Vector2 cellAt(Vector2 point) {{ return [0, 0]; }}\n\
          }}\n\
          \n\
+         -- What blocks at a point: solid from every side, or one-way (solid
+         -- only from above).
+         export state Collider = [Solid, OneWay];
+         
+         export module Colliders {{
+             method Collider at(Vector2 point) {{ return nothing; }}
+         }}
+         
          -- The game's actions, as named in the editor.\n\
          export state Action = [{}];\n\
          \n\
@@ -1083,6 +1094,23 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         .map(|cell| match cell {
             Some((x, y)) => (Some(x), Some(y)),
             None => (None, None),
+        })
+    });
+
+    // Colliders. A tile map's cells are measured at the game's pixels a
+    // unit, as they're drawn.
+    call!("collider_at", |lua, (x, y): (f64, f64)| {
+        let [x, y] = real("collider_at", [x, y])?;
+        context(lua, |c| {
+            let point = [x as f32, y as f32];
+            let found = c.world.blocks_in([point, point], c.per_unit);
+            if found.iter().any(|b| !b.one_way) {
+                Some("Solid")
+            } else if found.is_empty() {
+                None
+            } else {
+                Some("OneWay")
+            }
         })
     });
 

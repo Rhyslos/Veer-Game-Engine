@@ -67,7 +67,8 @@ Colliders have a grid of their own, kept the same way. 1,000 units with box coll
 
 | What | Time |
 | --- | --- |
-| 1,000 units moving and each asking what blocks just under its feet, a tick | 1.38 ms |
+| 1,000 units moving and each asking what blocks just under its feet, a tick | 0.81 to 1.38 ms |
+| Game code asking what blocks under 1,000 units through the bridge (`Colliders.at`'s call), a tick | 0.83 ms |
 
 A first try took 15 ms: each question over the tile map looked at all of its 4,000 chunks to find its bounds. Now only the cells under the question are looked at.
 

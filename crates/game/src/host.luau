@@ -139,9 +139,19 @@ local function entity(id: number)
 	return e
 end
 
--- `Input`: the game's actions; and the entity's methods, for a module that's an `Entity`.
+-- `Input`: the game's actions; `Colliders`: what blocks where; and the entity's methods, for a module that's an `Entity`.
 V.hosted = {
 	Entity = { heard = heard, tileAt = tileAt, setTile = setTile, cellAt = cellAt },
+	-- `Colliders.at(point)`: what blocks at a point in the world: `Collider.Solid` if anything
+	-- solid is there, `Collider.OneWay` if only one-way colliders are, nothing if nothing is.
+	Colliders = {
+		at = function(_, point)
+			if point == nil then
+				V.stop("Colliders.at( … ) was given nothing: give it a point in the world, like `[3, 0]`.")
+			end
+			return option("Collider", engine.collider_at(point.x, point.y))
+		end,
+	},
 	Input = {
 		isPressed = function(_, action)
 			return engine.pressed(named(action, "Input.isPressed( … )", "actions, like `Action.Jump`"))

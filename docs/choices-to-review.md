@@ -274,3 +274,9 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 8. **What blocks is given as upright boxes, in a fixed order** (entities by number, then cells row by row), so moving against them in step 28 is the same on every computer.
 9. **The view outlines the box collider of what's picked** in green; a one-way one's top edge is drawn heavier, the side it blocks from. A tile map's collider isn't drawn: its cells are already outlined.
 10. **A collider of tiles on an entity with no tile map is a warning in Problems,** not an error: it blocks nothing until the entity has a map. Its level is written as `[entity.collider]`, and an older Veer refuses a level with colliders, as with clips.
+
+## Step 27: colliders in game code
+
+1. **Game code asks what blocks at a point: `Colliders.at(point)`,** giving `Collider.Solid`, `Collider.OneWay` or `nothing`; solid wins where both are. It's in the engine's library (docs/game-code.md) through one new call in the bridge's list (`collider_at`). Nothing is added to the Veer language. *Alternatives:* `isSolidAt(point)` and a second call for one-way. *Why:* one call answers "is there ground ahead" and "is there a wall" alike.
+2. **Game code can't change or switch off a collider yet** (a door opening, a platform turning one-way): that waits for a game that needs it, perhaps as `entity.collider`. Colliders change in the editor only.
+3. **A point on a collider's edge counts as in it,** so a point exactly on the ground's top is on the ground.

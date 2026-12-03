@@ -197,6 +197,40 @@ fn scale_colliders_under_1000_moving_units() {
 
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
+fn scale_game_code_asking_what_blocks_under_1000_units() {
+    use game::colliders::{Collider, NEW_BOX};
+    // Each of 1,000 units asks through the bridge what blocks just under
+    // its feet, every tick, among the others' box colliders.
+    let source = "
+        function tick()
+            local solid = 0
+            for _, id in engine.entities() do
+                local x, y = engine.position(id)
+                if engine.collider_at(x, y + 0.01) ~= nil then solid += 1 end
+            end
+        end
+    ";
+    let mut world = world(1_000, 0);
+    let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
+    for id in ids {
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    }
+    let mut bridge = game::bridge::Bridge::new(source, "scale", 1).unwrap();
+    let mut tick = 0;
+    report(
+        "game code asking what blocks under 1,000 units, a tick",
+        time(60, || {
+            tick += 1;
+            bridge
+                .tick(&mut world, &game::input::Frame::default(), tick)
+                .unwrap()
+                .len()
+        }),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
 fn scale_game_code_moving_1000_units() {
     // Each unit read and moved through the bridge, every tick: what
     // game code steering 1,000 units costs before it thinks at all.
