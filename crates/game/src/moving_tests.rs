@@ -323,6 +323,42 @@ fn its_own_children_dont_block_it_and_a_child_moves_in_its_parents_terms() {
 }
 
 #[test]
+fn parents_and_grandparents_never_block_it_but_brothers_and_sisters_do() {
+    let mut world = World::default();
+    // A grandparent and a parent, each a big solid box round the child.
+    let grandparent = world.spawn("Ship", Transform::default());
+    let parent = world.spawn_child(grandparent, "Deck", Transform::default());
+    for id in [grandparent, parent] {
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(Shape::Box {
+            size: [10.0, 0.5],
+            offset: [0.0, -0.25],
+        }));
+    }
+    let child = world.spawn_child(parent, "Sailor", Transform::at([0.0, 1.0]));
+    world.get_mut(child).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    // Falling, neither its parent's box nor its grandparent's stops it.
+    let touched = world.move_by(child, [0.0, -3.0], PER_UNIT).unwrap();
+    assert!(!touched.ground);
+    assert!(near(place(&world, child), [0.0, -2.0]));
+    // Nor does it stop them: its grandparent moves down through it.
+    world.get_mut(child).unwrap().local.position = [0.0, -2.0];
+    let touched = world.move_by(grandparent, [0.0, -5.0], PER_UNIT).unwrap();
+    assert!(!touched.ground);
+
+    // A brother still stands on his sister.
+    let mut world = World::default();
+    let parent = world.spawn("Family", Transform::default());
+    let sister = world.spawn_child(parent, "Sister", Transform::default());
+    let brother = world.spawn_child(parent, "Brother", Transform::at([0.0, 3.0]));
+    for id in [sister, brother] {
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    }
+    let touched = world.move_by(brother, [0.0, -5.0], PER_UNIT).unwrap();
+    assert!(touched.ground);
+    assert!(near(place(&world, brother), [0.0, 1.0]));
+}
+
+#[test]
 fn something_already_overlapped_lets_it_out_and_nonsense_moves_nothing() {
     let mut world = ground();
     let hero = character(&mut world, [5.0, 0.5]);
