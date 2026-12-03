@@ -445,6 +445,7 @@ impl Editor {
             match dragged.kind {
                 crate::library::Kind::TileMap => self.place_tile_map(&dragged, place),
                 crate::library::Kind::Picture => self.place_picture(&dragged, place),
+                crate::library::Kind::Entity => self.place_copy(&dragged, place),
                 // Levels, clips and folders aren't placed in a level.
                 _ => {}
             }

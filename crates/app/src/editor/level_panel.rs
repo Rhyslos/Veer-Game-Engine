@@ -484,6 +484,10 @@ impl Editor {
                 *command = Some(Command::Duplicate);
                 ui.close();
             }
+            if widgets::menu_row(ui, "Save as an entity file", "").clicked() {
+                *command = Some(Command::SaveAsEntityFile);
+                ui.close();
+            }
             widgets::menu_line(ui);
             if widgets::menu_row(ui, "Delete", "Delete").clicked() {
                 *command = Some(Command::Delete);

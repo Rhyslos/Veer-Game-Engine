@@ -11,6 +11,7 @@
 mod changes_panel;
 mod clips_page;
 mod console;
+mod copies;
 mod cut_picture;
 mod level_panel;
 mod library_panel;
@@ -408,6 +409,11 @@ impl Editor {
                 .file_window
                 .ask(Purpose::Open, "", level_file::EXTENSION),
             (Command::NewEntity, _) => self.leave(Leaving::NewEntity),
+            (Command::SaveAsEntityFile, _) => {
+                if let Some(id) = self.selection.ids().first().copied() {
+                    self.save_as_entity_file(id);
+                }
+            }
             (Command::Save, Some(path)) => {
                 self.save(path.clone());
             }
@@ -474,6 +480,9 @@ impl Editor {
             self.message = Some(format!("Couldn't save {}: {why}", file_name(&path)));
             return false;
         }
+        if let Some(library) = &self.library {
+            copies::own_parts(&mut self.world, library);
+        }
         let saved = self
             .write_tile_maps()
             .and_then(|world| level_file::save(&path, &world));
@@ -498,6 +507,20 @@ impl Editor {
             Ok(mut world) => {
                 self.follow_folder(&path);
                 self.read_tile_maps(&mut world);
+                if let Some(library) = &self.library {
+                    // An entity file being opened can't hold a copy of
+                    // itself.
+                    let mut visiting: Vec<String> = path
+                        .strip_prefix(library.root())
+                        .ok()
+                        .and_then(|r| library.at(&r.to_string_lossy().replace('\\', "/")))
+                        .and_then(|e| e.id.as_ref())
+                        .map(|id| vec![id.as_str().to_string()])
+                        .unwrap_or_default();
+                    for why in copies::expand(&mut world, library, &mut visiting) {
+                        self.console.add(console::Level::Warning, &why);
+                    }
+                }
                 self.show_level(world);
                 self.note_tile_files();
                 let said = format!("Opened {}", file_name(&path));
@@ -1469,6 +1492,8 @@ enum Command {
     Open,
     /// Starts a new entity file.
     NewEntity,
+    /// Saves the first picked entity as an entity file, making it a copy.
+    SaveAsEntityFile,
     Save,
     SaveAs,
     Undo,
