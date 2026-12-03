@@ -2,13 +2,15 @@
 //! name at the right), the ribbon (Edit, Create and, at the right end,
 //! Play), then the frame: the Level slot on the left, Properties on the
 //! right, the centre between them (the level's document tab over the
-//! viewport) with the bottom panel under it (Library, Problems and
-//! Changes), and the status bar along the foot. The level starts as the
+//! viewport) with the bottom panel under it (Library, Console, Problems
+//! and Changes; `Ctrl + Space` folds it to its tab bar and opens it
+//! again), and the status bar along the foot. The level starts as the
 //! test scene, and every change can be undone and redone, or, made while
 //! playing, kept or thrown away.
 
 mod changes_panel;
 mod clips_page;
+mod console;
 mod cut_picture;
 mod level_panel;
 mod library_panel;
@@ -31,7 +33,7 @@ use crate::scene;
 use crate::ui::frame::{self, Places, Sizes};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
-use crate::ui::{ribbon, widgets};
+use crate::ui::{fields, ribbon, widgets};
 use eframe::egui::{self, Align2, Rect, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
 use game::Clock;
@@ -103,6 +105,10 @@ pub(crate) struct Editor {
     sizes: Sizes,
     /// The bottom panel's tab in front.
     bottom_tab: BottomTab,
+    /// Whether the bottom panel is open, or folded to its tab bar.
+    drawer_open: bool,
+    /// What the editor said and game code printed.
+    console: console::Console,
     /// Changes made while playing, to keep or throw away.
     review: review::Review,
     /// What's picked in the level.
@@ -208,6 +214,8 @@ struct Shown {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BottomTab {
     Library,
+    /// What the editor said and game code printed.
+    Console,
     Problems,
     /// Changes made while playing.
     Changes,
@@ -238,6 +246,8 @@ impl Editor {
             shown: None,
             sizes: Sizes::default(),
             bottom_tab: BottomTab::Library,
+            drawer_open: true,
+            console: started(),
             review: review::Review::default(),
             selection: selection::Selection::default(),
             hovered: None,
@@ -343,6 +353,7 @@ impl Editor {
             return;
         }
         match (command, &self.path) {
+            (Command::FoldDrawer, _) => self.drawer_open = !self.drawer_open,
             (Command::Undo, _) => self.step(true),
             (Command::Redo, _) => self.step(false),
             (Command::AddSlime, _) => self.add_slime(self.camera.centre),
@@ -581,7 +592,12 @@ impl Editor {
             self.follow_tile_files(&[]);
         }
         self.find_problems();
-        let places = frame::place(room, &self.sizes);
+        let open = ui.ctx().animate_bool_with_time(
+            egui::Id::new("bottom panel open"),
+            self.drawer_open,
+            DRAWER_SECONDS,
+        );
+        let places = frame::place_folding(room, &self.sizes, open);
         self.tab_bar(ui, places.tab_bar, &mut asked, &mut command);
         self.ribbon(ui, places.ribbon, &mut command);
         self.level_panel(ui, places.left, &mut command);
@@ -595,6 +611,7 @@ impl Editor {
             self.front_clips = false;
             self.viewport(&mut inside, gpu);
         }
+        self.note_said();
         self.status_bar(ui, places.status);
         frame::lines(ui, &places);
         frame::drag_edges(ui, &places, &mut self.sizes);
@@ -783,12 +800,43 @@ impl Editor {
         };
         for (tab, icon, name, count) in [
             (BottomTab::Library, Icon::Library, "Library", String::new()),
+            (BottomTab::Console, Icon::Console, "Console", String::new()),
             (BottomTab::Problems, Icon::WarningOutline, "Problems", count),
             (BottomTab::Changes, Icon::Check, "Changes", waiting),
         ] {
             if frame::bottom_tab(&mut strip, icon, name, &count, self.bottom_tab == tab).clicked() {
-                self.bottom_tab = tab;
+                // A click on the tab in front folds the panel; any tab
+                // opens it again.
+                if self.bottom_tab == tab && self.drawer_open {
+                    self.drawer_open = false;
+                } else {
+                    self.drawer_open = true;
+                    self.bottom_tab = tab;
+                }
             }
+        }
+        // The tools use only the room after the tabs.
+        let after_tabs = Rect::from_min_max(
+            pos2(strip.min_rect().right() + size::GAP * 2.0, tabs.top()),
+            tabs.max,
+        );
+        let mut tools = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(after_tabs)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        tools.set_clip_rect(after_tabs);
+        tools.spacing_mut().item_spacing.x = size::GAP;
+        let (fold, name) = if self.drawer_open {
+            (Icon::ChevronDown, "Fold the panel (Ctrl + Space)")
+        } else {
+            (Icon::ChevronUp, "Open the panel (Ctrl + Space)")
+        };
+        if fields::icon_button(&mut tools, fold, name).clicked() {
+            self.drawer_open = !self.drawer_open;
+        }
+        if self.bottom_tab == BottomTab::Console && self.drawer_open {
+            self.console_tools(&mut tools);
         }
         ui.painter().hline(
             bar.x_range(),
@@ -796,7 +844,14 @@ impl Editor {
             egui::Stroke::new(size::LINE, colour::LINE),
         );
         let under = Rect::from_min_max(pos2(bar.left(), bar.bottom()), places.bottom.max);
+        if under.height() < 1.0 {
+            return;
+        }
+        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(under));
+        body.set_clip_rect(under);
+        let ui = &mut body;
         match self.bottom_tab {
+            BottomTab::Console => self.console_panel(ui, under),
             BottomTab::Library => self.library_panel(ui, under),
             BottomTab::Problems => self.problems_panel(ui, under),
             BottomTab::Changes => self.changes_panel(ui, under),
@@ -1210,6 +1265,8 @@ enum Command {
     Frame,
     Deselect,
     Rename,
+    /// Fold the bottom panel, or open it again.
+    FoldDrawer,
 }
 
 /// The editor's keys, taken from this frame's input: the longer keys
@@ -1234,6 +1291,9 @@ fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command> {
             return Some(Command::Duplicate);
         }
     }
+    if input.consume_shortcut(&FOLD_DRAWER) {
+        return Some(Command::FoldDrawer);
+    }
     if input.consume_shortcut(&REDO_SHIFT) || input.consume_shortcut(&REDO) {
         Some(Command::Redo)
     } else if input.consume_shortcut(&UNDO) {
@@ -1247,6 +1307,27 @@ fn keys(input: &mut egui::InputState, typing: bool) -> Option<Command> {
     } else {
         None
     }
+}
+
+/// Folds the bottom panel, or opens it again.
+const FOLD_DRAWER: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Space);
+
+/// How long the bottom panel takes to fold or open, in seconds.
+const DRAWER_SECONDS: f32 = 0.18;
+
+/// A Console that starts by saying the editor started.
+fn started() -> console::Console {
+    let mut console = console::Console::default();
+    console.add(
+        console::Level::Info,
+        &format!(
+            "{} {} started.",
+            crate::branding::NAME,
+            env!("CARGO_PKG_VERSION")
+        ),
+    );
+    console
 }
 
 /// The keys for the File menu's rows.

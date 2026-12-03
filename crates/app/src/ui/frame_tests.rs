@@ -146,3 +146,24 @@ fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
     };
     assert_eq!(dragged.sane(), dragged);
 }
+
+#[test]
+fn the_bottom_panel_folds_to_its_tab_bar_and_the_view_takes_the_room() {
+    let room = window(1440.0, 900.0);
+    let open = place_folding(room, &Sizes::default(), 1.0);
+    let folded = place_folding(room, &Sizes::default(), 0.0);
+    let half = place_folding(room, &Sizes::default(), 0.5);
+    assert_eq!(folded.bottom.height(), size::BOTTOM_BAR_H);
+    assert_eq!(open.bottom.height(), BOTTOM);
+    assert!(half.bottom.height() > folded.bottom.height() && half.bottom.height() < BOTTOM);
+    assert_eq!(
+        folded.centre.height() - open.centre.height(),
+        BOTTOM - size::BOTTOM_BAR_H,
+        "the view grows by what the panel gave up"
+    );
+    assert_eq!(folded.sizes.bottom, BOTTOM, "its size open is kept");
+    for odd in [f32::NAN, -1.0, 7.0] {
+        let placed = place_folding(room, &Sizes::default(), odd);
+        assert!(placed.bottom.height() >= size::BOTTOM_BAR_H, "{odd}");
+    }
+}

@@ -128,12 +128,38 @@ icons! {
     /// Three sliders: Properties.
     Properties = "properties", Line,
         lines: ["M2.5 4H5M7 4h6.5", "M2.5 8H5M7 8h6.5", "M2.5 12H5M7 12h6.5"];
+    /// A prompt on a screen: the Console's tab.
+    Console = "console", Line,
+        lines: [
+            "M3.5 3h9a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1 -1.5 1.5h-9a1.5 1.5 0 0 1 -1.5 -1.5v-7a1.5 1.5 0 0 1 1.5 -1.5z",
+            "M4.5 6.5L7 8.5l-2.5 2",
+            "M8.5 10.5h3",
+        ];
+    /// An i in a ring: the Console's Info.
+    Info = "info", Line,
+        lines: ["M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z", "M8 7.5V11"],
+        fills: ["M7.15 5.2a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0z"];
+    /// A magnifying glass: search.
+    Search = "search", Line,
+        lines: ["M2.5 7a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0z", "M10.5 10.5L14 14"];
+    /// One sheet over another: Console › Copy.
+    Copy = "copy", Line,
+        lines: [
+            "M6.5 5.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z",
+            "M3.5 10.5h-1v-8h8v1",
+        ];
+    /// A bin with its lid: Console › Clear.
+    Trash = "trash", Line,
+        lines: ["M2.5 4.5h11", "M6 4.5v-2h4v2", "M4 4.5l.5 9h7l.5-9", "M6.75 7v4M9.25 7v4"];
     /// A folder: the Library.
     Library = "folder", Line,
         lines: ["M1.5 4.5a1 1 0 011-1h3.5l1.5 1.5h6a1 1 0 011 1v6.5a1 1 0 01-1 1h-11a1 1 0 01-1-1z"];
     /// A warning sign drawn as an outline: Problems.
     WarningOutline = "warning-outline", Mark,
         lines: ["M8 2l6.5 11.5h-13z", "M8 6.5v3"];
+    /// A chevron pointing up: open a folded panel again.
+    ChevronUp = "chevron-up", Mark,
+        lines: ["M4 10l4-4 4 4"];
     /// A chevron pointing down: a dropdown's arrow.
     ChevronDown = "chevron-down", Mark,
         lines: ["M4 6l4 4 4-4"];

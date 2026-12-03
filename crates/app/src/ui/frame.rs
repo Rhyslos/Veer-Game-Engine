@@ -82,15 +82,30 @@ pub(crate) struct Places {
     pub(crate) centre: Rect,
     pub(crate) bottom: Rect,
     pub(crate) status: Rect,
-    /// The sizes as they were placed, after their limits.
+    /// The sizes as they were placed, after their limits; the bottom
+    /// panel's as it is open, however far it's folded.
     pub(crate) sizes: Sizes,
+    /// How far open the bottom panel is: 1 open, 0 folded to its tab bar.
+    pub(crate) open: f32,
 }
 
 /// Where everything goes in `room`, the slots as `sizes` asks within
 /// their limits. A window too narrow for both side slots at their least
 /// and the centre narrows the side slots alike; nothing is ever drawn
 /// with a negative size.
+#[cfg(test)]
 pub(crate) fn place(room: Rect, sizes: &Sizes) -> Places {
+    place_folding(room, sizes, 1.0)
+}
+
+/// [`place`], with the bottom panel `open` of the way open: 1 open, 0
+/// folded to its tab bar, and between while it moves.
+pub(crate) fn place_folding(room: Rect, sizes: &Sizes, open: f32) -> Places {
+    let open = if open.is_finite() {
+        open.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     let top = room.top();
     let tab_bar = Rect::from_min_max(
         room.min,
@@ -137,9 +152,11 @@ pub(crate) fn place(room: Rect, sizes: &Sizes) -> Places {
     let height = middle.height();
     let most_bottom = (height - size::DOC_TAB_H - VIEW_MIN_H - size::LINE).max(0.0);
     let bottom = clean(sizes.bottom, BOTTOM).max(BOTTOM_MIN).min(most_bottom);
+    let bar = size::BOTTOM_BAR_H.min(bottom);
+    let shown = bar + (bottom - bar) * open;
     let bottom_rect = Rect::from_x_y_ranges(
         centre_x.clone(),
-        (middle.bottom() - bottom)..=middle.bottom(),
+        (middle.bottom() - shown)..=middle.bottom(),
     );
     let centre = Rect::from_x_y_ranges(
         centre_x,
@@ -158,6 +175,7 @@ pub(crate) fn place(room: Rect, sizes: &Sizes) -> Places {
             right,
             bottom,
         },
+        open,
     }
 }
 
@@ -234,7 +252,12 @@ pub(crate) fn drag_edges(ui: &Ui, places: &Places, sizes: &mut Sizes) {
             ),
         ),
     ];
+    // A folded or folding bottom panel's edge doesn't drag.
+    let folded = places.open < 1.0;
     for (edge, grip) in edges {
+        if folded && matches!(edge, Edge::Bottom) {
+            continue;
+        }
         let response = ui.interact(
             grip,
             Id::new(("frame edge", edge as u8)),
