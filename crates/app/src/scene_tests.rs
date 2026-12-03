@@ -509,20 +509,14 @@ fn an_entity_s_box_is_its_look_as_it_stands() {
         area(&lost, Transform::default()),
         [[-0.25, 0.0], [0.25, 0.5]]
     ));
-    // Nothing to see: no box.
+    // Nothing to see: its marker's small box, where it stands.
     let mut bare = entity.clone();
     bare.look = None;
-    assert!(
-        area_of(
-            &bare,
-            &Transform::default(),
-            16.0,
-            size,
-            placeholder,
-            |_| None
-        )
-        .is_none()
-    );
+    let reach = MARKER_REACH / 16.0;
+    assert!(close(
+        area(&bare, Transform::default()),
+        [[-reach, -reach], [reach, reach]]
+    ));
     // A look playing clips takes its clip's biggest frame.
     let mut clips = game::clips::Clips::new("sheet");
     clips.clips.push(game::clips::Clip::new(
@@ -541,4 +535,21 @@ fn an_entity_s_box_is_its_look_as_it_stands() {
     )
     .unwrap();
     assert!(close(found, [[-1.0, 0.0], [1.0, 4.0]]), "{found:?}");
+}
+
+#[test]
+fn an_entity_with_nothing_to_see_is_found_by_its_marker_where_it_stands() {
+    let mut world = World::default();
+    let id = world.spawn("Spawn point", Transform::at([3.0, 2.0]));
+    let entity = world.get(id).unwrap().clone();
+    assert!(is_empty(&entity));
+    let placed = Transform::at([3.0, 2.0]);
+    let area = area_of(&entity, &placed, 16.0, |_, _| None, [8, 8], |_| None).unwrap();
+    let reach = MARKER_REACH / 16.0;
+    assert_eq!(
+        area,
+        [[3.0 - reach, 2.0 - reach], [3.0 + reach, 2.0 + reach]]
+    );
+    world.get_mut(id).unwrap().look = Some(Look::new("picture"));
+    assert!(!is_empty(world.get(id).unwrap()));
 }
