@@ -84,6 +84,8 @@ pub(crate) mod colour {
     pub(crate) const PLAY_FILL: Color32 = grey(0xe6);
     /// Went well: the status bar's dot. Always beside a word.
     pub(crate) const SUCCESS: Color32 = Color32::from_rgb(0x4f, 0xc2, 0x8a);
+    /// A picked entity's collider, outlined in the view.
+    pub(crate) const COLLIDER: Color32 = Color32::from_rgb(0x7f, 0xe0, 0x9a);
     /// The small letters before numbers along an axis: across (red), up
     /// (green).
     pub(crate) const AXIS_X_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);

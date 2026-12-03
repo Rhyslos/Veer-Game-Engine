@@ -62,6 +62,21 @@ pub fn meet(a: &Area, b: &Area) -> bool {
     a[0][0] <= b[1][0] && b[0][0] <= a[1][0] && a[0][1] <= b[1][1] && b[0][1] <= a[1][1]
 }
 
+/// The upright box in the world round `local`, a box as something
+/// standing at `placed` sees it: its four corners carried into the world,
+/// however it's moved, turned, grown or mirrored.
+pub fn around(placed: &Transform, local: Area) -> Area {
+    let [[x0, y0], [x1, y1]] = local;
+    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]
+        .map(|corner| placed.then(&Transform::at(corner)).position);
+    let fold =
+        |n: usize, f: fn(f32, f32) -> f32| corners.iter().map(|c| c[n]).reduce(f).unwrap_or(0.0);
+    [
+        [fold(0, f32::min), fold(1, f32::min)],
+        [fold(0, f32::max), fold(1, f32::max)],
+    ]
+}
+
 impl Grid {
     /// Puts `id` in the grid with the box `area`, in place of what its slot
     /// held. A box that isn't real (a number that isn't) leaves it out, so

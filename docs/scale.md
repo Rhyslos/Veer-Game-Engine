@@ -63,6 +63,14 @@ The same camera as step 26. 100,000 units stand in rows two units apart (800 by 
 
 Before is the code before this step, on the same machine, drawing every unit. Only the entities in the cells the camera sees are turned into sprites; a moved entity is placed again in the grid, with its children, and nothing else is looked at. A copy of the world doesn't copy its grid: it makes its own the first time it's asked, once.
 
+Colliders have a grid of their own, kept the same way. 1,000 units with box colliders stand among the 100,000, over a 1,000 × 1,000 tile map whose cells are its collider:
+
+| What | Time |
+| --- | --- |
+| 1,000 units moving and each asking what blocks just under its feet, a tick | 1.38 ms |
+
+A first try took 15 ms: each question over the tile map looked at all of its 4,000 chunks to find its bounds. Now only the cells under the question are looked at.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
@@ -71,7 +79,7 @@ Before is the code before this step, on the same machine, drawing every unit. On
 - **Tile maps are kept in 16 × 16 chunks,** shared until changed: an undo step on a big map costs only the chunks it touched, and only the chunks in the camera's view are drawn (step 26).
 - **The Library reads the project's folder on its own thread,** and Problems checks a file only when it changes.
 - **Drawing 1,000 units** takes a fifth of a millisecond, and only those the camera sees are drawn (step 27): a hundredth of a millisecond for a view of 100,000.
-- **A grid of what's where** (step 27), kept current with each entity changed, finds what's in a box by looking only at the cells there.
+- **A grid of what's where** (step 27), kept current with each entity changed, finds what's in a box by looking only at the cells there. Colliders are found through a grid of their own: 1,000 units asking what blocks under them take under 1.5 ms a tick.
 - **Game code moving 1,000 units** through the bridge takes under a millisecond a tick.
 - **Game code is the same every run:** it moves in ticks, gets its random numbers from a seed, and can't read the computer's clock.
 
@@ -90,7 +98,7 @@ None of these hold up making a game today. Each says when it's likely to matter;
    - the level file numbers entities through an unordered map; the written file comes out the same, but game code mustn't come to depend on such orders;
    - game code gets its random numbers from the engine, seeded, and has no way to read the computer's clock (done with the bridge, step 23);
    - Luau's tables of mixed keys can be walked in any order. *With the Veer language (step 24):* game code mustn't come to depend on it.
-9. **1,000 units moving and fighting** can't be measured whole yet: there's no collision or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23); the rest is *added* as each arrives (steps 27, 28, 42).
+9. **1,000 units moving and fighting** can't be measured whole yet: there's no moving against colliders or path-finding. Game code reading and moving 1,000 units through the bridge is in the scale check (step 23), and 1,000 units asking what blocks under them (step 27); the rest is *added* as each arrives (steps 28, 42). A tile map whose collider is its cells is placed again in the colliders' grid each time it's painted, looking at each of its chunks (about 4,000 for a million cells): fine for painting now and then; *if a game paints a huge map every tick*, the map keeps its bounds as it's painted.
 10. **Veer game code costs about 4 µs a module a tick:** 1,000 units moving take about 4 ms of a tick's 16.7 ms, where plain Luau takes 0.3 ms. Most of it is Veer's own care for each module's `update` (catching a problem so the rest carry on, code that waits), the rest reaching the entity through the engine's calls. Fine for the games on the "done" list; *when a game has hundreds of units* (the strategy target), Veer's runtime gets a faster path for an `update` that can't wait or fail partway, and entities' parts are read once a tick instead of at every use.
 11. **The editor still walks the whole level each frame to find which pictures and clips files its looks need** (`load_pictures`, `load_clips`), though it draws only what's in view. Fine at today's thousands. *Before levels hold tens of thousands of entities:* the pictures a level needs are kept as entities change, from the same marks the grid uses.
 

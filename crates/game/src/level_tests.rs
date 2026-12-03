@@ -251,3 +251,63 @@ fn a_look_s_clips_are_kept_but_not_when_they_started() {
         }
     );
 }
+
+#[test]
+fn colliders_are_saved_and_read_back() {
+    use crate::colliders::{Collider, Shape};
+    let mut world = World::default();
+    let crate_box = world.spawn("Crate", Transform::default());
+    world.get_mut(crate_box).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.5, 0.75],
+        offset: [0.0, 0.375],
+    }));
+    let ground = world.spawn("Ground", Transform::default());
+    world.get_mut(ground).unwrap().collider = Some(Collider {
+        shape: Shape::Tiles,
+        one_way: true,
+    });
+    world.spawn("Cloud", Transform::default());
+    let text = write(&world);
+    assert!(
+        text.contains("[entity.collider]\nsize = [1.5, 0.75]\noffset = [0.0, 0.375]\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[entity.collider]\ntiles = true\none_way = true\n"),
+        "{text}"
+    );
+    let colliders: Vec<_> = read(&text)
+        .unwrap()
+        .iter()
+        .map(|(_, e)| e.collider)
+        .collect();
+    let written: Vec<_> = world.iter().map(|(_, e)| e.collider).collect();
+    assert_eq!(colliders, written);
+}
+
+#[test]
+fn damaged_colliders_are_refused_saying_why() {
+    let level = |collider: &str| {
+        read(&format!(
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\ncollider = {collider}\n"
+        ))
+    };
+    assert!(level("{ size = [1.0, 1.0], offset = [0.0, 0.0] }").is_ok());
+    for (bad, why) in [
+        ("{ size = [1.0, 1.0] }", "no offset"),
+        ("{ offset = [0.0, 0.0] }", "no size"),
+        (
+            "{ size = [-1.0, 1.0], offset = [0.0, 0.0] }",
+            "smaller than nothing",
+        ),
+        ("{ size = [1e9, 1.0], offset = [0.0, 0.0] }", "bigger than"),
+        ("{ tiles = true, size = [1.0, 1.0] }", "its tiles and a box"),
+        (
+            "{ size = [1.0, 1.0], offset = [0.0, 0.0], round = true }",
+            "unknown field",
+        ),
+    ] {
+        let error = level(bad).unwrap_err().0;
+        assert!(error.contains(why), "{bad}: {error}");
+    }
+}

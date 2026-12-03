@@ -261,3 +261,16 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 5. **The view asks about the camera's box grown by one unit,** room for what's drawn away from where the level puts it: the test scene's crowd hopping. *Alternatives:* growing each hopping slime's box instead.
 6. **The crowd's hops now go by each slime's slot,** not by its place among all the entities: the same for the test scene as made, without counting every entity each frame.
 7. **Picking in the view sees only what's drawn,** as for tiles since step 26: something out of sight can't be clicked, as you'd expect.
+
+## Step 27, second half: colliders
+
+1. **A collider is one box or the entity's tile map's painted cells,** solid from every side or one-way. One collider an entity; something needing two boxes uses a child. *Alternatives:* a list of boxes on one entity. *Why:* the smallest that covers a character, a crate, a platform and the ground.
+2. **A box stays upright however its entity is turned;** it moves, grows and mirrors with it, its middle turning round with the entity's place. A turned tile map's cells block as the upright box round each. *Alternatives:* turned boxes (harder sums for moving against them in step 28, for no game on the list yet). *Why:* a leaning character still stands on flat feet.
+3. **One-way means solid only from above:** something falling onto it lands, and something jumping up through it passes. It's kept and found now; moving against it comes with step 28.
+4. **Add a collider gives a tile map its tiles, and anything else a box one unit square standing on its feet** (the size of a 16-pixel slime at 16 pixels a unit). *Alternatives:* sizing the box to the look's picture (would need the picture loaded and cut).
+5. **Every painted cell of a tile map's collider blocks;** a map of decoration that shouldn't block simply has no collider (or is a separate map). *Alternatives:* marking which tiles are solid in the picture's pieces (waits for a game that mixes solid and see-through tiles on one map).
+6. **The Collider card shows only for an entity picked alone,** as the tile map card does. *Alternatives:* editing several at once, as Transform and Look do.
+7. **Colliders have their own grid,** kept current by the same marks as the view's, with boxes the world works out itself; a tile map's cells are measured at the game's pixels a unit, and a change to that places every collider again.
+8. **What blocks is given as upright boxes, in a fixed order** (entities by number, then cells row by row), so moving against them in step 28 is the same on every computer.
+9. **The view outlines the box collider of what's picked** in green; a one-way one's top edge is drawn heavier, the side it blocks from. A tile map's collider isn't drawn: its cells are already outlined.
+10. **A collider of tiles on an entity with no tile map is a warning in Problems,** not an error: it blocks nothing until the entity has a map. Its level is written as `[entity.collider]`, and an older Veer refuses a level with colliders, as with clips.

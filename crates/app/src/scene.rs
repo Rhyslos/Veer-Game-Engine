@@ -155,12 +155,12 @@ pub(crate) fn area_of<'a>(
                 .unwrap_or(placeholder),
         };
         let [w, h] = [w as f32 / per_unit, h as f32 / per_unit];
-        box_of(placed, [[-w / 2.0, 0.0], [w / 2.0, h]])
+        game::grid::around(placed, [[-w / 2.0, 0.0], [w / 2.0, h]])
     });
     let tiles = entity.tiles.as_ref().and_then(|map| {
         let (least, most) = map.chunk_bounds()?;
         let [w, h] = [map.cell[0] as f32 / per_unit, map.cell[1] as f32 / per_unit];
-        Some(box_of(
+        Some(game::grid::around(
             placed,
             [
                 [
@@ -181,20 +181,6 @@ pub(crate) fn area_of<'a>(
         ]),
         (a, b) => a.or(b),
     }
-}
-
-/// The box in the world round `local`, a box as something standing at
-/// `placed` sees it: its four corners carried into the world.
-fn box_of(placed: &Transform, local: Seen) -> Seen {
-    let [[x0, y0], [x1, y1]] = local;
-    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]
-        .map(|corner| placed.then(&Transform::at(corner)).position);
-    let fold =
-        |n: usize, f: fn(f32, f32) -> f32| corners.iter().map(|c| c[n]).reduce(f).unwrap_or(0.0);
-    [
-        [fold(0, f32::min), fold(1, f32::min)],
-        [fold(0, f32::max), fold(1, f32::max)],
-    ]
 }
 
 /// The sprites showing the entities with a look, each with its entity, at

@@ -145,6 +145,8 @@ pub struct Entity {
     pub look: Option<Look>,
     /// Its tile map, if it has one: a grid of tiles from its place.
     pub tiles: Option<crate::tiles::TileMap>,
+    /// What stops things moving through it, if anything.
+    pub collider: Option<crate::colliders::Collider>,
     parent: Option<EntityId>,
     children: Vec<EntityId>,
 }
@@ -180,6 +182,9 @@ pub struct World {
     /// Where each entity is seen, kept current as entities change: what
     /// the view draws is found through it ([`World::seen_in`]).
     sights: crate::grid::Kept,
+    /// Where each collider is, kept current the same way: what blocks is
+    /// found through it ([`World::blocks_in`]).
+    colliders: crate::grid::Kept,
 }
 
 /// One place for an entity: the entity in it now, if any, and how many
@@ -198,6 +203,7 @@ impl World {
             local,
             look: None,
             tiles: None,
+            collider: None,
             parent: None,
             children: Vec::new(),
         };
@@ -244,7 +250,7 @@ impl World {
         if slot.generation != id.generation {
             return None;
         }
-        self.sights.mark(id.index as usize);
+        self.mark(id.index as usize);
         self.slots.get_mut(id.index as usize)?.entity.as_mut()
     }
 
@@ -252,6 +258,7 @@ impl World {
     /// where: one changed without [`World::get_mut`], as undo does.
     pub(crate) fn mark(&mut self, slot: usize) {
         self.sights.mark(slot);
+        self.colliders.mark(slot);
     }
 
     /// The entity in `slot` now, if there is one.
@@ -309,6 +316,31 @@ impl World {
         })
     }
 
+    /// What blocks within `area` of the world: each collider's box, and
+    /// each painted cell of a tile map's collider, whose box meets it, in
+    /// the order of their entities' numbers, then their cells (by row,
+    /// then across). Found through the world's grid of colliders, so the
+    /// cost is what's there. A tile map's cells are measured at
+    /// `per_unit` pixels a unit, as they're drawn.
+    pub fn blocks_in(
+        &mut self,
+        area: crate::grid::Area,
+        per_unit: f32,
+    ) -> Vec<crate::colliders::Block> {
+        let mut colliders = std::mem::take(&mut self.colliders);
+        colliders.update(self, u64::from(per_unit.to_bits()), |_, entity, placed| {
+            crate::colliders::area_of(entity, placed, per_unit)
+        });
+        let mut found = Vec::new();
+        for id in colliders.grid.find(area) {
+            if let (Some(entity), Some(placed)) = (self.get(id), self.world_transform(id)) {
+                crate::colliders::blocks(id, entity, &placed, area, per_unit, &mut found);
+            }
+        }
+        self.colliders = colliders;
+        found
+    }
+
     /// Gives `child` a new parent, or none. It keeps its local transform,
     /// so it jumps to the same place relative to the new parent.
     pub fn set_parent(
@@ -358,6 +390,7 @@ impl World {
             }
             if let Some(entity) = slot.entity.take() {
                 self.sights.mark(at.index as usize);
+                self.colliders.mark(at.index as usize);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);
                 self.free.push(at.index);

@@ -110,6 +110,11 @@ impl Editor {
                         // shows only while it's picked alone.
                         if ids.len() == 1 {
                             self.tile_map_card(ui, id);
+                            let kept = collider_card(ui, &mut self.world, &mut self.pending, id);
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                         }
                     });
             }
@@ -496,6 +501,109 @@ pub(super) fn entity_cards(
                 }
             }
         }
+    }
+    if holding {
+        return None;
+    }
+    pending.step.take()
+}
+
+/// The collider's shapes, in the dropdown's order.
+const SHAPES: [&str; 2] = ["A box", "Its tiles"];
+
+/// The Collider card of the entity `id`, picked alone: its shape (a box,
+/// or its tile map's cells, offered when it has a tile map), a box's size
+/// and offset, whether it's one-way, and Remove the collider; or Add a
+/// collider for an entity without one (its tiles for a tile map, otherwise
+/// a box a unit square standing on its feet). Once a field lets go, the
+/// name of the step its change makes, for the caller to keep.
+pub(super) fn collider_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+) -> Option<String> {
+    use game::colliders::{BIGGEST, Collider, NEW_BOX, Shape};
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let has_map = entity.tiles.is_some();
+    let before = entity.collider;
+    let mut collider = before;
+    let mut holding = false;
+    let mut remove = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+    match &mut collider {
+        Some(shown) => {
+            fields::card(ui, "Collider", |ui| {
+                if has_map || shown.shape == Shape::Tiles {
+                    fields::row(ui, "Shape", |ui| {
+                        let at = usize::from(shown.shape == Shape::Tiles);
+                        let mut chosen = at;
+                        if fields::dropdown(ui, "Shape", &mut chosen, &SHAPES, f32::INFINITY)
+                            && chosen != at
+                        {
+                            shown.shape = if chosen == 1 { Shape::Tiles } else { NEW_BOX };
+                            pending.step = Some(whose("collider's shape"));
+                        }
+                    });
+                }
+                if let Shape::Box { size, offset } = &mut shown.shape {
+                    fields::row(ui, "Size", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in [(0, Axis::W, "Width"), (1, Axis::H, "Height")] {
+                            let number = Number {
+                                range: 0.0..=f64::from(BIGGEST),
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            let r = fields::number_box(ui, field, &mut size[n], &number, width);
+                            holding |= pending.note(&r, || whose("collider's size"));
+                        }
+                    });
+                    fields::row(ui, "Offset", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in
+                            [(0, Axis::X, "Offset across"), (1, Axis::Y, "Offset up")]
+                        {
+                            let number = Number::default().on(axis);
+                            let r = fields::number_box(ui, field, &mut offset[n], &number, width);
+                            holding |= pending.note(&r, || whose("collider's offset"));
+                        }
+                    });
+                }
+                fields::row(ui, "One-way", |ui| {
+                    let r = fields::checkbox_of(ui, "One-way", &mut shown.one_way, false);
+                    pending.note(&r, || whose("collider"));
+                });
+                if shown.one_way {
+                    widgets::sentence(
+                        ui,
+                        "Solid only from above: things land on it, and jump up through it.",
+                    );
+                }
+                ui.add_space(size::ROW_GAP);
+                if widgets::plain(ui, "Remove the collider").clicked() {
+                    remove = true;
+                    pending.step = Some(format!("Remove {name}'s collider"));
+                }
+            });
+        }
+        None => {
+            if widgets::plain(ui, "Add a collider").clicked() {
+                collider = Some(Collider::solid(if has_map {
+                    Shape::Tiles
+                } else {
+                    NEW_BOX
+                }));
+                pending.step = Some(format!("Give {name} a collider"));
+            }
+        }
+    }
+    if remove {
+        collider = None;
+    }
+    if collider != before {
+        world.get_mut(id)?.collider = collider;
     }
     if holding {
         return None;

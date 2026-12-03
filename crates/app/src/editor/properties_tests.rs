@@ -394,3 +394,51 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
     assert!(world.get(ids[2]).unwrap().look.is_some(), "not picked");
     assert_eq!(history.next_undo(), Some("Remove 2 entities' looks"));
 }
+
+#[test]
+fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
+    let (mut world, mut history, mut pending, id) = level();
+    world.get_mut(id).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    history.commit(&world, "Give Slime a collider");
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id) {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let width = window.find("Width").center();
+    window.frame(press(width), &mut draw);
+    for n in 1..=10 {
+        window.frame(
+            vec![Event::PointerMoved(width + vec2(n as f32 * 4.0, 0.0))],
+            &mut draw,
+        );
+    }
+    window.frame(release(width + vec2(40.0, 0.0)), &mut draw);
+    let one_way = window.find("One-way").center();
+    click(&mut window, one_way, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        kept,
+        vec![
+            "Change Slime's collider's size".to_string(),
+            "Change Slime's collider".to_string()
+        ]
+    );
+    let collider = world.get(id).unwrap().collider.unwrap();
+    assert!(collider.one_way);
+    let game::colliders::Shape::Box { size, .. } = collider.shape else {
+        panic!("still a box");
+    };
+    assert!(size[0] > 1.0, "wider: {size:?}");
+    history.undo(&mut world);
+    history.undo(&mut world);
+    assert_eq!(
+        world.get(id).unwrap().collider,
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX))
+    );
+}
