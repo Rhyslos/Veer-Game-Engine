@@ -21,7 +21,7 @@ module Walker {
 
 ## Input
 
-Read by the game's own action names, made in the editor and brought in with `import Action from "game";`:
+Read by the game's own action names, brought in with `import Action from "game";`. For now every game has the same two, Move and Jump; editing them in the editor comes later (docs/no-ui-yet.md):
 
 ```
 import Input, Action from "game";
