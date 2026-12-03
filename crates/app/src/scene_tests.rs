@@ -209,7 +209,7 @@ fn every_play_runs_the_same() {
 #[test]
 fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 7);
+    assert_eq!(world.len(), CROWD as usize + 8);
     for (name, one_way, carries) in [
         ("Ground", false, false),
         ("Platforms", true, false),
@@ -639,4 +639,31 @@ fn an_entity_with_nothing_to_see_is_found_by_its_marker_where_it_stands() {
     );
     world.get_mut(id).unwrap().look = Some(Look::new("picture"));
     assert!(!is_empty(world.get(id).unwrap()));
+}
+
+#[test]
+fn the_patroller_turns_at_the_platform_s_edges_found_by_tracing_lines() {
+    let mut world = test_level();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[]).unwrap();
+    let frame = Devices::default().sample(&Actions::default());
+    let (mut least, mut most) = (f32::MAX, f32::MIN);
+    for tick in 1..=360 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+        let [x, y] = world
+            .iter()
+            .find(|(_, e)| e.name == PATROLLER)
+            .unwrap()
+            .1
+            .local
+            .position;
+        assert!(
+            (y - 2.0).abs() < 1e-3,
+            "still on the platform at tick {tick}: {x} {y}"
+        );
+        least = least.min(x);
+        most = most.max(x);
+    }
+    // The platform runs from 1 to 5: it gets near each end, and no further.
+    assert!(least < 1.8 && least > 1.3, "{least}");
+    assert!(most > 4.2 && most < 4.7, "{most}");
 }

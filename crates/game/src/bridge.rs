@@ -72,6 +72,8 @@ pub const CALLS: &[&str] = &[
     "collider_at",
     "move_by",
     "drop_down",
+    // Rays: the first collider along a line.
+    "ray",
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
     "layers",
     "set_layers",
@@ -349,14 +351,29 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
          \x20   method bool hitWall() {{ return false; }}\n\
          \x20   method bool hitCeiling() {{ return false; }}\n\
          \x20   method dropDown() {{ }}\n\
+         \x20   method Hit lineTrace(Vector2 start, Vector2 target, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) {{ return nothing; }}\n\
          }}\n\
          \n\
          -- What blocks at a point: solid from every side, or one-way (solid\n\
          -- only from above).\n\
          export state Collider = [Solid, OneWay];\n\
          \n\
+         -- How a line trace meets one-way platforms and lines of ground.\n\
+         export state TraceOneWay = [FromAbove, Always, Never];\n\
+         \n\
+         -- What a line trace hit first: where, which way the surface faces, and\n\
+         -- how far along; its `entity` is the one whose collider it hit.\n\
+         export module Hit {{\n\
+         \x20   has {{\n\
+         \x20       Vector2 point: [0, 0];\n\
+         \x20       Vector2 normal: [0, 0];\n\
+         \x20       float distance: 0;\n\
+         \x20   }}\n\
+         }}\n\
+         \n\
          export module Colliders {{\n\
          \x20   method Collider at(Vector2 point) {{ return nothing; }}\n\
+         \x20   method Hit lineTrace(Vector2 start, Vector2 target, Array(int) onLayers: nothing, TraceOneWay oneWay: TraceOneWay.FromAbove, bool infinite: false) {{ return nothing; }}\n\
          }}\n\
          \n\
          -- The game's actions, as named in the editor.\n\
@@ -1160,6 +1177,77 @@ fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 
     // Letting an entity drop down through the one-way platforms it
     // stands on, until it has fallen clear of them.
+    // The first collider along a line from one point to another: whose,
+    // where, the surface's normal and how far, or nothing. `caster`, an
+    // entity's number or nothing, is ignored with its family, its layers
+    // seen unless `layers` (one bit each) says which; `one_way` is how
+    // one-way platforms and lines are met; `infinite` goes on past `to`.
+    call!("ray", |lua,
+                  (
+        caster,
+        fx,
+        fy,
+        tx,
+        ty,
+        layers,
+        one_way,
+        infinite,
+    ): (
+        Option<f64>,
+        f64,
+        f64,
+        f64,
+        f64,
+        Option<f64>,
+        String,
+        bool
+    )| {
+        let [fx, fy, tx, ty] = real("ray", [fx, fy, tx, ty])?;
+        context(lua, |c| {
+            let caster = caster.and_then(|n| from_number(&c.world, n));
+            let own = caster
+                .and_then(|id| c.world.get(id)?.collider.as_ref().map(|k| k.layers))
+                .unwrap_or(crate::colliders::FIRST_LAYER);
+            let layers = match (layers, caster) {
+                (Some(bits), _) => bits as u16,
+                (None, Some(_)) => own,
+                (None, None) => u16::MAX,
+            };
+            let one_way = match one_way.as_str() {
+                "Always" => crate::rays::OneWay::Always,
+                "Never" => crate::rays::OneWay::Never,
+                _ => crate::rays::OneWay::FromAbove,
+            };
+            let ray = crate::rays::Ray {
+                from: [fx as f32, fy as f32],
+                to: [tx as f32, ty as f32],
+                layers,
+                one_way,
+                caster,
+                infinite,
+            };
+            c.world.ray(ray, c.per_unit).map(|hit| {
+                (
+                    to_number(hit.entity),
+                    hit.point.map(f64::from),
+                    hit.normal.map(f64::from),
+                    f64::from(hit.distance),
+                )
+            })
+        })
+        .map(|hit| match hit {
+            Some((id, p, n, d)) => (
+                Some(id),
+                Some(p[0]),
+                Some(p[1]),
+                Some(n[0]),
+                Some(n[1]),
+                Some(d),
+            ),
+            None => (None, None, None, None, None, None),
+        })
+    });
+
     call!("drop_down", |lua, id: f64| {
         context(lua, |c| {
             from_number(&c.world, id).is_some_and(|id| c.world.drop_down(id, c.per_unit))

@@ -160,6 +160,20 @@ impl Grid {
         }
     }
 
+    /// The box round every entry's box; nothing for no entries.
+    pub fn bounds(&self) -> Option<Area> {
+        self.placed
+            .iter()
+            .flatten()
+            .map(|(_, area, _)| *area)
+            .reduce(|a, b| {
+                [
+                    [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
+                    [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
+                ]
+            })
+    }
+
     /// The entities whose box meets `area`, each once, in the order of
     /// their numbers: the same on every computer, however they were added.
     pub fn find(&self, area: Area) -> Vec<EntityId> {

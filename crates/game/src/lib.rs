@@ -16,6 +16,7 @@ pub mod input;
 pub mod level;
 pub mod moving;
 pub mod random;
+pub mod rays;
 pub mod tiles;
 pub mod world;
 

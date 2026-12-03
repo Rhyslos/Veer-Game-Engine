@@ -7,7 +7,7 @@
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
 -- is taken off again the next tick before anything else.
-import Input, Action from "game";
+import Input, Action, Hit from "game";
 
 lock float WALK: 4;                       -- units a second
 lock float JUMP: 12;                      -- units a second, leaving the ground
@@ -43,6 +43,29 @@ module Player {
         }
 
         entity.turn: upright + lean;
+    }
+}
+
+lock float PATROL_SPEED: 2;              -- units a second
+
+-- The patroller walks back and forth along the highest platform: it traces a line down just
+-- past its front for ground, and one across for a wall, and turns round at the platform's
+-- edge or at anything in its way.
+module Patrol {
+    has {
+        float way: 1;
+    }
+
+    update {
+        Vector2 middle: entity.position + [0, 0.5];
+        Vector2 front: middle + [way * 0.6, 0];
+        Hit ground: entity.lineTrace(front, front + [0, -0.75]);
+        Hit wall: entity.lineTrace(middle, front);
+        is ground == nothing || wall != nothing? then {
+            way: -way;
+        }
+        entity.mirrored: way < 0;
+        entity.move([way * PATROL_SPEED, -1] * delta);
     }
 }
 

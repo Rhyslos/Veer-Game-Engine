@@ -188,6 +188,44 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
 - **Lines (hills and slopes):** a line is met by the middle of the entity's feet. It walks along a line up and down slopes as steep as 50°, staying on the ground, so `isOnGround()` stays `true` going downhill. A steeper slope stops it like a wall while it walks (`hitWall()`); from the air it lands on any slope. Like a one-way platform, a line lets it jump up through from below, and `dropDown()` drops through it.
 
+## Line traces
+
+A line trace follows a line from one point to another and gives back the first collider it meets, brought in with `import Colliders, Hit, TraceOneWay from "game";`:
+
+```
+import Hit from "game";
+
+module Patrol {
+    has {
+        float way: 1;
+    }
+    update {
+        Vector2 middle: entity.position + [0, 0.5];
+        Vector2 front: middle + [way * 0.6, 0];
+        Hit ground: entity.lineTrace(front, front + [0, -0.75]);
+        Hit wall: entity.lineTrace(middle, front);
+        is ground == nothing || wall != nothing? then {
+            way: -way;                    -- the edge of a platform, or a wall
+        }
+        entity.move([way * 2, -1] * delta);
+    }
+}
+end
+```
+
+- **`entity.lineTrace(start, target)`**: the first collider on the line from `start` to `target` (two points in the world), as a `Hit`, or `nothing` if the way is clear. It never meets the entity's own family (itself, its parents and children), and sees the layers the entity is on.
+- **`Colliders.lineTrace(start, target)`**: the same from anywhere, seeing every layer.
+- **A `Hit`** says `hit.point` (where, in the world), `hit.normal` (which way the surface there faces, a unit long, back towards `start`: `[0, 1]` for the top of the ground), `hit.distance` (how far from `start`) and `hit.entity` (whose collider it was).
+- **Colliders it starts inside are passed through,** so a trace from inside the entity's own box, or anything else, gets out.
+- **Three settings, each left out unless wanted, in this order:**
+  - `onLayers`: the layers it sees, as a list (`[1, 2]`), instead of the entity's own (or every layer, for `Colliders`).
+  - `oneWay`: how it meets one-way platforms and lines of ground: `TraceOneWay.FromAbove` (as made: only coming down onto them, as characters do, so a shot up passes through), `TraceOneWay.Always` (from every side) or `TraceOneWay.Never` (straight through them).
+  - `infinite`: `true` to carry on past `target`, the same way, until it meets something or is past every collider in the level, so `target` only gives the way.
+
+```
+Hit shot: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
+```
+
 ## Ticks
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings say otherwise,** for a particular feel. `delta` is always one tick's length.

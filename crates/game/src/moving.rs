@@ -427,7 +427,7 @@ impl World {
     /// Whether `other` is `id`, one of its children, grandchildren and so
     /// on, or one of its parents, grandparents and so on: never brothers
     /// and sisters, cousins or the like.
-    fn is_family(&self, id: EntityId, other: EntityId) -> bool {
+    pub(crate) fn is_family(&self, id: EntityId, other: EntityId) -> bool {
         self.is_below(other, id) || self.is_below(id, other)
     }
 

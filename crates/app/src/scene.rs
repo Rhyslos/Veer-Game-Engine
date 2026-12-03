@@ -81,6 +81,14 @@ pub(crate) fn test_level() -> World {
             ..Collider::solid(Shape::Tiles)
         });
     }
+    let patroller = world.spawn(PATROLLER, Transform::at([3.0, 2.0]));
+    if let Some(entity) = world.get_mut(patroller) {
+        entity.collider = Some(Collider::solid(NEW_BOX));
+        entity.look = Some(Look {
+            tint: ORANGE,
+            ..Look::new(NO_PICTURE)
+        });
+    }
     let player = world.spawn(PLAYER, Transform::at(START));
     let rider = world.spawn_child(
         player,
@@ -189,10 +197,22 @@ pub(crate) const PLAYER_MODULE: &str = "Player";
 /// The module in [`GAME_CODE`] put on the lift.
 pub(crate) const LIFT_MODULE: &str = "Lift";
 
+/// The patroller: an orange slime walking back and forth along the highest
+/// platform, turning round at its edges and at anything in its way, which
+/// it finds by tracing lines.
+pub(crate) const PATROLLER: &str = "Patroller";
+
+/// The module the patroller is moved by, in `scene.vr`.
+pub(crate) const PATROL_MODULE: &str = "Patrol";
+
+/// The patroller's colour: orange.
+const ORANGE: [f32; 4] = [1.0, 0.6, 0.25, 1.0];
+
 /// The game code read and ready to run on `world`, with the game's
 /// `actions` (by name), `clips` files (by ID) and `tiles` (by name): its
 /// `Player` module put on the top-level entity named Player, and its
-/// `Lift` module on the one named Lift, if there are.
+/// `Lift` module on the one named Lift, and its `Patrol` module on the one
+/// named Patroller, if there are.
 pub(crate) fn game_code(
     world: &World,
     actions: &[String],
@@ -201,7 +221,11 @@ pub(crate) fn game_code(
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
     let mut bridge =
         game::bridge::Bridge::veer_with_tiles(GAME_CODE, "scene.vr", SEED, actions, clips, tiles)?;
-    for (name, module) in [(PLAYER, PLAYER_MODULE), (LIFT, LIFT_MODULE)] {
+    for (name, module) in [
+        (PLAYER, PLAYER_MODULE),
+        (LIFT, LIFT_MODULE),
+        (PATROLLER, PATROL_MODULE),
+    ] {
         let found = world
             .iter()
             .find(|(_, e)| e.parent().is_none() && e.name == name)
