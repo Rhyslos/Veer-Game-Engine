@@ -42,6 +42,30 @@ fn only_the_chunks_kept_are_walked() {
 }
 
 #[test]
+fn only_the_cells_painted_since_a_copy_are_told() {
+    let mut before = map();
+    for x in 0..40 {
+        before.set((x, 0), Some("grass"));
+    }
+    let mut now = before.clone();
+    assert!(now.cells_changed_since(&before).is_empty());
+    now.set((3, 0), Some("soil"));
+    now.set((39, 0), None);
+    now.set((-5, 2), Some("stone"));
+    now.set((7, 0), Some("soil"));
+    now.set((7, 0), Some("grass"));
+    assert_eq!(
+        now.cells_changed_since(&before),
+        vec![
+            ((3, 0), Some("soil".to_string())),
+            ((39, 0), None),
+            ((-5, 2), Some("stone".to_string())),
+        ],
+        "by row then across; a cell painted back as it was isn't told"
+    );
+}
+
+#[test]
 fn a_fill_paints_what_is_joined_and_alike_and_no_further() {
     let mut map = map();
     for x in 0..4 {
