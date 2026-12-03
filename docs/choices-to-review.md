@@ -162,7 +162,6 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 6. **Saving waits for Stop**, and changes not yet kept count as unsaved: leaving the level asks first and says they'd be lost.
 7. **A tile map added while playing makes its file at once**, as when stopped, so throwing the change away leaves the file in the Library, unused.
 
-
 ## Step 23: the bridge
 
 1. **Game code runs on Luau from this step,** as PLAN.md says Veer does: the bridge is the fixed list of calls Luau sees in an `engine` table, and step 24's compiler turns `.vr` files into Luau using the same calls. Luau is the engine's insides, never a language games are written in. *Alternatives:* a Rust stand-in until step 24 (but PLAN.md rules out game code in Rust).
@@ -251,7 +250,6 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 6. **What game code paints is never a change in the Changes list,** and Stop puts the map back, as with everything the game does. A map kept in a tile map file is painted only on the entity game code asked about, not on other entities showing the same file, and the file is never written while playing.
 7. **The "which cell is this point in" arithmetic moved from the editor's painting into the game crate** (`game::tiles::cell_at`, with `Transform::into_local`), so painting by hand and game code share one copy.
 
-
 ## Step 27, first half: the grid of what's where
 
 1. **One grid of square cells, 4 units a side,** each holding the entities whose box reaches into it, kept in the game crate (`game::grid`). A box covering more than 256 cells (a huge tile map) is kept in a short list every question looks at, rather than in each cell. *Alternatives:* a tree of boxes (better for very uneven worlds, more code), or cells sized to the view. *Why:* the simplest thing that makes a question cost what's there; the cell size can be tuned when a game shows it matters.
@@ -280,6 +278,36 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 1. **Game code asks what blocks at a point: `Colliders.at(point)`,** giving `Collider.Solid`, `Collider.OneWay` or `nothing`; solid wins where both are. It's in the engine's library (docs/game-code.md) through one new call in the bridge's list (`collider_at`). Nothing is added to the Veer language. *Alternatives:* `isSolidAt(point)` and a second call for one-way. *Why:* one call answers "is there ground ahead" and "is there a wall" alike.
 2. **Game code can't change or switch off a collider yet** (a door opening, a platform turning one-way): that waits for a game that needs it, perhaps as `entity.collider`. Colliders change in the editor only.
 3. **A point on a collider's edge counts as in it,** so a point exactly on the ground's top is on the ground.
+
+## Review of step 26 and step 27's first half: small fixes
+
+1. **Painting a cell with the tile it already shows no longer marks its entity** for the grids of what's where, so a game painting the same cell every tick doesn't make the view and colliders look at that map again every tick.
+2. **`tileAt` reads a tile `Tile` doesn't hold as `nothing`;** the manual now says so.
+3. **The million-cell map's "before" in docs/scale.md says "not measured"** in place of an estimate.
+4. **The library's `Collider` and `Colliders` lines are laid out like the rest** (they were indented by nine spaces in `game.vr`); a test keeps every line indented in whole steps.
+
+## Fix: every slime stands where it is while stopped
+
+1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).
+
+## Fix: painting by hand while playing keeps only the cells painted
+
+1. **A tile map painted by hand while the game runs is kept as the cells painted,** not the whole map, so keeping the change after Stop never brings in the cells game code painted (step 26 let it paint). A change to the map's picture, cell size or file, or adding or removing the map, is still kept whole. *Alternatives:* none simpler that keeps the game's painting out.
+
+## Fix: changing a look by hand while playing keeps only the part changed
+
+1. **A look's parts are kept apart in the Changes list** (its picture, tint, piece, clips file, clip, the clip's look, the way it faces), as the position already was across and up. Changing a tint while the game runs no longer keeps the clip and facing game code had set. A look given or taken away, or swapped to another clips file, is still kept whole. When a clip is kept, it starts as the level had it.
+
+## For later: the top bar's arrangement
+
+The project lead (2026-12-03): the ribbon's tools feel randomly placed. Modern engines keep their top nearly empty, while Veer puts tools there. Not changed now (the Home tab copies Solis's), but to be brought up again: which tools earn a place at the top, and which belong in the view, a panel or the search.
+
+## Grid and snapping (the Home tab)
+
+1. **Snapping and the grid are kept while the editor is open, not saved** with the project. *Alternative:* saved in the project's file, per project.
+2. **Moves snap to whole pixels at first**, whether the view is pixel perfect or smooth, as Solis's "Snap: Whole pixels". Before, only a pixel-perfect view snapped.
+3. **The grid starts hidden**; the Grid pill shows it. Its cell starts at 16 game pixels.
+4. **The zoom shows once**, at the view's top right, as the review asked; Pixel perfect moved to the ribbon.
 
 ## Step 28: moving characters against colliders
 
@@ -317,32 +345,38 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
-## Step 34c: copies shown
+## Step 29: free-form ground for hills and slopes
 
-1. **A copy's own changes are listed on one Copy card at the top of Properties,** each marked Its own with a Reset putting its file's back, with Open the file; not as a mark on each card, as PLAN.md describes. *Why:* one place to see what a copy changed, and the cards stay as they are. *Alternatives:* a mark and a reset on each card's title (the plan's), which can follow if the one card feels far away.
-2. **A part counts as changed when it differs from its file's,** worked out as Properties shows it (the file read once while the level is open), the same rule saving uses. Resetting a camera keeps what it follows and stays inside.
-3. **A copy's children from its file are greyed in the Level list,** can't be renamed, moved, deleted or edited in Properties (its cards greyed, under a From a file card with Open the file). Delete on one says to open the file. A copy's own children, added in the level, are edited as usual.
-4. **A copy has a link icon at its row's end** (Solis's chain links), and its right-click menu has Open its file in place of Save as an entity file.
+Built while the project lead was away (2026-12-03), so every choice here is mine, to review. Nothing in the language changed.
 
-## Step 34b: linked copies
+1. **Free-form ground is a third collider shape, "A line":** points joined in order, each from the entity's place, moving, growing, mirroring and turning with it. *Alternatives:* a filled shape (a polygon) solid from every side. *Why:* a line is the smallest thing that makes hills and slopes, and drawing a hill's top is all a platformer needs; solid shapes can come when a game needs ground hit from below or the side.
+2. **A line is always stood on from above, like a one-way platform:** things land on it coming down, jump up through it from below, and `dropDown()` drops through it. So the Collider card hides One-way for a line. *Alternatives:* a One-way choice for lines too, solid lines blocking from below and the sides. *Why:* one rule, and a hill's underside is usually inside the ground anyway.
+3. **A line is met by the middle of the mover's feet,** not its box's corners, so on a slope the box stands with its middle on the ground and its downhill half over the air. *Alternatives:* the box's lower corner. *Why:* the usual way for slopes: the character doesn't float or hover on its corner, and walking over a peak stays smooth.
+4. **Slopes up to 50° are walked, up and down,** keeping on the ground (`isOnGround()` stays true walking down, so jumping works). A steeper slope stops a walker as a wall would (`hitWall()`); in the air, anything lands on it. The limit is one number, `STEEPEST`. *Alternatives:* a limit per collider or per character; sliding down steep slopes. *Why:* the smallest version; a per-character limit can come when a game asks.
+5. **Walking from flat tiles onto a slope, and off it again, is smooth;** walking off a line's end falls. A line above a walker's feet (a ledge overhead) is never a wall: only a steep piece rising from its feet, or under them, is.
+6. **`Colliders.at(point)` gives `Collider.OneWay` on a line,** within a thousandth of a unit (`TOUCHING`), as a point on a slope is seldom exactly on it; just under or over the line is nothing.
+7. **Levels write a line as its points** (`line = [[-1.0, 0.0], [1.0, 0.0]]`); a line needs 2 to 1,000 points, each within 10,000 units of its entity, and a level saying a line and a box at once is refused, saying why.
+8. **The Collider card edits a line as a row per point** (across and up), with Add a point (one unit on from the last) and Remove the last (not below two). Points can't be dragged in the view yet; that's the natural next step for drawing hills by hand. *Why:* the smallest version, made only from the parts already there.
+9. **The view draws a line as a one-way platform's top is drawn,** thick, with a dot at each point, when its entity is picked or Show › Every collider is on.
+10. **Colliders became `Clone` rather than `Copy`** in the code, since a line holds its points in a list: no effect on anyone but the code.
+11. **The test scene got a low hill at the left** (sides about 27°, walked over) **and a slope of about 60° at the right** up to a ledge (too steep to walk up; jumped onto), each an entity standing on the floor under its line so its marker is there. They're seen with Show › Every collider, as lines have no picture.
 
-1. **A copy is a real entity in its level with a link to its file;** its children from the file are grafted in when the level opens, and never saved with the level. So a change to the file reaches every copy the next time its level opens. While a level is open, the file is edited in its own tab, so the level is closed meanwhile.
-2. **A copy's own parts are worked out when the level saves:** each of its look, tile map, collider, camera and parallax that differs from its file's is its own, kept whatever the file says later; one that's the same follows the file. Its place, size, turn, facing and name are always its own. A camera's Follows and Stays inside aren't compared (they point at different entities in each).
-3. **A copy can have children of its own,** added in the level: they're saved with the level, as any child is. Its children from the file can't be changed in the level yet in a way that's kept; 34c greys them, to be edited in the file.
-4. **Placing:** drag an `.entity` file from the Library onto the view; the copy takes the file entity's turn, size and facing, and is named after the file (Slime 2 if Slime is taken). Inside an entity file, it goes under the file's one entity.
-5. **A file never holds a copy of itself,** however deep: placing one is refused, and opening such a file says so in the Console.
-6. **Save as an entity file** (the Level list's right-click) writes the entity and its children to `<name>.entity` in the Library's open folder, at the world's middle, and makes it a copy of that file where it stands: one undo step.
-7. **A copy whose file is missing** stays as it is, with what it has, and the Console says so when the level opens.
+## Step 30: line traces
 
-## Step 34a: entity files
+The project lead chose (2026-12-03): two points, start and target; `Colliders.lineTrace` seeing every layer and `entity.lineTrace` blind to its own family and seeing its layers; a `Hit` with its point, normal, distance and entity; layers and one-way as settings; an `infinite` setting; the name `lineTrace`.
 
-The project lead chose (2026-12-03): saved entities are `.entity` files (not `.ventity`: the one Veer file without a v); made first in their own tab (File › New entity, like a new scene), then, in a later step, saved out of a level; and a saved entity may hold copies of other saved entities.
+1. **The settings are optional inputs, in a fixed order:** `onLayers`, `oneWay`, `infinite`. Veer's method defaults do this with no change to the language; a call gives all three to give the last.
+2. **The way one-way platforms are met is a state, `TraceOneWay`** (`FromAbove`, `Always`, `Never`), named to match `lineTrace`; `FromAbove` as made, as characters meet them.
+3. **Colliders a trace starts inside are passed through,** common in engines, where it's often a choice; one rule here, so a trace from inside its caster's box (or a wall) gets out. Starting on a box's edge going in counts as meeting it at once.
+4. **Running straight along a box's edge, its lower edge counts and its upper one doesn't,** so a trace down the seam between two tiles meets one, and a trace skimming along the ground's top meets none.
+5. **An infinite trace is followed 32 units at a time,** only what's near the line looked at, and ends once it's past every collider in the level.
+6. **The test scene has a patroller,** an orange slime on the highest platform that turns round at the platform's edges and at walls, found by tracing lines (its `Patrol` module, in `scene.vr`).
 
-1. **An entity file is a level file holding one entity at the top,** its children under it, in the same format: everything a level can hold, an entity can.
-2. **While an entity file is open, whatever Create makes goes under its one entity,** where it was made in the world. Something put at the top another way (a paste, a drag in the Level list) makes saving refuse, naming it and saying to drag it under.
-3. **File › New entity starts an unsaved one** named Entity at the world's middle; Save asks where, named after its entity. **The Library's right-click › New entity** makes `Entity.entity` (or `Entity 2.entity`…) in the open folder and opens it.
-4. **An entity file has its own icon (an entity's spokes in a frame) and colour (orange) in the Library and on its tab,** opens with a double-click, and is checked by Problems as a level is.
-5. **Placing copies in levels comes next (34b),** then the Level list's link icon and Properties' marks (34c).
+**For the language (to review, not changed):** three of the names the engine wanted were turned down, each fixed on the engine's side:
+
+- **`from` is one of Veer's words** (`import … from "game"`), so the inputs are `start` and `target`, not `from` and `to`. With `by` turned down in step 28 for the same reason, words that only mean something in one place (after `import …`) also keep game code from using them as names everywhere. *Worth a look:* letting such a word be a name where it can't be confused (an input's name), or keeping the rule and listing these words where names are explained.
+- **Every module gets the host's `entity`,** so `Hit` couldn't have an `entity` of its own; the engine fills in that one with what was hit, so `hit.entity` reads as wanted. Nothing to change, but a module that's only a group of values still gets `entity`, which may surprise.
+- **An input can't share a name with its module's field** (`layers` on `Entity`), so it's `onLayers`. That's Veer's "a name means one thing" on purpose: nothing to change.
 
 ## Step 32: parallax layers
 
@@ -369,69 +403,34 @@ The project lead chose (2026-12-03): the camera before parallax (step 32 waits f
 8. **The test scene has a camera following the player,** with a dead zone of 3 across and 4.5 up so it follows only sideways there, and the player's code shakes it on a hard landing (falling faster than 14 units a second).
 9. **Parallax (step 32) comes next,** moving against this camera.
 
-## Step 30: line traces
+## Step 34a: entity files
 
-The project lead chose (2026-12-03): two points, start and target; `Colliders.lineTrace` seeing every layer and `entity.lineTrace` blind to its own family and seeing its layers; a `Hit` with its point, normal, distance and entity; layers and one-way as settings; an `infinite` setting; the name `lineTrace`.
+The project lead chose (2026-12-03): saved entities are `.entity` files (not `.ventity`: the one Veer file without a v); made first in their own tab (File › New entity, like a new scene), then, in a later step, saved out of a level; and a saved entity may hold copies of other saved entities.
 
-1. **The settings are optional inputs, in a fixed order:** `onLayers`, `oneWay`, `infinite`. Veer's method defaults do this with no change to the language; a call gives all three to give the last.
-2. **The way one-way platforms are met is a state, `TraceOneWay`** (`FromAbove`, `Always`, `Never`), named to match `lineTrace`; `FromAbove` as made, as characters meet them.
-3. **Colliders a trace starts inside are passed through,** common in engines, where it's often a choice; one rule here, so a trace from inside its caster's box (or a wall) gets out. Starting on a box's edge going in counts as meeting it at once.
-4. **Running straight along a box's edge, its lower edge counts and its upper one doesn't,** so a trace down the seam between two tiles meets one, and a trace skimming along the ground's top meets none.
-5. **An infinite trace is followed 32 units at a time,** only what's near the line looked at, and ends once it's past every collider in the level.
-6. **The test scene has a patroller,** an orange slime on the highest platform that turns round at the platform's edges and at walls, found by tracing lines (its `Patrol` module, in `scene.vr`).
+1. **An entity file is a level file holding one entity at the top,** its children under it, in the same format: everything a level can hold, an entity can.
+2. **While an entity file is open, whatever Create makes goes under its one entity,** where it was made in the world. Something put at the top another way (a paste, a drag in the Level list) makes saving refuse, naming it and saying to drag it under.
+3. **File › New entity starts an unsaved one** named Entity at the world's middle; Save asks where, named after its entity. **The Library's right-click › New entity** makes `Entity.entity` (or `Entity 2.entity`…) in the open folder and opens it.
+4. **An entity file has its own icon (an entity's spokes in a frame) and colour (orange) in the Library and on its tab,** opens with a double-click, and is checked by Problems as a level is.
+5. **Placing copies in levels comes next (34b),** then the Level list's link icon and Properties' marks (34c).
 
-**For the language (to review, not changed):** three of the names the engine wanted were turned down, each fixed on the engine's side:
+## Step 34b: linked copies
 
-- **`from` is one of Veer's words** (`import … from "game"`), so the inputs are `start` and `target`, not `from` and `to`. With `by` turned down in step 28 for the same reason, words that only mean something in one place (after `import …`) also keep game code from using them as names everywhere. *Worth a look:* letting such a word be a name where it can't be confused (an input's name), or keeping the rule and listing these words where names are explained.
-- **Every module gets the host's `entity`,** so `Hit` couldn't have an `entity` of its own; the engine fills in that one with what was hit, so `hit.entity` reads as wanted. Nothing to change, but a module that's only a group of values still gets `entity`, which may surprise.
-- **An input can't share a name with its module's field** (`layers` on `Entity`), so it's `onLayers`. That's Veer's "a name means one thing" on purpose: nothing to change.
+1. **A copy is a real entity in its level with a link to its file;** its children from the file are grafted in when the level opens, and never saved with the level. So a change to the file reaches every copy the next time its level opens. While a level is open, the file is edited in its own tab, so the level is closed meanwhile.
+2. **A copy's own parts are worked out when the level saves:** each of its look, tile map, collider, camera and parallax that differs from its file's is its own, kept whatever the file says later; one that's the same follows the file. Its place, size, turn, facing and name are always its own. A camera's Follows and Stays inside aren't compared (they point at different entities in each).
+3. **A copy can have children of its own,** added in the level: they're saved with the level, as any child is. Its children from the file can't be changed in the level yet in a way that's kept; 34c greys them, to be edited in the file.
+4. **Placing:** drag an `.entity` file from the Library onto the view; the copy takes the file entity's turn, size and facing, and is named after the file (Slime 2 if Slime is taken). Inside an entity file, it goes under the file's one entity.
+5. **A file never holds a copy of itself,** however deep: placing one is refused, and opening such a file says so in the Console.
+6. **Save as an entity file** (the Level list's right-click) writes the entity and its children to `<name>.entity` in the Library's open folder, at the world's middle, and makes it a copy of that file where it stands: one undo step.
+7. **A copy whose file is missing** stays as it is, with what it has, and the Console says so when the level opens.
 
-## Step 29: free-form ground for hills and slopes
+## Step 34c: copies shown
 
-Built while the project lead was away (2026-12-03), so every choice here is mine, to review. Nothing in the language changed.
+**Decided by the project lead (2026-12-03): the Copy card,** and PLAN.md now says so.
 
-1. **Free-form ground is a third collider shape, "A line":** points joined in order, each from the entity's place, moving, growing, mirroring and turning with it. *Alternatives:* a filled shape (a polygon) solid from every side. *Why:* a line is the smallest thing that makes hills and slopes, and drawing a hill's top is all a platformer needs; solid shapes can come when a game needs ground hit from below or the side.
-2. **A line is always stood on from above, like a one-way platform:** things land on it coming down, jump up through it from below, and `dropDown()` drops through it. So the Collider card hides One-way for a line. *Alternatives:* a One-way choice for lines too, solid lines blocking from below and the sides. *Why:* one rule, and a hill's underside is usually inside the ground anyway.
-3. **A line is met by the middle of the mover's feet,** not its box's corners, so on a slope the box stands with its middle on the ground and its downhill half over the air. *Alternatives:* the box's lower corner. *Why:* the usual way for slopes: the character doesn't float or hover on its corner, and walking over a peak stays smooth.
-4. **Slopes up to 50° are walked, up and down,** keeping on the ground (`isOnGround()` stays true walking down, so jumping works). A steeper slope stops a walker as a wall would (`hitWall()`); in the air, anything lands on it. The limit is one number, `STEEPEST`. *Alternatives:* a limit per collider or per character; sliding down steep slopes. *Why:* the smallest version; a per-character limit can come when a game asks.
-5. **Walking from flat tiles onto a slope, and off it again, is smooth;** walking off a line's end falls. A line above a walker's feet (a ledge overhead) is never a wall: only a steep piece rising from its feet, or under them, is.
-6. **`Colliders.at(point)` gives `Collider.OneWay` on a line,** within a thousandth of a unit (`TOUCHING`), as a point on a slope is seldom exactly on it; just under or over the line is nothing.
-7. **Levels write a line as its points** (`line = [[-1.0, 0.0], [1.0, 0.0]]`); a line needs 2 to 1,000 points, each within 10,000 units of its entity, and a level saying a line and a box at once is refused, saying why.
-8. **The Collider card edits a line as a row per point** (across and up), with Add a point (one unit on from the last) and Remove the last (not below two). Points can't be dragged in the view yet; that's the natural next step for drawing hills by hand. *Why:* the smallest version, made only from the parts already there.
-9. **The view draws a line as a one-way platform's top is drawn,** thick, with a dot at each point, when its entity is picked or Show › Every collider is on.
-10. **Colliders became `Clone` rather than `Copy`** in the code, since a line holds its points in a list: no effect on anyone but the code.
-11. **The test scene got a low hill at the left** (sides about 27°, walked over) **and a slope of about 60° at the right** up to a ledge (too steep to walk up; jumped onto), each an entity standing on the floor under its line so its marker is there. They're seen with Show › Every collider, as lines have no picture.
-
-## Fix: every slime stands where it is while stopped
-
-1. **The crowd's hops start at rest:** at time 0 (the editor stopped, or Play just pressed) every slime is on the ground, and each still hops at its own moment once the game runs. Before, a slime's hop could be part way through at time 0, so a slime made in the editor was drawn above where it stood: the first one in a new level half a pixel up (a whole pixel, pixel-perfect), some others up to six. *Alternatives:* no hops in the editor at all (the hop is the test scene's, not the engine's; it goes when the test scene does).
-
-## Fix: painting by hand while playing keeps only the cells painted
-
-1. **A tile map painted by hand while the game runs is kept as the cells painted,** not the whole map, so keeping the change after Stop never brings in the cells game code painted (step 26 let it paint). A change to the map's picture, cell size or file, or adding or removing the map, is still kept whole. *Alternatives:* none simpler that keeps the game's painting out.
-
-## Fix: changing a look by hand while playing keeps only the part changed
-
-1. **A look's parts are kept apart in the Changes list** (its picture, tint, piece, clips file, clip, the clip's look, the way it faces), as the position already was across and up. Changing a tint while the game runs no longer keeps the clip and facing game code had set. A look given or taken away, or swapped to another clips file, is still kept whole. When a clip is kept, it starts as the level had it.
-
-## Review of step 26 and step 27's first half: small fixes
-
-1. **Painting a cell with the tile it already shows no longer marks its entity** for the grids of what's where, so a game painting the same cell every tick doesn't make the view and colliders look at that map again every tick.
-2. **`tileAt` reads a tile `Tile` doesn't hold as `nothing`;** the manual now says so.
-3. **The million-cell map's "before" in docs/scale.md says "not measured"** in place of an estimate.
-4. **The library's `Collider` and `Colliders` lines are laid out like the rest** (they were indented by nine spaces in `game.vr`); a test keeps every line indented in whole steps.
-
-## For later: the top bar's arrangement
-
-The project lead (2026-12-03): the ribbon's tools feel randomly placed. Modern engines keep their top nearly empty, while Veer puts tools there. Not changed now (the Home tab copies Solis's), but to be brought up again: which tools earn a place at the top, and which belong in the view, a panel or the search.
-
-## Grid and snapping (the Home tab)
-
-1. **Snapping and the grid are kept while the editor is open, not saved** with the project. *Alternative:* saved in the project's file, per project.
-2. **Moves snap to whole pixels at first**, whether the view is pixel perfect or smooth, as Solis's "Snap: Whole pixels". Before, only a pixel-perfect view snapped.
-3. **The grid starts hidden**; the Grid pill shows it. Its cell starts at 16 game pixels.
-4. **The zoom shows once**, at the view's top right, as the review asked; Pixel perfect moved to the ribbon.
-
+1. **A copy's own changes are listed on one Copy card at the top of Properties,** each marked Its own with a Reset putting its file's back, with Open the file; not as a mark on each card, as PLAN.md describes. *Why:* one place to see what a copy changed, and the cards stay as they are. *Alternatives:* a mark and a reset on each card's title (the plan's), which can follow if the one card feels far away.
+2. **A part counts as changed when it differs from its file's,** worked out as Properties shows it (the file read once while the level is open), the same rule saving uses. Resetting a camera keeps what it follows and stays inside.
+3. **A copy's children from its file are greyed in the Level list,** can't be renamed, moved, deleted or edited in Properties (its cards greyed, under a From a file card with Open the file). Delete on one says to open the file. A copy's own children, added in the level, are edited as usual.
+4. **A copy has a link icon at its row's end** (Solis's chain links), and its right-click menu has Open its file in place of Save as an entity file.
 
 ## Documents in tabs
 
