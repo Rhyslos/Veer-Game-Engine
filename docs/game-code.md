@@ -99,6 +99,31 @@ module Hoe {
 - `Tile` holds the names of the pieces of the pictures the level's tile maps use (their tilesets), so a game can paint a tile no cell shows yet. A misspelt one is a mistake before the game runs, and a name Veer can't use is left out, with a note saying so, as with `Clip`.
 - An entity with no tile map has no tiles: `tileAt` gives `nothing`, and `setTile` changes nothing. What the game paints is put back when it stops, as everything it does is.
 
+## Colliders
+
+Game code asks what blocks at a point in the world, brought in with `import Collider, Colliders from "game";`:
+
+```
+import Collider, Colliders from "game";
+
+module Patrol {
+    has {
+        float way: 1;                      -- 1 walking right, -1 left
+    }
+    update {
+        Vector2 ahead: entity.position + [way * 0.5, -0.25];
+        is Colliders.at(ahead) == nothing? then {
+            way: -way;                     -- no ground ahead: turn round
+        }
+        entity.position +: [way * 2, 0] * delta;
+    }
+}
+```
+
+- **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there.
+- Colliders are made in the editor (Properties' Collider card): a box, or a tile map's painted cells. A box stays upright however its entity is turned.
+- Asking is cheap: colliders are found through a grid of what's where, so a thousand units can each ask every tick.
+
 ## Ticks
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings say otherwise,** for a particular feel. `delta` is always one tick's length.
