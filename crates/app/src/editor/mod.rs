@@ -1,8 +1,8 @@
 //! The editor, laid out as the project lead's design: the tab bar (File, whose menu opens and saves levels, and Home; the level's
 //! name at the right), the ribbon (Edit, Create and, at the right end,
 //! Play), then the frame: the Level slot on the left, Properties on the
-//! right, the centre between them (the level's document tab over the
-//! viewport) with the bottom panel under it (Library, Console, Problems
+//! right, the centre between them (a tab for each level or entity file
+//! open, over the viewport) with the bottom panel under it (Library, Console, Problems
 //! and Changes; `Ctrl + Space` folds it to its tab bar and opens it
 //! again), and the status bar along the foot. The level starts as the
 //! test scene, and every change can be undone and redone, or, made while
@@ -13,6 +13,7 @@ mod clips_page;
 mod console;
 mod copies;
 mod cut_picture;
+mod documents;
 mod level_panel;
 mod library_panel;
 mod play;
@@ -188,6 +189,8 @@ pub(crate) struct Editor {
     /// The clips files the level's looks play, read, by ID, with when
     /// their file last changed; none for one that can't be read.
     clips_files: HashMap<String, (Option<game::clips::Clips>, Option<std::time::SystemTime>)>,
+    /// The open tabs: the documents not in front wait here.
+    tabs: documents::Tabs,
     /// Counts each change to how big the level's looks are (a picture
     /// loaded or changed, a clips file read, a picture cut again), so the
     /// grid of what's where works out every entity's box again
@@ -308,6 +311,7 @@ impl Editor {
             pictures: HashMap::new(),
             clips_files: HashMap::new(),
             sights_stamp: 0,
+            tabs: documents::Tabs::default(),
         };
         editor.show_level(scene::test_level());
         Ok(editor)
@@ -511,8 +515,21 @@ impl Editor {
         saved.is_ok()
     }
 
-    /// Opens the level at `path`, saying how it went.
-    fn open(&mut self, path: PathBuf) {
+    /// Opens the level or entity file at `path` on a tab of its own, or
+    /// brings its tab to the front if it's open already.
+    fn open_in_tab(&mut self, path: PathBuf) {
+        match self.tab_of(&path) {
+            Some(tab) => {
+                self.switch_to(tab);
+                self.message = Some(format!("{} is open", file_name(&path)));
+            }
+            None => self.open(path, true),
+        }
+    }
+
+    /// Opens the level at `path`, on a new tab or in the one in front,
+    /// saying how it went. One that can't be read leaves the tabs alone.
+    fn open(&mut self, path: PathBuf, new_tab: bool) {
         self.message = Some(match level_file::read(&path) {
             Ok(mut world) => {
                 self.follow_folder(&path);
@@ -530,6 +547,9 @@ impl Editor {
                     for why in copies::expand(&mut world, library, &mut visiting) {
                         self.console.add(console::Level::Warning, &why);
                     }
+                }
+                if new_tab {
+                    self.add_tab();
                 }
                 self.show_level(world);
                 self.note_tile_files();
@@ -567,7 +587,7 @@ impl Editor {
     /// be opened.
     pub(crate) fn open_project(&mut self, path: &std::path::Path) -> Result<String, String> {
         let project = crate::project::open(path)?;
-        self.stop();
+        self.close_all_tabs();
         self.show_folder(&project.root);
         self.pixels = project.file.game.pixels();
         self.ticks_per_second = project.file.game.ticks();
@@ -575,9 +595,10 @@ impl Editor {
         let name = project.file.name.clone();
         self.project = Some(project);
         if main.is_file() {
-            self.open(main);
+            self.open(main, false);
         } else {
             self.show_level(World::default());
+            self.entity_file = false;
             self.message = Some(format!(
                 "{name}'s first level is missing: a new one will be saved there"
             ));
@@ -586,8 +607,16 @@ impl Editor {
         Ok(name)
     }
 
+    /// Opens the level or entity file at `path` as the only tab, as the
+    /// editor starts on it.
+    pub(crate) fn open_alone(&mut self, path: PathBuf) {
+        self.close_all_tabs();
+        self.open(path, false);
+    }
+
     /// Opens the test scene, with no project and no Library.
     pub(crate) fn open_test_scene(&mut self) {
+        self.close_all_tabs();
         self.show_level(scene::test_level());
         self.entity_file = false;
         self.project = None;
@@ -729,16 +758,7 @@ impl Editor {
 
     /// The level's name: its file's, or the test scene's.
     fn level_name(&self) -> String {
-        self.path.as_ref().and_then(|p| p.file_stem()).map_or_else(
-            || {
-                if self.entity_file {
-                    UNSAVED_ENTITY.to_string()
-                } else {
-                    UNSAVED_NAME.to_string()
-                }
-            },
-            |n| n.to_string_lossy().into_owned(),
-        )
+        documents::name_of(self.path.as_deref(), self.entity_file)
     }
 
     /// Draws the editor; what the person asked the window to do.
@@ -1095,8 +1115,9 @@ impl Editor {
         }
     }
 
-    /// The centre's strip of document tabs: the level open now. What's
-    /// left under it, for the view.
+    /// The centre's strip of document tabs: every level and entity open,
+    /// the clips file open, and the + for a new entity. What's left under
+    /// it, for the view.
     fn document_strip(&mut self, ui: &mut egui::Ui, centre: Rect) -> Rect {
         let strip = Rect::from_min_size(centre.min, vec2(centre.width(), size::DOC_TAB_H));
         ui.painter().rect_filled(strip, 0.0, colour::APP);
@@ -1106,17 +1127,27 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Min)),
         );
         tabs.set_clip_rect(strip);
-        let mut name = self.level_name();
-        if self.has_unsaved() {
-            name.push_str(" •");
-        }
-        let icon = if self.entity_file {
-            Icon::EntityFile
-        } else {
-            Icon::LevelFile
-        };
-        if frame::doc_tab(&mut tabs, icon, &name, !self.front_clips).clicked() {
-            self.front_clips = false;
+        // Each level or entity open on its tab, with its ×; then the
+        // clips file's, if one is open; then the + for a new entity.
+        let mut close = None;
+        for (index, tab) in self.tab_looks().into_iter().enumerate() {
+            let mut name = tab.name;
+            if tab.unsaved {
+                name.push_str(" •");
+            }
+            let icon = if tab.entity_file {
+                Icon::EntityFile
+            } else {
+                Icon::LevelFile
+            };
+            let front = tab.front && !self.front_clips;
+            let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
+            if closed {
+                close = Some(index);
+            } else if response.clicked() {
+                self.switch_to(index);
+                self.front_clips = false;
+            }
         }
         if let Some(page) = &self.clips_page {
             let name = page.name().to_string();
@@ -1128,6 +1159,12 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_clips = true;
             }
+        }
+        if frame::new_tab_button(&mut tabs, "New entity").clicked() {
+            self.leave(Leaving::NewEntity);
+        }
+        if let Some(index) = close {
+            self.close_tab(index);
         }
         Rect::from_min_max(pos2(centre.left(), strip.bottom()), centre.max)
     }
