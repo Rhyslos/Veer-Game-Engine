@@ -32,6 +32,7 @@ fn slots_keep_within_their_limits() {
             left: 10.0,
             right: -50.0,
             bottom: 1.0,
+            ribbon_folded: false,
         },
     );
     assert_eq!(tiny.sizes.left, SIDE_MIN);
@@ -43,6 +44,7 @@ fn slots_keep_within_their_limits() {
             left: 5000.0,
             right: 5000.0,
             bottom: 5000.0,
+            ribbon_folded: false,
         },
     );
     assert!(huge.centre.width() >= CENTRE_MIN_W - 0.01);
@@ -57,6 +59,7 @@ fn a_size_that_isn_t_a_number_is_the_standard() {
             left: f32::NAN,
             right: f32::INFINITY,
             bottom: f32::NEG_INFINITY,
+            ribbon_folded: false,
         },
     );
     assert_eq!(places.sizes, Sizes::default());
@@ -88,7 +91,7 @@ proptest! {
         bottom in -10_000.0f32..10_000.0,
     ) {
         let room = window(w, h);
-        let places = place(room, &Sizes { left, right, bottom });
+        let places = place(room, &Sizes { left, right, bottom, ribbon_folded: false });
         for part in [
             places.tab_bar, places.ribbon, places.left, places.right,
             places.centre, places.bottom, places.status,
@@ -137,12 +140,14 @@ fn remembered_sizes_that_aren_t_numbers_fit_to_use_go_back_to_the_standard() {
         left: f32::NAN,
         right: -40.0,
         bottom: f32::INFINITY,
+        ribbon_folded: false,
     };
     assert_eq!(damaged.sane(), Sizes::default());
     let dragged = Sizes {
         left: 300.0,
         right: 280.0,
         bottom: 200.0,
+        ribbon_folded: false,
     };
     assert_eq!(dragged.sane(), dragged);
 }
@@ -166,4 +171,24 @@ fn the_bottom_panel_folds_to_its_tab_bar_and_the_view_takes_the_room() {
         let placed = place_folding(room, &Sizes::default(), odd);
         assert!(placed.bottom.height() >= size::BOTTOM_BAR_H, "{odd}");
     }
+}
+
+#[test]
+fn a_folded_ribbon_gives_its_room_to_everything_under_it() {
+    let room = window(1440.0, 900.0);
+    let open = place(room, &Sizes::default());
+    let folded = place(
+        room,
+        &Sizes {
+            ribbon_folded: true,
+            ..Sizes::default()
+        },
+    );
+    assert_eq!(open.ribbon.height(), size::RIBBON_H);
+    assert_eq!(folded.ribbon.height(), 0.0);
+    assert_eq!(folded.left.top(), folded.tab_bar.bottom());
+    assert_eq!(
+        folded.centre.height() - open.centre.height(),
+        size::RIBBON_H
+    );
 }
