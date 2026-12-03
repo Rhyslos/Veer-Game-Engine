@@ -126,20 +126,76 @@ local function layers(id)
 	return V.list(numbers, "int")
 end
 
+-- A list of layer numbers as one bit each, or a plain problem naming `tool` for a number
+-- that isn't a layer.
+local function layer_bits(list, tool: string)
+	local bits = 0
+	for _, n in V.each(list) do
+		if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > LAYERS then
+			V.stop(tool .. " takes layer numbers from 1 to 16, and was given " .. tostring(n) .. ".")
+		end
+		bits = bit32.bor(bits, bit32.lshift(1, n - 1))
+	end
+	return bits
+end
+
 local function set_layers(id, list)
 	if list == nil then
 		V.stop("entity.layers was given nothing: give it a list of layer numbers, like `[1, 2]`.")
 	end
-	local bits = 0
-	for _, n in V.each(list) do
-		if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > LAYERS then
-			V.stop("entity.layers takes layer numbers from 1 to 16, and was given " .. tostring(n) .. ".")
-		end
-		bits = bit32.bor(bits, bit32.lshift(1, n - 1))
-	end
+	local bits = layer_bits(list, "entity.layers")
 	if not engine.set_layers(id, bits) and engine.exists(id) then
 		no_collider(id)
 	end
+end
+
+-- The entity standing for the engine's entity numbered `id`: made below, once `meta` is whole.
+local entity
+
+-- A line trace from `from` to `to`, by entity `caster` (or nothing): the first collider along it
+-- as a `Hit`, or nothing. `infinite` goes on past `to`, the same way. `tool` names the call in its problems.
+local function cast(caster, from, to, layers, oneWay, infinite, tool: string)
+	if from == nil or to == nil then
+		V.stop(tool .. " was given nothing: give it two points in the world, like `entity.position` and `entity.position + [0, -2]`.")
+	end
+	local bits = if layers == nil then nil else layer_bits(layers, tool)
+	local id, px, py, nx, ny, distance = engine.ray(
+		caster,
+		from.x,
+		from.y,
+		to.x,
+		to.y,
+		bits,
+		if oneWay == nil then "FromAbove" else oneWay.path,
+		infinite == true
+	)
+	if id == nil then
+		return nil
+	end
+	local template = nil
+	for _, m in V.modules or {} do
+		if m.__shown == "Hit" then
+			template = m
+			break
+		end
+	end
+	return V.new(
+		template,
+		"v_point",
+		V.v2(px, py),
+		"v_normal",
+		V.v2(nx, ny),
+		"v_distance",
+		distance,
+		"v_entity",
+		entity(id)
+	)
+end
+
+-- `entity.lineTrace(from, to, layers, oneWay, infinite)`: as `Colliders.lineTrace`, but blind to the entity's own
+-- family (itself, its parents and children), and seeing its layers unless given others.
+local function lineTrace(e, from, to, layers, oneWay, infinite)
+	return cast(ids[e], from, to, layers, oneWay, infinite, "entity.lineTrace( … )")
 end
 
 meta.__index = function(e, key)
@@ -185,6 +241,8 @@ meta.__index = function(e, key)
 		return hitCeiling
 	elseif key == "v_dropDown" then
 		return dropDown
+	elseif key == "v_lineTrace" then
+		return lineTrace
 	end
 	return nil
 end
@@ -217,7 +275,7 @@ meta.__newindex = function(e, key, value)
 end
 
 local made = {}
-local function entity(id: number)
+function entity(id: number)
 	local e = made[id]
 	if e == nil then
 		e = setmetatable({}, meta)
@@ -239,10 +297,16 @@ V.hosted = {
 		hitWall = hitWall,
 		hitCeiling = hitCeiling,
 		dropDown = dropDown,
+		lineTrace = lineTrace,
 	},
 	-- `Colliders.at(point)`: what blocks at a point in the world: `Collider.Solid` if anything
 	-- solid is there, `Collider.OneWay` if only one-way colliders are, nothing if nothing is.
 	Colliders = {
+		-- `Colliders.lineTrace(from, to, layers, oneWay, infinite)`: the first collider along the
+		-- line, on any layer unless given some, as a `Hit`; nothing if the way is clear.
+		lineTrace = function(_, from, to, layers, oneWay, infinite)
+			return cast(nil, from, to, layers, oneWay, infinite, "Colliders.lineTrace( … )")
+		end,
 		at = function(_, point)
 			if point == nil then
 				V.stop("Colliders.at( … ) was given nothing: give it a point in the world, like `[3, 0]`.")

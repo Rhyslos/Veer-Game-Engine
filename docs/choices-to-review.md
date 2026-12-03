@@ -317,6 +317,23 @@ The project lead chose (2026-12-03): `entity.dropDown()`, `entity.layers`, a col
 
 **For the language (done):** the note here, that `has(2)` on `[1, 2]` answering no was easy to misread, led to Veer 0.12's `has(key: …)` and `has(value: …)` (its decision 145).
 
+## Step 30: line traces
+
+The project lead chose (2026-12-03): two points, start and target; `Colliders.lineTrace` seeing every layer and `entity.lineTrace` blind to its own family and seeing its layers; a `Hit` with its point, normal, distance and entity; layers and one-way as settings; an `infinite` setting; the name `lineTrace`.
+
+1. **The settings are optional inputs, in a fixed order:** `onLayers`, `oneWay`, `infinite`. Veer's method defaults do this with no change to the language; a call gives all three to give the last.
+2. **The way one-way platforms are met is a state, `TraceOneWay`** (`FromAbove`, `Always`, `Never`), named to match `lineTrace`; `FromAbove` as made, as characters meet them.
+3. **Colliders a trace starts inside are passed through,** common in engines, where it's often a choice; one rule here, so a trace from inside its caster's box (or a wall) gets out. Starting on a box's edge going in counts as meeting it at once.
+4. **Running straight along a box's edge, its lower edge counts and its upper one doesn't,** so a trace down the seam between two tiles meets one, and a trace skimming along the ground's top meets none.
+5. **An infinite trace is followed 32 units at a time,** only what's near the line looked at, and ends once it's past every collider in the level.
+6. **The test scene has a patroller,** an orange slime on the highest platform that turns round at the platform's edges and at walls, found by tracing lines (its `Patrol` module, in `scene.vr`).
+
+**For the language (to review, not changed):** three of the names the engine wanted were turned down, each fixed on the engine's side:
+
+- **`from` is one of Veer's words** (`import … from "game"`), so the inputs are `start` and `target`, not `from` and `to`. With `by` turned down in step 28 for the same reason, words that only mean something in one place (after `import …`) also keep game code from using them as names everywhere. *Worth a look:* letting such a word be a name where it can't be confused (an input's name), or keeping the rule and listing these words where names are explained.
+- **Every module gets the host's `entity`,** so `Hit` couldn't have an `entity` of its own; the engine fills in that one with what was hit, so `hit.entity` reads as wanted. Nothing to change, but a module that's only a group of values still gets `entity`, which may surprise.
+- **An input can't share a name with its module's field** (`layers` on `Entity`), so it's `onLayers`. That's Veer's "a name means one thing" on purpose: nothing to change.
+
 ## Step 29: free-form ground for hills and slopes
 
 Built while the project lead was away (2026-12-03), so every choice here is mine, to review. Nothing in the language changed.

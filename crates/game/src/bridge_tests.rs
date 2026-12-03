@@ -1132,3 +1132,36 @@ fn layers_out_of_range_or_without_a_collider_say_how_to_fix_it() {
         "{said}"
     );
 }
+
+#[test]
+fn game_code_traces_lines_and_gets_hits() {
+    use crate::colliders::{Collider, NEW_BOX};
+    let source = r#"import Colliders, Hit, TraceOneWay from "game";
+
+module Looker {
+    update {
+        Hit down: entity.lineTrace(entity.position, entity.position + [0, -10]);
+        print(down.point, down.normal, down.distance, down.entity == entity);
+        Hit clear: Colliders.lineTrace([0.5, 7], [0.5, 8]);
+        print(clear == nothing);
+        Hit far: Colliders.lineTrace([2.5, 5], [2.5, 4.5], [1], TraceOneWay.Never, true);
+        print(far.point, far.distance);
+    }
+}
+end
+"#;
+    let mut world = ledge();
+    let looker = world.spawn("Looker", Transform::at([2.5, 5.0]));
+    world.get_mut(looker).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut bridge = Bridge::veer(source, "looker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(looker, "Looker");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed().join("\n");
+    // Down from its feet (its own box ignored) onto the shelf's top; nothing
+    // above; and, passing through one-way platforms, on and on to the
+    // ground.
+    assert!(
+        printed.contains("[2.5, 3.125] [0.0, 1.0] 1.875 false\ntrue\n[2.5, 0.0] 5.0"),
+        "{printed}"
+    );
+}

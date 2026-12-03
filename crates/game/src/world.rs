@@ -345,6 +345,18 @@ impl World {
         found
     }
 
+    /// The box round every collider in the world, at `per_unit` pixels a
+    /// unit; nothing if there are none.
+    pub fn colliders_bounds(&mut self, per_unit: f32) -> Option<crate::grid::Area> {
+        let mut colliders = std::mem::take(&mut self.colliders);
+        colliders.update(self, u64::from(per_unit.to_bits()), |_, entity, placed| {
+            crate::colliders::area_of(entity, placed, per_unit)
+        });
+        let bounds = colliders.grid.bounds();
+        self.colliders = colliders;
+        bounds
+    }
+
     /// Gives `child` a new parent, or none. It keeps its local transform,
     /// so it jumps to the same place relative to the new parent.
     pub fn set_parent(
