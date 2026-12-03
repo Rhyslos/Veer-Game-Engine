@@ -58,7 +58,7 @@ So games are written in Veer from here on, and each feature after this gets its 
 28. ⬜ Moving characters against colliders, with knowing when they're on the ground.
 29. ⬜ Free-form ground and edges, for hills and slopes.
 30. ⬜ Rays: "what's along this line".
-31. ⬜ Sound: playing a sound, and sounds named in the project.
+31. ➡️ Sound: moved after Firefight, to be its own milestone (the project lead, 2026-12-03). Skipped here.
 32. ⬜ Background layers moving at their own speed (parallax).
 33. ⬜ The camera following a target, and shaking.
 34. ⬜ Saved entities: an entity saved to its own file with its children, and placed many times as copies linked to it, each with its own changes, and links inside it pointing at its own children (PLAN.md, "Things in a game").
@@ -104,4 +104,5 @@ The plan's order continues:
 1. **The platformer's pieces:** being carried by moving platforms, and paths.
 2. **The 2D combat game's:** aiming in the world, particles, and bots on platforms.
 3. **Dialogue, in full.**
-4. **The farming game's:** rooms and moving between them, walking routes, save slots, and the music fade.
+4. **Sound, as its own milestone:** playing sounds, sounds named in the project, and what games need around them.
+5. **The farming game's:** rooms and moving between them, walking routes, save slots, and the music fade.
