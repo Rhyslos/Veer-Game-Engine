@@ -531,7 +531,7 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 2. **Values chosen in Properties are given as Veer's own** (`veer::host::Value`), through `Hosted::attach_with`, checked by Veer before the module is made. A whole number chosen for a number field is given as a number. The engine's own making of vectors, colours and options for this is gone.
 3. **What the engine's calls give back is made with Veer's stable helpers** (`V.vector2`, `V.option`), never `V.v2` or `V.states`. A clip, look or tile whose name Veer can't use is left out of its state, and `V.option` stops on a name its state doesn't have, so the engine asks it inside `pcall` and reads `nothing`, as before. *Alternative:* the engine keeping its own list of the names in each state.
 4. **A project's code is read once, as the engine runs it** (`veer::info::gather_hosted` with the engine's `Host`): the modules for Properties and the mistakes for Problems come from the same reading, so a module using `entity` has no false mistakes and a real one in it goes to Problems.
-5. **Hit is still made with `V.new`,** and lists with `V.list`, `V.each` and `V.stop`: `V.list` is a documented helper, and the rest weren't asked for. *For the language (to review, not changed):* a documented way for a host's Luau to make a module of the library with values (a `Hit`), and to go through an array given to it.
+5. ~~**Hit is still made with `V.new`,** and lists with `V.list`, `V.each` and `V.stop`: `V.list` is a documented helper, and the rest weren't asked for. *For the language (to review, not changed):* a documented way for a host's Luau to make a module of the library with values (a `Hit`), and to go through an array given to it.~~ **Done with Veer 0.20.3:** a `Hit` is made with `V.attach_with`, and `V.each` and `V.stop` are promised as they are (pull request 136).
 
 ### 37c: frame events as events
 
@@ -541,7 +541,7 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 4. **Nothing is sent for an entity no Veer code has** (no module on it, and none got it from a line trace), since nothing could be linked to it, nor for a frame event whose name Veer can't use.
 
 **For the language (to review, not changed):**
-- **Sending a thing's event from the host.** Veer's host tools have no way for a host to send an event on one of its things, as if the thing had sent it, so the engine does it in one helper in its Luau (`tell`, in `bridge/host.rs`) with Veer's runtime: `V.begin(function() V.send(entity, "Frame", which) end)`. *Asked for:* a stable helper, such as `V.send_from(thing, event, values…)`, heard as an event sent at the top of a file is, or `Hosted::send(thing, event, values)` from Rust.
+- ~~**Sending a thing's event from the host.** Veer's host tools have no way for a host to send an event on one of its things, as if the thing had sent it, so the engine does it in one helper in its Luau (`tell`, in `bridge/host.rs`) with Veer's runtime: `V.begin(function() V.send(entity, "Frame", which) end)`. *Asked for:* a stable helper, such as `V.send_from(thing, event, values…)`, heard as an event sent at the top of a file is, or `Hosted::send(thing, event, values)` from Rust.~~ **Done with Veer 0.20.3:** `V.send_from`, in the same helper (pull request 136).
 
 ### 37d: landing, hitting a wall and a clip finishing
 
@@ -552,7 +552,7 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 5. **`ClipEnded` comes as the last frame's time is up** (two frames at ten a second: 0.2 s after it starts), counted in frames as frame events are, at the start of that tick, after the clip's frame events. A clip that loops never ends; setting it again starts it over, so it ends again. Like `Frame`, nothing is sent for a clip whose name Veer can't use.
 6. **Hitting a ceiling isn't an event yet:** no game on the "done" list has asked. `hitCeiling()` still says it.
 
-7. **`Landed` and `HitWall` are sent with Veer's runtime too** (`V.send`, in the same small helper in `bridge/host.rs`), as 37c's note for the language says; a host tool for sending a thing's event would take both.
+7. **`Landed` and `HitWall` are sent with Veer's runtime too** (`V.send`, in the same small helper in `bridge/host.rs`), as 37c's note for the language says; a host tool for sending a thing's event would take both. **Since Veer 0.20.3 (pull request 136), both go through `V.send_from`.**
 
 ### 37e: the game's own events
 
