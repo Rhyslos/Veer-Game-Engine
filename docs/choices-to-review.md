@@ -543,3 +543,13 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 **For the language (to review, not changed):**
 - **Sending a thing's event from the host.** Veer's host tools have no way for a host to send an event on one of its things, as if the thing had sent it, so the engine does it in one helper in its Luau (`tell`, in `bridge/host.rs`) with Veer's runtime: `V.begin(function() V.send(entity, "Frame", which) end)`. *Asked for:* a stable helper, such as `V.send_from(thing, event, values…)`, heard as an event sent at the top of a file is, or `Hosted::send(thing, event, values)` from Rust.
 
+### 37d: landing, hitting a wall and a clip finishing
+
+1. **Three more of the entity's events:** `Landed()` and `HitWall()`, sent by `entity.move`, and `ClipEnded(Clip clip)`, sent as a clip played once comes to its end. Their names are the project lead's list ("landing, hitting a wall, a clip finishing"); `HitWall` sits beside the method `hitWall()`, one an event and one a question.
+2. **`Landed` is sent by a move ending on the ground after one that didn't,** never by an entity's first move, which only finds where it stands, so a character placed on the ground doesn't land as the game starts. *Alternative:* the first move counting as a landing.
+3. **`HitWall` is sent by a move that starts touching a wall going across,** once, not again while the entity keeps pushing into it; its first move counts, since it moved into the wall.
+4. **Both are heard when the code that moved the entity ends,** as Veer's own `send` is (`update`, say), so code after the `move` doesn't run in the middle of being told. *Alternative:* at once, in the middle of `move`.
+5. **`ClipEnded` comes as the last frame's time is up** (two frames at ten a second: 0.2 s after it starts), counted in frames as frame events are, at the start of that tick, after the clip's frame events. A clip that loops never ends; setting it again starts it over, so it ends again. Like `Frame`, nothing is sent for a clip whose name Veer can't use.
+6. **Hitting a ceiling isn't an event yet:** no game on the "done" list has asked. `hitCeiling()` still says it.
+
+7. **`Landed` and `HitWall` are sent with Veer's runtime too** (`V.send`, in the same small helper in `bridge/host.rs`), as 37c's note for the language says; a host tool for sending a thing's event would take both.

@@ -64,7 +64,7 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
         colliders::ENTITY_FIELDS,
     ]
     .concat();
-    let events = looks::ENTITY_EVENTS;
+    let events = [looks::ENTITY_EVENTS, colliders::ENTITY_EVENTS].concat();
     let methods = [tiles::ENTITY_METHODS, colliders::ENTITY_METHODS].concat();
     format!(
         "-- Game code's library, made by the engine (docs/game-code.md).

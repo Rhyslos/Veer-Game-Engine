@@ -550,7 +550,7 @@ impl Bridge {
             changed: BTreeSet::new(),
             ticks_per_second: TICKS_PER_SECOND,
             clips: BTreeMap::new(),
-            heard: BTreeMap::new(),
+            told: BTreeMap::new(),
             per_unit: PIXELS_PER_UNIT,
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
@@ -673,18 +673,19 @@ impl Bridge {
                     ))
                 })?;
             }
-            // The engine's events, heard before this tick's `update`: each
-            // entity's frame events, in the order their frames came.
-            let heard: Vec<(EntityId, Vec<String>)> = self
+            // The engine's events from clips, heard before this tick's
+            // `update`: each entity's frame events, in the order their frames
+            // came, then its clip finishing.
+            let told: Vec<(EntityId, Vec<context::Told>)> = self
                 .lua
                 .app_data_ref::<Context>()
-                .map(|c| c.heard.iter().map(|(id, n)| (*id, n.clone())).collect())
+                .map(|c| c.told.iter().map(|(id, t)| (*id, t.clone())).collect())
                 .unwrap_or_default();
             self.deadline.set(Some(Instant::now() + TIME_LIMIT));
-            let told = heard.iter().try_for_each(|(id, names)| {
-                names.iter().try_for_each(|name| {
+            let told = told.iter().try_for_each(|(id, events)| {
+                events.iter().try_for_each(|t| {
                     veer.tell
-                        .call::<()>((to_number(*id), "Frame", "FrameEvent", name.as_str()))
+                        .call::<()>((to_number(*id), t.event, t.state, t.name.as_str()))
                 })
             });
             self.deadline.set(None);

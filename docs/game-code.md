@@ -106,6 +106,14 @@ module Walker {
 - **`entity.look`**: the clips' look it's shown in (`Look.Red`); `nothing` for the clips' own picture.
 - **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for clips made to face four or eight ways; the nearest way the clip has is shown.
 - **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Veer's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Veer can't use isn't sent.
+- **`entity.ClipEnded`**: an event the entity sends as a clip played once (not looping) comes to its end, its last frame's time up, carrying which clip (`Clip clip`): a swing done, back to standing. Heard like `Frame`, at the start of that tick, after the clip's last frame events. A clip that loops never ends; setting a clip again starts it over, so it ends again.
+
+```
+link entity.ClipEnded: swung;
+method swung(Clip clip) {
+    entity.clip: Clip.Idle;               -- the swing is done
+}
+```
 - `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Veer can't use is left out, with a note saying so.
 - An entity whose look plays no clips has no clip: reading gives `nothing`, and setting changes nothing. A clip that isn't in the entity's own clips file shows the placeholder slime.
 
@@ -209,6 +217,7 @@ end
 - **`entity.hitWall()`**: `true` if something stopped its last move going across.
 - **`entity.hitCeiling()`**: `true` if something stopped its last move going up.
 - The three say what the entity's last `move` found, and stay so until its next one; before its first, all three are `false`. So move every tick, even with nothing to add but falling: that's how it knows it's still on the ground.
+- **`entity.Landed`** and **`entity.HitWall`**: events the entity sends as a `move` comes down onto the ground after a move in the air, and as a move starts touching a wall going across (not again while it keeps pushing into it). Hear them with `link`, for a landing's dust or a bump's sound: `link entity.Landed: landed;` to `method landed() { … }`. They're heard when the code that moved it ends, as Veer's own `send` is. Its first move only finds where it stands, so standing on the ground from the start isn't landing.
 - **What moves is its collider's box,** upright on its place however the entity is turned, so leaning into a walk doesn't sink it into the ground. An entity with no box moves as a point at its place. It's blocked only by colliders sharing one of its layers (a point is on layer 1), and never by its family: its own, its parents', grandparents' and so on up, or its children's, grandchildren's and so on down. So a sword's box under a character doesn't hold it up, and a sailor walks on a ship's deck without the ship's own box holding it. Brothers and sisters (children of the same parent) still block each other.
 - **One-way colliders block only from above:** it lands on one coming down onto it, and jumps up through it from below. Walking into its side doesn't stop it.
 - **`entity.dropDown()`**: the one-way platforms it stands on stop holding it until it has fallen clear of them, so it drops through. Solid ground under it still holds it. Which key does it is the game's choice; Down and Jump together, say:

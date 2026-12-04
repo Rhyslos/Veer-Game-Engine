@@ -189,4 +189,18 @@ fn frames_between_ticks_come_once_and_a_clip_played_once_ends() {
         "held after the last"
     );
     assert_eq!(clip.frames_between(None, 0.0, 0), Vec::<usize>::new());
+    // Three frames at ten a second end at 0.3 s, once.
+    assert!(!clip.ends_between(None, 0.25, 3));
+    assert!(clip.ends_between(Some(0.25), 0.3, 3));
+    assert!(
+        clip.ends_between(None, 2.0, 3),
+        "ended before it was first asked"
+    );
+    assert!(!clip.ends_between(Some(0.3), 2.0, 3), "never again");
+    assert!(!clip.ends_between(None, 1.0, 0));
+    clip.looping = true;
+    assert!(
+        !clip.ends_between(None, 5.0, 3),
+        "a clip that loops never ends"
+    );
 }

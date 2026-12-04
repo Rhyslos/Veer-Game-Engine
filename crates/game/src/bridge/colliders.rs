@@ -33,6 +33,13 @@ export single module Colliders {
 }
 ";
 
+/// Its events in game code's `Entity`, sent by its moves: `Landed`, as a
+/// move comes down onto the ground after being in the air, and `HitWall`,
+/// as a move starts touching a wall going across.
+pub(super) const ENTITY_EVENTS: &str = "    event Landed();
+    event HitWall();
+";
+
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        Array(int) layers: [1];
 ";
@@ -58,13 +65,24 @@ local ids, option = E.ids, E.option
 -- What each entity's last `move` touched, kept until its next one.
 local touched = setmetatable({}, { __mode = "k" })
 
--- `entity.move(by)`: moves it by `by` in the world as far as colliders let it.
+-- `entity.move(by)`: moves it by `by` in the world as far as colliders let it. It sends
+-- `Landed` coming down onto the ground after a move in the air (not on its first move, which
+-- only finds where it stands), and `HitWall` as it starts touching a wall, each heard when
+-- the code that moved it ends.
 local function move(e, by)
 	if by == nil then
 		V.stop("entity.move( … ) was given nothing: give it how far to go, like `[1, 0] * delta`.")
 	end
 	local ground, wall, ceiling = engine.move_by(ids[e], by.x, by.y)
-	touched[e] = { ground = ground == true, wall = wall == true, ceiling = ceiling == true }
+	local last = touched[e]
+	local now = { ground = ground == true, wall = wall == true, ceiling = ceiling == true }
+	touched[e] = now
+	if now.ground and last ~= nil and not last.ground then
+		E.send(e, "Landed")
+	end
+	if now.wall and (last == nil or not last.wall) then
+		E.send(e, "HitWall")
+	end
 end
 
 -- `entity.isOnGround()`, `entity.hitWall()`, `entity.hitCeiling()`: what its last move
