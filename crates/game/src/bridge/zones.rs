@@ -58,7 +58,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "inside", |lua, number: f64| {
         context(lua, |c| {
             let zone = from_number(&c.world, number)?;
-            c.world.get(zone)?.zone?;
+            c.world.get(zone)?.zone.as_ref()?;
             Some(
                 c.inside
                     .range((zone, crate::world::EntityId::from_bits(0))..)

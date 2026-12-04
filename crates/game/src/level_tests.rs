@@ -338,27 +338,54 @@ fn damaged_colliders_are_refused_saying_why() {
 
 #[test]
 fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
-    use crate::zones::Zone;
+    use crate::zones::{Zone, ZoneShape};
     let mut world = World::default();
     let door = world.spawn("Door zone", Transform::default());
     world.get_mut(door).unwrap().zone = Some(Zone::default());
     let pit = world.spawn("Pit", Transform::default());
     world.get_mut(pit).unwrap().zone = Some(Zone {
-        size: [4.0, 0.5],
-        offset: [0.0, -0.25],
+        shape: ZoneShape::Box {
+            size: [4.0, 0.5],
+            offset: [0.0, -0.25],
+        },
         layers: 0b110,
     });
+    let pool = world.spawn("Pool", Transform::default());
+    world.get_mut(pool).unwrap().zone = Some(Zone {
+        shape: ZoneShape::Circle {
+            radius: 1.5,
+            offset: [0.0, 0.5],
+        },
+        layers: 1,
+    });
+    let cave = world.spawn("Cave", Transform::default());
+    world.get_mut(cave).unwrap().zone = Some(Zone {
+        shape: ZoneShape::Freeform {
+            points: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [1.0, 1.0], [0.0, 2.0]],
+        },
+        layers: 1,
+    });
+    let blank = world.spawn("To draw", Transform::default());
+    world.get_mut(blank).unwrap().zone = Some(Zone {
+        shape: ZoneShape::Freeform { points: vec![] },
+        layers: 1,
+    });
     let text = write(&world);
-    assert!(
-        text.contains("[entity.zone]\nsize = [2.0, 2.0]\noffset = [0.0, 1.0]\n"),
-        "{text}"
-    );
-    assert!(
-        text.contains("[entity.zone]\nsize = [4.0, 0.5]\noffset = [0.0, -0.25]\nlayers = [2, 3]\n"),
-        "{text}"
-    );
-    let zones: Vec<_> = read(&text).unwrap().iter().map(|(_, e)| e.zone).collect();
-    let written: Vec<_> = world.iter().map(|(_, e)| e.zone).collect();
+    for written in [
+        "[entity.zone]\nsize = [2.0, 2.0]\noffset = [0.0, 1.0]\n",
+        "[entity.zone]\nsize = [4.0, 0.5]\noffset = [0.0, -0.25]\nlayers = [2, 3]\n",
+        "[entity.zone]\nradius = 1.5\noffset = [0.0, 0.5]\n",
+        "[entity.zone]\npoints = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [1.0, 1.0], [0.0, 2.0]]\n",
+        "[entity.zone]\npoints = []\n",
+    ] {
+        assert!(text.contains(written), "{written}\n{text}");
+    }
+    let zones: Vec<_> = read(&text)
+        .unwrap()
+        .iter()
+        .map(|(_, e)| e.zone.clone())
+        .collect();
+    let written: Vec<_> = world.iter().map(|(_, e)| e.zone.clone()).collect();
     assert_eq!(zones, written);
     let level = |zone: &str| {
         read(&format!(
@@ -367,12 +394,35 @@ fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
     };
     assert!(level("{ size = [1.0, 1.0], offset = [0.0, 0.0] }").is_ok());
     for (bad, why) in [
-        ("{ size = [1.0, 1.0] }", "offset"),
+        ("{ size = [1.0, 1.0] }", "no offset"),
+        ("{ radius = 1.0 }", "no offset"),
         (
             "{ size = [-1.0, 1.0], offset = [0.0, 0.0] }",
             "smaller than nothing",
         ),
         ("{ size = [1e9, 1.0], offset = [0.0, 0.0] }", "bigger than"),
+        (
+            "{ radius = -1.0, offset = [0.0, 0.0] }",
+            "smaller than nothing",
+        ),
+        (
+            "{ size = [1.0, 1.0], radius = 1.0, offset = [0.0, 0.0] }",
+            "one shape",
+        ),
+        ("{ offset = [0.0, 0.0] }", "one shape"),
+        ("{ points = [[0.0, 0.0], [1.0, 0.0]] }", "at least 3 points"),
+        (
+            "{ points = [[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]] }",
+            "crosses",
+        ),
+        (
+            "{ points = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]] }",
+            "one line",
+        ),
+        (
+            "{ points = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], offset = [0.0, 0.0] }",
+            "no offset",
+        ),
         (
             "{ size = [1.0, 1.0], offset = [0.0, 0.0], layers = [17] }",
             "zone is on layer 17",

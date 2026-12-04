@@ -97,7 +97,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     collider: now.collider.clone().map(Box::new),
                     camera: now.camera.map(Box::new),
                     parallax: now.parallax,
-                    zone: now.zone,
+                    zone: now.zone.clone(),
                     parent: now.parent(),
                 },
             ));
@@ -148,7 +148,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
             fields.push(Field::Parallax(now.parallax));
         }
         if was.zone != now.zone {
-            fields.push(Field::Zone(now.zone));
+            fields.push(Field::Zone(now.zone.clone()));
         }
         if was.parent() != now.parent() {
             fields.push(Field::Parent(now.parent()));
@@ -328,7 +328,7 @@ impl Review {
                         entity.collider = collider.as_deref().cloned();
                         entity.camera = camera.as_deref().copied();
                         entity.parallax = *parallax;
-                        entity.zone = *zone;
+                        entity.zone.clone_from(zone);
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);
@@ -417,7 +417,7 @@ impl Review {
                             Field::Collider(collider) => entity.collider = collider.clone(),
                             Field::Camera(camera) => entity.camera = *camera,
                             Field::Parallax(layer) => entity.parallax = *layer,
-                            Field::Zone(zone) => entity.zone = *zone,
+                            Field::Zone(zone) => entity.zone.clone_from(zone),
                             Field::Parent(_) => {}
                         }
                     }

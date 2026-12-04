@@ -1676,8 +1676,10 @@ fn zoned() -> (World, EntityId, EntityId) {
     let mut world = World::default();
     let zone = world.spawn("Zone", Transform::at([5.0, 0.0]));
     world.get_mut(zone).unwrap().zone = Some(crate::zones::Zone {
-        size: [2.0, 6.0],
-        offset: [0.0, 3.0],
+        shape: crate::zones::ZoneShape::Box {
+            size: [2.0, 6.0],
+            offset: [0.0, 3.0],
+        },
         layers: 1,
     });
     let boxed = |world: &mut World, name: &str, at: [f32; 2], layers: u16| {

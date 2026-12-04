@@ -586,5 +586,18 @@ The project lead chose (2026-12-04): a zone is its own component with its own ca
 5. **A zone counts in what the view sees,** its box joined to its entity's, so a zone is drawn when only its box is on screen.
 6. **The test scene has a sign:** a zone on the ground three units left of the start, whose `Sign` module (in `scene.vr`) prints a greeting when the player walks in, with how many are inside, and a goodbye as it leaves.
 
+### 38c: zones of many shapes
+
+The project lead asked (2026-12-04) for zones of many shapes, and a freeform one drawn by clicking points, closed by clicking the first; and chose Solis's Box, Circle and Freeform; an outline that may bend inward but never cross itself; and editing its points in the view (click a point to pick it, or drag to move it at once; click an edge to add one; Delete takes the picked one away; click inside to pick the whole shape, to move or scale it, and Delete to take the shape away, leaving the zone to draw a new one). Built in three parts: shapes in the engine (pull request 139), drawing (140), editing (141).
+
+1. **A box stays upright, a circle grows with its entity, and a freeform outline moves, turns, grows and mirrors with it,** as a line collider's points do. A circle doesn't stretch: an entity's size is one number.
+2. **A circle's radius is at most half the biggest a zone may be** (5,000 units), and a freeform outline has 3 to 256 points, each at most 10,000 units from its entity, as Solis's had 256.
+3. **An outline is refused** when two points one after the other are in the same place, when two edges cross or touch (a bow tie meeting at one point too), or when its points are all on one line, saying which points; a level file holding one is refused the same way.
+4. **A freeform zone may have no points:** its shape taken away to draw a new one. It notices nothing until then, and is saved as `points = []`.
+5. **An outline notices a box collider** when an edge passes through the box's inside, or the box's middle is inside the outline; standing on its edge, touching, isn't inside.
+6. **Changing a zone's Shape on its card starts the new shape afresh** (a new circle is 1 across from its middle, a unit above the feet), not one worked out from the old.
+7. **A picked freeform zone is drawn round, not filled:** an outline that bends inward can't be filled as one shape by the drawing the editor uses. Boxes and circles keep their faint fill.
+8. **Freeform isn't offered on the card until it can be drawn** (140); a zone already freeform (from a level file) shows its points' count.
+
 **For the language (to review, not changed):**
 - **An event carrying a host's stand-in.** `V.send_from` (and `Hosted::send`) take the engine's entity, its stand-in for the library's `Entity`, as the one sending, but not as a value an event carries: a value of a module's type must be a module Veer made. So the zones' events, which carry an entity, are sent between ticks with Veer's runtime as before 0.20.3 (`V.begin` with `V.send`), in one place, `tell` in `bridge/host.rs`. *Asked for (with 0.20.4):* `V.send_from` and `Hosted::send` taking a host's stand-in (a table whose metatable's `__shown` names the module) as a value of that module's type, as they take it as the sender.

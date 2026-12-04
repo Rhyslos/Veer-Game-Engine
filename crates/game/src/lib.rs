@@ -52,3 +52,7 @@ mod history_tests;
 #[cfg(test)]
 #[path = "tables_tests.rs"]
 mod tables_tests;
+
+#[cfg(test)]
+#[path = "zones_tests.rs"]
+mod zones_tests;

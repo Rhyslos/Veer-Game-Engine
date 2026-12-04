@@ -1236,11 +1236,14 @@ pub(super) fn collider_card(
     pending.step.take()
 }
 
-/// The Zone card of the entity `id`, picked alone: its box's Size and
-/// Offset, and the Layers it notices; its ⋯ menu removes it. `add` (asked
-/// by + Component) gives it a zone if it has none: 2 units square on its
-/// feet, on layer 1. Gives back an undo step's name when a change is to be
-/// kept, as [`collider_card`] does.
+/// The Zone card of the entity `id`, picked alone: its Shape (a box, a
+/// circle, or a freeform outline; Freeform offered only for one that is,
+/// as one is drawn in the view), a box's Size and Offset, a circle's Radius
+/// and Offset, a freeform outline's count of points, and the Layers it
+/// notices; its ⋯ menu removes it. `add` (asked by + Component) gives it a
+/// zone if it has none: 2 units square on its feet, on layer 1. Gives back
+/// an undo step's name when a change is to be kept, as [`collider_card`]
+/// does.
 pub(super) fn zone_card(
     ui: &mut egui::Ui,
     world: &mut World,
@@ -1248,11 +1251,11 @@ pub(super) fn zone_card(
     id: EntityId,
     add: bool,
 ) -> Option<String> {
-    use game::zones::{BIGGEST_ZONE, Zone};
+    use game::zones::{BIGGEST_ZONE, NEW_CIRCLE, Zone, ZoneShape};
     let entity = world.get(id)?;
     let name = entity.name.clone();
-    let before = entity.zone;
-    let mut zone = before;
+    let before = entity.zone.clone();
+    let mut zone = before.clone();
     let mut holding = false;
     let mut remove = false;
     let whose = |what: &str| format!("Change {name}'s {what}");
@@ -1269,33 +1272,68 @@ pub(super) fn zone_card(
                     }
                 },
                 |ui| {
-                    fields::row(ui, "Size", |ui| {
-                        let width = fields::share_of(ui, 2);
-                        for (n, axis, field) in
-                            [(0, Axis::W, "Zone width"), (1, Axis::H, "Zone height")]
+                    fields::row(ui, "Shape", |ui| {
+                        let at = match shown.shape {
+                            ZoneShape::Box { .. } => 0,
+                            ZoneShape::Circle { .. } => 1,
+                            ZoneShape::Freeform { .. } => 2,
+                        };
+                        let offered = if at == 2 { 3 } else { 2 };
+                        let mut chosen = at;
+                        let choices = [(0, "Box"), (1, "Circle"), (2, "Freeform")];
+                        if widgets::segmented(ui, "Zone shape", &mut chosen, &choices[..offered])
+                            && chosen != at
                         {
-                            let number = Number {
-                                range: 0.0..=f64::from(BIGGEST_ZONE),
-                                ..Number::default()
-                            }
-                            .on(axis);
-                            let r =
-                                fields::number_box(ui, field, &mut shown.size[n], &number, width);
-                            holding |= pending.note(&r, || whose("zone's size"));
+                            shown.shape = match chosen {
+                                1 => NEW_CIRCLE,
+                                _ => Zone::default().shape,
+                            };
+                            pending.step = Some(whose("zone's shape"));
                         }
                     });
-                    fields::row(ui, "Offset", |ui| {
-                        let width = fields::share_of(ui, 2);
-                        for (n, axis, field) in [
-                            (0, Axis::X, "Zone offset across"),
-                            (1, Axis::Y, "Zone offset up"),
-                        ] {
-                            let number = Number::default().on(axis);
-                            let r =
-                                fields::number_box(ui, field, &mut shown.offset[n], &number, width);
-                            holding |= pending.note(&r, || whose("zone's offset"));
+                    match &mut shown.shape {
+                        ZoneShape::Box { size, offset } => {
+                            fields::row(ui, "Size", |ui| {
+                                let width = fields::share_of(ui, 2);
+                                for (n, axis, field) in
+                                    [(0, Axis::W, "Zone width"), (1, Axis::H, "Zone height")]
+                                {
+                                    let number = Number {
+                                        range: 0.0..=f64::from(BIGGEST_ZONE),
+                                        ..Number::default()
+                                    }
+                                    .on(axis);
+                                    let r =
+                                        fields::number_box(ui, field, &mut size[n], &number, width);
+                                    holding |= pending.note(&r, || whose("zone's size"));
+                                }
+                            });
+                            holding |= zone_offset(ui, pending, offset, &whose);
                         }
-                    });
+                        ZoneShape::Circle { radius, offset } => {
+                            fields::row(ui, "Radius", |ui| {
+                                let number = Number {
+                                    range: 0.0..=f64::from(BIGGEST_ZONE / 2.0),
+                                    ..Number::default()
+                                };
+                                let width = ui.available_width();
+                                let r =
+                                    fields::number_box(ui, "Zone radius", radius, &number, width);
+                                holding |= pending.note(&r, || whose("zone's radius"));
+                            });
+                            holding |= zone_offset(ui, pending, offset, &whose);
+                        }
+                        ZoneShape::Freeform { points } => {
+                            fields::row(ui, "Points", |ui| {
+                                widgets::label(
+                                    ui,
+                                    &format!("{} points", points.len()),
+                                    text::row(),
+                                    colour::TEXT_BODY,
+                                );
+                            });
+                        }
+                    }
                     fields::row(ui, "Layers", |ui| {
                         if fields::layers(ui, &mut shown.layers) {
                             pending.step = Some(whose("zone's layers"));
@@ -1329,6 +1367,29 @@ pub(super) fn zone_card(
         return None;
     }
     pending.step.take()
+}
+
+/// A box's or circle's Offset row on the Zone card: whether a number is
+/// being held.
+fn zone_offset(
+    ui: &mut egui::Ui,
+    pending: &mut Pending,
+    offset: &mut [f32; 2],
+    whose: &dyn Fn(&str) -> String,
+) -> bool {
+    let mut holding = false;
+    fields::row(ui, "Offset", |ui| {
+        let width = fields::share_of(ui, 2);
+        for (n, axis, field) in [
+            (0, Axis::X, "Zone offset across"),
+            (1, Axis::Y, "Zone offset up"),
+        ] {
+            let number = Number::default().on(axis);
+            let r = fields::number_box(ui, field, &mut offset[n], &number, width);
+            holding |= pending.note(&r, || whose("zone's offset"));
+        }
+    });
+    holding
 }
 
 /// The least and most a scale may be.

@@ -341,7 +341,7 @@ Hit shot: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 
 ## Trigger zones
 
-A zone is a place that blocks nothing and only notices: an entity with a Zone (Properties' + Component › Zone), a box drawn teal in the view, on one or more of the 16 layers colliders use. Whatever comes in or goes out is told as events, heard through `link`:
+A zone is a place that blocks nothing and only notices: an entity with a Zone (Properties' + Component › Zone), a box, a circle or a freeform outline drawn teal in the view, on one or more of the 16 layers colliders use. Whatever comes in or goes out is told as events, heard through `link`:
 
 ```
 import Entity from "game";
@@ -374,7 +374,7 @@ end
 - **When:** at the start of a tick, before `update`, from where everything was when the last tick ended. Something already inside as the game starts has just come in, so it's told on the first tick. Something that goes in and out within one tick isn't told.
 - **In what order:** zone by zone, in the order of the entities' numbers, and within a zone what came in or went out in the order of theirs; for each, the zone's event first, then the other's.
 - **`entity.inside()`**: what's inside the zone, as this tick began, as an array of entities in the order of their numbers. Asked of an entity with no zone, it's a mistake that says how to give it one.
-- **On its card:** Size and Offset (its box, upright however the entity is turned, as a box collider), and the Layers it notices. Drawn teal in the view, solid when picked and dashed when not, while stopped and while playing.
+- **Its shape, on its card:** a Box (Size and Offset, upright however the entity is turned, as a box collider), a Circle (Radius and Offset, growing with the entity), or Freeform: an outline of points that moves, turns, grows and mirrors with the entity, as a line collider does, and may bend inward but never cross itself. And the Layers it notices. Drawn teal in the view, solid when picked and dashed when not, while stopped and while playing.
 - Something removed while inside, or a zone removed, says nothing.
 
 ## The camera
