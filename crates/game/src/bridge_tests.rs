@@ -1659,7 +1659,8 @@ end
     let mut bridge = Bridge::veer(source, "game.vr", 1, &[]).unwrap();
     bridge.put_on(crowd, "Crowd");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
-    let docs = include_str!("../../../docs/game-code.md");
+    // Line ends as written on any computer (Windows checks out `\r\n`).
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
     assert!(
         docs.contains(source.trim_start()),
         "the docs show this example"
