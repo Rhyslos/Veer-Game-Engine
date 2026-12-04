@@ -89,35 +89,34 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
     - ✅ 35a: tables in the engine (pull request 118): the table file, CSV and spreadsheet text, the project's tables in game code's library, and the test scene's own table (`walkers.vtable`: how fast its walkers walk).
     - ✅ 35b: the Table tab (pull request 120): a table opens on its own tab, edited like a spreadsheet (its keys, blocks copied and pasted, sorting and search for looking, CSV in and out); the Library makes new ones.
 
-### Stage D: game code (about 14 features)
+### Stage D: game code (about 12 features)
 
-The bridge and the Veer language are already in (stage B½); each feature here adds its calls to them. **Reordered by the project lead (2026-12-03):** components in code come first, as everything after needs a project's own game code to run (until then only the test scene's does); trigger zones and high-resolution pixels moved here from stage C, triggers after events so they're heard as events. Steps 36 to 39 were renumbered so the list reads in the order they're built (before: 36 pixels, 37 triggers, 38 components, 39 events).
+The bridge and the Veer language are already in (stage B½); each feature here adds its calls to them. **Reordered by the project lead (2026-12-03):** components in code come first, as everything after needs a project's own game code to run (until then only the test scene's does); trigger zones and high-resolution pixels moved here from stage C, triggers after events so they're heard as events. Steps 36 to 39 were renumbered so the list reads in the order they're built (before: 36 pixels, 37 triggers, 38 components, 39 events). **Adjusted after the health review (2026-12-04), left to Claude by the project lead:** Veer 0.20 already does three steps' worth (states with `enter`, `exit` and `stateTime`; timers with `after` and `every`; code for the whole game with `single module`), so states and timers became one small step of checks and docs, and game-wide objects gave way to changing levels, which every game on the "done" list needs and the list didn't have. The game's own input actions were added early, since every game gets only Move and Jump today and a combat game can't be made without more. Reading another entity's components joined making things (both are about other entities, and Veer's `Kind` makes it small), and the two screens steps became one. Before: 39 pixels, 40 states, 41 timers, 42 tags, 43 making things, 44 reading components, 45 shots, 46 game-wide objects, 47 screens, 48 screens reading tables, 49 saving, 50 to 52 the command line.
 
 36. ✅ Components written in code, with their settings in Properties.
     - ✅ 36a: game code runs through Veer 0.20.1's host tools (`veer::host::Hosted`), with mlua only through `veer::mlua` and Luau built without its self-checks (pull request 124).
     - ✅ 36b: a project's `.vr` files run, a plain `module` in them a component: put on an entity with + Component's Game code or by dragging its file, saved in the level and in `.entity` files, its fields as settings in Properties (Solis's card, with sliders, tips and groups from Veer's hints), values kept when a field changes in code, mistakes in Problems before Play; New code in the Library; the test scene's code as components.
     - ✅ 36c: a `.vr` file saved while playing goes into the running game between ticks, keeping its values, the Console saying what changed.
-37. ⬜ Events: game code hears what happened, and sends its own.
+37. ⬜ Events: game code hears what happened, and sends its own, as Veer's own events (`event`, `link`). Frame events (`entity.heard`) move onto them. The bridge (`bridge.rs`, 1,650 lines, every call written in three places) is split by area first, before it grows.
 38. ⬜ Trigger zones: knowing when something walks in or out, heard as events.
-39. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.
-40. ⬜ States, which know when they start and end.
-41. ⬜ Timers.
+39. ⬜ The game's own input actions: added, named and given keys, buttons and sticks in the project's settings, and read by game code by name as today (`Action.Attack`). Every game gets only Move and Jump until then.
+40. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.
+41. ⬜ Veer's states and timers on the game's clock: states with `enter`, `exit` and `stateTime`, and `after` and `every`, checked against the game's ticks, pausing and reloading, and written up in game code's docs. Veer does the rest.
 42. ⬜ Tags, and asking for things near, within or by kind.
-43. ⬜ Making things with `new`, with values; checking a thing still exists; removing it.
-44. ⬜ Reading another entity's components.
-45. ⬜ Shots: projectiles fired, with what they hit.
-46. ⬜ Game-wide objects: code that lives for the whole game, such as a match or a director.
-47. ⬜ Screens: text, pictures and bars drawn over the game, reading game state.
-48. ⬜ Screens reading data tables.
-49. ⬜ Saving and loading a game.
+43. ⬜ Other entities: making things with `new`, with values; checking a thing still exists; removing it; and reading its components by kind (`other.get(Health)`, through Veer's `Kind`).
+44. ⬜ Shots: projectiles fired, with what they hit.
+45. ⬜ Changing levels from game code, with `single module`s (code for the whole game, such as a match or a director) kept from one level to the next.
+46. ⬜ Screens: text, pictures and bars drawn over the game (a HUD), reading game state and data tables.
+47. ⬜ Saving and loading a game.
 
-### Stage E: testing without the editor (about 3 features)
+### Stage E: playing without the editor (about 4 features)
 
-50. ⬜ `--check-project`: checks a project from the command line.
-51. ⬜ `--play`, with scripted input and printing what's happening.
-52. ⬜ `--smoke`: plays the game for a while and fails on errors.
+48. ⬜ `--check-project`: checks a project from the command line.
+49. ⬜ `--play`, with scripted input and printing what's happening.
+50. ⬜ `--smoke`: plays the game for a while and fails on errors.
+51. ⬜ A game made playable outside the editor: one folder to share, with the game's code translated plainly (without the 4 to 5% that reloading costs). Added after the health review (2026-12-04): a game isn't finished until someone else can play it.
 
-**Firefight can be made here, after about 52 features.** Everything its review used is in place:
+**Firefight can be made here, after about 51 features.** Everything its review used is in place:
 - sprites with clips, looks and attachments that turn with their parent;
 - one-way platforms, rays, parallax, and a following, shaking camera;
 - saved entities with links to their own children;
