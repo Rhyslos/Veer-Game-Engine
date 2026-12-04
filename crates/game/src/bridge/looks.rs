@@ -6,7 +6,7 @@
 //! looks' and frame events' names as the states `Clip`, `Look` and
 //! `FrameEvent`, with the ways to face as `Facing`.
 
-use super::context::{Context, change_entity, context, on_entity, real};
+use super::context::{Context, Told, change_entity, context, on_entity, real};
 use super::library::options;
 use crate::clips::{Clips, Facing, Ways};
 use std::collections::BTreeSet;
@@ -108,8 +108,10 @@ pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
 ";
 
 /// Its events in game code's `Entity`, sent by the engine: `Frame`, as a
-/// frame with a frame event comes to show.
+/// frame with a frame event comes to show, and `ClipEnded`, as a clip
+/// played once comes to its end.
 pub(super) const ENTITY_EVENTS: &str = "    event Frame(FrameEvent frameEvent);
+    event ClipEnded(Clip clip);
 ";
 
 /// Its side of game code's library in Luau: the clip, look and facing as
@@ -251,12 +253,13 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 }
 
 impl Context {
-    /// Finds the frame events heard this tick: for each look playing a
-    /// clip, the events of the frames it came to show after the last
-    /// tick, up to this one (its first frame's too, if it started at or
-    /// after the last tick).
+    /// Finds the engine's events from clips this tick: for each look
+    /// playing a clip, the frame events of the frames it came to show after
+    /// the last tick, up to this one (its first frame's too, if it started
+    /// at or after the last tick), each a `Frame`, then `ClipEnded` if a
+    /// clip played once came to its end.
     pub(super) fn hear(&mut self) {
-        self.heard.clear();
+        self.told.clear();
         // Both worked out the same way, so a frame is never heard twice.
         let now = self.time();
         let before = self.tick.saturating_sub(1) as f64 * self.delta();
@@ -271,23 +274,38 @@ impl Context {
             else {
                 continue;
             };
-            if clip.events.is_empty() {
-                continue;
+            if clip.events.is_empty() && clip.looping {
+                continue; // nothing to hear, ever
             }
             let count = clip.frames(playing.facing).len();
             let after = (playing.started < before).then_some(before - playing.started);
-            let shown = clip.frames_between(after, now - playing.started, count);
-            let names: Vec<String> = shown
-                .iter()
-                .flat_map(|frame| {
-                    clip.events
-                        .iter()
-                        .filter(move |e| e.frame as usize == frame + 1)
-                        .map(|e| e.name.clone())
-                })
-                .collect();
-            if !names.is_empty() {
-                self.heard.insert(id, names);
+            let upto = now - playing.started;
+            let mut told: Vec<Told> = if clip.events.is_empty() {
+                Vec::new()
+            } else {
+                clip.frames_between(after, upto, count)
+                    .iter()
+                    .flat_map(|frame| {
+                        clip.events
+                            .iter()
+                            .filter(move |e| e.frame as usize == frame + 1)
+                            .map(|e| Told {
+                                event: "Frame",
+                                state: "FrameEvent",
+                                name: e.name.clone(),
+                            })
+                    })
+                    .collect()
+            };
+            if clip.ends_between(after, upto, count) {
+                told.push(Told {
+                    event: "ClipEnded",
+                    state: "Clip",
+                    name: clip.name.clone(),
+                });
+            }
+            if !told.is_empty() {
+                self.told.insert(id, told);
             }
         }
     }

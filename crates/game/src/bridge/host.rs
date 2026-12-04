@@ -97,7 +97,17 @@ local function entity(id: number)
 	return e
 end
 
-local E = { ids = ids, entity = entity, v2 = v2, option = option, named = named }
+-- The engine's events, sent on an entity as if the entity had sent them itself. Veer has no host
+-- tool for sending a thing's event yet, so these two are the only places the engine uses
+-- Veer's runtime for it (`V.send`, `V.begin`): see docs/choices-to-review.md, step 37.
+
+-- From inside running Veer code (`entity.move`): heard when that code ends, as Veer's own
+-- `send` is.
+local function send(e, event: string, ...)
+	V.send(e, event, ...)
+end
+
+local E = { ids = ids, entity = entity, v2 = v2, option = option, named = named, send = send }
 
 -- Each area's part, put together.
 local get, set, methods = {}, {}, {}
@@ -141,12 +151,10 @@ end
 -- The library's modules, with the engine's methods in place of its stand-ins.
 V.hosted = hosted
 
--- The engine's events, sent on an entity as if the entity had sent them itself: `event` is
--- the event's name (`Frame`), with one of a library state's options when it carries one
--- (`FrameEvent`, `Step`), each heard by what's linked to it before the next line runs. Nothing
--- is sent for an entity no Veer code has, nor for a name the state leaves out.
--- Veer has no host tool for sending a thing's event yet, so this is the one place the engine
--- uses Veer's runtime for it (`V.begin`, `V.send`): see docs/choices-to-review.md, step 37.
+-- From the engine, between ticks (a clip's events): `event` is the event's name (`Frame`), with
+-- one of a library state's options when it carries one (`FrameEvent`, `Step`), each heard by
+-- what's linked to it at once, as an event sent at the top of a file is. Nothing is sent for an
+-- entity no Veer code has, nor for a name the state leaves out.
 local function tell(id: number, event: string, state, name)
 	local e = made[id]
 	if e == nil then
@@ -154,14 +162,14 @@ local function tell(id: number, event: string, state, name)
 	end
 	if state == nil then
 		V.begin(function()
-			V.send(e, event)
+			send(e, event)
 		end)
 		return
 	end
 	local value = option(state, name)
 	if value ~= nil then
 		V.begin(function()
-			V.send(e, event, value)
+			send(e, event, value)
 		end)
 	end
 end

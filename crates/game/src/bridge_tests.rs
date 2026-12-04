@@ -1396,3 +1396,121 @@ end
     );
     assert_eq!(printed.last().map(String::as_str), Some("still going"));
 }
+
+#[test]
+fn a_move_sends_landed_and_hit_wall_once_each_time_they_start() {
+    use crate::colliders::{Collider, NEW_BOX, Shape};
+    let source = r#"
+module Faller {
+    has {
+        int ticks: 0;
+    }
+    link entity.Landed: landed;
+    link entity.HitWall: bumped;
+    method landed() {
+        print("landed {ticks}");
+    }
+    method bumped() {
+        print("hit a wall {ticks}");
+    }
+    update {
+        ticks +: 1;
+        entity.move([-2, -5] * delta);
+    }
+}
+
+module Stander {
+    link entity.Landed: landed;
+    method landed() {
+        print("the stander landed");
+    }
+    update {
+        entity.move([0, -1] * delta);
+    }
+}
+end
+"#;
+    let mut world = ledge();
+    let wall = world.spawn("Wall", Transform::at([-1.0, 0.0]));
+    world.get_mut(wall).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 3.0],
+        offset: [0.0, 0.0],
+    }));
+    let faller = world.spawn("Faller", Transform::at([1.0, 2.0]));
+    world.get_mut(faller).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let stander = world.spawn("Stander", Transform::at([3.0, 0.0]));
+    world.get_mut(stander).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on(faller, "Faller");
+    bridge.put_on(stander, "Stander");
+    for tick in 1..=90 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    let landed: Vec<&String> = printed.iter().filter(|l| l.starts_with("landed")).collect();
+    let walls: Vec<&String> = printed
+        .iter()
+        .filter(|l| l.starts_with("hit a wall"))
+        .collect();
+    // It lands once (falling 2 units at 5 a second: about tick 24), and
+    // meets the wall once (walking 1 unit at 2 a second: tick 30), though it
+    // stays on the ground and pushes into the wall after.
+    assert_eq!(landed, ["landed 24"], "{printed:?}");
+    assert_eq!(walls, ["hit a wall 30"], "{printed:?}");
+    // Standing on the ground from its first move isn't landing.
+    assert!(
+        !printed.iter().any(|l| l.contains("stander")),
+        "{printed:?}"
+    );
+}
+
+#[test]
+fn a_clip_played_once_sends_clip_ended_as_it_comes_to_its_end() {
+    let source = r#"
+import Clip from "game";
+
+module Swinger {
+    has {
+        int ticks: 0;
+    }
+    link entity.ClipEnded: ended;
+    method ended(Clip clip) {
+        print("{clip} ended before update {ticks + 1}");
+        is ticks < 20? then {
+            entity.clip: Clip.Walk;        -- a clip that loops never ends
+        }
+    }
+    update {
+        ticks +: 1;
+        is ticks == 36? then {
+            entity.clip: Clip.Swing;       -- played again from its start
+        }
+    }
+}
+end
+"#;
+    let mut clips = walker_clips();
+    let file = clips.get_mut("walker").unwrap();
+    let mut swing = crate::clips::Clip::new("Swing", vec!["s1".to_string(), "s2".to_string()]);
+    swing.fps = 10.0;
+    swing.looping = false;
+    file.clips.push(swing);
+    let (mut world, hero) = walking("Swing");
+    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], clips).unwrap();
+    bridge.put_on(hero, "Swinger");
+    for tick in 1..=60 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    let ended: Vec<&String> = printed.iter().filter(|l| l.contains("ended")).collect();
+    // Two frames at ten a second end 0.2 s after it starts: tick 12, and
+    // again 12 ticks after it's set on tick 36.
+    assert_eq!(
+        ended,
+        [
+            "Swing ended before update 12",
+            "Swing ended before update 48"
+        ],
+        "{printed:?}"
+    );
+}

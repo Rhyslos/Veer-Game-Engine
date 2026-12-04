@@ -247,6 +247,20 @@ impl Clip {
         }
     }
 
+    /// Whether a clip played once, of `count` frames, comes to its end
+    /// (its last frame's time is up) after `after` seconds (from its start
+    /// if `None`), up to `upto` seconds: never for one that loops.
+    pub fn ends_between(&self, after: Option<f64>, upto: f64, count: usize) -> bool {
+        if self.looping || count == 0 {
+            return false;
+        }
+        // Counted in frames gone by, as `frames_between` counts them, so it
+        // ends exactly as its last frame's time is up there.
+        let fps = f64::from(self.fps.clamp(FPS_RANGE.0, FPS_RANGE.1));
+        let done = |seconds: f64| seconds.is_finite() && (seconds * fps).floor() >= count as f64;
+        done(upto) && !after.is_some_and(done)
+    }
+
     /// Which frame (counted from 0) shows `seconds` after the clip started,
     /// of `count` frames: going round while it loops, held on the last
     /// once it's done.

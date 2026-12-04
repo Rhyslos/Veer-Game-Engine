@@ -26,9 +26,10 @@ pub(super) struct Context {
     pub(super) ticks_per_second: u32,
     /// The project's clips files, by ID.
     pub(super) clips: BTreeMap<String, Clips>,
-    /// The frame events each entity heard this tick: those of the frames
-    /// its clip came to show since the last tick.
-    pub(super) heard: BTreeMap<EntityId, Vec<String>>,
+    /// The engine's events each entity sends game code this tick, in
+    /// order: the frame events of the frames its clip came to show since
+    /// the last tick, and its clip finishing.
+    pub(super) told: BTreeMap<EntityId, Vec<Told>>,
     /// The game's pixels a world unit, which a tile map's cells are
     /// measured against.
     pub(super) per_unit: f32,
@@ -44,6 +45,16 @@ impl Context {
     pub(super) fn time(&self) -> f64 {
         self.tick as f64 * self.delta()
     }
+}
+
+/// One of the engine's events, sent to game code on an entity: the event's
+/// name in game code's `Entity` (`Frame`), and the library state and option
+/// it carries (`FrameEvent`, `Step`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Told {
+    pub(super) event: &'static str,
+    pub(super) state: &'static str,
+    pub(super) name: String,
 }
 
 /// An entity's number as game code sees it.
