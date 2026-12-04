@@ -54,6 +54,68 @@ end
 - **A `single module`** isn't a component: it's made once as the game starts.
 - **A `.vr` file saved while playing goes into the running game** within a second or so, between two ticks: every module keeps its values, new fields get their starting values, and the top of the file doesn't run again. The Console says what changed. New code with mistakes changes nothing, and the game goes on with the code it had.
 
+## Events
+
+Game code hears what happened through Veer's own events (its rulebook's section 14, "Events"), never by asking every tick. A module links an event to one of its methods with `link`, and the method runs when the event is sent:
+
+```
+import Camera, Clip, FrameEvent from "game";
+
+module Fighter {
+    link entity.Landed: landed;           -- its own entity's events
+    link entity.Frame: onFrame;
+    method landed() {
+        Camera.shake(0.1, 0.2);
+    }
+    method onFrame(FrameEvent which) {
+        is which == FrameEvent.Hit? then {
+            print("the swing lands");
+        }
+    }
+}
+end
+```
+
+**The engine's events,** sent by each entity (each described where it belongs):
+
+| Event | Sent when | Where |
+| --- | --- | --- |
+| `entity.Frame(FrameEvent frameEvent)` | a frame with a frame event comes to show | Clips |
+| `entity.ClipEnded(Clip clip)` | a clip played once comes to its end | Clips |
+| `entity.Landed()` | a `move` comes down onto the ground after one in the air | Moving against colliders |
+| `entity.HitWall()` | a `move` starts touching a wall going across | Moving against colliders |
+
+A clip's events are heard at the start of a tick, before `update`; a move's are heard when the code that moved ends.
+
+**The game's own events** are Veer's, as its rulebook has them:
+- **A game-wide event** (`event Scored(int points);` at the top of a file, `export`ed to share it) is sent by anyone (`send Scored(5);`) and heard by every link to it, whichever entity the module is on: a coin sends it, the score and the crowd hear it.
+- **A module's own event** (`event Opened();` inside it) is sent only by that module, and heard by links to that very module.
+- **Another entity's events** are linked through an `Entity` that names it, such as a line trace's `hit.entity`: `link watched.Landed: sawLanding;`, and `unlink` to stop.
+
+```
+event Scored(int points);                 -- game-wide
+
+module Coin {
+    has {
+        int worth: 5;
+    }
+    method take() {
+        send Scored(worth);
+    }
+}
+
+module Crowd {
+    link Scored: cheer;                   -- every Crowd, on any entity
+    method cheer(int points) {
+        print("cheer for {points}");
+    }
+}
+end
+```
+
+- A `link` written in a module is made for every one of it as it's put on its entity, after its `init`.
+- Reaching another entity's modules by their kind (`other.get(Door)`, to link its own events) comes with roadmap step 43.
+
 ## Input
 
 Read by the game's own action names, brought in with `import Action from "game";`. For now every game has the same two, Move and Jump; editing them in the editor comes later (docs/no-ui-yet.md):
