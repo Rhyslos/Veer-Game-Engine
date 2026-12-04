@@ -97,14 +97,11 @@ local function entity(id: number)
 	return e
 end
 
--- The engine's events, sent on an entity as if the entity had sent them itself. Veer has no host
--- tool for sending a thing's event yet, so these two are the only places the engine uses
--- Veer's runtime for it (`V.send`, `V.begin`): see docs/choices-to-review.md, step 37.
-
--- From inside running Veer code (`entity.move`): heard when that code ends, as Veer's own
--- `send` is.
+-- The engine's events, sent on an entity as if the entity had sent them itself, with Veer's
+-- own `V.send_from`: from inside running Veer code (`entity.move`), heard when that code ends,
+-- as Veer's own `send` is; between ticks, heard at once.
 local function send(e, event: string, ...)
-	V.send(e, event, ...)
+	V.send_from(e, event, ...)
 end
 
 local E = { ids = ids, entity = entity, v2 = v2, option = option, named = named, send = send }
@@ -161,16 +158,12 @@ local function tell(id: number, event: string, state, name)
 		return
 	end
 	if state == nil then
-		V.begin(function()
-			send(e, event)
-		end)
+		send(e, event)
 		return
 	end
 	local value = option(state, name)
 	if value ~= nil then
-		V.begin(function()
-			send(e, event, value)
-		end)
+		send(e, event, value)
 	end
 end
 

@@ -167,23 +167,10 @@ local function cast(caster, from, to, layers, oneWay, infinite, tool: string)
 	if id == nil then
 		return nil
 	end
-	local template = nil
-	for _, m in V.modules or {} do
-		if m.__shown == "Hit" then
-			template = m
-			break
-		end
-	end
-	return V.new(
-		template,
-		"v_point",
-		E.v2(px, py),
-		"v_normal",
-		E.v2(nx, ny),
-		"v_distance",
-		distance,
-		"v_entity",
-		E.entity(id)
+	return V.attach_with(
+		"Hit",
+		{ entity = E.entity(id) },
+		{ point = E.v2(px, py), normal = E.v2(nx, ny), distance = distance }
 	)
 end
 
