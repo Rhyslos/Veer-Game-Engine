@@ -305,6 +305,39 @@ pub fn outline_problem(points: &[[f32; 2]]) -> Option<String> {
     None
 }
 
+/// What's wrong with adding `next` to an outline still being drawn, its
+/// points `so_far` in order, in words, or nothing when it can be added: at
+/// most [`MOST_ZONE_POINTS`] points, not in the same place as the last,
+/// and its edge from the last point not crossing or touching an edge
+/// before it (but the last, at their shared point).
+pub fn next_point_problem(so_far: &[[f32; 2]], next: [f32; 2]) -> Option<String> {
+    if so_far.len() >= MOST_ZONE_POINTS {
+        return Some(format!(
+            "a shape has at most {MOST_ZONE_POINTS} points: click the first point to close it"
+        ));
+    }
+    let &last = so_far.last()?;
+    if last == next {
+        return Some("that's where the last point is".to_string());
+    }
+    let n = so_far.len();
+    for i in 0..n.saturating_sub(1) {
+        let (a, b) = (so_far[i], so_far[i + 1]);
+        let hit = if i + 2 == n {
+            folds_back(a, b, last, next)
+        } else {
+            meet(a, b, last, next)
+        };
+        if hit {
+            return Some(format!(
+                "that edge would cross the edge from point {}: a shape never crosses itself",
+                i + 1
+            ));
+        }
+    }
+    None
+}
+
 /// Which side of the line from `a` to `b` the point `c` is: above 0 on the
 /// left, below on the right, 0 on it.
 fn side(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {

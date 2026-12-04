@@ -1237,9 +1237,9 @@ pub(super) fn collider_card(
 }
 
 /// The Zone card of the entity `id`, picked alone: its Shape (a box, a
-/// circle, or a freeform outline; Freeform offered only for one that is,
-/// as one is drawn in the view), a box's Size and Offset, a circle's Radius
-/// and Offset, a freeform outline's count of points, and the Layers it
+/// circle, or a freeform outline, which starts with no shape, to be drawn
+/// in the view), a box's Size and Offset, a circle's Radius and Offset, a
+/// freeform outline's count of points (and how to draw one, while none), and the Layers it
 /// notices; its ⋯ menu removes it. `add` (asked by + Component) gives it a
 /// zone if it has none: 2 units square on its feet, on layer 1. Gives back
 /// an undo step's name when a change is to be kept, as [`collider_card`]
@@ -1278,14 +1278,16 @@ pub(super) fn zone_card(
                             ZoneShape::Circle { .. } => 1,
                             ZoneShape::Freeform { .. } => 2,
                         };
-                        let offered = if at == 2 { 3 } else { 2 };
                         let mut chosen = at;
                         let choices = [(0, "Box"), (1, "Circle"), (2, "Freeform")];
-                        if widgets::segmented(ui, "Zone shape", &mut chosen, &choices[..offered])
+                        if widgets::segmented(ui, "Zone shape", &mut chosen, &choices)
                             && chosen != at
                         {
+                            // Freeform starts with no shape: it's drawn in
+                            // the view (`zone_points.rs`).
                             shown.shape = match chosen {
                                 1 => NEW_CIRCLE,
+                                2 => ZoneShape::Freeform { points: Vec::new() },
                                 _ => Zone::default().shape,
                             };
                             pending.step = Some(whose("zone's shape"));
@@ -1324,14 +1326,20 @@ pub(super) fn zone_card(
                             holding |= zone_offset(ui, pending, offset, &whose);
                         }
                         ZoneShape::Freeform { points } => {
+                            let count = if points.is_empty() {
+                                "None yet".to_string()
+                            } else {
+                                format!("{} points", points.len())
+                            };
                             fields::row(ui, "Points", |ui| {
-                                widgets::label(
-                                    ui,
-                                    &format!("{} points", points.len()),
-                                    text::row(),
-                                    colour::TEXT_BODY,
-                                );
+                                widgets::label(ui, &count, text::row(), colour::TEXT_BODY);
                             });
+                            if points.is_empty() {
+                                widgets::sentence(
+                                    ui,
+                                    "Click in the view to place its points; click the first point (or press Enter) to close the shape. Esc takes back the points placed.",
+                                );
+                            }
                         }
                     }
                     fields::row(ui, "Layers", |ui| {
