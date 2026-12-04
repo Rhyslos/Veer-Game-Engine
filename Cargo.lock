@@ -1308,7 +1308,6 @@ dependencies = [
 name = "game"
 version = "0.0.1"
 dependencies = [
- "mlua",
  "proptest",
  "serde",
  "toml",

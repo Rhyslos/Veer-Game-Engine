@@ -23,11 +23,11 @@ use crate::clips::{Clips, Facing, Ways};
 use crate::input::Frame;
 use crate::random::Random;
 use crate::world::{EntityId, World};
-use mlua::{Function, Lua, LuaOptions, StdLib, Value, VmState};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Value, VmState};
 
 /// Every call game code can make, by name, in the `engine` table: this
 /// list, and nothing else. A call is added here with the feature that

@@ -1,0 +1,9 @@
+# Settings Cargo reads when building Veer Game Engine. Cargo reads only the
+# config of the program being built, never its libraries', so the engine
+# needs its own copy of anything Veer's own repo sets here.
+
+[env]
+# mlua builds Luau, which runs game code, with its internal self-checks left
+# on unless told otherwise, making game code about 1.4 to 1.5 times slower.
+# This turns them off, as a release build of Luau has them.
+LUAU_CXXFLAGS = "-DNDEBUG"

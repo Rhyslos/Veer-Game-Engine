@@ -478,3 +478,4 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 2. **A problem reads as it did:** `scene.vr:12: what happened`, its file named as shown, now with names Veer renamed inside put back as written.
 3. **Veer's `Random` reaches the engine's numbers through a weak hold on its Luau** (`Chance`), so the program never keeps its own Luau alive. *Alternative:* the numbers shared between the engine's calls and Veer's, which would need the engine's calls changed.
 4. **Plain translation for now,** not the editor's (which can be reloaded): reloading comes with 36c, if it's built.
+5. **The engine reaches mlua only through Veer, as `veer::mlua`** (the project lead, 2026-12-04), so the two can never drift onto different versions; and Luau is built without its self-checks (`.cargo/config.toml`), as a release build of Luau is. A Veer loop of 3 million steps, translation and all, went from 559 ms to 458 ms in release (medians of nine runs each).
