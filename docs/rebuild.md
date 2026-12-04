@@ -97,7 +97,12 @@ The bridge and the Veer language are already in (stage B½); each feature here a
     - ✅ 36a: game code runs through Veer 0.20.1's host tools (`veer::host::Hosted`), with mlua only through `veer::mlua` and Luau built without its self-checks (pull request 124).
     - ✅ 36b: a project's `.vr` files run, a plain `module` in them a component: put on an entity with + Component's Game code or by dragging its file, saved in the level and in `.entity` files, its fields as settings in Properties (Solis's card, with sliders, tips and groups from Veer's hints), values kept when a field changes in code, mistakes in Problems before Play; New code in the Library; the test scene's code as components.
     - ✅ 36c: a `.vr` file saved while playing goes into the running game between ticks, keeping its values, the Console saying what changed.
-37. ⬜ Events: game code hears what happened, and sends its own, as Veer's own events (`event`, `link`). Frame events move onto them, and `entity.heard` goes (the project lead agreed, 2026-12-04). The bridge (`bridge.rs`, 1,650 lines, every call written in three places) is split by area first, before it grows.
+37. ✅ Events: game code hears what happened, and sends its own, as Veer's own events (`event`, `link`).
+    - ✅ 37a: the bridge split by area (pull request 129): `crates/game/src/bridge/`, one file per area, each holding its part of game code's library, its Luau and its Rust calls.
+    - ✅ 37b: Veer 0.20.2's host tools (pull request 130): values from Properties given as Veer's own, values given back made with Veer's stable helpers, and code read once as the engine runs it. Asked for by the project lead between the split and events.
+    - ✅ 37c: frame events as events (pull request 131): `link entity.Frame: onFrame;`, heard before `update`; `entity.heard` went (the project lead agreed, 2026-12-04).
+    - ✅ 37d: landing, hitting a wall and a clip finishing (pull request 132): `entity.Landed`, `HitWall` and `ClipEnded`.
+    - ✅ 37e: the game's own events (pull request 133): game-wide events across entities and files, and another entity's events linked through an `Entity`, tested and written up in docs/game-code.md's Events. Reaching another entity's modules waits for step 43.
 38. ⬜ Trigger zones: knowing when something walks in or out, heard as events.
 39. ⬜ The game's own input actions: added, named and given keys, buttons and sticks in the project's settings, and read by game code by name as today (`Action.Attack`). Every game gets only Move and Jump until then.
 40. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.

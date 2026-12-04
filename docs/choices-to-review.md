@@ -553,3 +553,10 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 6. **Hitting a ceiling isn't an event yet:** no game on the "done" list has asked. `hitCeiling()` still says it.
 
 7. **`Landed` and `HitWall` are sent with Veer's runtime too** (`V.send`, in the same small helper in `bridge/host.rs`), as 37c's note for the language says; a host tool for sending a thing's event would take both.
+
+### 37e: the game's own events
+
+1. **Nothing new in the engine:** game code's own events are Veer's (`event`, `send`, `link`, `unlink`), as the project lead chose. This part tests them on the engine (a game-wide event from another file, sent by modules on two entities and heard on a third; another entity's `Landed` linked through a line trace's `hit.entity`, then unlinked) and writes them up in docs/game-code.md's new Events section, with a table of the engine's events.
+2. **Between entities today** goes through a game-wide event, or through an `Entity` that names the other one (a line trace's `hit.entity`, an `Entity` field set in code). Reaching another entity's modules by their kind, to link a module's own events, comes with step 43 (`other.get(Door)`).
+3. **Hearing events in the editor while playing** (a list in the Console, a flash on the clips page) waits for a game to ask; docs/no-ui-yet.md lists it.
+

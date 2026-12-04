@@ -1514,3 +1514,155 @@ end
         "{printed:?}"
     );
 }
+
+#[test]
+fn game_code_sends_its_own_events_between_entities_and_files() {
+    // A game-wide event, from another file: anyone sends it, and every
+    // module linked to it hears it, whichever entity it's on.
+    let score = r#"
+export event Scored(int points);
+
+export single module Score {
+    has {
+        int total: 0;
+    }
+    method add(int points) {
+        total +: points;
+        print("total {total}");
+    }
+}
+link Scored: Score.add;
+end
+"#;
+    let source = r#"
+import Scored from "score";
+
+module Coin {
+    has {
+        int worth: 5;
+        bool taken: false;
+    }
+    update {
+        is not taken? then {
+            taken: true;
+            send Scored(worth);
+        }
+    }
+}
+
+module Crowd {
+    link Scored: cheer;
+    method cheer(int points) {
+        print("cheer for {points}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let coins = [
+        world.spawn("Coin", Transform::default()),
+        world.spawn("Coin", Transform::at([2.0, 0.0])),
+    ];
+    let crowd = world.spawn("Crowd", Transform::default());
+    let others = [("score".to_string(), score.to_string())];
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "coins.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &[],
+        &others,
+    )
+    .unwrap();
+    for coin in coins {
+        bridge.put_on(coin, "Coin");
+    }
+    bridge.put_on(crowd, "Crowd");
+    for tick in 1..=3 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(
+        bridge.take_printed(),
+        ["total 5", "cheer for 5", "total 10", "cheer for 5"]
+    );
+}
+
+#[test]
+fn a_module_links_another_entity_s_events_through_a_line_trace() {
+    use crate::colliders::{Collider, NEW_BOX};
+    let source = r#"
+import Colliders, Entity, Hit from "game";
+
+module Faller {
+    update {
+        entity.move([0, -5] * delta);
+    }
+}
+
+module Watcher {
+    has {
+        Entity watched: nothing;
+    }
+    update {
+        is watched == nothing? then {
+            Hit hit: Colliders.lineTrace([0.5, 5], [0.5, 1]);
+            watched: hit.entity;
+            link watched.Landed: sawLanding;
+        }
+    }
+    method sawLanding() {
+        print("it landed");
+        unlink watched.Landed: sawLanding;
+    }
+}
+end
+"#;
+    let mut world = ledge();
+    let faller = world.spawn("Faller", Transform::at([0.5, 2.0]));
+    world.get_mut(faller).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let watcher = world.spawn("Watcher", Transform::at([5.0, 5.0]));
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on(faller, "Faller");
+    bridge.put_on(watcher, "Watcher");
+    for tick in 1..=90 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.take_printed(), ["it landed"]);
+}
+
+#[test]
+fn the_events_example_in_the_docs_is_veer_the_engine_reads() {
+    let source = r#"
+event Scored(int points);                 -- game-wide
+
+module Coin {
+    has {
+        int worth: 5;
+    }
+    method take() {
+        send Scored(worth);
+    }
+}
+
+module Crowd {
+    link Scored: cheer;                   -- every Crowd, on any entity
+    method cheer(int points) {
+        print("cheer for {points}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let crowd = world.spawn("Crowd", Transform::default());
+    let mut bridge = Bridge::veer(source, "game.vr", 1, &[]).unwrap();
+    bridge.put_on(crowd, "Crowd");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    // Line ends as written on any computer (Windows checks out `\r\n`).
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
+    assert!(
+        docs.contains(source.trim_start()),
+        "the docs show this example"
+    );
+}
