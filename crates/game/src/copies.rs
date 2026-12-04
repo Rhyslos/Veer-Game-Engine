@@ -25,16 +25,19 @@ pub enum Part {
     Camera,
     /// Its parallax layer.
     Parallax,
+    /// Its components written in code, with their values, as one part.
+    Code,
 }
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 5] = [
+    pub const ALL: [Part; 6] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
         Part::Camera,
         Part::Parallax,
+        Part::Code,
     ];
 
     /// Its name, in a level file.
@@ -45,6 +48,7 @@ impl Part {
             Part::Collider => "collider",
             Part::Camera => "camera",
             Part::Parallax => "parallax",
+            Part::Code => "code",
         }
     }
 
@@ -100,6 +104,9 @@ impl World {
             }
             if !own.contains(&Part::Parallax) {
                 copy.parallax = top.parallax;
+            }
+            if !own.contains(&Part::Code) {
+                copy.code.clone_from(&top.code);
             }
         }
         let mut waiting: Vec<(EntityId, EntityId)> =

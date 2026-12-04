@@ -10,6 +10,7 @@
 
 mod changes_panel;
 mod clips_page;
+mod code_cards;
 mod console;
 mod copies;
 mod cut_picture;
@@ -30,6 +31,8 @@ mod transform_tools;
 mod unsaved;
 mod view_pills;
 
+#[cfg(test)]
+pub(crate) use problems::code_problems;
 pub(crate) use unsaved::Leaving;
 mod viewport;
 
@@ -188,6 +191,9 @@ pub(crate) struct Editor {
     read_files: problems::ReadFiles,
     /// Each file's problems as last found, kept until it changes.
     checked_files: problems::CheckedFiles,
+    /// The game's code, checked on a thread of its own as its files change
+    /// (`code_cards.rs`).
+    code: crate::code::Checker,
     /// The project's pictures uploaded for drawing, by ID, with when
     /// their file last changed; none for a picture that can't be read.
     pictures: HashMap<String, (Option<PictureId>, Option<std::time::SystemTime>)>,
@@ -315,6 +321,7 @@ impl Editor {
             problems_found: None,
             read_files: problems::ReadFiles::default(),
             checked_files: problems::CheckedFiles::default(),
+            code: crate::code::Checker::default(),
             pictures: HashMap::new(),
             clips_files: HashMap::new(),
             sights_stamp: 0,

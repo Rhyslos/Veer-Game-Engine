@@ -35,6 +35,13 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
+//! A component written in code is `[[entity.code]]` under its entity, in
+//! the order added: its `module`, and the `values` chosen for its fields
+//! (`values = { speed = 6.5, start = [0, 2], idle = "Idle" }`), each as
+//! plainly as TOML writes it, read by the field's type when the game
+//! starts: whole numbers, numbers, true or false, words (an option's path
+//! for a state), and lists of numbers (a vector's two, a colour's four).
+//!
 //! A camera is `[entity.camera]` under its entity: `active = true` for the
 //! one the game looks through, `dead_zone` and `smoothing`, and the
 //! entities it `follows` and `stay_inside`s by their numbers, as a parent.
@@ -46,7 +53,7 @@ use crate::clips::{Facing, Playing};
 use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shape};
 use crate::world::{EntityId, Look, Transform, World};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The format this version writes, and the newest it reads.
 pub const FORMAT: u32 = 1;
@@ -104,8 +111,20 @@ struct Saved {
     camera: Option<SavedCamera>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parallax: Option<SavedParallax>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     link: Option<SavedLink>,
+}
+
+/// A component written in code, as written: its module and the values
+/// chosen for its fields.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedComponent {
+    module: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    values: BTreeMap<String, toml::Value>,
 }
 
 /// A copy's link to its saved entity file, as written: the file's ID and
@@ -339,6 +358,18 @@ pub fn write(world: &World) -> String {
                         carries: collider.carries,
                     },
                 }),
+            code: entity
+                .code
+                .iter()
+                .map(|c| SavedComponent {
+                    module: c.module.clone(),
+                    values: c
+                        .values
+                        .iter()
+                        .map(|(name, value)| (name.clone(), saved_value(value)))
+                        .collect(),
+                })
+                .collect(),
             parallax: entity.parallax.map(|layer| SavedParallax {
                 scroll: layer.scroll.map(written),
                 repeat_across: layer.repeat[0],
@@ -585,6 +616,43 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             });
         }
     }
+    // Components written in code.
+    for (n, saved) in file.entities.iter().enumerate() {
+        if saved.code.is_empty() {
+            continue;
+        }
+        if saved.code.len() > MOST_COMPONENTS {
+            return Err(LevelError(format!(
+                "entity {n} has more than {MOST_COMPONENTS} components written in code"
+            )));
+        }
+        let mut code = Vec::with_capacity(saved.code.len());
+        for component in &saved.code {
+            if component.module.is_empty() {
+                return Err(LevelError(format!(
+                    "entity {n} has a component written in code with no module named"
+                )));
+            }
+            let mut values = BTreeMap::new();
+            for (name, value) in &component.values {
+                let value = read_value(value).ok_or_else(|| {
+                    LevelError(format!(
+                        "entity {n}'s {} has a value for {name} that isn't a number, true or \
+                         false, words or a list of numbers",
+                        component.module
+                    ))
+                })?;
+                values.insert(name.clone(), value);
+            }
+            code.push(crate::code::Component {
+                module: component.module.clone(),
+                values,
+            });
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.code = code;
+        }
+    }
     // Cameras, once every entity they may name is in.
     for (n, saved) in file.entities.iter().enumerate() {
         let Some(camera) = &saved.camera else {
@@ -678,7 +746,49 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     if !own(Part::Parallax) {
         kept.parallax = None;
     }
+    if !own(Part::Code) {
+        kept.code.clear();
+    }
     std::borrow::Cow::Owned(kept)
+}
+
+/// The most components written in code one entity has.
+const MOST_COMPONENTS: usize = 64;
+
+/// A value saved for a component's field, as written.
+fn saved_value(value: &crate::code::Saved) -> toml::Value {
+    use crate::code::Saved;
+    match value {
+        Saved::Int(n) => toml::Value::Integer(*n),
+        Saved::Float(x) => toml::Value::Float(*x),
+        Saved::Bool(b) => toml::Value::Boolean(*b),
+        Saved::Text(t) => toml::Value::String(t.clone()),
+        Saved::Numbers(list) => {
+            toml::Value::Array(list.iter().map(|x| toml::Value::Float(*x)).collect())
+        }
+    }
+}
+
+/// A value saved for a component's field, read back; `None` for one that
+/// isn't a number, true or false, words, or a list of numbers.
+fn read_value(value: &toml::Value) -> Option<crate::code::Saved> {
+    use crate::code::Saved;
+    Some(match value {
+        toml::Value::Integer(n) => Saved::Int(*n),
+        toml::Value::Float(x) if x.is_finite() => Saved::Float(*x),
+        toml::Value::Boolean(b) => Saved::Bool(*b),
+        toml::Value::String(t) => Saved::Text(t.clone()),
+        toml::Value::Array(list) if list.len() <= 4 => Saved::Numbers(
+            list.iter()
+                .map(|v| match v {
+                    toml::Value::Integer(n) => Some(*n as f64),
+                    toml::Value::Float(x) if x.is_finite() => Some(*x),
+                    _ => None,
+                })
+                .collect::<Option<Vec<f64>>>()?,
+        ),
+        _ => return None,
+    })
 }
 
 /// A collider's `layers` as written: their numbers, or nothing for layer 1

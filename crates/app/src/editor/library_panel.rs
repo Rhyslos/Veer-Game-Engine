@@ -45,7 +45,10 @@ pub(super) struct LibraryPanel {
     /// top.
     pub(super) folder: String,
     /// The tile picked.
-    picked: Option<String>,
+    pub(super) picked: Option<String>,
+    /// Whether New code starts the file with an example to work from
+    /// (the right-click menu's With an example), rather than empty.
+    pub(super) code_example: bool,
     /// The tile being renamed, what's typed, and whether it started this
     /// frame.
     renaming: Option<(String, String, bool)>,
@@ -291,6 +294,7 @@ impl Editor {
         let mut new_folder = false;
         let mut new_entity = false;
         let mut new_table = false;
+        let mut new_code = false;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
             .id_salt("library tiles")
@@ -333,6 +337,16 @@ impl Editor {
                 new_table = true;
                 ui.close();
             }
+            if widgets::menu_row(ui, "New code", "").clicked() {
+                new_code = true;
+                ui.close();
+            }
+            // Whether New code starts with an example: kept until changed.
+            crate::ui::fields::checkbox_row(
+                ui,
+                "With an example",
+                &mut self.library_panel.code_example,
+            );
         });
         if let Some(path) = open_folder {
             self.library_panel.folder = path;
@@ -364,6 +378,9 @@ impl Editor {
         }
         if new_table {
             self.new_table_file();
+        }
+        if new_code {
+            self.new_code_file();
         }
         if let Some(path) = deleted {
             self.delete_file(&path);
@@ -441,6 +458,7 @@ impl Editor {
             Kind::Picture => self.start_cutting(ctx, entry),
             Kind::Clips => self.open_clips(&entry.path),
             Kind::Table => self.open_table(&entry.path),
+            Kind::Code => self.open_code(&entry.path),
             Kind::TileMap | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
@@ -502,6 +520,7 @@ impl Editor {
                     Kind::Clips => Icon::Clips,
                     Kind::TileMap => Icon::TileMap,
                     Kind::Table => Icon::Table,
+                    Kind::Code => Icon::CodeFile,
                     Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
                 };
@@ -618,6 +637,7 @@ impl Editor {
                 Kind::Picture => Some("Atlas…"),
                 Kind::Clips => Some("Open the clips"),
                 Kind::Table => Some("Open the table"),
+                Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Project | Kind::Other => None,
             };
@@ -810,6 +830,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Clips => colour::KIND_CLIPS,
         Kind::TileMap => colour::KIND_TILE_MAP,
         Kind::Table => colour::KIND_TABLE,
+        Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,
     }

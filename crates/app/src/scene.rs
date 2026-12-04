@@ -12,6 +12,7 @@
 //! drawn.
 
 use game::clips::Clips;
+use game::code::Component;
 use game::colliders::{Collider, NEW_BOX, Shape};
 use game::tiles::TileMap;
 use game::world::{Entity, EntityId, Look, NO_PICTURE, Transform, World};
@@ -100,6 +101,7 @@ pub(crate) fn test_level() -> World {
             carries: true,
             ..Collider::solid(Shape::Tiles)
         });
+        entity.code = vec![Component::new(LIFT_MODULE)];
     }
     let patroller = world.spawn(PATROLLER, Transform::at([3.0, 2.0]));
     if let Some(entity) = world.get_mut(patroller) {
@@ -108,6 +110,7 @@ pub(crate) fn test_level() -> World {
             tint: ORANGE,
             ..Look::new(NO_PICTURE)
         });
+        entity.code = vec![Component::new(PATROL_MODULE)];
     }
     let player = world.spawn(PLAYER, Transform::at(START));
     let rider = world.spawn_child(
@@ -120,6 +123,7 @@ pub(crate) fn test_level() -> World {
     );
     if let Some(entity) = world.get_mut(player) {
         entity.collider = Some(Collider::solid(NEW_BOX));
+        entity.code = vec![Component::new(PLAYER_MODULE)];
     }
     // The game's camera, following the player with room to move.
     let camera = world.spawn("Camera", Transform::default());
@@ -217,14 +221,11 @@ pub(crate) fn slime_look(n: u32) -> Look {
     }
 }
 
-/// The test scene's game code, written in Veer: the player walks, leans
-/// and jumps. See `scene.vr`.
-pub(crate) const GAME_CODE: &str = include_str!("scene.vr");
-
-/// The module in [`GAME_CODE`] put on the player.
+/// The test scene's component on the player, in `scene.vr`: it walks,
+/// leans and jumps.
 pub(crate) const PLAYER_MODULE: &str = "Player";
 
-/// The module in [`GAME_CODE`] put on the lift.
+/// The test scene's component on the lift, in `scene.vr`.
 pub(crate) const LIFT_MODULE: &str = "Lift";
 
 /// The patroller: an orange slime walking back and forth along the highest
@@ -232,7 +233,7 @@ pub(crate) const LIFT_MODULE: &str = "Lift";
 /// it finds by tracing lines.
 pub(crate) const PATROLLER: &str = "Patroller";
 
-/// The module the patroller is moved by, in `scene.vr`.
+/// The test scene's component on the patroller, in `scene.vr`.
 pub(crate) const PATROL_MODULE: &str = "Patrol";
 
 /// The patroller's colour: orange.
@@ -243,12 +244,32 @@ const ORANGE: [f32; 4] = [1.0, 0.6, 0.25, 1.0];
 /// `Walker.Player.speed`.
 pub(crate) const WALKERS: &str = include_str!("walkers.vtable");
 
-/// The game code read and ready to run on `world`, with the game's
-/// `actions` (by name), `clips` files (by ID), `tiles` (by name) and data
-/// `tables` (by file name, after the scene's own, `walkers.vtable`): its
-/// `Player` module put on the top-level entity named Player, and its
-/// `Lift` module on the one named Lift, and its `Patrol` module on the one
-/// named Patroller, if there are.
+/// The test scene's data table's file name.
+pub(crate) const WALKERS_FILE: &str = "walkers.vtable";
+
+/// What checking the test scene's own code needs: its code, built in, and
+/// its data table, `walkers.vtable`, first.
+pub(crate) fn code_input(
+    actions: &[String],
+    clips: game::bridge::ClipNames,
+    tiles: &[String],
+) -> crate::code::Input {
+    crate::code::Input {
+        whose: crate::code::Whose::Scene,
+        actions: actions.to_vec(),
+        clips,
+        tiles: tiles.to_vec(),
+        tables: vec![(WALKERS_FILE.to_string(), std::path::PathBuf::new())],
+    }
+}
+
+/// The test scene's game code read and ready to run on `world`, with the
+/// game's `actions` (by name), `clips` files (by ID), `tiles` (by name) and
+/// data `tables` (by file name, after the scene's own, `walkers.vtable`):
+/// each entity's components put on it (the test level's Player, Lift and
+/// Patroller have the modules of their names). For tests: the editor
+/// checks the code once and keeps it (`code_cards.rs`).
+#[cfg(test)]
 pub(crate) fn game_code(
     world: &World,
     actions: &[String],
@@ -256,28 +277,10 @@ pub(crate) fn game_code(
     tiles: &[String],
     tables: &[(String, game::tables::Table)],
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
-    let mut all = Vec::with_capacity(tables.len() + 1);
-    if let Ok(walkers) = game::tables::read(WALKERS) {
-        all.push(("walkers.vtable".to_string(), walkers));
-    }
-    all.extend(tables.iter().cloned());
-    let mut bridge = game::bridge::Bridge::veer_with_tables(
-        GAME_CODE, "scene.vr", SEED, actions, clips, tiles, &all,
-    )?;
-    for (name, module) in [
-        (PLAYER, PLAYER_MODULE),
-        (LIFT, LIFT_MODULE),
-        (PATROLLER, PATROL_MODULE),
-    ] {
-        let found = world
-            .iter()
-            .find(|(_, e)| e.parent().is_none() && e.name == name)
-            .map(|(id, _)| id);
-        if let Some(id) = found {
-            bridge.put_on(id, module);
-        }
-    }
-    Ok(bridge)
+    let names = game::bridge::ClipNames::of(clips.values());
+    let mut checked = crate::code::check(&code_input(actions, names, tiles));
+    checked.tables.extend(tables.iter().cloned());
+    crate::code::ready(&checked, world, actions, clips, tiles)
 }
 
 /// The seed the game's random numbers start from on every Play, so every

@@ -211,6 +211,20 @@ icons! {
     /// table).
     Table = "table", Line,
         lines: ["M2.5 3h11v10h-11z", "M2.5 6.5h11", "M2.5 9.75h11", "M6.5 3v10"];
+    /// Angle brackets round a slash: game code, a component written in code.
+    Code = "code", Line,
+        lines: ["M5.5 4.5L2 8l3.5 3.5", "M10.5 4.5L14 8l-3.5 3.5", "M9 3L7 13"];
+    /// A page with angle brackets: a `.vr` file of game code.
+    CodeFile = "code-file", Line,
+        lines: [
+            "M3.5 2.5H9l3.5 3.5v7.5h-9z",
+            "M9 2.5V6h3.5",
+            "M7 8.5L5.5 10 7 11.5",
+            "M9 8.5l1.5 1.5L9 11.5",
+        ];
+    /// An arrow leaving a box: opens outside the editor (Open code).
+    External = "external", Line,
+        lines: ["M7 3.5H3.5v9h9V9", "M9.5 2.5h4v4", "M13.5 2.5L8 8"];
     /// A page of lines: a file of a kind Veer doesn't use.
     TextFile = "text-file", Line,
         lines: ["M3.5 2.5H9l3.5 3.5v7.5h-9z", "M9 2.5V6h3.5", "M5.5 8.5h5M5.5 11h3.5"];

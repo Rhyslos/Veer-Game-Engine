@@ -1,0 +1,192 @@
+use super::*;
+use game::code::{Saved, Type};
+
+fn scene() -> Checked {
+    check(&crate::scene::code_input(
+        &["Move".to_string(), "Jump".to_string()],
+        game::bridge::ClipNames::default(),
+        &[],
+    ))
+}
+
+/// A project folder holding `files` (path, text), made fresh for `name`.
+fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
+    let folder = std::env::temp_dir().join(format!("veer-code-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let mut listed = Vec::new();
+    for (path, text) in files {
+        let full = folder.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(&full, text).unwrap();
+        listed.push((path.to_string(), full));
+    }
+    let input = Input {
+        whose: Whose::Project(listed),
+        actions: vec!["Move".to_string(), "Jump".to_string()],
+        clips: game::bridge::ClipNames::default(),
+        tiles: Vec::new(),
+        tables: Vec::new(),
+    };
+    (folder, input)
+}
+
+#[test]
+fn the_test_scene_s_code_reads_with_its_modules_as_components() {
+    let checked = scene();
+    assert_eq!(checked.mistakes, vec![], "{:?}", checked.notes);
+    let names: Vec<&str> = checked.modules.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Lift", "Patrol", "Player"]);
+    let lift = checked.module("Lift").unwrap();
+    let reach = lift.field("reach").unwrap();
+    assert_eq!(
+        (reach.ty.clone(), reach.range),
+        (Type::Float, Some((0.0, 20.0)))
+    );
+    assert_eq!(reach.group.as_deref(), Some("Swing"));
+    assert!(
+        lift.field("angle").is_none(),
+        "private fields aren't settings"
+    );
+    assert_eq!(
+        checked
+            .module("Player")
+            .unwrap()
+            .field("hardLanding")
+            .unwrap()
+            .start,
+        Some(Saved::Float(14.0))
+    );
+    // The test level carries them.
+    let world = crate::scene::test_level();
+    let on: Vec<String> = world
+        .iter()
+        .flat_map(|(_, e)| e.code.iter().map(|c| c.module.clone()))
+        .collect();
+    assert_eq!(on.len(), 3, "{on:?}");
+}
+
+#[test]
+fn a_project_s_files_are_read_together_and_their_modules_offered() {
+    let (folder, input) = project(
+        "read",
+        &[
+            (
+                "player.vr",
+                "module Walker {\n    has {\n        float speed: 2;\n    }\n}\nend\n",
+            ),
+            (
+                "enemies/goblin.vr",
+                "export module Goblin {\n    has {\n        int hp: 3;\n    }\n}\nend\n",
+            ),
+            ("bad#name.vr", "end\n"),
+        ],
+    );
+    let checked = check(&input);
+    assert_eq!(checked.mistakes, vec![]);
+    let names: Vec<(&str, &str)> = checked
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m.file.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [("Goblin", "enemies/goblin.vr"), ("Walker", "player.vr")]
+    );
+    assert!(
+        checked.notes.iter().any(|n| n.contains("bad#name.vr")),
+        "{:?}",
+        checked.notes
+    );
+    // And they run: a component's value reaches it.
+    let mut world = game::world::World::default();
+    let id = world.spawn("Hero", game::world::Transform::default());
+    let mut walker = game::code::Component::new("Walker");
+    walker.values.insert("speed".to_string(), Saved::Float(4.0));
+    world.get_mut(id).unwrap().code = vec![walker];
+    let text = "module Walker {\n    has {\n        float speed: 2;\n    }\n    init {\n        print(speed);\n    }\n}\nend\n";
+    std::fs::write(folder.join("player.vr"), text).unwrap();
+    let checked = check(&input);
+    let mut bridge = ready(&checked, &world, &input.actions, Default::default(), &[]).unwrap();
+    bridge
+        .tick(&mut world, &game::input::Frame::default(), 1)
+        .unwrap();
+    assert_eq!(bridge.take_printed(), vec!["4.0"]);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn two_files_exporting_one_name_are_told_plainly() {
+    let (folder, input) = project(
+        "clash",
+        &[
+            ("a.vr", "export module Same { }\nend\n"),
+            ("b.vr", "export module Same { }\nend\n"),
+        ],
+    );
+    let checked = check(&input);
+    let root = checked.mistakes.iter().find(|m| m.file.is_empty());
+    let words = &root.expect("a mistake in the hidden first file").words;
+    assert!(
+        words.contains("Two of the game's files export `Same`"),
+        "{words}"
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn new_code_starts_with_a_module_named_after_its_file_with_or_without_an_example() {
+    assert_eq!(module_name("Code"), "Code");
+    assert_eq!(module_name("my walker"), "MyWalker");
+    assert_eq!(module_name("2d"), "Code");
+    for example in [false, true] {
+        let (folder, input) = project(
+            &format!("starter-{example}"),
+            &[("Hero.vr", &starter("Hero", example))],
+        );
+        let checked = check(&input);
+        assert_eq!(checked.mistakes, vec![], "with an example: {example}");
+        let hero = checked.module("Hero").unwrap();
+        assert_eq!(hero.field("speed").is_some(), example);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+#[test]
+fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
+    let (folder, input) = project(
+        "problems",
+        &[(
+            "walker.vr",
+            "module Walker {\n    has {\n        float speed: 2;\n    }\n}\nend\n",
+        )],
+    );
+    let checked = check(&input);
+    let mut world = game::world::World::default();
+    let id = world.spawn("Hero", game::world::Transform::default());
+    let mut walker = game::code::Component::new("Walker");
+    walker.values.insert("jump".to_string(), Saved::Float(3.0));
+    world.get_mut(id).unwrap().code = vec![walker, game::code::Component::new("Gone")];
+    let found = crate::editor::code_problems(&checked, &world);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|p| p.words.contains("keeps a value for jump"))
+    );
+    assert!(found.iter().any(|p| p.words.contains("module called Gone")));
+    // A mistake points at its file and line.
+    std::fs::write(
+        folder.join("walker.vr"),
+        "module Walker {\n    nope;\n}\nend\n",
+    )
+    .unwrap();
+    let checked = check(&input);
+    let found = crate::editor::code_problems(&checked, &world);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.words.starts_with("walker.vr, line 2: ")),
+        "{found:?}"
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}

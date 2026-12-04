@@ -109,6 +109,9 @@ pub(crate) mod colour {
     pub(crate) const KIND_ENTITY: Color32 = Color32::from_rgb(0xe0, 0x9a, 0x5c);
     /// Data tables: a warm sand.
     pub(crate) const KIND_TABLE: Color32 = Color32::from_rgb(0xd9, 0xb8, 0x6c);
+    /// Game code (`.vr` files): a soft pink, apart from saved entities'
+    /// orange, which Solis's code colour sat too near.
+    pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xe0, 0x7f, 0xb4);
     /// A warning, as a dot or an icon; an error.
     pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
     pub(crate) const ERROR: Color32 = Color32::from_rgb(0xf0, 0x6a, 0x6a);
@@ -223,6 +226,11 @@ pub(crate) mod size {
     pub(crate) const FIELD_H: f32 = 24.0;
     pub(crate) const FIELD_PAD: f32 = 7.0;
     pub(crate) const FIELD_LABEL_W: f32 = 84.0;
+    /// A slider's knob, across; its track's thickness; the number box
+    /// beside it, as Solis's.
+    pub(crate) const SLIDER_KNOB: f32 = 13.0;
+    pub(crate) const SLIDER_TRACK: f32 = 4.0;
+    pub(crate) const SLIDER_NUMBER_W: f32 = 64.0;
     /// A checkbox's side, and an icon button's.
     pub(crate) const CHECKBOX: f32 = 12.0;
     pub(crate) const ICON_BUTTON: f32 = 26.0;

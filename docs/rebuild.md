@@ -93,7 +93,10 @@ The project lead asked for the Home tab to look and work exactly as Solis's (202
 
 The bridge and the Veer language are already in (stage B½); each feature here adds its calls to them. **Reordered by the project lead (2026-12-03):** components in code come first, as everything after needs a project's own game code to run (until then only the test scene's does); trigger zones and high-resolution pixels moved here from stage C, triggers after events so they're heard as events. Steps 36 to 39 were renumbered so the list reads in the order they're built (before: 36 pixels, 37 triggers, 38 components, 39 events).
 
-36. ⬜ Components written in code, with their settings in Properties. Waits for the Veer language's next version, which is in progress (the project lead, 2026-12-03).
+36. 🔨 Components written in code, with their settings in Properties.
+    - ✅ 36a: game code runs through Veer 0.20.1's host tools (`veer::host::Hosted`), with mlua only through `veer::mlua` and Luau built without its self-checks (pull request 124).
+    - ✅ 36b: a project's `.vr` files run, a plain `module` in them a component: put on an entity with + Component's Game code or by dragging its file, saved in the level and in `.entity` files, its fields as settings in Properties (Solis's card, with sliders, tips and groups from Veer's hints), values kept when a field changes in code, mistakes in Problems before Play; New code in the Library; the test scene's code as components.
+    - ⬜ 36c: a `.vr` file saved while playing reloaded into the running game, keeping its values.
 37. ⬜ Events: game code hears what happened, and sends its own.
 38. ⬜ Trigger zones: knowing when something walks in or out, heard as events.
 39. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.

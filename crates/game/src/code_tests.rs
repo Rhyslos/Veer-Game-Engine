@@ -1,0 +1,333 @@
+use super::*;
+use crate::bridge::{Bridge, ClipNames, library};
+use crate::input::Frame;
+use crate::world::{Transform, World};
+
+/// Game code's library, with the clips `Idle` and `Walk`.
+fn lib() -> String {
+    let clips = ClipNames {
+        clips: vec!["Idle".to_string(), "Walk".to_string()],
+        ..ClipNames::default()
+    };
+    library(&["Move".to_string(), "Jump".to_string()], &clips, &[])
+}
+
+const WALKER: &str = r##"
+import Clip from "game";
+
+state Mood = [Calm, Angry, Combat [Melee, Ranged]];
+
+module Walker {
+    has {
+        group "Moving";
+        float speed: 5 (0..10, "How fast it walks");
+        int lives: 3;
+        group "Looks";
+        Colour tint: "#59A1E0";
+        Vector2 home: [1, 2];
+        Clip idle: Clip.Idle;
+        Mood mood: Mood.Combat.Melee;
+        bool climbs: true;
+        string label: "Hero";
+        Array(int) bag: [];
+        float worked: 2 * 3;
+        private float secret: 1;
+    }
+}
+
+single module Score {
+    has {
+        int points: 0;
+    }
+}
+end
+"##;
+
+#[test]
+fn files_are_named_as_veer_imports_them() {
+    assert_eq!(veer_name("player.vr").as_deref(), Some("player"));
+    assert_eq!(
+        veer_name("enemies/goblin.vr").as_deref(),
+        Some("enemies/goblin")
+    );
+    assert_eq!(veer_name("my walker-2.vr").as_deref(), Some("my walker-2"));
+    assert_eq!(veer_name("bad#name.vr"), None);
+    assert_eq!(veer_name("a//b.vr"), None);
+    assert_eq!(veer_name("../up.vr"), None);
+    assert_eq!(veer_name("player.vtable"), None);
+    assert_eq!(
+        root(&["a".to_string(), "b/c".to_string()]),
+        "import all from \"a\";\nimport all from \"b/c\";\nend\n"
+    );
+}
+
+#[test]
+fn a_project_s_modules_and_their_fields_come_from_veer_info() {
+    let others = vec![("walker".to_string(), WALKER.to_string())];
+    let (mistakes, modules) = check(&root(&["walker".to_string()]), ROOT, &others, &lib());
+    assert_eq!(mistakes, vec![]);
+    // The single module isn't one to put on an entity.
+    assert_eq!(modules.len(), 1, "{modules:?}");
+    let walker = &modules[0];
+    assert_eq!(
+        (walker.name.as_str(), walker.file.as_str()),
+        ("Walker", "walker.vr")
+    );
+    let names: Vec<&str> = walker.fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "speed", "lives", "tint", "home", "idle", "mood", "climbs", "label", "bag", "worked"
+        ],
+        "private fields aren't shown"
+    );
+    let speed = walker.field("speed").unwrap();
+    assert_eq!(speed.ty, Type::Float);
+    assert_eq!(speed.start, Some(Saved::Float(5.0)));
+    assert_eq!(speed.range, Some((0.0, 10.0)));
+    assert_eq!(speed.tip.as_deref(), Some("How fast it walks"));
+    assert_eq!(speed.group.as_deref(), Some("Moving"));
+    assert_eq!(walker.field("lives").unwrap().start, Some(Saved::Int(3)));
+    assert_eq!(
+        walker.field("tint").unwrap().group.as_deref(),
+        Some("Looks")
+    );
+    assert_eq!(walker.field("tint").unwrap().ty, Type::Colour);
+    assert_eq!(
+        walker.field("home").unwrap().start,
+        Some(Saved::Numbers(vec![1.0, 2.0]))
+    );
+    let idle = walker.field("idle").unwrap();
+    assert_eq!(
+        idle.ty,
+        Type::Option {
+            state: "Clip".to_string(),
+            options: vec!["Idle".to_string(), "Walk".to_string()]
+        }
+    );
+    assert_eq!(idle.start, Some(Saved::Text("Idle".to_string())));
+    let mood = walker.field("mood").unwrap();
+    let Type::Option { options, .. } = &mood.ty else {
+        panic!("{mood:?}");
+    };
+    assert!(options.contains(&"Combat.Melee".to_string()), "{options:?}");
+    assert_eq!(mood.start, Some(Saved::Text("Combat.Melee".to_string())));
+    assert_eq!(
+        walker.field("climbs").unwrap().start,
+        Some(Saved::Bool(true))
+    );
+    assert_eq!(
+        walker.field("label").unwrap().start,
+        Some(Saved::Text("Hero".to_string()))
+    );
+    assert!(!walker.field("bag").unwrap().ty.is_shown());
+    // Worked out, not written plainly: no start the editor can show.
+    assert_eq!(walker.field("worked").unwrap().start, None);
+}
+
+#[test]
+fn mistakes_are_found_before_running_with_their_file_and_line() {
+    let others = vec![(
+        "broken".to_string(),
+        "module Broken {\n    update {\n        nope();\n    }\n}\nend\n".to_string(),
+    )];
+    let (mistakes, _) = check(&root(&["broken".to_string()]), ROOT, &others, &lib());
+    assert_eq!(mistakes.len(), 1, "{mistakes:?}");
+    assert_eq!(
+        (mistakes[0].file.as_str(), mistakes[0].line),
+        ("broken.vr", 3)
+    );
+    // Two files exporting one name clash in the hidden first file.
+    let others = vec![
+        ("a".to_string(), "export module Same { }\nend\n".to_string()),
+        ("b".to_string(), "export module Same { }\nend\n".to_string()),
+    ];
+    let (mistakes, _) = check(
+        &root(&["a".to_string(), "b".to_string()]),
+        ROOT,
+        &others,
+        &lib(),
+    );
+    assert!(mistakes.iter().any(|m| m.file == ROOT), "{mistakes:?}");
+}
+
+#[test]
+fn values_are_checked_against_their_field_s_type() {
+    assert!(Type::Float.fits(&Saved::Int(2)));
+    assert!(!Type::Int.fits(&Saved::Float(2.5)));
+    assert!(!Type::Float.fits(&Saved::Float(f64::NAN)));
+    assert!(Type::Vector2.fits(&Saved::Numbers(vec![1.0, 2.0])));
+    assert!(!Type::Vector2.fits(&Saved::Numbers(vec![1.0])));
+    assert!(!Type::Colour.fits(&Saved::Numbers(vec![1.0, 2.0, 0.0, 1.0])));
+    let clip = Type::Option {
+        state: "Clip".to_string(),
+        options: vec!["Idle".to_string()],
+    };
+    assert!(clip.fits(&Saved::Text("Idle".to_string())));
+    assert!(!clip.fits(&Saved::Text("Run".to_string())));
+    assert_eq!(clip.plain_start(), Some(Saved::Text("Idle".to_string())));
+    assert_eq!(Type::Other("Array(int)".to_string()).plain_start(), None);
+}
+
+#[test]
+fn a_value_kept_for_a_field_gone_or_changed_is_a_trouble_and_never_given() {
+    let others = vec![("walker".to_string(), WALKER.to_string())];
+    let (_, modules) = check(&root(&["walker".to_string()]), ROOT, &others, &lib());
+    let mut walker = Component::new("Walker");
+    walker.values.insert("speed".to_string(), Saved::Float(7.0));
+    walker
+        .values
+        .insert("jumpHeight".to_string(), Saved::Float(4.0));
+    walker.values.insert("lives".to_string(), Saved::Float(2.5));
+    assert_eq!(
+        troubles(&walker, &modules),
+        vec![
+            Trouble::NoField("jumpHeight".to_string()),
+            Trouble::Misfit("lives".to_string())
+        ]
+    );
+    let given: Vec<(String, Saved)> = values_for(&walker, &modules[0])
+        .into_iter()
+        .map(|(f, v)| (f.name.clone(), v))
+        .collect();
+    assert_eq!(given, vec![("speed".to_string(), Saved::Float(7.0))]);
+    assert_eq!(
+        troubles(&Component::new("Gone"), &modules),
+        vec![Trouble::NoModule]
+    );
+    assert!(
+        Trouble::NoModule
+            .words("Slime", "Gone")
+            .contains("a module called Gone")
+    );
+}
+
+#[test]
+fn values_chosen_reach_the_module_before_its_init_runs() {
+    let main = r#"
+import Clip from "game";
+state Mood = [Calm, Angry, Combat [Melee, Ranged]];
+module Walker {
+    has {
+        float speed: 5;
+        int lives: 3;
+        bool climbs: false;
+        string label: "";
+        Vector2 home: [0, 0];
+        Colour tint: [1, 1, 1];
+        Clip idle: Clip.Idle;
+        Mood mood: Mood.Calm;
+    }
+    init {
+        print("{speed} {lives} {climbs} {label} {home} {tint} {idle} {mood}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    let mut clip_files = std::collections::BTreeMap::new();
+    let mut file = crate::clips::Clips::new("picture");
+    for name in ["Idle", "Walk"] {
+        file.clips.push(crate::clips::Clip::new(name, Vec::new()));
+    }
+    clip_files.insert("clips".to_string(), file);
+    let mut bridge = Bridge::veer_with_clips(main, "main.vr", 1, &[], clip_files).unwrap();
+    let option = |state: &str, options: &[&str]| Type::Option {
+        state: state.to_string(),
+        options: options.iter().map(|o| o.to_string()).collect(),
+    };
+    bridge.put_on_with(
+        hero,
+        "Walker",
+        vec![
+            ("speed".to_string(), Type::Float, Saved::Float(6.5)),
+            ("lives".to_string(), Type::Int, Saved::Int(9)),
+            ("climbs".to_string(), Type::Bool, Saved::Bool(true)),
+            (
+                "label".to_string(),
+                Type::Text,
+                Saved::Text("Hero".to_string()),
+            ),
+            (
+                "home".to_string(),
+                Type::Vector2,
+                Saved::Numbers(vec![1.0, 2.0]),
+            ),
+            (
+                "tint".to_string(),
+                Type::Colour,
+                Saved::Numbers(vec![1.0, 0.5, 0.0, 1.0]),
+            ),
+            (
+                "idle".to_string(),
+                option("Clip", &["Idle", "Walk"]),
+                Saved::Text("Walk".to_string()),
+            ),
+            (
+                "mood".to_string(),
+                option("Mood", &["Calm", "Angry", "Combat.Melee", "Combat.Ranged"]),
+                Saved::Text("Combat.Ranged".to_string()),
+            ),
+            // One that doesn't fit is passed over: the field keeps its start.
+            ("lives".to_string(), Type::Int, Saved::Float(2.5)),
+        ],
+    );
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        vec!["6.5 9 true Hero [1.0, 2.0] [1.0, 0.5, 0.0, 1.0] Walk Combat.Ranged"]
+    );
+}
+
+#[test]
+fn components_are_saved_in_levels_with_their_values_and_read_back() {
+    let mut world = World::default();
+    let id = world.spawn("Hero", Transform::default());
+    let mut walker = Component::new("Walker");
+    walker.values.insert("speed".to_string(), Saved::Float(6.5));
+    walker.values.insert("lives".to_string(), Saved::Int(9));
+    walker
+        .values
+        .insert("climbs".to_string(), Saved::Bool(true));
+    walker
+        .values
+        .insert("idle".to_string(), Saved::Text("Walk".to_string()));
+    walker
+        .values
+        .insert("home".to_string(), Saved::Numbers(vec![1.0, 2.5]));
+    world.get_mut(id).unwrap().code = vec![walker, Component::new("Health")];
+    let text = crate::level::write(&world);
+    assert!(
+        text.contains("[[entity.code]]\nmodule = \"Walker\""),
+        "{text}"
+    );
+    assert!(text.contains("speed = 6.5"), "{text}");
+    let back = crate::level::read(&text).unwrap();
+    let entity = back.iter().next().unwrap().1;
+    assert_eq!(entity.code, world.get(id).unwrap().code);
+    // A value that isn't one of the kinds written is refused, saying where.
+    let bad = text.replace("speed = 6.5", "speed = { x = 1 }");
+    let why = crate::level::read(&bad).unwrap_err().0;
+    assert!(why.contains("Walker") && why.contains("speed"), "{why}");
+}
+
+#[test]
+fn a_copy_takes_its_file_s_components_unless_they_re_its_own() {
+    let mut file = World::default();
+    let top = file.spawn("Slime", Transform::default());
+    file.get_mut(top).unwrap().code = vec![Component::new("Walker")];
+    let mut level = World::default();
+    let copy = level.spawn("Slime", Transform::default());
+    level.get_mut(copy).unwrap().link = Some(crate::copies::Link {
+        file: "file-id".to_string(),
+        own: Vec::new(),
+    });
+    level.graft(&file, top, copy);
+    assert_eq!(
+        level.get(copy).unwrap().code,
+        vec![Component::new("Walker")]
+    );
+    // Not its own: not written with the level, as its file has it.
+    assert!(!crate::level::write(&level).contains("Walker"));
+}

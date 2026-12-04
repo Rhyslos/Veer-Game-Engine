@@ -1,0 +1,594 @@
+//! Components written in code, in the editor (roadmap step 36): the game's
+//! code checked on a thread of its own as its files change
+//! ([`crate::code::Checker`]), the Library's New code and Open code, and
+//! each component's card in Properties, as Solis's: its file and Open code,
+//! then its fields as settings, under their groups' headings, a slider for
+//! a field with a range, its tip and range under it, and what a value kept
+//! from before (a field renamed or removed in code) is, with Forget it.
+
+use super::Editor;
+use super::properties::Pending;
+use crate::code::Checked;
+use crate::ui::fields::{self, Axis, Number};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::widgets;
+use eframe::egui;
+use game::code::{Component, Field, Module, Saved, Trouble, Type};
+use game::world::{EntityId, World};
+
+impl Editor {
+    /// What checking the game's code needs now: the test scene's own code
+    /// while it's open (no Library), otherwise the `.vr` files in the
+    /// Library's folder; and the game's names game code's library holds.
+    pub(super) fn code_input(&mut self) -> crate::code::Input {
+        let actions: Vec<String> = self.actions.0.keys().cloned().collect();
+        let clips = game::bridge::ClipNames::of(self.project_clips().values());
+        let tiles = self.level_tiles();
+        let Some(library) = &self.library else {
+            return crate::scene::code_input(&actions, clips, &tiles);
+        };
+        crate::code::Input {
+            whose: crate::code::Whose::Project(
+                library
+                    .entries()
+                    .iter()
+                    .filter(|e| e.kind == crate::library::Kind::Code)
+                    .map(|e| (e.path.clone(), library.full_path(e)))
+                    .collect(),
+            ),
+            actions,
+            clips,
+            tiles,
+            tables: library
+                .table_files()
+                .map(|e| (e.name().to_string(), library.full_path(e)))
+                .collect(),
+        }
+    }
+
+    /// Keeps the game's code checked: asks again when its files or the
+    /// game's names changed, and takes in a finished check.
+    pub(super) fn look_at_code(&mut self) {
+        let input = self.code_input();
+        let revision = self.library.as_ref().map_or(0, |l| l.revision());
+        self.code.want(input, revision);
+    }
+
+    /// The game's code as last checked, if it has been.
+    pub(super) fn checked_code(&self) -> Option<&Checked> {
+        self.code.last.as_ref()
+    }
+
+    /// Makes a `.vr` file in the Library's open folder (`Code.vr`, or
+    /// `Code 2.vr` if that's taken), one module named after it, empty or
+    /// with an example (the menu's With an example), and opens it.
+    pub(super) fn new_code_file(&mut self) {
+        let Some(library) = &mut self.library else {
+            return;
+        };
+        let folder = self.library_panel.folder.clone();
+        let mut stem = "Code".to_string();
+        let mut n = 2;
+        while library
+            .root()
+            .join(&folder)
+            .join(format!("{stem}.vr"))
+            .exists()
+        {
+            stem = format!("Code {n}");
+            n += 1;
+        }
+        let name = format!("{stem}.vr");
+        let full = library.root().join(&folder).join(&name);
+        let module = crate::code::module_name(&stem);
+        let text = crate::code::starter(&module, self.library_panel.code_example);
+        if let Err(why) = std::fs::write(&full, text) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        let path = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        };
+        self.library_panel.picked = Some(path.clone());
+        self.message = Some(format!("Made {name}, with the module {module}"));
+        self.open_code(&path);
+    }
+
+    /// Opens the `.vr` file at `path` in the Library in the computer's
+    /// program for it.
+    pub(super) fn open_code(&mut self, path: &str) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let full = library.root().join(path);
+        self.message = Some(match crate::code::open_outside(&full) {
+            Ok(()) => format!("Opened {path}"),
+            Err(why) => format!("Couldn't open {path}: {why}"),
+        });
+    }
+
+    /// Opens the file the module `module` is written in; in the test scene,
+    /// says its code is built in.
+    pub(super) fn open_code_of(&mut self, file: &str) {
+        if self.library.is_none() {
+            self.message = Some(
+                "The test scene's code is built into Veer, so it can't be opened.".to_string(),
+            );
+        } else {
+            self.open_code(file);
+        }
+    }
+
+    /// Puts the module `module` on the entity `id` as a component, its
+    /// fields as their code starts them: one undo step. An entity has one
+    /// of each module.
+    pub(super) fn add_component(&mut self, id: EntityId, module: &str) {
+        let Some(entity) = self.world.get_mut(id) else {
+            return;
+        };
+        if entity.in_copy {
+            self.message = Some(format!(
+                "{} is from a saved entity's file: give it components in the file.",
+                entity.name
+            ));
+            return;
+        }
+        if entity.code.iter().any(|c| c.module == module) {
+            self.message = Some(format!("{} already has {module}", entity.name));
+            return;
+        }
+        entity.code.push(Component::new(module));
+        let step = format!("Give {} {module}", entity.name);
+        self.commit(&step);
+        self.message = Some(step);
+    }
+
+    /// A `.vr` file dropped from the Library onto `id`: its module put on
+    /// it, or the first one not on it yet when the file has several.
+    pub(super) fn drop_code(&mut self, id: EntityId, path: &str) {
+        let shown = path.to_string();
+        let Some(checked) = self.checked_code() else {
+            self.message = Some("The game's code is still being read: try again".to_string());
+            return;
+        };
+        let has: Vec<String> = self
+            .world
+            .get(id)
+            .map(|e| e.code.iter().map(|c| c.module.clone()).collect())
+            .unwrap_or_default();
+        let in_file: Vec<String> = checked
+            .modules
+            .iter()
+            .filter(|m| m.file == shown)
+            .map(|m| m.name.clone())
+            .collect();
+        match in_file.iter().find(|m| !has.contains(m)) {
+            Some(module) => {
+                let module = module.clone();
+                self.add_component(id, &module);
+            }
+            None if in_file.is_empty() => {
+                self.message = Some(format!(
+                    "{shown} has no module to put on an entity (a plain `module`, not a \
+                     `single module`), or has mistakes: see Problems."
+                ));
+            }
+            None => self.message = Some(format!("It already has every module in {shown}")),
+        }
+    }
+
+    /// The cards of the components written in code on the entity `id`,
+    /// picked alone, after its other cards.
+    pub(super) fn code_cards(&mut self, ui: &mut egui::Ui, id: EntityId) {
+        let Some(entity) = self.world.get(id) else {
+            return;
+        };
+        if entity.code.is_empty() {
+            return;
+        }
+        let checked = self.code.last.clone();
+        let mut asked = None;
+        let kept = component_cards(
+            ui,
+            &mut self.world,
+            &mut self.pending,
+            id,
+            checked.as_ref(),
+            &mut asked,
+        );
+        if let Some(step) = kept {
+            self.commit(&step);
+            self.message = Some(step);
+        }
+        match asked {
+            Some(Asked::Open(file)) => self.open_code_of(&file),
+            Some(Asked::Show(file)) => self.show_in_library(&file),
+            None => {}
+        }
+    }
+}
+
+/// What a card's menu asked for that the cards can't do themselves.
+enum Asked {
+    /// Open code: the file, in the computer's program for it.
+    Open(String),
+    /// Show the file in the Library.
+    Show(String),
+}
+
+/// The components' cards of `id`, each changed in place; once a field lets
+/// go, the name of the step its change makes, for the caller to keep.
+fn component_cards(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    checked: Option<&Checked>,
+    asked: &mut Option<Asked>,
+) -> Option<String> {
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.code.clone();
+    let mut code = before.clone();
+    let mut holding = false;
+    let mut removed = None;
+    for (at, component) in code.iter_mut().enumerate() {
+        let module = checked.and_then(|c| c.module(&component.module));
+        let outcome = ui
+            .push_id(("component", at), |ui| {
+                card(ui, &name, component, module, checked.is_none(), pending)
+            })
+            .inner;
+        holding |= outcome.holding;
+        match outcome.asked {
+            Some(CardAsk::Remove) => removed = Some(at),
+            Some(CardAsk::Open(file)) => *asked = Some(Asked::Open(file)),
+            Some(CardAsk::Show(file)) => *asked = Some(Asked::Show(file)),
+            Some(CardAsk::Reset) | None => {}
+        }
+    }
+    if let Some(at) = removed {
+        let gone = code.remove(at);
+        pending.step = Some(format!("Remove {} from {name}", gone.module));
+    }
+    if code != before {
+        world.get_mut(id)?.code = code;
+    }
+    if holding {
+        return None;
+    }
+    pending.step.take()
+}
+
+/// What a card's ⋯ menu asked for.
+enum CardAsk {
+    Reset,
+    Remove,
+    Open(String),
+    Show(String),
+}
+
+/// What drawing a card came to.
+struct CardOutcome {
+    /// Whether a field still holds on (being dragged or typed in).
+    holding: bool,
+    asked: Option<CardAsk>,
+}
+
+/// One component's card: its module's fields, or why it has none to show.
+fn card(
+    ui: &mut egui::Ui,
+    entity: &str,
+    component: &mut Component,
+    module: Option<&Module>,
+    reading: bool,
+    pending: &mut Pending,
+) -> CardOutcome {
+    let asked = std::cell::Cell::new(None);
+    let file = module.map(|m| m.file.clone());
+    let title = component.module.clone();
+    let mut holding = false;
+    fields::card_with_menu(
+        ui,
+        &title,
+        |ui| {
+            if module.is_some() && widgets::menu_row(ui, "Reset to starting values", "").clicked() {
+                asked.set(Some(CardAsk::Reset));
+                ui.close();
+            }
+            if let Some(file) = &file {
+                if widgets::menu_item(ui, Icon::External, "Open code", false).clicked() {
+                    asked.set(Some(CardAsk::Open(file.clone())));
+                    ui.close();
+                }
+                let show = format!("Show {file} in the Library");
+                if widgets::menu_item(ui, Icon::Library, &show, false).clicked() {
+                    asked.set(Some(CardAsk::Show(file.clone())));
+                    ui.close();
+                }
+            }
+            let remove = format!("Remove {title}");
+            if widgets::menu_item(ui, Icon::Trash, &remove, false).clicked() {
+                asked.set(Some(CardAsk::Remove));
+                ui.close();
+            }
+        },
+        |ui| {
+            let Some(module) = module else {
+                widgets::sentence(
+                    ui,
+                    &if reading {
+                        "The game's code is being read…".to_string()
+                    } else {
+                        format!(
+                            "No file of the game's code has a module called {title} now, so \
+                             it isn't put on {entity} while playing. Its values are kept."
+                        )
+                    },
+                );
+                return;
+            };
+            ui.horizontal(|ui| {
+                widgets::label(ui, &module.file, text::mono(), colour::TEXT_META);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::plain(ui, "Open code").clicked() {
+                        asked.set(Some(CardAsk::Open(module.file.clone())));
+                    }
+                });
+            });
+            let mut group: Option<&str> = None;
+            for field in &module.fields {
+                if field.group.as_deref() != group {
+                    group = field.group.as_deref();
+                    if let Some(heading) = group {
+                        fields::group_heading(ui, heading);
+                    }
+                }
+                ui.push_id(&field.name, |ui| {
+                    holding |= field_row(ui, entity, &title, field, component, pending);
+                });
+            }
+            for trouble in game::code::troubles(component, std::slice::from_ref(module)) {
+                let (Trouble::NoField(name) | Trouble::Misfit(name)) = &trouble else {
+                    continue;
+                };
+                ui.push_id(("kept", name.as_str()), |ui| {
+                    if kept_value(ui, name, &trouble, component.values.get(name)) {
+                        component.values.remove(name);
+                        pending.step = Some(format!("Forget {entity}'s old {title} {name}"));
+                    }
+                });
+            }
+        },
+    );
+    let mut asked = asked.into_inner();
+    if let Some(CardAsk::Reset) = asked {
+        component.values.clear();
+        pending.step = Some(format!("Reset {entity}'s {title}"));
+        asked = None;
+    }
+    CardOutcome { holding, asked }
+}
+
+/// A field's row: its setting, as its type shows it, and its tip and
+/// range under it. A change goes into `component`'s values. Whether the
+/// field still holds on.
+fn field_row(
+    ui: &mut egui::Ui,
+    entity: &str,
+    module: &str,
+    field: &Field,
+    component: &mut Component,
+    pending: &mut Pending,
+) -> bool {
+    let saved = component
+        .values
+        .get(&field.name)
+        .filter(|v| field.ty.fits(v))
+        .cloned();
+    let set_here = saved.is_some();
+    let Some(mut value) = saved
+        .or_else(|| field.start.clone())
+        .or_else(|| field.ty.plain_start())
+    else {
+        // A type the editor doesn't set: shown, set in code.
+        fields::row(ui, &field.name, |ui| {
+            let Type::Other(ty) = &field.ty else {
+                return;
+            };
+            widgets::shortened(
+                ui,
+                &format!("{ty}, set in code"),
+                text::row(),
+                colour::TEXT_META,
+            );
+        });
+        return false;
+    };
+    let was = value.clone();
+    let step = || format!("Change {entity}'s {module} {}", field.name);
+    let mut holding = false;
+    fields::row(ui, &field.name, |ui| match (&field.ty, &mut value) {
+        (Type::Int | Type::Float, number) => {
+            let whole = field.ty == Type::Int;
+            let mut x = match number {
+                Saved::Int(n) => *n as f64,
+                Saved::Float(x) => *x,
+                _ => 0.0,
+            };
+            let mut shape = if whole {
+                Number::whole(i64::MIN as f64, i64::MAX as f64)
+            } else {
+                Number {
+                    decimals: 2,
+                    ..Number::default()
+                }
+            };
+            let box_w = match field.range {
+                Some((low, high)) => {
+                    let room = ui.available_width();
+                    let box_w = size::SLIDER_NUMBER_W.min(room / 2.0);
+                    ui.allocate_ui(egui::vec2(room - box_w - size::GAP, size::FIELD_H), |ui| {
+                        let r = fields::slider(ui, &field.name, &mut x, low, high);
+                        holding |= pending.note(&r, step);
+                    });
+                    shape.range = low..=high;
+                    box_w
+                }
+                None => f32::INFINITY,
+            };
+            let r = fields::number_box(ui, &field.name, &mut x, &shape, box_w);
+            holding |= pending.note(&r, step);
+            *number = if whole {
+                Saved::Int(x.round() as i64)
+            } else {
+                Saved::Float(x)
+            };
+        }
+        (Type::Bool, Saved::Bool(on)) => {
+            let r = fields::checkbox(ui, &field.name, on);
+            pending.note(&r, step);
+        }
+        (Type::Text, Saved::Text(words)) => {
+            let r = fields::text_box(ui, &field.name, words, "", f32::INFINITY);
+            holding |= pending.note(&r, step);
+        }
+        (Type::Vector2, Saved::Numbers(xy)) if xy.len() == 2 => {
+            let width = fields::share_of(ui, 2);
+            for (n, axis) in [(0, Axis::X), (1, Axis::Y)] {
+                let r = fields::number_box(
+                    ui,
+                    &format!("{} {}", field.name, axis.letter()),
+                    &mut xy[n],
+                    &Number::default().on(axis),
+                    width,
+                );
+                holding |= pending.note(&r, step);
+            }
+        }
+        (Type::Colour, Saved::Numbers(rgba)) if rgba.len() == 4 => {
+            let mut shown = [0.0f32; 4];
+            for (n, v) in rgba.iter().enumerate() {
+                shown[n] = *v as f32;
+            }
+            let (changed, held) = fields::colour_box(ui, &field.name, &mut shown, false);
+            if changed {
+                pending.step = Some(step());
+                for (n, v) in shown.iter().enumerate() {
+                    rgba[n] = f64::from(*v);
+                }
+            }
+            holding |= held;
+        }
+        (Type::Option { options, .. }, Saved::Text(path)) => {
+            let choices: Vec<&str> = options.iter().map(String::as_str).collect();
+            let mut chosen = choices
+                .iter()
+                .position(|c| *c == path.as_str())
+                .unwrap_or(0);
+            if fields::dropdown(ui, &field.name, &mut chosen, &choices, f32::INFINITY)
+                && let Some(option) = options.get(chosen)
+            {
+                path.clone_from(option);
+                pending.step = Some(step());
+            }
+        }
+        _ => {}
+    });
+    if value != was {
+        component.values.insert(field.name.clone(), value);
+    }
+    let range = field.range.map(|(low, high)| {
+        let shown = |x: f64| {
+            if field.ty == Type::Int {
+                format!("{}", x as i64)
+            } else {
+                format!("{x}")
+            }
+        };
+        format!("{} to {}", shown(low), shown(high))
+    });
+    let mut under: Vec<String> = field.tip.iter().cloned().chain(range).collect();
+    if !set_here && field.start.is_none() && field.ty.is_shown() {
+        under.push("starts as its code works it out, until set here".to_string());
+    }
+    if !under.is_empty() {
+        fields::tip_line(ui, &under.join(" · "));
+    }
+    holding
+}
+
+/// A value kept for a field the module no longer has, or can no longer
+/// hold, with Forget it: whether it was clicked.
+fn kept_value(ui: &mut egui::Ui, name: &str, trouble: &Trouble, value: Option<&Saved>) -> bool {
+    let shown = match value {
+        Some(Saved::Int(n)) => n.to_string(),
+        Some(Saved::Float(x)) => x.to_string(),
+        Some(Saved::Bool(b)) => b.to_string(),
+        Some(Saved::Text(t)) => format!("\"{t}\""),
+        Some(Saved::Numbers(list)) => format!(
+            "[{}]",
+            list.iter()
+                .map(f64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        None => String::new(),
+    };
+    let why = match trouble {
+        Trouble::Misfit(_) => {
+            format!("Kept from before: {name} = {shown}, which {name} can't hold now.")
+        }
+        _ => format!("Kept from before: {name} = {shown}, no field by that name now."),
+    };
+    let mut forget = false;
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(
+            size::LINE,
+            crate::ui::theme::mix(colour::WARNING, colour::CARD, 0.4),
+        ))
+        .corner_radius(egui::CornerRadius::same(size::radius::CARD))
+        .inner_margin(egui::Margin::same(size::GAP as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(why)
+                        .font(text::small())
+                        .color(colour::WARNING),
+                )
+                .wrap(),
+            );
+            let button = widgets::plain(ui, "Forget it");
+            #[cfg(test)]
+            crate::ui::test_window::note(&button, &format!("Forget {name}"));
+            forget = button.clicked();
+        });
+    forget
+}
+
+/// The modules + Component offers for the entity `id`: every module in the
+/// game's code not on it yet.
+pub(super) fn addable(checked: Option<&Checked>, world: &World, id: EntityId) -> Vec<String> {
+    let has: Vec<&str> = world
+        .get(id)
+        .map(|e| e.code.iter().map(|c| c.module.as_str()).collect())
+        .unwrap_or_default();
+    checked
+        .map(|c| {
+            c.modules
+                .iter()
+                .filter(|m| !has.contains(&m.name.as_str()))
+                .map(|m| m.name.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[path = "code_cards_tests.rs"]
+mod tests;

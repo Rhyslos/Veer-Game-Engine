@@ -10,6 +10,7 @@ pub mod bridge;
 pub mod cameras;
 pub mod clips;
 mod clock;
+pub mod code;
 pub mod colliders;
 pub mod copies;
 pub mod grid;

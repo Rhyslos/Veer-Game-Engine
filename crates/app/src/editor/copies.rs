@@ -130,6 +130,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                     != theirs.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
             }
             Part::Parallax => mine.parallax != theirs.parallax,
+            Part::Code => mine.code != theirs.code,
         })
         .collect()
 }
@@ -142,6 +143,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Collider => "Collider",
         Part::Camera => "Camera",
         Part::Parallax => "Parallax",
+        Part::Code => "Code",
     }
 }
 
@@ -235,6 +237,7 @@ impl Editor {
                         });
                     }
                     Part::Parallax => mine.parallax = theirs.parallax,
+                    Part::Code => mine.code.clone_from(&theirs.code),
                 }
                 if let Some(link) = mine.link.as_mut() {
                     link.own.retain(|p| *p != part);
