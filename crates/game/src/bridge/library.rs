@@ -64,12 +64,8 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
         colliders::ENTITY_FIELDS,
     ]
     .concat();
-    let methods = [
-        looks::ENTITY_METHODS,
-        tiles::ENTITY_METHODS,
-        colliders::ENTITY_METHODS,
-    ]
-    .concat();
+    let events = looks::ENTITY_EVENTS;
+    let methods = [tiles::ENTITY_METHODS, colliders::ENTITY_METHODS].concat();
     format!(
         "-- Game code's library, made by the engine (docs/game-code.md).
 
@@ -77,7 +73,7 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
 {}
 -- The entity a module is put on: every module's `entity`.
 export module Entity {{
-    has {{
+{events}    has {{
 {fields}    }}
 {methods}}}
 

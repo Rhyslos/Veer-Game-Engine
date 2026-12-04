@@ -60,7 +60,8 @@ use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Value, VmState};
 
 /// Every call game code can make, by name, in the `engine` table: this
 /// list, and nothing else. A call is added here with the feature that
-/// needs it, never taken away.
+/// needs it, and taken away only when the project lead agrees (`heard`
+/// went in step 37, frame events having become events).
 pub const CALLS: &[&str] = &[
     // Entities.
     "entities",
@@ -83,14 +84,13 @@ pub const CALLS: &[&str] = &[
     "set_tint",
     "piece",
     "set_piece",
-    // Clips a look plays, and the events of the frames shown.
+    // Clips a look plays.
     "clip",
     "set_clip",
     "clip_look",
     "set_clip_look",
     "facing",
     "set_facing",
-    "heard",
     // Tile maps: a cell's tile, read and painted, and the cell a world
     // point is in.
     "tile",
@@ -183,6 +183,8 @@ struct Veer {
     running: (String, Vec<(String, String)>),
     /// The entity Veer code sees for an entity's number (`host.rs`).
     entity: Function,
+    /// Sends the engine's events on an entity (`host.rs`).
+    tell: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
@@ -395,7 +397,7 @@ impl Bridge {
         let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
         let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
             .map_err(shown_name)?;
-        let entity: Function = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        let (entity, tell) = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
         let started = game.start();
@@ -407,6 +409,7 @@ impl Bridge {
             library: library_text,
             running: (source.to_string(), others.to_vec()),
             entity,
+            tell,
             waiting: Vec::new(),
         });
         Ok(bridge)
@@ -670,6 +673,22 @@ impl Bridge {
                     ))
                 })?;
             }
+            // The engine's events, heard before this tick's `update`: each
+            // entity's frame events, in the order their frames came.
+            let heard: Vec<(EntityId, Vec<String>)> = self
+                .lua
+                .app_data_ref::<Context>()
+                .map(|c| c.heard.iter().map(|(id, n)| (*id, n.clone())).collect())
+                .unwrap_or_default();
+            self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+            let told = heard.iter().try_for_each(|(id, names)| {
+                names.iter().try_for_each(|name| {
+                    veer.tell
+                        .call::<()>((to_number(*id), "Frame", "FrameEvent", name.as_str()))
+                })
+            });
+            self.deadline.set(None);
+            told?;
         }
         let delta = self
             .lua

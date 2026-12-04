@@ -34,15 +34,17 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 /// Loads the engine's side of game code's library into `lua`, given Veer's
 /// helpers (`V`), once Veer's runtime is loaded and before the program
 /// runs. Gives back `entity(id)`, the entity Veer code sees for an
-/// entity's number, which a module put on it is given as `entity`.
-pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Function> {
+/// entity's number, which a module put on it is given as `entity`, and
+/// `tell(id, event, state, name)`, which sends the engine's events on an
+/// entity (`Frame`, with a `FrameEvent`).
+pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<(Function, Function)> {
     let parts = lua.create_table()?;
     for part in PARTS {
         parts.push(lua.load(*part).set_name("=engine").into_function()?)?;
     }
     lua.load(HOST)
         .set_name("=engine")
-        .call::<Function>((helpers, parts))
+        .call::<(Function, Function)>((helpers, parts))
 }
 
 /// The core, in Luau. Run given Veer's helpers (`V`) and each area's part,
@@ -139,7 +141,32 @@ end
 -- The library's modules, with the engine's methods in place of its stand-ins.
 V.hosted = hosted
 
+-- The engine's events, sent on an entity as if the entity had sent them itself: `event` is
+-- the event's name (`Frame`), with one of a library state's options when it carries one
+-- (`FrameEvent`, `Step`), each heard by what's linked to it before the next line runs. Nothing
+-- is sent for an entity no Veer code has, nor for a name the state leaves out.
+-- Veer has no host tool for sending a thing's event yet, so this is the one place the engine
+-- uses Veer's runtime for it (`V.begin`, `V.send`): see docs/choices-to-review.md, step 37.
+local function tell(id: number, event: string, state, name)
+	local e = made[id]
+	if e == nil then
+		return
+	end
+	if state == nil then
+		V.begin(function()
+			V.send(e, event)
+		end)
+		return
+	end
+	local value = option(state, name)
+	if value ~= nil then
+		V.begin(function()
+			V.send(e, event, value)
+		end)
+	end
+end
+
 -- The entity Veer code sees for the engine's entity numbered `id`, for the engine to put
--- modules on it with `entity` filled in.
-return entity
+-- modules on it with `entity` filled in; and `tell`, sending the engine's events.
+return entity, tell
 "#;
