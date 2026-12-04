@@ -33,8 +33,8 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 
 /// Loads the engine's side of game code's library into `lua`, given Veer's
 /// helpers (`V`), once Veer's runtime is loaded and before the program
-/// runs. Gives back `put_on(module, id, chosen)`, which puts a new module
-/// of that template on entity `id`.
+/// runs. Gives back `entity(id)`, the entity Veer code sees for an
+/// entity's number, which a module put on it is given as `entity`.
 pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Function> {
     let parts = lua.create_table()?;
     for part in PARTS {
@@ -51,18 +51,15 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Function> {
 /// the entity's number), `entity` (its methods, each given the entity), and
 /// `hosted` (the library's other modules, each a table of methods).
 ///
-/// Every use of Veer's runtime values made by hand (`V.v2`, `V.colour`,
-/// `V.states`) is in "Veer's own values" below, so they're easy to swap
-/// for host tools of Veer's own later.
+/// Veer's values are made with Veer's stable helpers for hosts
+/// (`V.vector2`, `V.option`), in "Veer's own values" below.
 const HOST: &str = r#"
 local V, parts = ...
 
--- Veer's own values, as the engine makes them. Kept together here.
+-- Veer's own values, made with Veer's stable helpers for hosts (its docs/host-api.md).
 
 -- A `Vector2`.
-local function v2(x, y)
-	return V.v2(x, y)
-end
+local v2 = V.vector2
 
 -- The option of the library's state `state` (`Clip`, `Look`, `Facing`) named `name`, or
 -- nothing when there's no name, or it's one Veer can't use (left out of the state).
@@ -70,28 +67,8 @@ local function option(state: string, name)
 	if name == nil then
 		return nil
 	end
-	local options = V.states[state]
-	return if options == nil then nil else options[name]
-end
-
--- A value chosen in the editor for a field, as Veer code holds it: `kind` is what the field
--- holds ("int", "float", "bool", "string", "Vector2", "Colour", or a state's name for one of
--- its options, `value` the option's path, `Combat.Melee`). The engine checked it fits first.
-local function given_value(kind: string, value)
-	if kind == "int" or kind == "float" or kind == "bool" or kind == "string" then
-		return value
-	elseif kind == "Vector2" then
-		return V.v2(value[1], value[2])
-	elseif kind == "Colour" then
-		return V.colour(value[1], value[2], value[3], value[4])
-	end
-	-- A state keeps each option by its whole path (`Combat.Melee`).
-	local state = V.states[kind]
-	local at = if state == nil then nil else state[value]
-	if at == nil or at.group then
-		error("There's no option `" .. tostring(value) .. "` in `" .. kind .. "` to give this.", 0)
-	end
-	return at
+	local ok, found = pcall(V.option, state, name)
+	return if ok then found else nil
 end
 
 -- A state's option given to the engine, or a plain problem when it's nothing.
@@ -162,13 +139,7 @@ end
 -- The library's modules, with the engine's methods in place of its stand-ins.
 V.hosted = hosted
 
--- Puts a new module of the template `module` on entity `id`, with `entity` filled in and the
--- values chosen in the editor (`{ { name, kind, value }, … }`) given before its `init` runs.
-return function(module: string, id: number, chosen)
-	local fields = { entity = entity(id) }
-	for _, one in chosen or {} do
-		fields[one[1]] = given_value(one[2], one[3])
-	end
-	V.attach(module, fields)
-end
+-- The entity Veer code sees for the engine's entity numbered `id`, for the engine to put
+-- modules on it with `entity` filled in.
+return entity
 "#;

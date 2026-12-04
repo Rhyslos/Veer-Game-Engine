@@ -152,6 +152,26 @@ fn mistakes_are_found_before_running_with_their_file_and_line() {
 }
 
 #[test]
+fn code_using_entity_is_read_as_the_engine_runs_it() {
+    // `entity` is the engine's own field, so a module using it has no
+    // mistakes and is offered; a real mistake in one is found, with its line.
+    let good = "module Hopper {\n    has {\n        float height: 2;\n    }\n    update {\n        entity.position +: [0, height] * delta;\n    }\n}\nend\n";
+    let others = vec![("hopper".to_string(), good.to_string())];
+    let (mistakes, modules) = check(&root(&["hopper".to_string()]), ROOT, &others, &lib());
+    assert!(mistakes.is_empty(), "{mistakes:?}");
+    assert_eq!(modules.len(), 1);
+    assert_eq!(modules[0].name, "Hopper");
+    let bad = good.replace("entity.position", "entity.positon");
+    let others = vec![("hopper".to_string(), bad)];
+    let (mistakes, _) = check(&root(&["hopper".to_string()]), ROOT, &others, &lib());
+    assert_eq!(mistakes.len(), 1, "{mistakes:?}");
+    assert_eq!(
+        (mistakes[0].file.as_str(), mistakes[0].line),
+        ("hopper.vr", 6)
+    );
+}
+
+#[test]
 fn values_are_checked_against_their_field_s_type() {
     assert!(Type::Float.fits(&Saved::Int(2)));
     assert!(!Type::Int.fits(&Saved::Float(2.5)));
