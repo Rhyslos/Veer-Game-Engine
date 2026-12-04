@@ -1245,3 +1245,66 @@ fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
     bridge.tick(&mut world, &Frame::default(), 5).unwrap();
     assert_eq!(bridge.take_printed(), vec!["tick 23"]);
 }
+
+#[test]
+fn values_the_engine_gives_back_are_veer_s_own_through_its_stable_helpers() {
+    // A clip whose name Veer can't use is left out of `Clip`, so reading it
+    // gives nothing rather than stopping; the others are the very options
+    // Veer code names, and a position is a `Vector2` to work with.
+    let source = r#"
+import Clip from "game";
+
+module Walker {
+    update {
+        is entity.clip == nothing? then {
+            print("none");
+            entity.clip: Clip.Walk;
+        } or {
+            print(entity.clip == Clip.Walk, entity.position + [1, 2]);
+        }
+    }
+}
+end
+"#;
+    let (mut world, hero) = walking("Two words");
+    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    bridge.put_on(hero, "Walker");
+    for tick in 1..=2 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    assert_eq!(
+        &printed[printed.len() - 2..],
+        ["none", "true [1.0, 2.0]"],
+        "{printed:?}"
+    );
+}
+
+#[test]
+fn a_whole_number_chosen_for_a_number_field_is_given_as_a_number() {
+    let source = r#"
+module Walker {
+    has {
+        float speed: 5;
+    }
+    init {
+        print(speed / 4);
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on_with(
+        hero,
+        "Walker",
+        vec![(
+            "speed".to_string(),
+            crate::code::Type::Float,
+            crate::code::Saved::Int(6),
+        )],
+    );
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), vec!["1.5"]);
+}

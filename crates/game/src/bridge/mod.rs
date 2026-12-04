@@ -52,7 +52,6 @@ use crate::random::Random;
 use crate::world::{EntityId, World};
 use clock::Chance;
 use context::{Context, to_number};
-use given::{Given, given_table};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -182,12 +181,16 @@ struct Veer {
     /// The code running: the first file's text and the others, each named
     /// as Veer imports it, with its text.
     running: (String, Vec<(String, String)>),
-    /// Puts a module on an entity (`host.rs`).
-    put_on: Function,
+    /// The entity Veer code sees for an entity's number (`host.rs`).
+    entity: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
-    /// values chosen for their fields.
-    waiting: Vec<(EntityId, String, Vec<Given>)>,
+    /// values chosen for their fields, as Veer's own.
+    waiting: Vec<(EntityId, String, Vec<Chosen>)>,
 }
+
+/// A value chosen in the editor for a module's field: the field's name and
+/// the value, as Veer holds it.
+type Chosen = (String, veer::host::Value);
 
 /// What came of putting new code into a running game ([`Bridge::reload`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -392,7 +395,7 @@ impl Bridge {
         let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
         let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
             .map_err(shown_name)?;
-        let put_on: Function = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        let entity: Function = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
         let started = game.start();
@@ -403,7 +406,7 @@ impl Bridge {
             names: built.names.clone(),
             library: library_text,
             running: (source.to_string(), others.to_vec()),
-            put_on,
+            entity,
             waiting: Vec::new(),
         });
         Ok(bridge)
@@ -429,8 +432,7 @@ impl Bridge {
         if let Some(veer) = &mut self.veer {
             let given = values
                 .into_iter()
-                .filter(|(_, ty, saved)| ty.fits(saved))
-                .filter_map(|(name, ty, saved)| Given::of(name, &ty, saved))
+                .filter_map(|(name, ty, saved)| Some((name, given::value(&ty, saved)?)))
                 .collect();
             veer.waiting.push((entity, module.to_string(), given));
         }
@@ -652,15 +654,19 @@ impl Bridge {
         if let Some(veer) = &mut self.veer {
             let waiting = std::mem::take(&mut veer.waiting);
             for (entity, module, given) in waiting {
-                let put_on = &veer.put_on;
-                let chosen = given_table(&self.lua, &given)?;
+                let fields = self.lua.create_table()?;
+                fields.set("entity", veer.entity.call::<Value>(to_number(entity))?)?;
+                let values: Vec<(&str, veer::host::Value)> = given
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.clone()))
+                    .collect();
                 self.deadline.set(Some(Instant::now() + TIME_LIMIT));
-                let put = put_on.call::<()>((module.as_str(), to_number(entity), chosen));
+                let put = veer.game.attach_with(&module, fields, &values);
                 self.deadline.set(None);
-                put.map_err(|e| {
+                put.map_err(|stop| {
                     ScriptError(format!(
                         "putting {module} on an entity: {}",
-                        ScriptError::from(e)
+                        stopped(&stop, &veer.names, "")
                     ))
                 })?;
             }

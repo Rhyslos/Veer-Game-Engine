@@ -1,79 +1,29 @@
-//! Putting a module on an entity, with the values chosen in the editor for
-//! its fields (`Given`), handed to Veer before its `init` runs.
+//! Putting a module on an entity with the values chosen in the editor for
+//! its fields, as Veer's own values (`veer::host::Value`), given through
+//! Veer's host tools (`Hosted::attach_with`) before its `init` runs.
 
-use veer::mlua::{self, Lua, Value};
+use crate::code::{Saved, Type};
+use veer::host::Value;
 
-use super::ScriptError;
-
-/// A value chosen in the editor for a field, ready for `host.rs`: the
-/// field's name, what it holds as Veer names it, and the value.
-#[derive(Debug, Clone)]
-pub(super) struct Given {
-    name: String,
-    kind: String,
-    value: GivenValue,
-}
-
-#[derive(Debug, Clone)]
-enum GivenValue {
-    Number(f64),
-    Bool(bool),
-    Text(String),
-    Numbers(Vec<f64>),
-}
-
-impl Given {
-    /// `saved` for the field `name` of type `ty`, or `None` for a type the
-    /// editor doesn't set.
-    pub(super) fn of(
-        name: String,
-        ty: &crate::code::Type,
-        saved: crate::code::Saved,
-    ) -> Option<Self> {
-        use crate::code::{Saved, Type};
-        let kind = match ty {
-            Type::Int => "int",
-            Type::Float => "float",
-            Type::Bool => "bool",
-            Type::Text => "string",
-            Type::Vector2 => "Vector2",
-            Type::Colour => "Colour",
-            Type::Option { state, .. } => state.as_str(),
-            Type::Other(_) => return None,
-        }
-        .to_string();
-        let value = match saved {
-            Saved::Int(n) => GivenValue::Number(n as f64),
-            Saved::Float(x) => GivenValue::Number(x),
-            Saved::Bool(b) => GivenValue::Bool(b),
-            Saved::Text(t) => GivenValue::Text(t),
-            Saved::Numbers(list) => GivenValue::Numbers(list),
-        };
-        Some(Self { name, kind, value })
+/// A value chosen in the editor for a field of type `ty`, as Veer holds
+/// it, or `None` for a type the editor doesn't set or a value that doesn't
+/// fit it ([`Type::fits`] is asked first).
+pub(super) fn value(ty: &Type, saved: Saved) -> Option<Value> {
+    if !ty.fits(&saved) {
+        return None;
     }
-}
-
-/// The values chosen for a module's fields, as `host.rs`'s `put_on`
-/// takes them: `{ { name, kind, value }, … }`.
-pub(super) fn given_table(lua: &Lua, given: &[Given]) -> Result<mlua::Table, ScriptError> {
-    let made = (|| -> mlua::Result<mlua::Table> {
-        let all = lua.create_table()?;
-        for one in given {
-            let value = match &one.value {
-                GivenValue::Number(x) => Value::Number(*x),
-                GivenValue::Bool(b) => Value::Boolean(*b),
-                GivenValue::Text(t) => Value::String(lua.create_string(t)?),
-                GivenValue::Numbers(list) => {
-                    Value::Table(lua.create_sequence_from(list.iter().copied())?)
-                }
-            };
-            all.push(lua.create_sequence_from([
-                Value::String(lua.create_string(&one.name)?),
-                Value::String(lua.create_string(&one.kind)?),
-                value,
-            ])?)?;
-        }
-        Ok(all)
-    })();
-    Ok(made?)
+    Some(match (ty, saved) {
+        (Type::Int, Saved::Int(n)) => Value::Int(n),
+        (Type::Float, Saved::Int(n)) => Value::Float(n as f64),
+        (Type::Float, Saved::Float(x)) => Value::Float(x),
+        (Type::Bool, Saved::Bool(b)) => Value::Bool(b),
+        (Type::Text, Saved::Text(t)) => Value::Text(t),
+        (Type::Vector2, Saved::Numbers(n)) => Value::Vector2([n[0], n[1]]),
+        (Type::Colour, Saved::Numbers(n)) => Value::Colour([n[0], n[1], n[2], n[3]]),
+        (Type::Option { state, .. }, Saved::Text(path)) => Value::Option {
+            state: state.clone(),
+            option: path,
+        },
+        _ => return None,
+    })
 }

@@ -323,26 +323,18 @@ pub fn check(
         files
     };
     let name = veer_main_name(shown);
-    let built = veer::project::translate_hosted(
-        shown,
-        name,
-        text,
-        &mut files(),
-        false,
-        &crate::bridge::host(),
-    );
-    let mistakes = match &built.result {
-        Ok(_) => Vec::new(),
-        Err(found) => found
-            .iter()
-            .map(|m| CodeMistake {
-                file: built.names.get(m.pos.file).cloned().unwrap_or_default(),
-                line: m.pos.line,
-                words: m.message.clone(),
-            })
-            .collect(),
-    };
-    let info = veer::info::gather(shown, name, text, &mut files());
+    // Read as the engine runs it, as Veer's host, so `entity` is known and
+    // every mistake found is a real one.
+    let info = veer::info::gather_hosted(shown, name, text, &mut files(), &crate::bridge::host());
+    let mistakes = info
+        .mistakes
+        .iter()
+        .map(|m| CodeMistake {
+            file: info.files.get(m.pos.file).cloned().unwrap_or_default(),
+            line: m.pos.line,
+            words: m.message.clone(),
+        })
+        .collect();
     let library_shown = format!("{}.vr", crate::bridge::LIBRARY);
     let ours = info
         .files

@@ -501,8 +501,8 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 17. **The test scene's modules are components** on its Player, Lift and Patroller, with hints: the player's Feel (how hard a landing shakes the camera), the lift's Swing (reach and turn, with ranges), and the patroller's first way. Their numbers are as before, so it plays the same. `rising`, `lean` and the lift's `angle` are private now.
 
 **For the language (to review, not changed):**
-- **Giving values to `V.attach` from Rust.** `Hosted::attach(module, fields)` takes a Luau table of Veer's own runtime values, and `veer::host::Value` can't be turned into one from outside Veer (its `to_plain` is Veer's own). So the engine builds them itself in `host.luau` (`V.v2`, `V.colour`, a state's option by its path in `V.states`), leaning on how the runtime keeps them. *Asked for:* `Hosted::attach_with(module, host_fields, values: &[(name, Value)])`, checked like `Fields::set` but before `init`.
-- **`veer info` for a hosted program.** `veer::info::gather` takes no `Host`, so a module using `entity` has mistakes in its own check (ignored by the engine, which only reads definitions). *Asked for:* a hosted form, as `translate_hosted` has.
+- ~~**Giving values to `V.attach` from Rust.** `Hosted::attach(module, fields)` takes a Luau table of Veer's own runtime values, and `veer::host::Value` can't be turned into one from outside Veer (its `to_plain` is Veer's own). So the engine builds them itself in `host.luau` (`V.v2`, `V.colour`, a state's option by its path in `V.states`), leaning on how the runtime keeps them. *Asked for:* `Hosted::attach_with(module, host_fields, values: &[(name, Value)])`, checked like `Fields::set` but before `init`.~~ **Done with Veer 0.20.2:** `Hosted::attach_with` (step 37, pull request 130).
+- ~~**`veer info` for a hosted program.** `veer::info::gather` takes no `Host`, so a module using `entity` has mistakes in its own check (ignored by the engine, which only reads definitions). *Asked for:* a hosted form, as `translate_hosted` has.~~ **Done with Veer 0.20.2:** `veer::info::gather_hosted` (step 37, pull request 130).
 
 ### 36c: new code while playing
 
@@ -519,6 +519,17 @@ The project lead chose (2026-12-04): the bridge is split first, one file per are
 
 1. **Nothing a user sees changes.** `bridge.rs` and `host.luau` became the folder `crates/game/src/bridge/`: `mod.rs` (the `Bridge` and the list of calls), `host.rs` (the pieces put together), `library.rs` (`game.vr` put together), `context.rs` (what a tick works on), and an area a file: `entity.rs`, `looks.rs`, `tiles.rs`, `colliders.rs`, `camera.rs`, `input.rs`, `clock.rs`, with `given.rs` for the values chosen in the editor.
 2. **Each area's Luau gives back what it adds,** the entity's fields to read and set, its methods, and the library's other modules, and the core puts them together, so an area never reaches into another's. The entity's fields are found by name in a table rather than a long chain of `if`s.
-3. **Every Veer value the engine makes by hand** (`V.v2`, `V.colour`, a state's option through `V.states`) is in one place in `host.rs`, "Veer's own values", ready to be swapped for Veer's own host tools when they come.
+3. **Every Veer value the engine makes** is in one place in `host.rs`, "Veer's own values" (at first by hand, with `V.v2`, `V.colour` and `V.states`; since 37b with Veer's own tools).
 4. **The tests stay in one file,** `bridge_tests.rs`, as before. *Alternative:* split them by area too, when the file grows.
 5. **`game.vr` reads a little differently** (the camera now after the colliders, each area's part together); what's in it is the same.
+
+### 37b: Veer 0.20.2's host tools
+
+The project lead asked for it (2026-12-04), between the split and events: the engine stops building Veer's values itself.
+
+1. **Veer is 0.20.2** (its merge, `d060d1d`).
+2. **Values chosen in Properties are given as Veer's own** (`veer::host::Value`), through `Hosted::attach_with`, checked by Veer before the module is made. A whole number chosen for a number field is given as a number. The engine's own making of vectors, colours and options for this is gone.
+3. **What the engine's calls give back is made with Veer's stable helpers** (`V.vector2`, `V.option`), never `V.v2` or `V.states`. A clip, look or tile whose name Veer can't use is left out of its state, and `V.option` stops on a name its state doesn't have, so the engine asks it inside `pcall` and reads `nothing`, as before. *Alternative:* the engine keeping its own list of the names in each state.
+4. **A project's code is read once, as the engine runs it** (`veer::info::gather_hosted` with the engine's `Host`): the modules for Properties and the mistakes for Problems come from the same reading, so a module using `entity` has no false mistakes and a real one in it goes to Problems.
+5. **Hit is still made with `V.new`,** and lists with `V.list`, `V.each` and `V.stop`: `V.list` is a documented helper, and the rest weren't asked for. *For the language (to review, not changed):* a documented way for a host's Luau to make a module of the library with values (a `Hit`), and to go through an array given to it.
+

@@ -19,7 +19,7 @@ module Walker {
 - **Its parts are fields, changed with `:`** like any other value: `entity.position` (a `Vector2`), `entity.turn` (degrees, anticlockwise), `entity.size` (1 as made) and `entity.mirrored` (`true` or `false`). A child's are relative to its parent.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.20.1.**
+- **Written for Veer 0.20.2,** whose host tools the engine uses to give Veer code its values.
 
 ## Components: settings in Properties
 
