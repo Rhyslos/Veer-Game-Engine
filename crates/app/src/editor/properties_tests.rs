@@ -587,8 +587,11 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
             "Change Slime's zone's size".to_string()
         ]
     );
-    let zone = world.get(id).unwrap().zone.unwrap();
-    assert!(zone.size[0] > 2.0, "wider: {:?}", zone.size);
+    let zone = world.get(id).unwrap().zone.clone().unwrap();
+    let game::zones::ZoneShape::Box { size, .. } = zone.shape else {
+        panic!("a box");
+    };
+    assert!(size[0] > 2.0, "wider: {size:?}");
     assert_eq!(zone.layers, 1);
     history.undo(&mut world);
     assert_eq!(
@@ -597,4 +600,36 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
     );
     history.undo(&mut world);
     assert_eq!(world.get(id).unwrap().zone, None);
+}
+
+#[test]
+fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
+    let (mut world, mut history, mut pending, id) = level();
+    world.get_mut(id).unwrap().zone = Some(game::zones::Zone::default());
+    history.commit(&world, "Make Slime a zone");
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false) {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    // Freeform isn't offered until a shape can be drawn.
+    assert_eq!(window.find("Zone shape: Freeform"), egui::Rect::NOTHING);
+    let circle = window.find("Zone shape: Circle").center();
+    click(&mut window, circle, &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(kept, vec!["Change Slime's zone's shape".to_string()]);
+    assert_eq!(
+        world.get(id).unwrap().zone.as_ref().unwrap().shape,
+        game::zones::NEW_CIRCLE
+    );
+    assert_ne!(window.find("Zone radius"), egui::Rect::NOTHING);
+    history.undo(&mut world);
+    assert_eq!(
+        world.get(id).unwrap().zone,
+        Some(game::zones::Zone::default())
+    );
 }

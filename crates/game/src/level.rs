@@ -35,9 +35,11 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
-//! A trigger zone is `[entity.zone]`: its box's `size` and `offset`, each
-//! `[across, up]`, and the `layers` it notices (left out for layer 1
-//! alone), as a collider's.
+//! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
+//! `[across, up]`, a circle's `radius` and `offset`, or a freeform
+//! outline's `points` (`points = [[-1, 0], [1, 0], [0, 2]]`, each from the
+//! entity, none for a zone whose shape is still to be drawn), and the
+//! `layers` it notices (left out for layer 1 alone), as a collider's.
 //!
 //! A component written in code is `[[entity.code]]` under its entity, in
 //! the order added: its `module`, and the `values` chosen for its fields
@@ -56,6 +58,7 @@
 use crate::clips::{Facing, Playing};
 use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shape};
 use crate::world::{EntityId, Look, Transform, World};
+use crate::zones::ZoneShape;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -160,8 +163,14 @@ struct SavedParallax {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedZone {
-    size: [f64; 2],
-    offset: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    radius: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    points: Option<Vec<[f64; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
 }
@@ -392,10 +401,28 @@ pub fn write(world: &World) -> String {
                 repeat_up: layer.repeat[1],
                 in_front: layer.in_front,
             }),
-            zone: entity.zone.map(|zone| SavedZone {
-                size: zone.size.map(written),
-                offset: zone.offset.map(written),
-                layers: saved_layers(zone.layers),
+            zone: entity.zone.as_ref().map(|zone| {
+                let mut saved = SavedZone {
+                    size: None,
+                    radius: None,
+                    points: None,
+                    offset: None,
+                    layers: saved_layers(zone.layers),
+                };
+                match &zone.shape {
+                    ZoneShape::Box { size, offset } => {
+                        saved.size = Some(size.map(written));
+                        saved.offset = Some(offset.map(written));
+                    }
+                    ZoneShape::Circle { radius, offset } => {
+                        saved.radius = Some(written(*radius));
+                        saved.offset = Some(offset.map(written));
+                    }
+                    ZoneShape::Freeform { points } => {
+                        saved.points = Some(points.iter().map(|p| p.map(written)).collect());
+                    }
+                }
+                saved
             }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
@@ -628,28 +655,10 @@ pub fn read(text: &str) -> Result<World, LevelError> {
         let Some(zone) = &saved.zone else {
             continue;
         };
-        let mut size = [0.0; 2];
-        let mut offset = [0.0; 2];
-        for axis in 0..2 {
-            size[axis] = read_number(zone.size[axis], "zone", n)?;
-            offset[axis] = read_number(zone.offset[axis], "zone", n)?;
-        }
-        if size
-            .iter()
-            .any(|v| !(0.0..=crate::zones::BIGGEST_ZONE).contains(v))
-        {
-            return Err(LevelError(format!(
-                "entity {n}'s zone is smaller than nothing or bigger than {} units",
-                crate::zones::BIGGEST_ZONE
-            )));
-        }
+        let shape = read_zone_shape(zone, n)?;
         let layers = read_layers(zone.layers.as_deref(), "zone", n)?;
         if let Some(entity) = world.get_mut(ids[n]) {
-            entity.zone = Some(crate::zones::Zone {
-                size,
-                offset,
-                layers,
-            });
+            entity.zone = Some(crate::zones::Zone { shape, layers });
         }
     }
     // Components written in code.
@@ -832,6 +841,59 @@ fn read_value(value: &toml::Value) -> Option<crate::code::Saved> {
 
 /// A collider's `layers` as written: their numbers, or nothing for layer 1
 /// alone.
+/// A zone's shape as written for entity `n`: a box's `size` and `offset`, a
+/// circle's `radius` and `offset`, or a freeform outline's `points`, one
+/// of them; or why it can't be.
+fn read_zone_shape(zone: &SavedZone, n: usize) -> Result<ZoneShape, LevelError> {
+    use crate::zones::{BIGGEST_ZONE, outline_problem};
+    let pair = |v: [f64; 2]| -> Result<[f32; 2], LevelError> {
+        Ok([read_number(v[0], "zone", n)?, read_number(v[1], "zone", n)?])
+    };
+    let offset = zone.offset.map(pair).transpose()?;
+    match (zone.size, zone.radius, &zone.points) {
+        (Some(size), None, None) => {
+            let size = pair(size)?;
+            if size.iter().any(|v| !(0.0..=BIGGEST_ZONE).contains(v)) {
+                return Err(LevelError(format!(
+                    "entity {n}'s zone is smaller than nothing or bigger than {BIGGEST_ZONE} units"
+                )));
+            }
+            let offset =
+                offset.ok_or_else(|| LevelError(format!("entity {n}'s zone box has no offset")))?;
+            Ok(ZoneShape::Box { size, offset })
+        }
+        (None, Some(radius), None) => {
+            let radius = read_number(radius, "zone", n)?;
+            if !(0.0..=BIGGEST_ZONE / 2.0).contains(&radius) {
+                return Err(LevelError(format!(
+                    "entity {n}'s zone circle is smaller than nothing or bigger than {BIGGEST_ZONE} units across"
+                )));
+            }
+            let offset = offset
+                .ok_or_else(|| LevelError(format!("entity {n}'s zone circle has no offset")))?;
+            Ok(ZoneShape::Circle { radius, offset })
+        }
+        (None, None, Some(points)) => {
+            if offset.is_some() {
+                return Err(LevelError(format!(
+                    "entity {n}'s zone is freeform, so its points are from the entity and it has no offset"
+                )));
+            }
+            let points = points
+                .iter()
+                .map(|p| pair(*p))
+                .collect::<Result<Vec<_>, _>>()?;
+            if let Some(problem) = outline_problem(&points) {
+                return Err(LevelError(format!("entity {n}'s zone can't be: {problem}")));
+            }
+            Ok(ZoneShape::Freeform { points })
+        }
+        _ => Err(LevelError(format!(
+            "entity {n}'s zone needs one shape: a size, a radius or points"
+        ))),
+    }
+}
+
 /// The layers `numbers` names, one bit each (layer 1 alone for none
 /// written), or why they can't be: a number that isn't 1 to 16, for
 /// entity `n`'s `what`.

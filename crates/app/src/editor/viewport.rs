@@ -496,42 +496,68 @@ impl Editor {
     }
 
     /// Each trigger zone among the entities `seen`, while stopped and while
-    /// playing: its box in teal, solid over a faint fill when its entity is
-    /// picked, dashed when not.
+    /// playing, in teal: its box, circle or freeform outline, solid when
+    /// its entity is picked (a box or circle over a faint fill), dashed
+    /// when not.
     fn zone_outlines(&self, ui: &egui::Ui, view: &View, seen: &[EntityId]) {
+        use game::zones::Placed;
         let painter = ui.painter().with_clip_rect(view.picture);
         for id in seen {
-            let Some(zone) = self.world.get(*id).and_then(|e| e.zone) else {
+            let Some(zone) = self.world.get(*id).and_then(|e| e.zone.as_ref()) else {
                 continue;
             };
             let Some(placed) = self.world.world_transform(*id) else {
                 continue;
             };
-            let [[x0, y0], [x1, y1]] = zone.area(&placed);
-            let rect = egui::Rect::from_two_pos(view.screen_of([x0, y1]), view.screen_of([x1, y0]));
-            if self.selection.has(*id) {
-                painter.rect(
-                    rect,
-                    0.0,
-                    colour::ZONE.gamma_multiply(0.12),
-                    egui::Stroke::new(1.5, colour::ZONE),
-                    egui::StrokeKind::Middle,
-                );
-            } else {
-                let corners = [
-                    rect.left_top(),
-                    rect.right_top(),
-                    rect.right_bottom(),
-                    rect.left_bottom(),
-                    rect.left_top(),
-                ];
+            let picked = self.selection.has(*id);
+            // Its outline on the screen, going round, the first point again
+            // at the end.
+            let ring: Vec<egui::Pos2> = match zone.placed(&placed) {
+                Placed::Box([[x0, y0], [x1, y1]]) => {
+                    [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
+                        .map(|p| view.screen_of(p))
+                        .to_vec()
+                }
+                Placed::Circle([x, y], r) => (0..=CIRCLE_STEPS)
+                    .map(|n| {
+                        let turn = std::f32::consts::TAU * n as f32 / CIRCLE_STEPS as f32;
+                        view.screen_of([x + r * turn.cos(), y + r * turn.sin()])
+                    })
+                    .collect(),
+                Placed::Outline(points) => points
+                    .iter()
+                    .chain(points.first())
+                    .map(|p| view.screen_of(*p))
+                    .collect(),
+            };
+            if ring.len() < 2 {
+                continue;
+            }
+            if !picked {
                 painter.extend(egui::Shape::dashed_line(
-                    &corners,
+                    &ring,
                     egui::Stroke::new(1.0, colour::ZONE),
                     5.0,
                     4.0,
                 ));
+                continue;
             }
+            // A box or a circle is filled; an outline that bends inward
+            // can't be filled as one shape, so it's only drawn round.
+            let fill = if matches!(zone.shape, game::zones::ZoneShape::Freeform { .. }) {
+                egui::Color32::TRANSPARENT
+            } else {
+                colour::ZONE.gamma_multiply(0.12)
+            };
+            painter.add(egui::Shape::convex_polygon(
+                ring[..ring.len() - 1].to_vec(),
+                fill,
+                egui::Stroke::NONE,
+            ));
+            painter.add(egui::Shape::line(
+                ring,
+                egui::Stroke::new(1.5, colour::ZONE),
+            ));
         }
     }
 
@@ -694,6 +720,9 @@ impl Editor {
         });
     }
 }
+
+/// How many straight pieces a zone's circle is drawn with.
+const CIRCLE_STEPS: usize = 48;
 
 /// How many points of smooth scrolling (a touchpad's) make one notch of a
 /// mouse wheel, which is one zoom step.

@@ -239,7 +239,7 @@ impl Editor {
                         });
                     }
                     Part::Parallax => mine.parallax = theirs.parallax,
-                    Part::Zone => mine.zone = theirs.zone,
+                    Part::Zone => mine.zone.clone_from(&theirs.zone),
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }
                 if let Some(link) = mine.link.as_mut() {
@@ -392,7 +392,7 @@ impl Editor {
             made.collider.clone_from(&entity.collider);
             made.camera = entity.camera;
             made.parallax = entity.parallax;
-            made.zone = entity.zone;
+            made.zone.clone_from(&entity.zone);
             made.link.clone_from(&entity.link);
         }
         let mut mapped = std::collections::BTreeMap::new();
@@ -416,7 +416,7 @@ impl Editor {
                 copy.collider.clone_from(&entity.collider);
                 copy.camera = entity.camera;
                 copy.parallax = entity.parallax;
-                copy.zone = entity.zone;
+                copy.zone.clone_from(&entity.zone);
                 copy.link.clone_from(&entity.link);
             }
             mapped.insert(child, made);

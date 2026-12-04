@@ -283,6 +283,8 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
         );
         left += width;
         let response = ui.interact(segment, ui.id().with((name, index)), Sense::click());
+        #[cfg(test)]
+        crate::ui::test_window::note(&response, &format!("{name}: {word}"));
         if response.clicked() {
             *chosen = *value;
         }

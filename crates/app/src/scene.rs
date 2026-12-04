@@ -387,8 +387,8 @@ pub(crate) fn area_of<'a>(
         (a, b) => a.or(b),
     };
     // A trigger zone is drawn in the editor, so it's seen wherever its box is.
-    match (seen, entity.zone) {
-        (Some(seen), Some(zone)) => Some(joined(seen, zone.area(placed))),
+    match (seen, entity.zone.as_ref().and_then(|z| z.area(placed))) {
+        (Some(seen), Some(zone)) => Some(joined(seen, zone)),
         (seen, _) => seen,
     }
 }

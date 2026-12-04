@@ -110,7 +110,7 @@ impl World {
                 copy.parallax = top.parallax;
             }
             if !own.contains(&Part::Zone) {
-                copy.zone = top.zone;
+                copy.zone.clone_from(&top.zone);
             }
             if !own.contains(&Part::Code) {
                 copy.code.clone_from(&top.code);
@@ -129,7 +129,7 @@ impl World {
                 copy.collider.clone_from(&entity.collider);
                 copy.camera = entity.camera;
                 copy.parallax = entity.parallax;
-                copy.zone = entity.zone;
+                copy.zone.clone_from(&entity.zone);
                 copy.link.clone_from(&entity.link);
                 copy.in_copy = true;
             }
