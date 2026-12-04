@@ -193,6 +193,15 @@ impl Editor {
             .collect()
     }
 
+    /// Whether `at`, on the screen, is on one of the tool's handles round
+    /// what's picked: a drag there turns or sizes it.
+    pub(super) fn on_handle(&self, view: &View, shapes: &[(EntityId, Quad)], at: Pos2) -> bool {
+        !self.painting_tiles()
+            && gizmo(&self.picked_quads(view, shapes))
+                .and_then(|g| handle_at(self.tool, &g, at))
+                .is_some()
+    }
+
     /// The handle a drag starting at `at` takes, if it starts on one.
     pub(super) fn start_on_handle(
         &mut self,
