@@ -1206,3 +1206,42 @@ fn a_problem_game_code_carries_on_past_names_its_file_and_line() {
     assert!(printed.starts_with("after\ntest.vr:4: "), "{printed}");
     assert!(printed.contains("`a` has no key `3`"), "{printed}");
 }
+
+#[test]
+fn new_code_goes_in_while_the_game_runs_keeping_its_values() {
+    let before = "module Counter {\n    has {\n        int n: 0;\n    }\n    update {\n        n +: 1;\n        print(\"tick {n}\");\n    }\n}\nend\n";
+    let mut world = world_with(&["Hero"]);
+    let hero = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(before, "counter.vr", 1, &[]).unwrap();
+    bridge.put_on(hero, "Counter");
+    for tick in 1..=3 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.take_printed(), vec!["tick 1", "tick 2", "tick 3"]);
+    // Counting by tens now, with a new field: n is kept, the new field starts.
+    let after = before
+        .replace(
+            "        int n: 0;\n",
+            "        int n: 0;\n        int step: 10;\n",
+        )
+        .replace("n +: 1;", "n +: step;");
+    let Reloaded::In { summary, lines } = bridge.reload(&after, "counter.vr", &[]).unwrap() else {
+        panic!("the new code has no mistakes");
+    };
+    assert!(!summary.is_empty());
+    assert!(lines.iter().any(|l| l.contains("step")), "{lines:?}");
+    bridge.tick(&mut world, &Frame::default(), 4).unwrap();
+    assert_eq!(bridge.take_printed(), vec!["tick 13"]);
+    // New code with a mistake changes nothing.
+    let broken = after.replace("n +: step;", "n +: nope;");
+    let Reloaded::Mistakes { mistakes, .. } = bridge.reload(&broken, "counter.vr", &[]).unwrap()
+    else {
+        panic!("the new code has a mistake");
+    };
+    assert!(
+        mistakes[0].starts_with("counter.vr, line 7: "),
+        "{mistakes:?}"
+    );
+    bridge.tick(&mut world, &Frame::default(), 5).unwrap();
+    assert_eq!(bridge.take_printed(), vec!["tick 23"]);
+}

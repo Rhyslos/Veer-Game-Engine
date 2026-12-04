@@ -190,3 +190,41 @@ fn problems_name_mistakes_and_components_that_lost_their_module_or_field() {
     );
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
+    let before = "module Counter {\n    has {\n        int n: 0;\n    }\n    update {\n        n +: 1;\n        print(n);\n    }\n}\nend\n";
+    let (folder, input) = project("reload", &[("counter.vr", before)]);
+    let mut world = game::world::World::default();
+    let id = world.spawn("Hero", game::world::Transform::default());
+    world.get_mut(id).unwrap().code = vec![game::code::Component::new("Counter")];
+    let checked = check(&input);
+    let mut bridge = ready(&checked, &world, &input.actions, Default::default(), &[]).unwrap();
+    let frame = game::input::Frame::default();
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    bridge.tick(&mut world, &frame, 2).unwrap();
+    assert_eq!(bridge.take_printed(), vec!["1", "2"]);
+    assert!(bridge.runs(&checked.main.0, &checked.others));
+    // Saved: counting by a hundred now.
+    std::fs::write(
+        folder.join("counter.vr"),
+        before.replace("n +: 1;", "n +: 100;"),
+    )
+    .unwrap();
+    let checked = check(&input);
+    assert!(
+        !bridge.runs(&checked.main.0, &checked.others),
+        "the files changed"
+    );
+    let reloaded = bridge
+        .reload(&checked.main.0, &checked.main.1, &checked.others)
+        .unwrap();
+    assert!(
+        matches!(reloaded, game::bridge::Reloaded::In { .. }),
+        "{reloaded:?}"
+    );
+    assert!(bridge.runs(&checked.main.0, &checked.others));
+    bridge.tick(&mut world, &frame, 3).unwrap();
+    assert_eq!(bridge.take_printed(), vec!["102"]);
+    let _ = std::fs::remove_dir_all(folder);
+}

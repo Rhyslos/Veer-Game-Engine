@@ -503,3 +503,10 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 **For the language (to review, not changed):**
 - **Giving values to `V.attach` from Rust.** `Hosted::attach(module, fields)` takes a Luau table of Veer's own runtime values, and `veer::host::Value` can't be turned into one from outside Veer (its `to_plain` is Veer's own). So the engine builds them itself in `host.luau` (`V.v2`, `V.colour`, a state's option by its path in `V.states`), leaning on how the runtime keeps them. *Asked for:* `Hosted::attach_with(module, host_fields, values: &[(name, Value)])`, checked like `Fields::set` but before `init`.
 - **`veer info` for a hosted program.** `veer::info::gather` takes no `Host`, so a module using `entity` has mistakes in its own check (ignored by the engine, which only reads definitions). *Asked for:* a hosted form, as `translate_hosted` has.
+
+### 36c: new code while playing
+
+1. **Game code is always translated for an editor's session,** so it can be reloaded. It costs about 4 to 5% in release (a 3-million-step loop at the top of a file: 385 ms → 402 ms; 2,000 modules updated for 600 ticks: 1.12 s → 1.17 s; medians of nine runs each). *For later:* plain translation for a finished game, when games are exported.
+2. **New code goes in when the checker next finds the files changed,** within about a second and a half of saving (the Library looks at the folder every second, Problems twice a second), between two ticks, paused or not.
+3. **The Console says what happened:** Veer's own one-line summary, then a line for each thing changed, started again or taken out, as Info. New code with mistakes is a Warning, with each mistake, and the game goes on with the code it had. The status bar shows the first line.
+4. **Components added or removed while playing aren't put on or taken off,** and neither are values changed in Properties while playing: Veer keeps the running values. *For later:* if wanted, a card's values shown and set live while playing (docs/no-ui-yet.md).

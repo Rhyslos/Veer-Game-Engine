@@ -498,11 +498,36 @@ struct Veer {
     game: veer::host::Hosted,
     /// Its files' names as shown, by number.
     names: Vec<String>,
+    /// Game code's library it was translated with, for new code.
+    library: String,
+    /// The code running: the first file's text and the others, each named
+    /// as Veer imports it, with its text.
+    running: (String, Vec<(String, String)>),
     /// Puts a module on an entity (`host.luau`).
     put_on: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields.
     waiting: Vec<(EntityId, String, Vec<Given>)>,
+}
+
+/// What came of putting new code into a running game ([`Bridge::reload`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reloaded {
+    /// The new code is in from the next tick: Veer's one line for it, then
+    /// a line for each thing changed, started again or taken out.
+    In {
+        /// The reload in one line.
+        summary: String,
+        /// What happened to each thing, in Veer's words.
+        lines: Vec<String>,
+    },
+    /// The new code has mistakes, so the game goes on with the code it had.
+    Mistakes {
+        /// Veer's message saying so.
+        message: String,
+        /// Each mistake, with its file and line.
+        mistakes: Vec<String>,
+    },
 }
 
 /// Game code, read and ready to run.
@@ -601,6 +626,7 @@ impl Bridge {
         let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
         let (library, table_notes) = library_with_tables(actions, &names, tiles, tables);
+        let library_text = library.clone();
         files.files.insert(LIBRARY.to_string(), library);
         for (file, text) in others {
             files.files.insert(file.clone(), text.clone());
@@ -608,8 +634,20 @@ impl Bridge {
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
         let host = host();
         let module_name = crate::code::veer_main_name(name);
-        let built =
-            veer::project::translate_hosted(name, module_name, source, &mut files, false, &host);
+        // Translated for an editor's session, so new code can be put in
+        // while the game runs ([`Bridge::reload`]).
+        let editing = veer::luau::Editing {
+            debug: None,
+            reload: false,
+        };
+        let built = veer::project::translate_hosted_for_editor(
+            name,
+            module_name,
+            source,
+            &mut files,
+            &host,
+            &editing,
+        );
         let translated = built.result.map_err(|mistakes| {
             ScriptError(
                 mistakes
@@ -688,6 +726,8 @@ impl Bridge {
         bridge.veer = Some(Veer {
             game,
             names: built.names.clone(),
+            library: library_text,
+            running: (source.to_string(), others.to_vec()),
             put_on,
             waiting: Vec::new(),
         });
@@ -719,6 +759,81 @@ impl Bridge {
                 .collect();
             veer.waiting.push((entity, module.to_string(), given));
         }
+    }
+
+    /// Puts new code into the game while it runs, between two ticks, as
+    /// Veer's host tools do: `source` (named `name`) and `others` as
+    /// [`Bridge::veer_with_tables`] takes them, with the library the game
+    /// started with. Every module keeps its fields' values; new fields get
+    /// their starting values; the top of the file doesn't run again. With
+    /// mistakes, nothing changes and the game goes on with the code it had.
+    pub fn reload(
+        &mut self,
+        source: &str,
+        name: &str,
+        others: &[(String, String)],
+    ) -> Result<Reloaded, ScriptError> {
+        let Some(veer) = &mut self.veer else {
+            return Err(ScriptError(
+                "only game code written in Veer can take new code".to_string(),
+            ));
+        };
+        let mut files = veer::project::InMemory::default();
+        files
+            .files
+            .insert(LIBRARY.to_string(), veer.library.clone());
+        for (file, text) in others {
+            files.files.insert(file.clone(), text.clone());
+        }
+        let built = veer::project::translate_hosted_for_editor(
+            name,
+            crate::code::veer_main_name(name),
+            source,
+            &mut files,
+            &host(),
+            &veer.game.reload_editing(),
+        );
+        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let done = veer.game.reload(&built);
+        self.deadline.set(None);
+        let names = built.names.clone();
+        match done.map_err(|stop| ScriptError(stopped(&stop, &names, name)))? {
+            veer::host::Reload::In { report, .. } => {
+                veer.names = names;
+                veer.running = (source.to_string(), others.to_vec());
+                let lines = report
+                    .changed
+                    .iter()
+                    .chain(&report.reset)
+                    .chain(&report.dropped)
+                    .map(|entry| entry.message.clone())
+                    .collect();
+                Ok(Reloaded::In {
+                    summary: report.summary(),
+                    lines,
+                })
+            }
+            veer::host::Reload::Mistakes {
+                mistakes, message, ..
+            } => Ok(Reloaded::Mistakes {
+                message,
+                mistakes: mistakes
+                    .iter()
+                    .map(|m| {
+                        let file = names.get(m.pos.file).map_or(name, String::as_str);
+                        format!("{file}, line {}: {}", m.pos.line, m.message)
+                    })
+                    .collect(),
+            }),
+        }
+    }
+
+    /// Whether the code running is `source` with `others`, as given when
+    /// the game started or new code last went in.
+    pub fn runs(&self, source: &str, others: &[(String, String)]) -> bool {
+        self.veer
+            .as_ref()
+            .is_some_and(|v| v.running.0 == source && v.running.1 == others)
     }
 
     /// Luau with only what game code may use, its time limit, and the

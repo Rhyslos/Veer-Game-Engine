@@ -55,6 +55,49 @@ impl Editor {
         self.code.want(input, revision);
     }
 
+    /// While the game runs, puts the code last checked into it when its
+    /// files changed since it started (a `.vr` file saved), keeping every
+    /// value: the Console says what changed, or the new code's mistakes,
+    /// the game going on with the code it had.
+    pub(super) fn reload_while_playing(&mut self) {
+        let (Some(bridge), Some(checked)) = (&mut self.game, &self.code.last) else {
+            return;
+        };
+        let (text, shown) = &checked.main;
+        if bridge.runs(text, &checked.others) {
+            return;
+        }
+        let said = match bridge.reload(text, shown, &checked.others) {
+            Ok(game::bridge::Reloaded::In { summary, lines }) => {
+                let mut said = vec![(
+                    super::console::Level::Info,
+                    format!("Game code reloaded: {summary}"),
+                )];
+                said.extend(lines.into_iter().map(|l| (super::console::Level::Info, l)));
+                said
+            }
+            Ok(game::bridge::Reloaded::Mistakes { message, mistakes }) => {
+                let mut said = vec![(super::console::Level::Warning, message)];
+                said.extend(
+                    mistakes
+                        .into_iter()
+                        .map(|m| (super::console::Level::Warning, m)),
+                );
+                said
+            }
+            Err(why) => vec![(
+                super::console::Level::Error,
+                format!("Game code couldn't take the new code: {why}"),
+            )],
+        };
+        if let Some((_, first)) = said.first() {
+            self.message = Some(first.clone());
+        }
+        for (level, words) in said {
+            self.console.add(level, &words);
+        }
+    }
+
     /// The game's code as last checked, if it has been.
     pub(super) fn checked_code(&self) -> Option<&Checked> {
         self.code.last.as_ref()
