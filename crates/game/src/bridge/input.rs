@@ -1,0 +1,76 @@
+//! Input actions: held, pressed, released, and an axis's two numbers. In
+//! game code, `Input`, and the game's actions as the state `Action`.
+
+use super::context::context;
+use super::library::options;
+use veer::mlua::{self, Lua};
+
+/// An option standing in for the game's actions when it has none Veer can
+/// use, so `Action` and `Input` are always there to import.
+const NO_ACTIONS: &str = "NoActionsYet";
+
+/// Its state and module in game code's library.
+pub(super) fn library(actions: &[String]) -> String {
+    format!(
+        "-- The game's actions, as named in the editor.
+export state Action = [{}];
+
+export single module Input {{
+    method bool isPressed(Action action) {{ return false; }}
+    method bool isHeld(Action action) {{ return false; }}
+    method bool isReleased(Action action) {{ return false; }}
+    method Vector2 axis(Action action) {{ return [0, 0]; }}
+}}
+",
+        options(actions, NO_ACTIONS)
+    )
+}
+
+/// Its side of game code's library in Luau: `Input`'s methods reading the
+/// game's actions.
+pub(super) const LUAU: &str = r#"
+local _, E = ...
+local named = E.named
+local LIKE = "actions, like `Action.Jump`"
+
+return {
+	hosted = {
+		Input = {
+			isPressed = function(_, action)
+				return engine.pressed(named(action, "Input.isPressed( … )", LIKE))
+			end,
+			isHeld = function(_, action)
+				return engine.held(named(action, "Input.isHeld( … )", LIKE))
+			end,
+			isReleased = function(_, action)
+				return engine.released(named(action, "Input.isReleased( … )", LIKE))
+			end,
+			axis = function(_, action)
+				local x, y = engine.axis(named(action, "Input.axis( … )", LIKE))
+				return E.v2(x, y)
+			end,
+		},
+	},
+}
+"#;
+
+/// Adds this area's calls to the `engine` table.
+pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    // Input actions.
+    call!(lua, engine, "held", |lua, action: String| {
+        context(lua, |c| c.frame.get(&action).held)
+    });
+    call!(lua, engine, "pressed", |lua, action: String| {
+        context(lua, |c| c.frame.get(&action).pressed)
+    });
+    call!(lua, engine, "released", |lua, action: String| {
+        context(lua, |c| c.frame.get(&action).released)
+    });
+    call!(lua, engine, "axis", |lua, action: String| {
+        context(lua, |c| {
+            let [x, y] = c.frame.get(&action).axis;
+            (f64::from(x), f64::from(y))
+        })
+    });
+    Ok(())
+}

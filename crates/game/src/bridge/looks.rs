@@ -1,0 +1,306 @@
+//! Looks and the clips they play: a look's tint and piece, and the clip
+//! its look plays, the clips' look it's shown in and the way it faces,
+//! read and set, and the frame events heard this tick. In game code,
+//! `entity.clip`, `look`, `facing` and `heard`, and the game's clips',
+//! looks' and frame events' names as the states `Clip`, `Look` and
+//! `FrameEvent`, with the ways to face as `Facing`.
+
+use super::context::{Context, change_entity, context, from_number, on_entity, real};
+use super::library::options;
+use crate::clips::{Clips, Facing, Ways};
+use std::collections::BTreeSet;
+use veer::mlua::{self, Lua};
+
+/// The game's own names from its clips files, each sorted and named once:
+/// its clips', looks' and frame events'.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ClipNames {
+    /// Every clip's name.
+    pub clips: Vec<String>,
+    /// Every clips file's looks' names.
+    pub looks: Vec<String>,
+    /// Every frame event's name.
+    pub events: Vec<String>,
+}
+
+impl ClipNames {
+    /// The names in `files`.
+    pub fn of<'a>(files: impl IntoIterator<Item = &'a Clips>) -> Self {
+        let mut clips = BTreeSet::new();
+        let mut looks = BTreeSet::new();
+        let mut events = BTreeSet::new();
+        for file in files {
+            for clip in &file.clips {
+                clips.insert(clip.name.clone());
+                events.extend(clip.events.iter().map(|e| e.name.clone()));
+            }
+            looks.extend(file.looks.iter().map(|l| l.name.clone()));
+        }
+        Self {
+            clips: clips.into_iter().collect(),
+            looks: looks.into_iter().collect(),
+            events: events.into_iter().collect(),
+        }
+    }
+}
+
+/// The facings, as `Facing`'s options name them.
+fn facing_word(facing: Facing) -> String {
+    format!("{facing:?}")
+}
+
+/// The facing `word` names, if it's one.
+fn facing_named(word: &str) -> Option<Facing> {
+    Facing::of(Ways::Eight)
+        .iter()
+        .copied()
+        .find(|f| facing_word(*f) == word)
+}
+
+/// The clips entity `e`'s look plays, if any.
+fn playing(e: &crate::world::Entity) -> Option<&crate::clips::Playing> {
+    e.look.as_ref()?.clips.as_ref()
+}
+
+/// The clips entity `e`'s look plays, to change, if any.
+fn playing_mut(e: &mut crate::world::Entity) -> Option<&mut crate::clips::Playing> {
+    e.look.as_mut()?.clips.as_mut()
+}
+
+/// Options standing in for the game's clips, looks and frame events when
+/// it has none Veer can use.
+const NO_CLIPS: &str = "NoClipsYet";
+const NO_LOOKS: &str = "NoLooksYet";
+const NO_EVENTS: &str = "NoFrameEventsYet";
+
+/// The state of the game's clips, as game code's library has it.
+pub(super) fn clip_state(clips: &ClipNames) -> String {
+    format!("state Clip = [{}];\n", options(&clips.clips, NO_CLIPS))
+}
+
+/// Its states in game code's library: the game's clips, their looks and
+/// their frame events, as named in its clips files, and the ways a clip
+/// can face.
+pub(super) fn library(clips: &ClipNames) -> String {
+    let facings: Vec<String> = Facing::of(Ways::Eight)
+        .iter()
+        .map(|f| facing_word(*f))
+        .collect();
+    format!(
+        "-- The game's clips, their looks and their frame events, as named in
+-- its clips files, and the ways a clip can face.
+export {}export state Look = [{}];
+export state FrameEvent = [{}];
+export state Facing = [{}];
+",
+        clip_state(clips),
+        options(&clips.looks, NO_LOOKS),
+        options(&clips.events, NO_EVENTS),
+        facings.join(", "),
+    )
+}
+
+/// Its fields in game code's `Entity`.
+pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
+        Look look: nothing;
+        Facing facing: Facing.Right;
+";
+
+/// Its methods in game code's `Entity`, stand-ins for the engine's own.
+pub(super) const ENTITY_METHODS: &str =
+    "    method bool heard(FrameEvent frameEvent) { return false; }
+";
+
+/// Its side of game code's library in Luau: the clip, look and facing as
+/// the library's states' options, and `heard`.
+pub(super) const LUAU: &str = r#"
+local _, E = ...
+local ids, option, named = E.ids, E.option, E.named
+
+return {
+	get = {
+		clip = function(id)
+			return option("Clip", engine.clip(id))
+		end,
+		look = function(id)
+			return option("Look", engine.clip_look(id))
+		end,
+		facing = function(id)
+			return option("Facing", engine.facing(id))
+		end,
+	},
+	set = {
+		clip = function(id, value)
+			-- `nothing` changes nothing: the clip playing carries on.
+			if value ~= nil then
+				engine.set_clip(id, value.path)
+			end
+		end,
+		look = function(id, value)
+			-- `nothing` is the clips' own picture.
+			engine.set_clip_look(id, if value == nil then nil else value.path)
+		end,
+		facing = function(id, value)
+			if value ~= nil then
+				engine.set_facing(id, value.path)
+			end
+		end,
+	},
+	entity = {
+		-- `entity.heard(event)`: whether the clip its look plays showed a frame with that event
+		-- since the last tick.
+		heard = function(e, event)
+			return engine.heard(ids[e], named(event, "entity.heard( … )", "frame events, like `FrameEvent.Step`"))
+		end,
+	},
+}
+"#;
+
+/// Adds this area's calls to the `engine` table.
+pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    // Looks.
+    call!(lua, engine, "tint", |lua, id: f64| {
+        let tint = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.tint))?.flatten();
+        Ok(match tint {
+            Some([r, g, b, a]) => (
+                Some(f64::from(r)),
+                Some(f64::from(g)),
+                Some(f64::from(b)),
+                Some(f64::from(a)),
+            ),
+            None => (None, None, None, None),
+        })
+    });
+    call!(lua, engine, "set_tint", |lua,
+                                    (id, r, g, b, a): (
+        f64,
+        f64,
+        f64,
+        f64,
+        Option<f64>
+    )| {
+        let [r, g, b, a] = real("set_tint", [r, g, b, a.unwrap_or(1.0)])?;
+        change_entity(lua, id, |e| {
+            if let Some(look) = &mut e.look {
+                look.tint = [r, g, b, a].map(|n| (n as f32).clamp(0.0, 1.0));
+            }
+        })
+    });
+    call!(lua, engine, "piece", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| e.look.as_ref().and_then(|l| l.piece.clone()))?.flatten())
+    });
+    call!(lua, engine, "set_piece", |lua,
+                                     (id, piece): (
+        f64,
+        Option<String>
+    )| {
+        change_entity(lua, id, |e| {
+            if let Some(look) = &mut e.look {
+                look.piece = piece;
+            }
+        })
+    });
+
+    // Clips a look plays. A clip, look or facing that isn't a name of
+    // the look's clips file shows the placeholder, as a missing one does.
+    call!(lua, engine, "clip", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| playing(e).map(|p| p.clip.clone()))?.flatten())
+    });
+    call!(lua, engine, "set_clip", |lua, (id, clip): (f64, String)| {
+        let now = context(lua, |c| c.time())?;
+        change_entity(lua, id, |e| {
+            // The clip playing carries on; another starts from its first frame.
+            if let Some(p) = playing_mut(e)
+                && p.clip != clip
+            {
+                p.clip = clip;
+                p.started = now;
+            }
+        })
+    });
+    call!(lua, engine, "clip_look", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| playing(e).and_then(|p| p.look.clone()))?.flatten())
+    });
+    call!(lua, engine, "set_clip_look", |lua,
+                                         (id, look): (
+        f64,
+        Option<String>
+    )| {
+        change_entity(lua, id, |e| {
+            if let Some(p) = playing_mut(e) {
+                p.look = look;
+            }
+        })
+    });
+    call!(lua, engine, "facing", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| playing(e).map(|p| facing_word(p.facing)))?.flatten())
+    });
+    call!(
+        lua,
+        engine,
+        "set_facing",
+        |lua, (id, facing): (f64, String)| {
+            let Some(facing) = facing_named(&facing) else {
+                return Err(mlua::Error::runtime(format!(
+                    "set_facing was given {facing}, which isn't a way to face"
+                )));
+            };
+            change_entity(lua, id, |e| {
+                if let Some(p) = playing_mut(e) {
+                    p.facing = facing;
+                }
+            })
+        }
+    );
+    call!(lua, engine, "heard", |lua, (id, event): (f64, String)| {
+        context(lua, |c| {
+            from_number(&c.world, id)
+                .and_then(|id| c.heard.get(&id))
+                .is_some_and(|names| names.contains(&event))
+        })
+    });
+    Ok(())
+}
+
+impl Context {
+    /// Finds the frame events heard this tick: for each look playing a
+    /// clip, the events of the frames it came to show after the last
+    /// tick, up to this one (its first frame's too, if it started at or
+    /// after the last tick).
+    pub(super) fn hear(&mut self) {
+        self.heard.clear();
+        // Both worked out the same way, so a frame is never heard twice.
+        let now = self.time();
+        let before = self.tick.saturating_sub(1) as f64 * self.delta();
+        for (id, entity) in self.world.iter() {
+            let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) else {
+                continue;
+            };
+            let Some(clip) = self
+                .clips
+                .get(&playing.file)
+                .and_then(|c| c.clip(&playing.clip))
+            else {
+                continue;
+            };
+            if clip.events.is_empty() {
+                continue;
+            }
+            let count = clip.frames(playing.facing).len();
+            let after = (playing.started < before).then_some(before - playing.started);
+            let shown = clip.frames_between(after, now - playing.started, count);
+            let names: Vec<String> = shown
+                .iter()
+                .flat_map(|frame| {
+                    clip.events
+                        .iter()
+                        .filter(move |e| e.frame as usize == frame + 1)
+                        .map(|e| e.name.clone())
+                })
+                .collect();
+            if !names.is_empty() {
+                self.heard.insert(id, names);
+            }
+        }
+    }
+}
