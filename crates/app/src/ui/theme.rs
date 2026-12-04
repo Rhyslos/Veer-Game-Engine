@@ -91,6 +91,9 @@ pub(crate) mod colour {
     /// The grid's lines over the level.
     pub(crate) const GRID: Color32 = Color32::from_rgba_premultiplied(0x30, 0x30, 0x30, 0x30);
     pub(crate) const COLLIDER: Color32 = Color32::from_rgb(0x7f, 0xe0, 0x9a);
+    /// A trigger zone, outlined in the view: Solis's teal, apart from the
+    /// colliders' green.
+    pub(crate) const ZONE: Color32 = Color32::from_rgb(0x4f, 0xc2, 0xa8);
     /// The small letters before numbers along an axis: across (red), up
     /// (green).
     pub(crate) const AXIS_X_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);

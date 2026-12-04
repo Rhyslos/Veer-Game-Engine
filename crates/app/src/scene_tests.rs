@@ -211,7 +211,7 @@ fn every_play_runs_the_same() {
 #[test]
 fn the_test_level_has_a_crowd_ground_platforms_a_lift_a_player_and_its_rider() {
     let world = test_level();
-    assert_eq!(world.len(), CROWD as usize + 10);
+    assert_eq!(world.len(), CROWD as usize + 11);
     for (name, one_way, carries) in [
         ("Ground", false, false),
         ("Platforms", true, false),
@@ -661,6 +661,38 @@ fn an_entity_with_nothing_to_see_is_found_by_its_marker_where_it_stands() {
     );
     world.get_mut(id).unwrap().look = Some(Look::new("picture"));
     assert!(!is_empty(world.get(id).unwrap()));
+}
+
+#[test]
+fn a_zone_is_seen_wherever_its_box_is() {
+    let mut world = World::default();
+    let id = world.spawn("Door zone", Transform::at([3.0, 2.0]));
+    world.get_mut(id).unwrap().zone = Some(game::zones::Zone::default());
+    let entity = world.get(id).unwrap().clone();
+    let placed = Transform::at([3.0, 2.0]);
+    let area = area_of(&entity, &placed, 16.0, |_, _| None, [8, 8], |_| None).unwrap();
+    // Its marker's box and its zone's (2 square on its feet), together.
+    assert_eq!(area, [[2.0, 2.0 - MARKER_REACH / 16.0], [4.0, 4.0]]);
+}
+
+#[test]
+fn the_sign_greets_the_player_walking_in_and_says_goodbye_as_it_leaves() {
+    let mut world = test_level();
+    let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
+    let mut devices = Devices::default();
+    // Walking left from the start, through the sign (2 to 4 left of it).
+    for tick in 1..=120 {
+        devices.set("A", tick > 1);
+        let frame = devices.sample(&Actions::default());
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    let sign: Vec<&String> = printed.iter().filter(|l| l.contains("sign")).collect();
+    assert_eq!(
+        sign,
+        ["Hello from the sign (1 here)", "Goodbye from the sign"],
+        "{printed:?}"
+    );
 }
 
 #[test]

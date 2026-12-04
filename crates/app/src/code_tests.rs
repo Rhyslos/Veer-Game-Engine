@@ -35,7 +35,7 @@ fn the_test_scene_s_code_reads_with_its_modules_as_components() {
     let checked = scene();
     assert_eq!(checked.mistakes, vec![], "{:?}", checked.notes);
     let names: Vec<&str> = checked.modules.iter().map(|m| m.name.as_str()).collect();
-    assert_eq!(names, ["Lift", "Patrol", "Player"]);
+    assert_eq!(names, ["Lift", "Patrol", "Player", "Sign"]);
     let lift = checked.module("Lift").unwrap();
     let reach = lift.field("reach").unwrap();
     assert_eq!(
@@ -62,7 +62,7 @@ fn the_test_scene_s_code_reads_with_its_modules_as_components() {
         .iter()
         .flat_map(|(_, e)| e.code.iter().map(|c| c.module.clone()))
         .collect();
-    assert_eq!(on.len(), 3, "{on:?}");
+    assert_eq!(on.len(), 4, "{on:?}");
 }
 
 #[test]

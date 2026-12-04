@@ -8,7 +8,7 @@
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
 -- is taken off again the next tick before anything else.
-import Input, Action, Hit, Camera, Walker from "game";
+import Input, Action, Hit, Camera, Walker, Entity from "game";
 
 -- How fast each walks and how hard it jumps, from the scene's data table (walkers.vtable).
 lock float WALK: Walker.Player.speed;     -- units a second
@@ -72,6 +72,19 @@ module Patrol {
         }
         entity.mirrored: way < 0;
         entity.move([way * PATROL_SPEED, -1] * delta);
+    }
+}
+
+-- The sign by the path: a trigger zone on the ground left of the start. It greets whatever
+-- walks in (a collider on its layer: the player, say) and says goodbye as it leaves.
+module Sign {
+    link entity.Entered: hello;
+    link entity.Exited: goodbye;
+    method hello(Entity who) {
+        print("Hello from the sign ({entity.inside().count()} here)");
+    }
+    method goodbye(Entity who) {
+        print("Goodbye from the sign");
     }
 }
 
