@@ -510,3 +510,15 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 2. **New code goes in when the checker next finds the files changed,** within about a second and a half of saving (the Library looks at the folder every second, Problems twice a second), between two ticks, paused or not.
 3. **The Console says what happened:** Veer's own one-line summary, then a line for each thing changed, started again or taken out, as Info. New code with mistakes is a Warning, with each mistake, and the game goes on with the code it had. The status bar shows the first line.
 4. **Components added or removed while playing aren't put on or taken off,** and neither are values changed in Properties while playing: Veer keeps the running values. *For later:* if wanted, a card's values shown and set live while playing (docs/no-ui-yet.md).
+
+## Step 37: events
+
+The project lead chose (2026-12-04): the bridge is split first, one file per area, each holding its part of game code's library, its Luau and its Rust calls together; the engine's events in the first version are a clip's frame events, landing, hitting a wall and a clip finishing; frame events are one event carrying the frame event's name (`entity.Frame`), not one event per name; and sending events between modules and entities is Veer's own, with reaching another entity's module left to step 43.
+
+### 37a: the bridge split by area
+
+1. **Nothing a user sees changes.** `bridge.rs` and `host.luau` became the folder `crates/game/src/bridge/`: `mod.rs` (the `Bridge` and the list of calls), `host.rs` (the pieces put together), `library.rs` (`game.vr` put together), `context.rs` (what a tick works on), and an area a file: `entity.rs`, `looks.rs`, `tiles.rs`, `colliders.rs`, `camera.rs`, `input.rs`, `clock.rs`, with `given.rs` for the values chosen in the editor.
+2. **Each area's Luau gives back what it adds,** the entity's fields to read and set, its methods, and the library's other modules, and the core puts them together, so an area never reaches into another's. The entity's fields are found by name in a table rather than a long chain of `if`s.
+3. **Every Veer value the engine makes by hand** (`V.v2`, `V.colour`, a state's option through `V.states`) is in one place in `host.rs`, "Veer's own values", ready to be swapped for Veer's own host tools when they come.
+4. **The tests stay in one file,** `bridge_tests.rs`, as before. *Alternative:* split them by area too, when the file grows.
+5. **`game.vr` reads a little differently** (the camera now after the colliders, each area's part together); what's in it is the same.

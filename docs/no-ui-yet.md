@@ -24,14 +24,14 @@ There's no button or field for these in the editor. That's often right (they hap
 |---|---|---|---|
 | Moving against colliders, and what it touched | `entity.move`, `isOnGround`, `hitWall`, `hitCeiling` | `World::move_by` (`crates/game/src/moving.rs`) | A ready-made character component (walk, jump, gravity as settings), as a recipe or a kit. |
 | Dropping through one-way platforms | `entity.dropDown()` | `World::drop_down` | A setting on that character component ("Down and Jump drops through"). |
-| Changing collider layers while playing | `entity.layers` | `bridge.rs` `layers`/`set_layers` | Layers are set in the Collider card already; while playing, only code changes them. Layer **names** (numbers only today) could come with a project's Layers page. |
+| Changing collider layers while playing | `entity.layers` | `bridge/colliders.rs` `layers`/`set_layers` | Layers are set in the Collider card already; while playing, only code changes them. Layer **names** (numbers only today) could come with a project's Layers page. |
 | What blocks at a point | `Colliders.at(point)` | `World::blocks_in` | A debug readout under the mouse while playing. |
 | Line traces | `entity.lineTrace`, `Colliders.lineTrace`, a `Hit` | `World::ray` (`crates/game/src/rays.rs`) | Show › Line traces: each tick's traces drawn in the view while playing, hits marked. |
 | Shaking the camera | `Camera.shake(intensity, seconds, camera)` | `World::shake` (`crates/game/src/cameras.rs`) | A "Try a shake" button on the Camera card, to feel the numbers. |
 | Switching the active camera while playing | (none yet: Active is ticked in the editor) | `World::active_camera` | A game-code call when a game needs it. |
-| Painting tiles while playing | `entity.setTile`, `tileAt`, `cellAt` | `bridge.rs` `tile`/`set_tile`/`cell_at` | Painting is in the editor already; nothing more needed. |
-| Hearing frame events | `entity.heard(event)` | `bridge.rs` `heard` | Events are made on the clips page; a "fired" flash on the clips page while playing could show them. |
-| Changing clips, looks and facing while playing | `entity.clip`, `entity.look`, `entity.facing` | `bridge.rs` | Set in Properties' Look card already; nothing more needed. |
+| Painting tiles while playing | `entity.setTile`, `tileAt`, `cellAt` | `bridge/tiles.rs` `tile`/`set_tile`/`cell_at` | Painting is in the editor already; nothing more needed. |
+| Hearing frame events | `entity.heard(event)` | `bridge/looks.rs` `heard` | Events are made on the clips page; a "fired" flash on the clips page while playing could show them. |
+| Changing clips, looks and facing while playing | `entity.clip`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
 | Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held), with the Input page above. |
 | A component's fields the editor doesn't set: arrays, grids, data blocks, other modules, entities, `Vector3`s, `Rotation`s, `bigInt`s | Their starting values in code; Properties shows them as "set in code" | `game::code::Type::Other`; `code_cards.rs` `field_row` | An entity picker for an `Entity` field (as the Camera card's Follows), and rows for a list, when a game needs them. |
 | A component's values while playing | Read and set only by the game's own code | `veer::host::Fields`, through `Hosted::fields` (not used yet) | Its card showing the values live while playing, as Solis's did. |

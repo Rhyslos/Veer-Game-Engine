@@ -1,0 +1,121 @@
+//! What game code works on during a tick (`Context`), kept in the Luau as
+//! its app data, and the helpers every area's calls share: entities by
+//! the numbers game code sees, and numbers that must be real.
+
+use crate::clips::Clips;
+use crate::input::Frame;
+use crate::random::Random;
+use crate::world::{EntityId, World};
+use std::collections::{BTreeMap, BTreeSet};
+use veer::mlua::{self, Lua};
+
+/// Entity numbers as game code sees them: slot + generation × 2²⁴, exact
+/// in Luau's numbers. Slots past 2²⁴ (16 million entities) aren't seen.
+const SLOT_BITS: u32 = 24;
+/// Generations are kept modulo 2²⁹, so the number stays below 2⁵³.
+const GENERATION_MODULO: u64 = 1 << 29;
+
+/// What game code works on during a tick: the engine's side of the calls.
+pub(super) struct Context {
+    pub(super) world: World,
+    pub(super) frame: Frame,
+    pub(super) tick: u64,
+    pub(super) random: Random,
+    pub(super) changed: BTreeSet<EntityId>,
+    /// Ticks a second, from the game's settings.
+    pub(super) ticks_per_second: u32,
+    /// The project's clips files, by ID.
+    pub(super) clips: BTreeMap<String, Clips>,
+    /// The frame events each entity heard this tick: those of the frames
+    /// its clip came to show since the last tick.
+    pub(super) heard: BTreeMap<EntityId, Vec<String>>,
+    /// The game's pixels a world unit, which a tile map's cells are
+    /// measured against.
+    pub(super) per_unit: f32,
+}
+
+impl Context {
+    /// One tick's length, in seconds.
+    pub(super) fn delta(&self) -> f64 {
+        1.0 / f64::from(self.ticks_per_second)
+    }
+
+    /// The game's time at this tick, in seconds.
+    pub(super) fn time(&self) -> f64 {
+        self.tick as f64 * self.delta()
+    }
+}
+
+/// An entity's number as game code sees it.
+pub(super) fn to_number(id: EntityId) -> f64 {
+    let bits = id.to_bits();
+    let slot = bits & 0xffff_ffff;
+    let generation = (bits >> 32) % GENERATION_MODULO;
+    (generation * (1 << SLOT_BITS) + slot) as f64
+}
+
+/// The entity game code means by `number`, if it's in the world.
+pub(super) fn from_number(world: &World, number: f64) -> Option<EntityId> {
+    if !number.is_finite() || number < 0.0 || number.fract() != 0.0 || number >= 9.0e15 {
+        return None;
+    }
+    let number = number as u64;
+    let slot = number % (1 << SLOT_BITS);
+    let generation = number >> SLOT_BITS;
+    let real = world.slots.get(slot as usize)?.generation;
+    if u64::from(real) % GENERATION_MODULO != generation {
+        return None;
+    }
+    let id = EntityId::from_bits((u64::from(real) << 32) | slot);
+    world.get(id).map(|_| id)
+}
+
+/// Runs `with` on the tick's context.
+pub(super) fn context<T>(lua: &Lua, with: impl FnOnce(&mut Context) -> T) -> mlua::Result<T> {
+    let mut context = lua
+        .app_data_mut::<Context>()
+        .ok_or_else(|| mlua::Error::runtime("the engine isn't ready"))?;
+    Ok(with(&mut context))
+}
+
+/// Runs `with` on entity `number`'s parts, if it's there; nil otherwise.
+pub(super) fn on_entity<T>(
+    lua: &Lua,
+    number: f64,
+    with: impl FnOnce(&mut crate::world::Entity) -> T,
+) -> mlua::Result<Option<T>> {
+    context(lua, |c| {
+        let id = from_number(&c.world, number)?;
+        c.world.get_mut(id).map(with)
+    })
+}
+
+/// Changes entity `number` with `with`, noting it changed; nothing if it
+/// isn't there.
+pub(super) fn change_entity(
+    lua: &Lua,
+    number: f64,
+    with: impl FnOnce(&mut crate::world::Entity),
+) -> mlua::Result<()> {
+    context(lua, |c| {
+        if let Some(id) = from_number(&c.world, number)
+            && let Some(entity) = c.world.get_mut(id)
+        {
+            with(entity);
+            c.changed.insert(id);
+        }
+    })
+}
+
+/// `numbers`, if each is a real number: game code that hands the engine
+/// 0/0 or an endless number is told so, by the call's name, rather than
+/// leaving a level that can't be drawn or opened again.
+pub(super) fn real<const N: usize>(call: &str, numbers: [f64; N]) -> mlua::Result<[f64; N]> {
+    if numbers.iter().all(|n| n.is_finite()) {
+        Ok(numbers)
+    } else {
+        Err(mlua::Error::runtime(format!(
+            "{call} was given something that isn't a number (0/0 or endless)"
+        )))
+    }
+}

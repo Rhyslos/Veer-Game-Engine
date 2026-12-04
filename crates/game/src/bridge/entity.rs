@@ -1,0 +1,149 @@
+//! Entities and their transforms: the world's entities (all, found by
+//! name, whether one exists, names, parents, children), and each one's
+//! place, turn, size and mirroring, read and set, relative to its parent
+//! for a child. In game code, `entity.position`, `turn`, `size` and
+//! `mirrored`.
+
+use super::context::{change_entity, context, from_number, on_entity, real, to_number};
+use veer::mlua::{self, Lua};
+
+/// Its fields in game code's `Entity` (see `library.rs`).
+pub(super) const ENTITY_FIELDS: &str = "        Vector2 position: [0, 0];
+        float turn: 0;
+        float size: 1;
+        bool mirrored: false;
+";
+
+/// Its side of game code's library in Luau (see `host.rs`): an entity's
+/// parts read from and written to the engine as they're used. Turns are
+/// degrees in Veer and radians in the engine.
+pub(super) const LUAU: &str = r#"
+local _, E = ...
+
+return {
+	get = {
+		position = function(id)
+			local x, y = engine.position(id)
+			if x == nil then
+				return nil
+			end
+			return E.v2(x, y)
+		end,
+		turn = function(id)
+			local turn = engine.rotation(id)
+			return if turn == nil then nil else math.deg(turn)
+		end,
+		size = function(id)
+			return engine.scale(id)
+		end,
+		mirrored = function(id)
+			return engine.flipped(id)
+		end,
+	},
+	set = {
+		position = function(id, value)
+			engine.set_position(id, value.x, value.y)
+		end,
+		turn = function(id, value)
+			engine.set_rotation(id, math.rad(value))
+		end,
+		size = function(id, value)
+			engine.set_scale(id, value)
+		end,
+		mirrored = function(id, value)
+			engine.set_flipped(id, value)
+		end,
+	},
+}
+"#;
+
+/// Adds this area's calls to the `engine` table.
+pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    // Entities.
+    call!(lua, engine, "entities", |lua, ()| {
+        context(lua, |c| {
+            c.world
+                .iter()
+                .map(|(id, _)| to_number(id))
+                .collect::<Vec<_>>()
+        })
+    });
+    call!(lua, engine, "find", |lua, name: String| {
+        context(lua, |c| {
+            c.world
+                .iter()
+                .find(|(_, e)| e.name == name)
+                .map(|(id, _)| to_number(id))
+        })
+    });
+    call!(lua, engine, "exists", |lua, id: f64| {
+        context(lua, |c| from_number(&c.world, id).is_some())
+    });
+    call!(lua, engine, "name", |lua, id: f64| on_entity(
+        lua,
+        id,
+        |e| e.name.clone()
+    ));
+    call!(lua, engine, "parent", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| e.parent().map(to_number))?.flatten())
+    });
+    call!(lua, engine, "children", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| {
+            e.children()
+                .iter()
+                .map(|c| to_number(*c))
+                .collect::<Vec<_>>()
+        })?
+        .unwrap_or_default())
+    });
+
+    // Transforms.
+    call!(lua, engine, "position", |lua, id: f64| {
+        Ok(match on_entity(lua, id, |e| e.local.position)? {
+            Some([x, y]) => (Some(f64::from(x)), Some(f64::from(y))),
+            None => (None, None),
+        })
+    });
+    call!(lua, engine, "set_position", |lua,
+                                        (id, x, y): (
+        f64,
+        f64,
+        f64
+    )| {
+        let [x, y] = real("set_position", [x, y])?;
+        change_entity(lua, id, |e| e.local.position = [x as f32, y as f32])
+    });
+    call!(lua, engine, "rotation", |lua, id: f64| {
+        on_entity(lua, id, |e| f64::from(e.local.rotation))
+    });
+    call!(
+        lua,
+        engine,
+        "set_rotation",
+        |lua, (id, turn): (f64, f64)| {
+            let [turn] = real("set_rotation", [turn])?;
+            change_entity(lua, id, |e| e.local.rotation = turn as f32)
+        }
+    );
+    call!(lua, engine, "scale", |lua, id: f64| {
+        on_entity(lua, id, |e| f64::from(e.local.scale))
+    });
+    call!(lua, engine, "set_scale", |lua, (id, scale): (f64, f64)| {
+        let [scale] = real("set_scale", [scale])?;
+        change_entity(lua, id, |e| {
+            e.local.scale = (scale as f32).clamp(0.01, 100.0)
+        })
+    });
+    call!(lua, engine, "flipped", |lua, id: f64| on_entity(
+        lua,
+        id,
+        |e| e.local.flip_x
+    ));
+    call!(
+        lua,
+        engine,
+        "set_flipped",
+        |lua, (id, flipped): (f64, bool)| { change_entity(lua, id, |e| e.local.flip_x = flipped) }
+    );
+    Ok(())
+}

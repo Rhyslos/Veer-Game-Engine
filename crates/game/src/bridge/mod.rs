@@ -1,0 +1,736 @@
+//! The bridge between game code and the engine. Game code runs on Luau,
+//! the language Veer's compiler turns `.vr` files into, and reaches the
+//! engine only through one fixed list of calls ([`CALLS`]), all in the
+//! `engine` table: its entities, their transforms and looks, the clips
+//! their looks play and the frame events heard, the tiles of their tile
+//! maps, the input's actions, the game's clock, and seeded random numbers.
+//!
+//! Same inputs, same game: game code runs once a tick, never sees the
+//! computer's clock, gets its random numbers from a seed, and has none of
+//! Luau's libraries that would let it reach the computer (files, the
+//! system's time, its own random numbers, memory counts).
+//!
+//! Game code written in Luau defines `start()`, run before the first tick,
+//! and `tick()`, run every tick; either can be left out. Game code written
+//! in Veer ([`Bridge::veer`]) is turned into Luau by Veer's translator and
+//! run on Veer's runtime: its top of the file runs first, then one of
+//! Veer's frames each tick, `delta` always one tick long. Its random
+//! numbers are the engine's, and what it prints is kept
+//! ([`Bridge::take_printed`]).
+
+//! Each area of the engine is a file of its own here, holding its three
+//! sides together: its part of game code's library (`game.vr`), its Luau
+//! (what Veer code calls, turned into the engine's calls) and its Rust
+//! calls in the `engine` table.
+
+/// Adds the call `$name` to the `engine` table, made by `$f`.
+macro_rules! call {
+    ($lua:ident, $engine:ident, $name:literal, $f:expr) => {
+        $engine.set($name, $lua.create_function($f)?)?;
+    };
+}
+
+mod camera;
+mod clock;
+mod colliders;
+mod context;
+mod entity;
+mod given;
+mod host;
+mod input;
+mod library;
+mod looks;
+mod tiles;
+
+pub use library::{LIBRARY, host, library, library_with_tables, usable_action};
+pub use looks::ClipNames;
+
+use crate::TICKS_PER_SECOND;
+use crate::clips::Clips;
+use crate::input::Frame;
+use crate::random::Random;
+use crate::world::{EntityId, World};
+use clock::Chance;
+use context::{Context, to_number};
+use given::{Given, given_table};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Value, VmState};
+
+/// Every call game code can make, by name, in the `engine` table: this
+/// list, and nothing else. A call is added here with the feature that
+/// needs it, never taken away.
+pub const CALLS: &[&str] = &[
+    // Entities.
+    "entities",
+    "find",
+    "exists",
+    "name",
+    "parent",
+    "children",
+    // Transforms, relative to the parent for a child.
+    "position",
+    "set_position",
+    "rotation",
+    "set_rotation",
+    "scale",
+    "set_scale",
+    "flipped",
+    "set_flipped",
+    // Looks.
+    "tint",
+    "set_tint",
+    "piece",
+    "set_piece",
+    // Clips a look plays, and the events of the frames shown.
+    "clip",
+    "set_clip",
+    "clip_look",
+    "set_clip_look",
+    "facing",
+    "set_facing",
+    "heard",
+    // Tile maps: a cell's tile, read and painted, and the cell a world
+    // point is in.
+    "tile",
+    "set_tile",
+    "cell_at",
+    // Colliders: what blocks at a point in the world, and moving an
+    // entity against them.
+    "collider_at",
+    "move_by",
+    "drop_down",
+    // Cameras: shaking one.
+    "shake",
+    // Rays: the first collider along a line.
+    "ray",
+    // A collider's layers, one bit each (layer 1 the lowest), read and set.
+    "layers",
+    "set_layers",
+    // Input actions.
+    "held",
+    "pressed",
+    "released",
+    "axis",
+    // The game's clock.
+    "time",
+    "delta",
+    "tick",
+    // Random numbers.
+    "random",
+    "random_int",
+];
+
+/// The game's pixels a world unit unless its settings say otherwise.
+const PIXELS_PER_UNIT: f32 = 16.0;
+
+/// The longest one tick's game code may take before it's stopped, so a
+/// loop that never ends can't freeze Veer.
+const TIME_LIMIT: Duration = Duration::from_secs(1);
+
+/// How many of Luau's stops (each call and loop round) go by between two
+/// looks at the clock for [`TIME_LIMIT`].
+const CLOCK_EVERY: u32 = 1024;
+
+/// The most memory game code may hold, in bytes.
+const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
+
+/// Something wrong with game code: it didn't read, or a call failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptError(pub String);
+
+impl std::fmt::Display for ScriptError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ScriptError {}
+
+impl From<mlua::Error> for ScriptError {
+    fn from(error: mlua::Error) -> Self {
+        // The first line says what went wrong; the trail of calls after it
+        // says where, when the first line doesn't.
+        let text = error.to_string();
+        let mut lines = text.lines().map(str::trim);
+        let first = lines.next().unwrap_or("game code failed");
+        let first = ["syntax error: ", "runtime error: "]
+            .iter()
+            .find_map(|p| first.strip_prefix(p))
+            .unwrap_or(first);
+        let place = lines
+            .filter(|l| !l.starts_with('[') && !l.starts_with("stack traceback"))
+            .find_map(|l| l.split(": in ").next())
+            .filter(|at| !first.starts_with(at));
+        Self(match place {
+            Some(at) => format!("{at}: {first}"),
+            None => first.to_string(),
+        })
+    }
+}
+
+/// Veer's side of the bridge, for game code written in Veer.
+struct Veer {
+    /// The program, run by Veer's host tools on the engine's Luau.
+    game: veer::host::Hosted,
+    /// Its files' names as shown, by number.
+    names: Vec<String>,
+    /// Game code's library it was translated with, for new code.
+    library: String,
+    /// The code running: the first file's text and the others, each named
+    /// as Veer imports it, with its text.
+    running: (String, Vec<(String, String)>),
+    /// Puts a module on an entity (`host.rs`).
+    put_on: Function,
+    /// Modules waiting to be put on entities, at the next tick, with the
+    /// values chosen for their fields.
+    waiting: Vec<(EntityId, String, Vec<Given>)>,
+}
+
+/// What came of putting new code into a running game ([`Bridge::reload`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reloaded {
+    /// The new code is in from the next tick: Veer's one line for it, then
+    /// a line for each thing changed, started again or taken out.
+    In {
+        /// The reload in one line.
+        summary: String,
+        /// What happened to each thing, in Veer's words.
+        lines: Vec<String>,
+    },
+    /// The new code has mistakes, so the game goes on with the code it had.
+    Mistakes {
+        /// Veer's message saying so.
+        message: String,
+        /// Each mistake, with its file and line.
+        mistakes: Vec<String>,
+    },
+}
+
+/// Game code, read and ready to run.
+pub struct Bridge {
+    lua: Lua,
+    started: bool,
+    deadline: Rc<Cell<Option<Instant>>>,
+    /// Veer's side, for game code written in Veer.
+    veer: Option<Veer>,
+    /// What game code printed, and the problems it carried on past, not
+    /// yet taken.
+    printed: Rc<RefCell<String>>,
+}
+
+impl std::fmt::Debug for Bridge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Bridge")
+            .field("started", &self.started)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Bridge {
+    /// Reads game code from `source` (Luau), named `name` in its errors,
+    /// its random numbers starting from `seed`. Nothing runs yet beyond
+    /// the code's top level.
+    pub fn new(source: &str, name: &str, seed: u64) -> Result<Self, ScriptError> {
+        let bridge = Self::ready(seed)?;
+        bridge.timed(|lua| lua.load(source).set_name(format!("={name}")).exec())?;
+        Ok(bridge)
+    }
+
+    /// Reads game code written in Veer, from `source`, named `name` in its
+    /// errors (`player.vr`), its random numbers starting from `seed`, with
+    /// the game's `actions` (by name) in its library. Its mistakes are found
+    /// before anything runs, all of them; then its top of the file runs.
+    ///
+    /// The Veer language stays apart from the engine: the engine gives it a
+    /// library, `game.vr` ([`library`]), and every module `entity`, filled
+    /// in when a module is put on an entity ([`Bridge::put_on`]); see
+    /// docs/game-code.md.
+    pub fn veer(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+    ) -> Result<Self, ScriptError> {
+        Self::veer_with_clips(source, name, seed, actions, BTreeMap::new())
+    }
+
+    /// As [`Bridge::veer`], for a game with these clips files (by ID): their
+    /// clips', looks' and frame events' names are in game code's library,
+    /// and looks playing their clips are heard to show frames.
+    pub fn veer_with_clips(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+        clips: BTreeMap<String, Clips>,
+    ) -> Result<Self, ScriptError> {
+        Self::veer_with_tiles(source, name, seed, actions, clips, &[])
+    }
+
+    /// As [`Bridge::veer_with_clips`], for a game with these `tiles`: the
+    /// names of its tile maps' pictures' pieces, each once, which are in
+    /// game code's library as `Tile`.
+    pub fn veer_with_tiles(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+        clips: BTreeMap<String, Clips>,
+        tiles: &[String],
+    ) -> Result<Self, ScriptError> {
+        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[], &[])
+    }
+
+    /// As [`Bridge::veer_with_tiles`], for a game with these data `tables`
+    /// (each with its file's name), read in game code through the states
+    /// and data blocks they give the library ([`library_with_tables`]);
+    /// what's left out of them is said before the program runs. `others`
+    /// are the game's other `.vr` files, each named as Veer imports it
+    /// (`enemies/goblin`) with its text: a project's code is a hidden first
+    /// file importing each ([`crate::code::root`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn veer_with_tables(
+        source: &str,
+        name: &str,
+        seed: u64,
+        actions: &[String],
+        clips: BTreeMap<String, Clips>,
+        tiles: &[String],
+        tables: &[(String, crate::tables::Table)],
+        others: &[(String, String)],
+    ) -> Result<Self, ScriptError> {
+        let names = ClipNames::of(clips.values());
+        let mut files = veer::project::InMemory::default();
+        let (library, table_notes) = library_with_tables(actions, &names, tiles, tables);
+        let library_text = library.clone();
+        files.files.insert(LIBRARY.to_string(), library);
+        for (file, text) in others {
+            files.files.insert(file.clone(), text.clone());
+        }
+        let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
+        let host = host();
+        let module_name = crate::code::veer_main_name(name);
+        // Translated for an editor's session, so new code can be put in
+        // while the game runs ([`Bridge::reload`]).
+        let editing = veer::luau::Editing {
+            debug: None,
+            reload: false,
+        };
+        let built = veer::project::translate_hosted_for_editor(
+            name,
+            module_name,
+            source,
+            &mut files,
+            &host,
+            &editing,
+        );
+        let translated = built.result.map_err(|mistakes| {
+            ScriptError(
+                mistakes
+                    .iter()
+                    .map(|m| {
+                        let file = built.names.get(m.pos.file).map_or(name, |n| n.as_str());
+                        format!("{file}, line {}: {}", m.pos.line, m.message)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+        })?;
+        let mut bridge = Self::ready(seed)?;
+        for action in left_out {
+            bridge.printed.borrow_mut().push_str(&format!(
+                "The action `{action}` is left out of game code: Veer can't use it as a name \
+                 (it has a space or sign in it, or is one of Veer's own words). Rename it to \
+                 use it.\n"
+            ));
+        }
+        let unusable = [
+            ("clip", names.clips.as_slice()),
+            ("look", names.looks.as_slice()),
+            ("frame event", names.events.as_slice()),
+            ("tile", tiles),
+        ];
+        for (what, all) in unusable {
+            for one in all.iter().filter(|n| !usable_action(n)) {
+                bridge.printed.borrow_mut().push_str(&format!(
+                    "The {what} `{one}` is left out of game code: Veer can't use it as a name \
+                     (it has a space or sign in it, or is one of Veer's own words). Rename it \
+                     to use it.\n"
+                ));
+            }
+        }
+        for note in table_notes {
+            bridge.printed.borrow_mut().push_str(&format!("{note}\n"));
+        }
+        if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
+            context.clips = clips;
+        }
+        // Veer's runtime, loaded by Veer's own host tools into the engine's
+        // Luau: what's printed and the problems game code carries on past
+        // are kept to be taken, and its random numbers are the engine's.
+        let printed = Rc::clone(&bridge.printed);
+        let shown = Rc::clone(&bridge.printed);
+        let files = built.names.clone();
+        let main = name.to_string();
+        let options = veer::host::Options {
+            print: Box::new(move |text| printed.borrow_mut().push_str(text)),
+            problem: Some(Box::new(move |stop| {
+                let mut printed = shown.borrow_mut();
+                if !printed.is_empty() && !printed.ends_with('\n') {
+                    printed.push('\n');
+                }
+                printed.push_str(&stopped(&stop, &files, &main));
+                printed.push('\n');
+            })),
+            chance: Some(Box::new(Chance(bridge.lua.weak()))),
+            ..veer::host::Options::default()
+        };
+        let shown = built.names.clone();
+        let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
+        let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
+            .map_err(shown_name)?;
+        let put_on: Function = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        // The top of the file, within the time limit.
+        bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let started = game.start();
+        bridge.deadline.set(None);
+        started.map_err(shown_name)?;
+        bridge.veer = Some(Veer {
+            game,
+            names: built.names.clone(),
+            library: library_text,
+            running: (source.to_string(), others.to_vec()),
+            put_on,
+            waiting: Vec::new(),
+        });
+        Ok(bridge)
+    }
+
+    /// Puts a new module of the template `module` on `entity`, with
+    /// `entity` filled in: game code written in Veer only. It's made at the
+    /// start of the next tick, before game code runs.
+    pub fn put_on(&mut self, entity: EntityId, module: &str) {
+        self.put_on_with(entity, module, Vec::new());
+    }
+
+    /// As [`Bridge::put_on`], with `values` given to its fields before its
+    /// `init` runs: each field's name, what it holds and the value chosen,
+    /// which must fit it ([`crate::code::Type::fits`]); a field whose type
+    /// the editor doesn't set is passed over.
+    pub fn put_on_with(
+        &mut self,
+        entity: EntityId,
+        module: &str,
+        values: Vec<(String, crate::code::Type, crate::code::Saved)>,
+    ) {
+        if let Some(veer) = &mut self.veer {
+            let given = values
+                .into_iter()
+                .filter(|(_, ty, saved)| ty.fits(saved))
+                .filter_map(|(name, ty, saved)| Given::of(name, &ty, saved))
+                .collect();
+            veer.waiting.push((entity, module.to_string(), given));
+        }
+    }
+
+    /// Puts new code into the game while it runs, between two ticks, as
+    /// Veer's host tools do: `source` (named `name`) and `others` as
+    /// [`Bridge::veer_with_tables`] takes them, with the library the game
+    /// started with. Every module keeps its fields' values; new fields get
+    /// their starting values; the top of the file doesn't run again. With
+    /// mistakes, nothing changes and the game goes on with the code it had.
+    pub fn reload(
+        &mut self,
+        source: &str,
+        name: &str,
+        others: &[(String, String)],
+    ) -> Result<Reloaded, ScriptError> {
+        let Some(veer) = &mut self.veer else {
+            return Err(ScriptError(
+                "only game code written in Veer can take new code".to_string(),
+            ));
+        };
+        let mut files = veer::project::InMemory::default();
+        files
+            .files
+            .insert(LIBRARY.to_string(), veer.library.clone());
+        for (file, text) in others {
+            files.files.insert(file.clone(), text.clone());
+        }
+        let built = veer::project::translate_hosted_for_editor(
+            name,
+            crate::code::veer_main_name(name),
+            source,
+            &mut files,
+            &host(),
+            &veer.game.reload_editing(),
+        );
+        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let done = veer.game.reload(&built);
+        self.deadline.set(None);
+        let names = built.names.clone();
+        match done.map_err(|stop| ScriptError(stopped(&stop, &names, name)))? {
+            veer::host::Reload::In { report, .. } => {
+                veer.names = names;
+                veer.running = (source.to_string(), others.to_vec());
+                let lines = report
+                    .changed
+                    .iter()
+                    .chain(&report.reset)
+                    .chain(&report.dropped)
+                    .map(|entry| entry.message.clone())
+                    .collect();
+                Ok(Reloaded::In {
+                    summary: report.summary(),
+                    lines,
+                })
+            }
+            veer::host::Reload::Mistakes {
+                mistakes, message, ..
+            } => Ok(Reloaded::Mistakes {
+                message,
+                mistakes: mistakes
+                    .iter()
+                    .map(|m| {
+                        let file = names.get(m.pos.file).map_or(name, String::as_str);
+                        format!("{file}, line {}: {}", m.pos.line, m.message)
+                    })
+                    .collect(),
+            }),
+        }
+    }
+
+    /// Whether the code running is `source` with `others`, as given when
+    /// the game started or new code last went in.
+    pub fn runs(&self, source: &str, others: &[(String, String)]) -> bool {
+        self.veer
+            .as_ref()
+            .is_some_and(|v| v.running.0 == source && v.running.1 == others)
+    }
+
+    /// Luau with only what game code may use, its time limit, and the
+    /// engine table, locked.
+    fn ready(seed: u64) -> Result<Self, ScriptError> {
+        // Veer's runtime needs coroutines (for waiting code) and `debug`
+        // (for the line a problem is on); neither reaches the computer.
+        let lua = Lua::new_with(
+            StdLib::TABLE
+                | StdLib::STRING
+                | StdLib::MATH
+                | StdLib::UTF8
+                | StdLib::BIT
+                | StdLib::COROUTINE
+                | StdLib::DEBUG,
+            LuaOptions::default(),
+        )?;
+        lua.set_memory_limit(MEMORY_LIMIT)?;
+        let globals = lua.globals();
+        // What would let the same game run differently: the computer's
+        // own random numbers, memory counts.
+        for name in ["collectgarbage", "gcinfo", "print", "require"] {
+            globals.set(name, Value::Nil)?;
+        }
+        let math: mlua::Table = globals.get("math")?;
+        math.set("random", Value::Nil)?;
+        math.set("randomseed", Value::Nil)?;
+        globals.set("engine", host::engine_table(&lua)?)?;
+        lua.set_app_data(Context {
+            world: World::default(),
+            frame: Frame::default(),
+            tick: 0,
+            random: Random::new(seed),
+            changed: BTreeSet::new(),
+            ticks_per_second: TICKS_PER_SECOND,
+            clips: BTreeMap::new(),
+            heard: BTreeMap::new(),
+            per_unit: PIXELS_PER_UNIT,
+        });
+        let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
+        let watch = Rc::clone(&deadline);
+        // Luau stops here at every call and loop round. Reading the clock
+        // each time cost more than the game code itself, so it's read once
+        // every `CLOCK_EVERY` stops: a loop that never ends is still stopped
+        // a hair after its second.
+        // Once the time is up, it stays up until the tick ends, so game code
+        // that catches the stop (as Veer does a problem) can't carry on.
+        let stops = Cell::new(0u32);
+        let late = Cell::new(None::<Instant>);
+        lua.set_interrupt(move |_| {
+            let Some(at) = watch.get() else {
+                return Ok(VmState::Continue);
+            };
+            let n = stops.get().wrapping_add(1);
+            stops.set(n);
+            if late.get() != Some(at) && n.is_multiple_of(CLOCK_EVERY) && Instant::now() > at {
+                late.set(Some(at));
+            }
+            if late.get() == Some(at) {
+                return Err(mlua::Error::runtime(
+                    "game code took longer than a second in one tick: does a loop never end?",
+                ));
+            }
+            Ok(VmState::Continue)
+        });
+        // From here, the libraries and the engine table can't be changed.
+        lua.sandbox(true)?;
+        Ok(Self {
+            lua,
+            started: false,
+            deadline,
+            veer: None,
+            printed: Rc::default(),
+        })
+    }
+
+    /// Runs the game at `ticks_per_second` ticks a second (60 unless the
+    /// game's settings say otherwise, kept within
+    /// [`crate::TICKS_A_SECOND_RANGE`]): one tick's length, `delta`, and
+    /// the game's time follow it.
+    pub fn set_ticks_per_second(&mut self, ticks_per_second: u32) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.ticks_per_second = crate::ticks_a_second(ticks_per_second);
+        }
+    }
+
+    /// Measures tile maps' cells at `per_unit` of the game's pixels a world
+    /// unit (16 unless the game's settings say otherwise, kept from 1 to
+    /// 256), as they're drawn, so a world point finds the cell it's in.
+    pub fn set_pixels_per_unit(&mut self, per_unit: f32) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.per_unit = if per_unit.is_finite() {
+                per_unit.clamp(1.0, 256.0)
+            } else {
+                PIXELS_PER_UNIT
+            };
+        }
+    }
+
+    /// The lines game code finished printing since this was last asked; a
+    /// line not yet finished waits for its end.
+    pub fn take_printed(&mut self) -> Vec<String> {
+        let mut printed = self.printed.borrow_mut();
+        let Some(end) = printed.rfind('\n') else {
+            return Vec::new();
+        };
+        let finished: String = printed.drain(..=end).collect();
+        finished.lines().map(str::to_string).collect()
+    }
+
+    /// Runs one tick of game code on `world`, with the input's `frame`,
+    /// the tick being number `tick` (the first is 1). Runs `start()` first
+    /// if it hasn't run. Gives the entities game code changed, in order.
+    /// The world is handed back whatever happens, as the code left it.
+    pub fn tick(
+        &mut self,
+        world: &mut World,
+        frame: &Frame,
+        tick: u64,
+    ) -> Result<Vec<EntityId>, ScriptError> {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.world = std::mem::take(world);
+            context.frame = frame.clone();
+            context.tick = tick;
+            context.changed.clear();
+            context.hear();
+        }
+        let ran = self.run_tick();
+        let changed = match self.lua.app_data_mut::<Context>() {
+            Some(mut context) => {
+                *world = std::mem::take(&mut context.world);
+                std::mem::take(&mut context.changed)
+            }
+            None => BTreeSet::new(),
+        };
+        ran?;
+        Ok(changed.into_iter().collect())
+    }
+
+    fn run_tick(&mut self) -> Result<(), ScriptError> {
+        if let Some(veer) = &mut self.veer {
+            let waiting = std::mem::take(&mut veer.waiting);
+            for (entity, module, given) in waiting {
+                let put_on = &veer.put_on;
+                let chosen = given_table(&self.lua, &given)?;
+                self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+                let put = put_on.call::<()>((module.as_str(), to_number(entity), chosen));
+                self.deadline.set(None);
+                put.map_err(|e| {
+                    ScriptError(format!(
+                        "putting {module} on an entity: {}",
+                        ScriptError::from(e)
+                    ))
+                })?;
+            }
+        }
+        let delta = self
+            .lua
+            .app_data_ref::<Context>()
+            .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
+        if let Some(veer) = &mut self.veer {
+            self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+            let ran = veer.game.frame(delta);
+            self.deadline.set(None);
+            let shown = |stop| ScriptError(stopped(&stop, &veer.names, ""));
+            ran.map_err(shown)?;
+            return match veer.game.status().map_err(shown)? {
+                veer::host::Status::Quit => Err(ScriptError("the game ended (quit)".to_string())),
+                _ => Ok(()),
+            };
+        }
+        if !self.started {
+            self.started = true;
+            self.call("start")?;
+        }
+        self.call("tick")
+    }
+
+    /// Calls game code's function `name`, if it has one.
+    fn call(&self, name: &str) -> Result<(), ScriptError> {
+        let Some(function) = self.lua.globals().get::<Option<Function>>(name)? else {
+            return Ok(());
+        };
+        self.timed(|_| function.call::<()>(()))
+    }
+
+    /// Runs `run` with the time limit set.
+    fn timed<T>(&self, run: impl FnOnce(&Lua) -> mlua::Result<T>) -> Result<T, ScriptError> {
+        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let result = run(&self.lua);
+        self.deadline.set(None);
+        Ok(result?)
+    }
+}
+
+/// A problem in game code as the engine shows it: `player.vr:12: what
+/// happened`, its file named as shown (`main` when it has no name of its
+/// own), or a program's mistakes a line each.
+fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
+    match stop {
+        veer::run::Stop::Problem {
+            file,
+            line,
+            message,
+        } => {
+            let file = names.get(*file).map_or(main, String::as_str);
+            match line {
+                Some(line) if !file.is_empty() => format!("{file}:{line}: {message}"),
+                _ => message.clone(),
+            }
+        }
+        veer::run::Stop::Mistakes(mistakes) => mistakes
+            .iter()
+            .map(|m| {
+                let file = names.get(m.pos.file).map_or(main, String::as_str);
+                format!("{file}, line {}: {}", m.pos.line, m.message)
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+#[cfg(test)]
+#[path = "../bridge_tests.rs"]
+mod tests;
