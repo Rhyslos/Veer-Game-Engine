@@ -150,6 +150,7 @@ impl Editor {
         self.camera_frames(ui, &view);
         self.zone_outlines(ui, &view, &found);
         self.zone_drawing(ui, &view);
+        self.zone_shaping(ui, &view);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
@@ -290,7 +291,9 @@ impl Editor {
         let ctrl = ui.input(|i| i.modifiers.command);
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let painting = self.paint_in_view(ui, &response, view);
-        let drawing = !painting && self.draw_zone_in_view(&response, view);
+        let drawing = !painting
+            && (self.draw_zone_in_view(&response, view)
+                || self.shape_zone_in_view(ui, &response, view, shapes));
         if !painting && !drawing {
             self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
         }
