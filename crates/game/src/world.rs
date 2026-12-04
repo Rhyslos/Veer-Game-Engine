@@ -152,6 +152,9 @@ pub struct Entity {
     /// Its look as a parallax layer, moving with the camera at its own
     /// speed, if it is one.
     pub parallax: Option<crate::parallax::Parallax>,
+    /// A trigger zone, if it is one: a place that blocks nothing and
+    /// notices what comes in and goes out.
+    pub zone: Option<crate::zones::Zone>,
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
@@ -225,6 +228,7 @@ impl World {
             collider: None,
             camera: None,
             parallax: None,
+            zone: None,
             code: Vec::new(),
             link: None,
             in_copy: false,

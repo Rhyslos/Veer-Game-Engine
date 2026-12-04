@@ -5,7 +5,7 @@
 //! section 18): the engine gives it a library, `game.vr` (`library.rs`),
 //! whose stand-in methods are replaced here by the engine's own.
 
-use super::{camera, clock, colliders, entity, input, looks, tiles};
+use super::{camera, clock, colliders, entity, input, looks, tiles, zones};
 use veer::mlua::{self, Function, Lua};
 
 /// Each area's Luau part, in the order they're put together.
@@ -14,6 +14,7 @@ const PARTS: &[&str] = &[
     looks::LUAU,
     tiles::LUAU,
     colliders::LUAU,
+    zones::LUAU,
     camera::LUAU,
     input::LUAU,
 ];
@@ -25,6 +26,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     looks::calls(lua, &engine)?;
     tiles::calls(lua, &engine)?;
     colliders::calls(lua, &engine)?;
+    zones::calls(lua, &engine)?;
     camera::calls(lua, &engine)?;
     input::calls(lua, &engine)?;
     clock::calls(lua, &engine)?;
@@ -35,8 +37,8 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 /// helpers (`V`), once Veer's runtime is loaded and before the program
 /// runs. Gives back `entity(id)`, the entity Veer code sees for an
 /// entity's number, which a module put on it is given as `entity`, and
-/// `tell(id, event, state, name)`, which sends the engine's events on an
-/// entity (`Frame`, with a `FrameEvent`).
+/// `tell(id, event, state, name, other)`, which sends the engine's events
+/// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity).
 pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<(Function, Function)> {
     let parts = lua.create_table()?;
     for part in PARTS {
@@ -148,13 +150,24 @@ end
 -- The library's modules, with the engine's methods in place of its stand-ins.
 V.hosted = hosted
 
--- From the engine, between ticks (a clip's events): `event` is the event's name (`Frame`), with
--- one of a library state's options when it carries one (`FrameEvent`, `Step`), each heard by
--- what's linked to it at once, as an event sent at the top of a file is. Nothing is sent for an
--- entity no Veer code has, nor for a name the state leaves out.
-local function tell(id: number, event: string, state, name)
+-- From the engine, between ticks (a clip's events, a zone's): `event` is the event's name
+-- (`Frame`), with what it carries: one of a library state's options (`FrameEvent`, `Step`), or
+-- an entity (`other`, its number). Each is heard by what's linked to it at once, as an event
+-- sent at the top of a file is. Nothing is sent for an entity no Veer code has, nor for a name
+-- the state leaves out.
+local function tell(id: number, event: string, state, name, other)
 	local e = made[id]
 	if e == nil then
+		return
+	end
+	if other ~= nil then
+		-- Veer 0.20.3's `V.send_from` takes an engine's entity as the one sending, but not as a
+		-- value an event carries (only a module Veer made), so an event carrying an entity (a
+		-- zone's) uses Veer's runtime as before 0.20.3: docs/choices-to-review.md, step 38.
+		local value = entity(other)
+		V.begin(function()
+			V.send(e, event, value)
+		end)
 		return
 	end
 	if state == nil then

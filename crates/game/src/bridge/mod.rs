@@ -41,6 +41,7 @@ mod input;
 mod library;
 mod looks;
 mod tiles;
+mod zones;
 
 pub use library::{LIBRARY, host, library, library_with_tables, usable_action};
 pub use looks::ClipNames;
@@ -108,6 +109,8 @@ pub const CALLS: &[&str] = &[
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
     "layers",
     "set_layers",
+    // Trigger zones: what's inside one.
+    "inside",
     // Input actions.
     "held",
     "pressed",
@@ -550,7 +553,8 @@ impl Bridge {
             changed: BTreeSet::new(),
             ticks_per_second: TICKS_PER_SECOND,
             clips: BTreeMap::new(),
-            told: BTreeMap::new(),
+            told: Vec::new(),
+            inside: BTreeSet::new(),
             per_unit: PIXELS_PER_UNIT,
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
@@ -640,6 +644,7 @@ impl Bridge {
             context.tick = tick;
             context.changed.clear();
             context.hear();
+            context.notice();
         }
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {
@@ -673,20 +678,25 @@ impl Bridge {
                     ))
                 })?;
             }
-            // The engine's events from clips, heard before this tick's
+            // The engine's events at the start of the tick, heard before its
             // `update`: each entity's frame events, in the order their frames
-            // came, then its clip finishing.
-            let told: Vec<(EntityId, Vec<context::Told>)> = self
+            // came, then its clip finishing; then what came into and went
+            // out of zones.
+            let told: Vec<(EntityId, context::Told)> = self
                 .lua
                 .app_data_ref::<Context>()
-                .map(|c| c.told.iter().map(|(id, t)| (*id, t.clone())).collect())
+                .map(|c| c.told.clone())
                 .unwrap_or_default();
             self.deadline.set(Some(Instant::now() + TIME_LIMIT));
-            let told = told.iter().try_for_each(|(id, events)| {
-                events.iter().try_for_each(|t| {
-                    veer.tell
-                        .call::<()>((to_number(*id), t.event, t.state, t.name.as_str()))
-                })
+            let told = told.iter().try_for_each(|(id, t)| {
+                let (state, name, other) = match &t.carries {
+                    context::Carried::Option { state, name } => {
+                        (Some(*state), Some(name.as_str()), None)
+                    }
+                    context::Carried::Entity(other) => (None, None, Some(to_number(*other))),
+                };
+                veer.tell
+                    .call::<()>((to_number(*id), t.event, state, name, other))
             });
             self.deadline.set(None);
             told?;

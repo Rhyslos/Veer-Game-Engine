@@ -267,6 +267,7 @@ fn copy_family(
         made.collider = entity.collider.clone();
         made.camera = entity.camera;
         made.parallax = entity.parallax;
+        made.zone = entity.zone;
         made.tiles.clone_from(&entity.tiles);
         made.link.clone_from(&entity.link);
         made.in_copy = entity.in_copy;

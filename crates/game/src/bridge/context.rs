@@ -26,10 +26,14 @@ pub(super) struct Context {
     pub(super) ticks_per_second: u32,
     /// The project's clips files, by ID.
     pub(super) clips: BTreeMap<String, Clips>,
-    /// The engine's events each entity sends game code this tick, in
-    /// order: the frame events of the frames its clip came to show since
-    /// the last tick, and its clip finishing.
-    pub(super) told: BTreeMap<EntityId, Vec<Told>>,
+    /// The engine's events sent to game code at the start of this tick,
+    /// each with the entity sending it, in the order they're sent: each
+    /// entity's frame events and its clip finishing, by the entities'
+    /// numbers, then what came into and went out of zones.
+    pub(super) told: Vec<(EntityId, Told)>,
+    /// What's inside each zone, as (zone, what's inside), as this tick
+    /// began: what the zones' events were worked out from.
+    pub(super) inside: BTreeSet<(EntityId, EntityId)>,
     /// The game's pixels a world unit, which a tile map's cells are
     /// measured against.
     pub(super) per_unit: f32,
@@ -48,13 +52,20 @@ impl Context {
 }
 
 /// One of the engine's events, sent to game code on an entity: the event's
-/// name in game code's `Entity` (`Frame`), and the library state and option
-/// it carries (`FrameEvent`, `Step`).
+/// name in game code's `Entity` (`Frame`), and what it carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Told {
     pub(super) event: &'static str,
-    pub(super) state: &'static str,
-    pub(super) name: String,
+    pub(super) carries: Carried,
+}
+
+/// What one of the engine's events carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Carried {
+    /// One of a library state's options (`FrameEvent`, `Step`).
+    Option { state: &'static str, name: String },
+    /// An entity (what came into a zone, or the zone).
+    Entity(EntityId),
 }
 
 /// An entity's number as game code sees it.

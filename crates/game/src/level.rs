@@ -35,6 +35,10 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
+//! A trigger zone is `[entity.zone]`: its box's `size` and `offset`, each
+//! `[across, up]`, and the `layers` it notices (left out for layer 1
+//! alone), as a collider's.
+//!
 //! A component written in code is `[[entity.code]]` under its entity, in
 //! the order added: its `module`, and the `values` chosen for its fields
 //! (`values = { speed = 6.5, start = [0, 2], idle = "Idle" }`), each as
@@ -111,6 +115,8 @@ struct Saved {
     camera: Option<SavedCamera>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parallax: Option<SavedParallax>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zone: Option<SavedZone>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,6 +154,16 @@ struct SavedParallax {
     repeat_up: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     in_front: bool,
+}
+
+/// A trigger zone as written: its box and the layers it notices.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedZone {
+    size: [f64; 2],
+    offset: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layers: Option<Vec<i64>>,
 }
 
 /// A camera as written: what it follows and stays inside by their numbers
@@ -376,6 +392,11 @@ pub fn write(world: &World) -> String {
                 repeat_up: layer.repeat[1],
                 in_front: layer.in_front,
             }),
+            zone: entity.zone.map(|zone| SavedZone {
+                size: zone.size.map(written),
+                offset: zone.offset.map(written),
+                layers: saved_layers(zone.layers),
+            }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
@@ -544,21 +565,7 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                     offset: pair(saved.offset, "offset")?,
                 }
             };
-            let layers = match &saved.layers {
-                None => FIRST_LAYER,
-                Some(numbers) => {
-                    let mut layers = 0u16;
-                    for &number in numbers {
-                        if !(1..=i64::from(LAYERS)).contains(&number) {
-                            return Err(LevelError(format!(
-                                "entity {n}'s collider is on layer {number}, and layers go from 1 to {LAYERS}"
-                            )));
-                        }
-                        layers |= 1 << (number - 1);
-                    }
-                    layers
-                }
-            };
+            let layers = read_layers(saved.layers.as_deref(), "collider", n)?;
             entity.collider = Some(Collider {
                 shape,
                 one_way: saved.one_way,
@@ -613,6 +620,35 @@ pub fn read(text: &str) -> Result<World, LevelError> {
                 scroll,
                 repeat: [layer.repeat_across, layer.repeat_up],
                 in_front: layer.in_front,
+            });
+        }
+    }
+    // Trigger zones.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(zone) = &saved.zone else {
+            continue;
+        };
+        let mut size = [0.0; 2];
+        let mut offset = [0.0; 2];
+        for axis in 0..2 {
+            size[axis] = read_number(zone.size[axis], "zone", n)?;
+            offset[axis] = read_number(zone.offset[axis], "zone", n)?;
+        }
+        if size
+            .iter()
+            .any(|v| !(0.0..=crate::zones::BIGGEST_ZONE).contains(v))
+        {
+            return Err(LevelError(format!(
+                "entity {n}'s zone is smaller than nothing or bigger than {} units",
+                crate::zones::BIGGEST_ZONE
+            )));
+        }
+        let layers = read_layers(zone.layers.as_deref(), "zone", n)?;
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.zone = Some(crate::zones::Zone {
+                size,
+                offset,
+                layers,
             });
         }
     }
@@ -746,6 +782,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     if !own(Part::Parallax) {
         kept.parallax = None;
     }
+    if !own(Part::Zone) {
+        kept.zone = None;
+    }
     if !own(Part::Code) {
         kept.code.clear();
     }
@@ -793,6 +832,25 @@ fn read_value(value: &toml::Value) -> Option<crate::code::Saved> {
 
 /// A collider's `layers` as written: their numbers, or nothing for layer 1
 /// alone.
+/// The layers `numbers` names, one bit each (layer 1 alone for none
+/// written), or why they can't be: a number that isn't 1 to 16, for
+/// entity `n`'s `what`.
+fn read_layers(numbers: Option<&[i64]>, what: &str, n: usize) -> Result<u16, LevelError> {
+    let Some(numbers) = numbers else {
+        return Ok(FIRST_LAYER);
+    };
+    let mut layers = 0u16;
+    for &number in numbers {
+        if !(1..=i64::from(LAYERS)).contains(&number) {
+            return Err(LevelError(format!(
+                "entity {n}'s {what} is on layer {number}, and layers go from 1 to {LAYERS}"
+            )));
+        }
+        layers |= 1 << (number - 1);
+    }
+    Ok(layers)
+}
+
 fn saved_layers(layers: u16) -> Option<Vec<i64>> {
     (layers != FIRST_LAYER).then(|| {
         (0..LAYERS)

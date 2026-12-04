@@ -6,7 +6,7 @@
 //! looks' and frame events' names as the states `Clip`, `Look` and
 //! `FrameEvent`, with the ways to face as `Facing`.
 
-use super::context::{Context, Told, change_entity, context, on_entity, real};
+use super::context::{Carried, Context, Told, change_entity, context, on_entity, real};
 use super::library::options;
 use crate::clips::{Clips, Facing, Ways};
 use std::collections::BTreeSet;
@@ -291,8 +291,10 @@ impl Context {
                             .filter(move |e| e.frame as usize == frame + 1)
                             .map(|e| Told {
                                 event: "Frame",
-                                state: "FrameEvent",
-                                name: e.name.clone(),
+                                carries: Carried::Option {
+                                    state: "FrameEvent",
+                                    name: e.name.clone(),
+                                },
                             })
                     })
                     .collect()
@@ -300,13 +302,13 @@ impl Context {
             if clip.ends_between(after, upto, count) {
                 told.push(Told {
                     event: "ClipEnded",
-                    state: "Clip",
-                    name: clip.name.clone(),
+                    carries: Carried::Option {
+                        state: "Clip",
+                        name: clip.name.clone(),
+                    },
                 });
             }
-            if !told.is_empty() {
-                self.told.insert(id, told);
-            }
+            self.told.extend(told.into_iter().map(|t| (id, t)));
         }
     }
 }

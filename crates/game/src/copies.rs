@@ -25,18 +25,21 @@ pub enum Part {
     Camera,
     /// Its parallax layer.
     Parallax,
+    /// Its trigger zone.
+    Zone,
     /// Its components written in code, with their values, as one part.
     Code,
 }
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 6] = [
+    pub const ALL: [Part; 7] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
         Part::Camera,
         Part::Parallax,
+        Part::Zone,
         Part::Code,
     ];
 
@@ -48,6 +51,7 @@ impl Part {
             Part::Collider => "collider",
             Part::Camera => "camera",
             Part::Parallax => "parallax",
+            Part::Zone => "zone",
             Part::Code => "code",
         }
     }
@@ -105,6 +109,9 @@ impl World {
             if !own.contains(&Part::Parallax) {
                 copy.parallax = top.parallax;
             }
+            if !own.contains(&Part::Zone) {
+                copy.zone = top.zone;
+            }
             if !own.contains(&Part::Code) {
                 copy.code.clone_from(&top.code);
             }
@@ -122,6 +129,7 @@ impl World {
                 copy.collider.clone_from(&entity.collider);
                 copy.camera = entity.camera;
                 copy.parallax = entity.parallax;
+                copy.zone = entity.zone;
                 copy.link.clone_from(&entity.link);
                 copy.in_copy = true;
             }

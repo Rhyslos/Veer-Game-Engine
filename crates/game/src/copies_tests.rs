@@ -14,7 +14,9 @@ fn house() -> (World, EntityId) {
         follows: Some(door),
         ..Camera::default()
     });
-    file.get_mut(door).unwrap().look = Some(Look::new("door"));
+    let door_entity = file.get_mut(door).unwrap();
+    door_entity.look = Some(Look::new("door"));
+    door_entity.zone = Some(crate::zones::Zone::default());
     (file, house)
 }
 
@@ -39,6 +41,7 @@ fn a_copy_takes_its_file_s_parts_and_children_pointing_inside_itself() {
     let door = entity.children()[0];
     let door_entity = level.get(door).unwrap();
     assert!(door_entity.in_copy && door_entity.name == "Door");
+    assert!(door_entity.zone.is_some(), "its children's zones come too");
     // At the copy's place, and its camera follows its own door.
     assert_eq!(level.world_transform(door).unwrap().position, [11.0, 0.0]);
     assert_eq!(level.get(copy).unwrap().camera.unwrap().follows, Some(door));

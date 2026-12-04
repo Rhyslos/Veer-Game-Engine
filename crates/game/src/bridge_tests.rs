@@ -1666,3 +1666,190 @@ end
         "the docs show this example"
     );
 }
+
+/// A world for zones: a zone 2 units wide at 5 across (4 to 6), on layer 1,
+/// with something already inside it at 2 up, a walker coming from the left
+/// at 1 up, a box on layer 2 standing in it at 3 up, and the zone's own
+/// child, a box, standing in it at 4 up.
+fn zoned() -> (World, EntityId, EntityId) {
+    use crate::colliders::{Collider, NEW_BOX};
+    let mut world = World::default();
+    let zone = world.spawn("Zone", Transform::at([5.0, 0.0]));
+    world.get_mut(zone).unwrap().zone = Some(crate::zones::Zone {
+        size: [2.0, 6.0],
+        offset: [0.0, 3.0],
+        layers: 1,
+    });
+    let boxed = |world: &mut World, name: &str, at: [f32; 2], layers: u16| {
+        let id = world.spawn(name, Transform::at(at));
+        let mut collider = Collider::solid(NEW_BOX);
+        collider.layers = layers;
+        world.get_mut(id).unwrap().collider = Some(collider);
+        id
+    };
+    boxed(&mut world, "Sitter", [5.0, 2.0], 1);
+    let walker = boxed(&mut world, "Walker", [0.0, 1.0], 1);
+    boxed(&mut world, "Other layer", [5.0, 3.0], 2);
+    let child = world.spawn_child(zone, "Child", Transform::at([0.0, 4.0]));
+    world.get_mut(child).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    (world, zone, walker)
+}
+
+#[test]
+fn a_zone_hears_what_comes_in_and_goes_out_and_the_walker_hears_the_zone() {
+    let source = r#"
+import Entity from "game";
+
+module Watch {
+    has {
+        int ticks: 0;
+    }
+    link entity.Entered: came;
+    link entity.Exited: went;
+    method came(Entity who) {
+        print("entered {ticks} {who.position.y}");
+    }
+    method went(Entity who) {
+        print("exited {ticks} {who.position.y} now {entity.inside().count()}");
+    }
+    update {
+        ticks +: 1;
+    }
+}
+
+module Walk {
+    link entity.EnteredZone: inZone;
+    link entity.LeftZone: outOfZone;
+    method inZone(Entity zone) {
+        print("walker in {zone.position.x}");
+    }
+    method outOfZone(Entity zone) {
+        print("walker out {zone.position.x}");
+    }
+    update {
+        entity.position +: [6, 0] * delta;
+    }
+}
+end
+"#;
+    let (mut world, zone, walker) = zoned();
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on(zone, "Watch");
+    bridge.put_on(walker, "Walk");
+    for tick in 1..=120 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    let line =
+        |start: &str| -> Vec<&String> { printed.iter().filter(|l| l.starts_with(start)).collect() };
+    // The sitter was inside from the start: entered on the first tick,
+    // before any `update`. Then the walker, 0.1 a tick, touches the zone
+    // (4 to 6) after 35 updates (its right edge, its place + 0.5, at 4),
+    // which isn't coming in; it's in after 36, heard at the start of the
+    // next tick, and out after 66, the sitter still inside. Never the box
+    // on layer 2, nor the zone's own child.
+    assert_eq!(
+        line("entered"),
+        ["entered 0 2.0", "entered 36 1.0"],
+        "{printed:?}"
+    );
+    assert_eq!(line("exited"), ["exited 66 1.0 now 1"], "{printed:?}");
+    assert_eq!(
+        line("walker"),
+        ["walker in 5.0", "walker out 5.0"],
+        "{printed:?}"
+    );
+    // The zone's event comes first, then the walker's.
+    let at = |l: &str| printed.iter().position(|p| p == l).unwrap();
+    assert!(at("entered 36 1.0") < at("walker in 5.0"));
+}
+
+#[test]
+fn inside_is_for_an_entity_with_a_zone() {
+    let source = r#"
+module Ask {
+    update {
+        print("{entity.inside().count()}");
+    }
+}
+end
+"#;
+    let (mut world, zone, walker) = zoned();
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on(zone, "Ask");
+    bridge.put_on(walker, "Ask");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed();
+    // The zone has the sitter inside; the walker has no zone, a plain
+    // problem saying how to give it one, and the game goes on.
+    assert!(printed.iter().any(|l| l == "1"), "{printed:?}");
+    assert!(
+        printed.iter().any(
+            |l| l.contains("entity.inside() is for an entity with a zone, and Walker has none")
+        ),
+        "{printed:?}"
+    );
+}
+
+#[test]
+fn the_zones_example_in_the_docs_runs() {
+    let source = r#"
+import Entity from "game";
+
+module Door {
+    link entity.Entered: opened;          -- on the zone's entity
+    link entity.Exited: closed;
+    method opened(Entity who) {
+        print("someone's at the door");
+    }
+    method closed(Entity who) {
+        is entity.inside().count() == 0? then {
+            print("the door shuts");      -- everyone has gone
+        }
+    }
+}
+
+module Player {
+    link entity.EnteredZone: entered;     -- on whatever walks in
+    method entered(Entity zone) {
+        print("in a zone at {zone.position}");
+    }
+}
+end
+"#;
+    let (mut world, zone, walker) = zoned();
+    let mut bridge = Bridge::veer(source, "door.vr", 1, &[]).unwrap();
+    bridge.put_on(zone, "Door");
+    bridge.put_on(walker, "Player");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    // The sitter is there from the start; then the walker is moved in, and
+    // out again with the sitter gone too.
+    world.get_mut(walker).unwrap().local.position = [5.0, 1.0];
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    world.get_mut(walker).unwrap().local.position = [20.0, 1.0];
+    let sitter = world
+        .iter()
+        .find(|(_, e)| e.name == "Sitter")
+        .map(|(id, _)| id)
+        .unwrap();
+    world.get_mut(sitter).unwrap().local.position = [-20.0, 1.0];
+    bridge.tick(&mut world, &Frame::default(), 3).unwrap();
+    let printed = bridge.take_printed();
+    assert_eq!(
+        printed,
+        [
+            "someone's at the door",
+            "someone's at the door",
+            "in a zone at [5.0, 0.0]",
+            // Both went out in the same tick: the zone was empty as it began.
+            "the door shuts",
+            "the door shuts",
+        ],
+        "{printed:?}"
+    );
+    let docs = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
+    assert!(
+        docs.contains(source.trim_start()),
+        "the docs show this example"
+    );
+}
