@@ -560,3 +560,22 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 2. **Between entities today** goes through a game-wide event, or through an `Entity` that names the other one (a line trace's `hit.entity`, an `Entity` field set in code). Reaching another entity's modules by their kind, to link a module's own events, comes with step 44 (`other.get(Door)`).
 3. **Hearing events in the editor while playing** (a list in the Console, a flash on the clips page) waits for a game to ask; docs/no-ui-yet.md lists it.
 
+
+## Step 38: trigger zones
+
+The project lead chose (2026-12-04): a zone is its own component with its own card in Properties (+ Component › Zone), not a switch on the Collider card, so one entity can be solid and a zone at once; its events are Solis's: the zone sends `Entered(Entity who)` and `Exited(Entity who)`, and whatever came in or went out sends `EnteredZone(Entity zone)` and `LeftZone(Entity zone)`, so a module on a player hears every zone without each zone needing code; a zone's family (its parents and children, all the way up and down) never counts; and something already inside when the game starts is told as `Entered` on the first tick. First, Veer 0.20.3 (pull request 136).
+
+### 38a: zones in the engine
+
+1. **A zone is a box only,** upright on its entity as a box collider is: its size and offset, and the layers it notices (layer 1 as made). A new one is 2 units square standing on the entity's feet, as Solis's was 2 by 2. *Alternatives:* Solis's circle and drawn outline, when a game asks.
+2. **What it notices is another entity's box collider** sharing one of its layers and overlapping it by more than touching. Tile maps and lines of ground never count, so a zone resting on the ground doesn't hear the ground come in; an entity with no collider isn't noticed. *Alternative:* everything with any collider, or entities with no collider as a point at their place, as moving treats them.
+3. **Its events are worked out at the start of a tick, before `update`,** from where everything was when the last tick ended, after the clips' events: the same moment as frame events. So something that goes in and out within one tick isn't told, as in Solis. Zone by zone in the order of their numbers, then what's inside by theirs; for each crossing, the zone's event, then the other's.
+4. **Something removed while inside, or a zone removed (or its Zone taken off), says nothing.** Solis sent `Exited` for something removed; here the entity it would carry is already gone. *Alternative:* `Exited` carrying `nothing`.
+5. **`entity.inside()`** gives what was inside as the tick began (an `Array(Entity)`, by their numbers), the same that the events were worked out from, so two that leave together each find the zone empty. Asked of an entity with no zone, it's a plain mistake saying how to give it one, as `entity.layers` is.
+6. **What's inside is kept while the game runs, never saved,** and starts empty at each Play: that's what makes something inside at the start "enter" on the first tick.
+7. **Zones don't block, aren't met by line traces and aren't seen by `Colliders.at`:** they're a component of their own, not a collider.
+8. **Fires once and Only tags** (Solis's) aren't built: "once" is a `bool` in game code, and tags come with step 43.
+9. **A zone is one part of a copy** (`zone` in a copy's own parts), as its parallax is.
+
+**For the language (to review, not changed):**
+- **An event carrying a host's stand-in.** `V.send_from` (and `Hosted::send`) take the engine's entity, its stand-in for the library's `Entity`, as the one sending, but not as a value an event carries: a value of a module's type must be a module Veer made. So the zones' events, which carry an entity, are sent between ticks with Veer's runtime as before 0.20.3 (`V.begin` with `V.send`), in one place, `tell` in `bridge/host.rs`. *Asked for (with 0.20.4):* `V.send_from` and `Hosted::send` taking a host's stand-in (a table whose metatable's `__shown` names the module) as a value of that module's type, as they take it as the sender.

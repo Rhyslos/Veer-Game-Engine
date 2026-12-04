@@ -84,8 +84,12 @@ end
 | `entity.ClipEnded(Clip clip)` | a clip played once comes to its end | Clips |
 | `entity.Landed()` | a `move` comes down onto the ground after one in the air | Moving against colliders |
 | `entity.HitWall()` | a `move` starts touching a wall going across | Moving against colliders |
+| `entity.Entered(Entity who)` | something comes into its zone | Trigger zones |
+| `entity.Exited(Entity who)` | something goes out of its zone | Trigger zones |
+| `entity.EnteredZone(Entity zone)` | it comes into a zone | Trigger zones |
+| `entity.LeftZone(Entity zone)` | it goes out of a zone | Trigger zones |
 
-A clip's events are heard at the start of a tick, before `update`; a move's are heard when the code that moved ends.
+A clip's events and the zones' are heard at the start of a tick, before `update` (the clips' first, entity by entity, then the zones'); a move's are heard when the code that moved ends.
 
 **The game's own events** are Veer's, as its rulebook has them:
 - **A game-wide event** (`event Scored(int points);` at the top of a file, `export`ed to share it) is sent by anyone (`send Scored(5);`) and heard by every link to it, whichever entity the module is on: a coin sends it, the score and the crowd hear it.
@@ -334,6 +338,43 @@ end
 ```
 Hit shot: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 ```
+
+## Trigger zones
+
+A zone is a place that blocks nothing and only notices: an entity with a Zone (written in its level file for now: `[entity.zone]`; Properties' Zone card comes next), a box on one or more of the 16 layers colliders use. Whatever comes in or goes out is told as events, heard through `link`:
+
+```
+import Entity from "game";
+
+module Door {
+    link entity.Entered: opened;          -- on the zone's entity
+    link entity.Exited: closed;
+    method opened(Entity who) {
+        print("someone's at the door");
+    }
+    method closed(Entity who) {
+        is entity.inside().count() == 0? then {
+            print("the door shuts");      -- everyone has gone
+        }
+    }
+}
+
+module Player {
+    link entity.EnteredZone: entered;     -- on whatever walks in
+    method entered(Entity zone) {
+        print("in a zone at {zone.position}");
+    }
+}
+end
+```
+
+- **What it notices:** another entity's box collider sharing one of its layers and overlapping it by more than touching. Never its own family (its parents, grandparents and so on up, or its children and theirs), so a zone under an enemy, as its range, doesn't notice the enemy. Tile maps and lines of ground never count.
+- **`entity.Entered(Entity who)`** and **`entity.Exited(Entity who)`**: the zone's own events, as something comes in and goes out, carrying it.
+- **`entity.EnteredZone(Entity zone)`** and **`entity.LeftZone(Entity zone)`**: the same moments, sent by what came in or went out, carrying the zone. So one module on a player hears every zone it walks into, without each zone needing code of its own.
+- **When:** at the start of a tick, before `update`, from where everything was when the last tick ended. Something already inside as the game starts has just come in, so it's told on the first tick. Something that goes in and out within one tick isn't told.
+- **In what order:** zone by zone, in the order of the entities' numbers, and within a zone what came in or went out in the order of theirs; for each, the zone's event first, then the other's.
+- **`entity.inside()`**: what's inside the zone, as this tick began, as an array of entities in the order of their numbers. Asked of an entity with no zone, it's a mistake that says how to give it one.
+- Something removed while inside, or a zone removed, says nothing.
 
 ## The camera
 

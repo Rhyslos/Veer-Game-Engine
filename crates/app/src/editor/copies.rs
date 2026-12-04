@@ -130,6 +130,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                     != theirs.camera.map(|c| (c.active, c.dead_zone, c.smoothing))
             }
             Part::Parallax => mine.parallax != theirs.parallax,
+            Part::Zone => mine.zone != theirs.zone,
             Part::Code => mine.code != theirs.code,
         })
         .collect()
@@ -143,6 +144,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Collider => "Collider",
         Part::Camera => "Camera",
         Part::Parallax => "Parallax",
+        Part::Zone => "Zone",
         Part::Code => "Code",
     }
 }
@@ -237,6 +239,7 @@ impl Editor {
                         });
                     }
                     Part::Parallax => mine.parallax = theirs.parallax,
+                    Part::Zone => mine.zone = theirs.zone,
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }
                 if let Some(link) = mine.link.as_mut() {
@@ -389,6 +392,7 @@ impl Editor {
             made.collider.clone_from(&entity.collider);
             made.camera = entity.camera;
             made.parallax = entity.parallax;
+            made.zone = entity.zone;
             made.link.clone_from(&entity.link);
         }
         let mut mapped = std::collections::BTreeMap::new();
@@ -412,6 +416,7 @@ impl Editor {
                 copy.collider.clone_from(&entity.collider);
                 copy.camera = entity.camera;
                 copy.parallax = entity.parallax;
+                copy.zone = entity.zone;
                 copy.link.clone_from(&entity.link);
             }
             mapped.insert(child, made);

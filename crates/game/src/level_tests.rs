@@ -337,6 +337,57 @@ fn damaged_colliders_are_refused_saying_why() {
 }
 
 #[test]
+fn zones_are_saved_and_read_back_and_damaged_ones_refused() {
+    use crate::zones::Zone;
+    let mut world = World::default();
+    let door = world.spawn("Door zone", Transform::default());
+    world.get_mut(door).unwrap().zone = Some(Zone::default());
+    let pit = world.spawn("Pit", Transform::default());
+    world.get_mut(pit).unwrap().zone = Some(Zone {
+        size: [4.0, 0.5],
+        offset: [0.0, -0.25],
+        layers: 0b110,
+    });
+    let text = write(&world);
+    assert!(
+        text.contains("[entity.zone]\nsize = [2.0, 2.0]\noffset = [0.0, 1.0]\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[entity.zone]\nsize = [4.0, 0.5]\noffset = [0.0, -0.25]\nlayers = [2, 3]\n"),
+        "{text}"
+    );
+    let zones: Vec<_> = read(&text).unwrap().iter().map(|(_, e)| e.zone).collect();
+    let written: Vec<_> = world.iter().map(|(_, e)| e.zone).collect();
+    assert_eq!(zones, written);
+    let level = |zone: &str| {
+        read(&format!(
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nzone = {zone}\n"
+        ))
+    };
+    assert!(level("{ size = [1.0, 1.0], offset = [0.0, 0.0] }").is_ok());
+    for (bad, why) in [
+        ("{ size = [1.0, 1.0] }", "offset"),
+        (
+            "{ size = [-1.0, 1.0], offset = [0.0, 0.0] }",
+            "smaller than nothing",
+        ),
+        ("{ size = [1e9, 1.0], offset = [0.0, 0.0] }", "bigger than"),
+        (
+            "{ size = [1.0, 1.0], offset = [0.0, 0.0], layers = [17] }",
+            "zone is on layer 17",
+        ),
+        (
+            "{ size = [1.0, 1.0], offset = [0.0, 0.0], once = true }",
+            "unknown field",
+        ),
+    ] {
+        let error = level(bad).unwrap_err().0;
+        assert!(error.contains(why), "{bad}: {error}");
+    }
+}
+
+#[test]
 fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
     use crate::cameras::Camera;
     let mut world = World::default();

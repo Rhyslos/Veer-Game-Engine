@@ -25,6 +25,7 @@ pub mod tables;
 pub mod tables_text;
 pub mod tiles;
 pub mod world;
+pub mod zones;
 
 pub use clock::{Clock, MOST_CATCH_UP, TICKS_A_SECOND_RANGE, TICKS_PER_SECOND, ticks_a_second};
 pub use world::World;
