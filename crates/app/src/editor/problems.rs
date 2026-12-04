@@ -527,6 +527,9 @@ impl super::Editor {
     /// Looks for problems again, twice a second.
     pub(super) fn find_problems(&mut self) {
         let code_changed = self.code.take();
+        if code_changed && self.running() {
+            self.reload_while_playing();
+        }
         if !code_changed
             && self
                 .problems_found

@@ -52,6 +52,7 @@ end
 - **A field renamed, removed or changed in code keeps the value saved for it,** unused, until it comes back or is forgotten on the card (Forget it); Problems says which. A component whose module is gone from the code is kept too, and isn't put on its entity while playing.
 - **An entity has one of each module.** The game's mistakes show in Problems before Play, and Play doesn't start while there are any.
 - **A `single module`** isn't a component: it's made once as the game starts.
+- **A `.vr` file saved while playing goes into the running game** within a second or so, between two ticks: every module keeps its values, new fields get their starting values, and the top of the file doesn't run again. The Console says what changed. New code with mistakes changes nothing, and the game goes on with the code it had.
 
 ## Input
 
