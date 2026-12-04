@@ -114,7 +114,7 @@ end
 ```
 
 - A `link` written in a module is made for every one of it as it's put on its entity, after its `init`.
-- Reaching another entity's modules by their kind (`other.get(Door)`, to link its own events) comes with roadmap step 43.
+- Reaching another entity's modules by their kind (`other.get(Door)`, to link its own events) comes with roadmap step 44.
 
 ## Input
 

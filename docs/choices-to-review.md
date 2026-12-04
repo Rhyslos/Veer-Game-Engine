@@ -165,7 +165,7 @@ Stage B was built while the project lead was away, so choices they'd normally ma
 ## Step 23: the bridge
 
 1. **Game code runs on Luau from this step,** as PLAN.md says Veer does: the bridge is the fixed list of calls Luau sees in an `engine` table, and step 24's compiler turns `.vr` files into Luau using the same calls. Luau is the engine's insides, never a language games are written in. *Alternatives:* a Rust stand-in until step 24 (but PLAN.md rules out game code in Rust).
-2. **The first list of calls** (27, `game::bridge::CALLS`): entities (all of them, found by name, whether one exists, its name, parent and children); transforms (position, rotation, scale, mirrored, each read and set, relative to the parent); looks (tint, and the piece shown); input actions (held, pressed, released, an axis's two numbers); the clock (game time, a tick's length, the tick's number); random numbers (a fraction, a whole number in a range). Calls are added with the features that need them, never taken away. **Left for later:** making and removing entities (step 43, other entities), changing the picture, the world position. Solis's list of calls, which parts-bin.md suggests as a reference, couldn't be read while building; it can be compared before step 24.
+2. **The first list of calls** (27, `game::bridge::CALLS`): entities (all of them, found by name, whether one exists, its name, parent and children); transforms (position, rotation, scale, mirrored, each read and set, relative to the parent); looks (tint, and the piece shown); input actions (held, pressed, released, an axis's two numbers); the clock (game time, a tick's length, the tick's number); random numbers (a fraction, a whole number in a range). Calls are added with the features that need them, never taken away. **Left for later:** making and removing entities (step 44, other entities), changing the picture, the world position. Solis's list of calls, which parts-bin.md suggests as a reference, couldn't be read while building; it can be compared before step 24.
 3. **Game code runs once a tick, not once a drawn frame**, so the game is the same at any drawing speed: `start()` before the first tick, `tick()` every tick, both optional.
 4. **Same inputs, same game:** game code has no way to the computer's clock, its own random numbers (`math.random` is gone), memory counts, files or printing; the libraries and the `engine` table can't be changed. Random numbers come from the engine's seeded stream (SplitMix64). One thing to watch: Luau's tables of mixed keys can be walked in any order; the Veer compiler shouldn't let game code depend on it.
 5. **An entity is a plain number in game code**, which finds nothing once its entity is removed, even when its slot is reused. Numbers can be table keys and sent between machines. *Alternatives:* an object (can't be a table key).
@@ -182,7 +182,7 @@ The parts of step 24 that need no language decisions. The rest (Veer code reachi
 2. **Veer's runtime gets two more parts of Luau:** coroutines (for code that waits) and `debug` (for the line a problem is on). Neither reaches the computer.
 3. **One of Veer's frames runs each tick,** `delta` always 1/60, so timers and `update` run on the game's ticks (as question 4 recommends).
 4. **What Veer code prints is kept** for the editor to show later (`take_printed`); nothing shows it yet. Problems Veer carries on past go in with it.
-5. **Saves are never there** until saving and loading a game (step 47): `Save` reads nothing and writes nowhere.
+5. **Saves are never there** until saving and loading a game (step 48): `Save` reads nothing and writes nowhere.
 6. **`quit;` stops the game** like a mistake does, saying "the game ended (quit)"; code waiting for something that can never happen stops it too, with Veer's own message.
 
 ## Step 24: ticks a second as a game setting
@@ -490,7 +490,7 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 6. **Shown and set in Properties:** `int`, `float`, `bool`, `string`, `Vector2`, `Colour` and a state's options. Everything else (arrays, modules, an `Entity`, `Vector3`, `bigInt`…) shows "set in code" (docs/no-ui-yet.md). *For later:* an entity picker for an `Entity` field, as the Camera card's Follows.
 7. **A field whose start is worked out in code** (`float speed: Walker.Player.speed;`) shows its type's plain value with "starts as its code works it out, until set here" under it; choosing a value replaces the worked-out one for that entity.
 8. **Values are saved loosely, as TOML writes them** (`values = { speed = 6.5, idle = "Walk" }`), and read by their field's type when the game starts. This is what lets a value outlive a renamed or changed field. Only values chosen are saved, so a field changed in code reaches every entity that didn't choose its own.
-9. **An entity has one of each module,** so reading another entity's component by kind (step 43, `other.get(Health)`) always has one answer. *Alternative:* several, with `all(Health)` for them.
+9. **An entity has one of each module,** so reading another entity's component by kind (step 44, `other.get(Health)`) always has one answer. *Alternative:* several, with `all(Health)` for them.
 10. **Components are one part of a copy** (`code`): a copy has its file's components unless it changed any of them, then all of its own.
 11. **Code cards show while one entity is picked,** as the tile map and collider cards do.
 12. **Play checks the code again as it starts** (the files may have just changed), and doesn't start with mistakes, saying the first in the status bar and the Console. Problems shows them all, found on a thread of its own whenever the Library sees a file change.
@@ -513,7 +513,7 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 
 ## Step 37: events
 
-The project lead chose (2026-12-04): the bridge is split first, one file per area, each holding its part of game code's library, its Luau and its Rust calls together; the engine's events in the first version are a clip's frame events, landing, hitting a wall and a clip finishing; frame events are one event carrying the frame event's name (`entity.Frame`), not one event per name; and sending events between modules and entities is Veer's own, with reaching another entity's module left to step 43.
+The project lead chose (2026-12-04): the bridge is split first, one file per area, each holding its part of game code's library, its Luau and its Rust calls together; the engine's events in the first version are a clip's frame events, landing, hitting a wall and a clip finishing; frame events are one event carrying the frame event's name (`entity.Frame`), not one event per name; and sending events between modules and entities is Veer's own, with reaching another entity's module left to step 44.
 
 ### 37a: the bridge split by area
 
@@ -557,6 +557,6 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 ### 37e: the game's own events
 
 1. **Nothing new in the engine:** game code's own events are Veer's (`event`, `send`, `link`, `unlink`), as the project lead chose. This part tests them on the engine (a game-wide event from another file, sent by modules on two entities and heard on a third; another entity's `Landed` linked through a line trace's `hit.entity`, then unlinked) and writes them up in docs/game-code.md's new Events section, with a table of the engine's events.
-2. **Between entities today** goes through a game-wide event, or through an `Entity` that names the other one (a line trace's `hit.entity`, an `Entity` field set in code). Reaching another entity's modules by their kind, to link a module's own events, comes with step 43 (`other.get(Door)`).
+2. **Between entities today** goes through a game-wide event, or through an `Entity` that names the other one (a line trace's `hit.entity`, an `Entity` field set in code). Reaching another entity's modules by their kind, to link a module's own events, comes with step 44 (`other.get(Door)`).
 3. **Hearing events in the editor while playing** (a list in the Console, a flash on the clips page) waits for a game to ask; docs/no-ui-yet.md lists it.
 
