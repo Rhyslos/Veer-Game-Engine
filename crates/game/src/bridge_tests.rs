@@ -1197,3 +1197,12 @@ end
     assert!(seen != [0.0, 0.0], "shaking: {seen:?}");
     assert_eq!(world.world_transform(cam).unwrap().position, [0.0, 0.0]);
 }
+
+#[test]
+fn a_problem_game_code_carries_on_past_names_its_file_and_line() {
+    // Veer's host tools run the program; the Console still reads as before.
+    let source = "module C {\n    update {\n        Array(int) a: [];\n        print(a[3]);\n    }\n}\nC c: new C;\nprint(\"after\");\nend\n";
+    let printed = run_veer(source, 1, 1).unwrap().join("\n");
+    assert!(printed.starts_with("after\ntest.vr:4: "), "{printed}");
+    assert!(printed.contains("`a` has no key `3`"), "{printed}");
+}

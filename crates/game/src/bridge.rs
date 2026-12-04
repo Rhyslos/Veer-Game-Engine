@@ -23,11 +23,11 @@ use crate::clips::{Clips, Facing, Ways};
 use crate::input::Frame;
 use crate::random::Random;
 use crate::world::{EntityId, World};
-use mlua::{Function, Lua, LuaOptions, StdLib, Value, VmState};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Value, VmState};
 
 /// Every call game code can make, by name, in the `engine` table: this
 /// list, and nothing else. A call is added here with the feature that
@@ -485,9 +485,10 @@ const NO_TILES: &str = "NoTilesYet";
 
 /// Veer's side of the bridge, for game code written in Veer.
 struct Veer {
-    /// Veer's frame and status.
-    frame: Function,
-    status: Function,
+    /// The program, run by Veer's host tools on the engine's Luau.
+    game: veer::host::Hosted,
+    /// Its files' names as shown, by number.
+    names: Vec<String>,
     /// Puts a module on an entity (`host.luau`).
     put_on: Function,
     /// Modules waiting to be put on entities, at the next tick.
@@ -636,85 +637,43 @@ impl Bridge {
         if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
             context.clips = clips;
         }
-        let helpers: mlua::Table = bridge.timed(|lua| {
-            let printed = Rc::clone(&bridge.printed);
-            let write = lua.create_function(move |_, text: String| {
-                printed.borrow_mut().push_str(&text);
-                Ok(())
-            })?;
-            let printed = Rc::clone(&bridge.printed);
-            let problem = lua.create_function(move |_, text: String| {
-                let mut printed = printed.borrow_mut();
+        // Veer's runtime, loaded by Veer's own host tools into the engine's
+        // Luau: what's printed and the problems game code carries on past
+        // are kept to be taken, and its random numbers are the engine's.
+        let printed = Rc::clone(&bridge.printed);
+        let shown = Rc::clone(&bridge.printed);
+        let files = built.names.clone();
+        let main = name.to_string();
+        let options = veer::host::Options {
+            print: Box::new(move |text| printed.borrow_mut().push_str(text)),
+            problem: Some(Box::new(move |stop| {
+                let mut printed = shown.borrow_mut();
                 if !printed.is_empty() && !printed.ends_with('\n') {
                     printed.push('\n');
                 }
-                printed.push_str(&text);
+                printed.push_str(&stopped(&stop, &files, &main));
                 printed.push('\n');
-                Ok(())
-            })?;
-            let chance = lua.create_table()?;
-            chance.set(
-                "float",
-                lua.create_function(|lua, ()| context(lua, |c| c.random.float()))?,
-            )?;
-            chance.set(
-                "seed",
-                lua.create_function(|lua, n: f64| {
-                    context(lua, |c| c.random = Random::new(n as u64))
-                })?,
-            )?;
-            // Saves come with saving and loading a game (step 49): until
-            // then, a save is never there.
-            let store = lua.create_table()?;
-            store.set("read", lua.create_function(|_, _: String| Ok(Value::Nil))?)?;
-            store.set(
-                "write",
-                lua.create_function(|_, _: (String, String)| Ok(Value::Nil))?,
-            )?;
-            store.set("has", lua.create_function(|_, _: String| Ok(false))?)?;
-            store.set(
-                "delete",
-                lua.create_function(|_, _: String| Ok(Value::Nil))?,
-            )?;
-            lua.load(veer::luau::RUNTIME)
-                .set_name("=Veer")
-                .call((write, store, problem, chance))
-        })?;
+            })),
+            chance: Some(Box::new(Chance(bridge.lua.weak()))),
+            ..veer::host::Options::default()
+        };
+        let shown = built.names.clone();
+        let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
+        let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
+            .map_err(shown_name)?;
         let put_on: Function = bridge.timed(|lua| {
             lua.load(HOST)
                 .set_name("=engine")
-                .call::<Function>(&helpers)
+                .call::<Function>(game.helpers())
         })?;
-        // The pieces of a program of several files (the library and the
-        // game's), run in turn as Veer's translator says.
-        bridge.timed(|lua| {
-            if !translated.several {
-                return lua
-                    .load(&translated.chunks[0])
-                    .set_name(format!("={name}"))
-                    .call::<()>(&helpers);
-            }
-            let shared: mlua::Table = lua
-                .load(&translated.chunks[0])
-                .set_name("=Veer")
-                .call(&helpers)?;
-            for (piece, file) in translated.chunks[1..translated.chunks.len() - 1]
-                .iter()
-                .zip(&translated.order)
-            {
-                let shown = built.names.get(*file).map_or(name, |n| n.as_str());
-                lua.load(piece)
-                    .set_name(format!("={shown}"))
-                    .call::<()>((&helpers, &shared))?;
-            }
-            let last = translated.chunks.last().map_or("", |c| c.as_str());
-            lua.load(last)
-                .set_name("=Veer")
-                .call::<()>((&helpers, &shared))
-        })?;
+        // The top of the file, within the time limit.
+        bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let started = game.start();
+        bridge.deadline.set(None);
+        started.map_err(shown_name)?;
         bridge.veer = Some(Veer {
-            frame: helpers.get("frame")?,
-            status: helpers.get("status")?,
+            game,
+            names: built.names.clone(),
             put_on,
             waiting: Vec::new(),
         });
@@ -883,18 +842,18 @@ impl Bridge {
                 })?;
             }
         }
-        if let Some(Veer { frame, status, .. }) = &self.veer {
-            let delta = self
-                .lua
-                .app_data_ref::<Context>()
-                .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
-            self.timed(|_| frame.call::<()>(delta))?;
-            let (state, message): (String, Option<String>) = status.call(())?;
-            return match state.as_str() {
-                "stuck" => Err(ScriptError(message.unwrap_or_else(|| {
-                    "game code is waiting for something that can never happen".to_string()
-                }))),
-                "quit" => Err(ScriptError("the game ended (quit)".to_string())),
+        let delta = self
+            .lua
+            .app_data_ref::<Context>()
+            .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
+        if let Some(veer) = &mut self.veer {
+            self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+            let ran = veer.game.frame(delta);
+            self.deadline.set(None);
+            let shown = |stop| ScriptError(stopped(&stop, &veer.names, ""));
+            ran.map_err(shown)?;
+            return match veer.game.status().map_err(shown)? {
+                veer::host::Status::Quit => Err(ScriptError("the game ended (quit)".to_string())),
                 _ => Ok(()),
             };
         }
@@ -919,6 +878,51 @@ impl Bridge {
         let result = run(&self.lua);
         self.deadline.set(None);
         Ok(result?)
+    }
+}
+
+/// A problem in game code as the engine shows it: `player.vr:12: what
+/// happened`, its file named as shown (`main` when it has no name of its
+/// own), or a program's mistakes a line each.
+fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
+    match stop {
+        veer::run::Stop::Problem {
+            file,
+            line,
+            message,
+        } => {
+            let file = names.get(*file).map_or(main, String::as_str);
+            match line {
+                Some(line) if !file.is_empty() => format!("{file}:{line}: {message}"),
+                _ => message.clone(),
+            }
+        }
+        veer::run::Stop::Mistakes(mistakes) => mistakes
+            .iter()
+            .map(|m| {
+                let file = names.get(m.pos.file).map_or(main, String::as_str);
+                format!("{file}, line {}: {}", m.pos.line, m.message)
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+/// The engine's seeded random numbers, for Veer's `Random`.
+struct Chance(mlua::WeakLua);
+
+impl veer::host::Chance for Chance {
+    fn float(&mut self) -> f64 {
+        self.0
+            .try_upgrade()
+            .and_then(|lua| context(&lua, |c| c.random.float()).ok())
+            .unwrap_or(0.0)
+    }
+
+    fn seed(&mut self, seed: f64) {
+        if let Some(lua) = self.0.try_upgrade() {
+            let _ = context(&lua, |c| c.random = Random::new(seed as u64));
+        }
     }
 }
 

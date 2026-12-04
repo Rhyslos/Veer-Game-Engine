@@ -1308,7 +1308,6 @@ dependencies = [
 name = "game"
 version = "0.0.1"
 dependencies = [
- "mlua",
  "proptest",
  "serde",
  "toml",
@@ -2006,6 +2005,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
+name = "lua-src"
+version = "551.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc850974ab58b3b4bb65ac2415a077861a1c16b087629ee01cd04ccb9c82be61"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "luajit-src"
+version = "210.7.5+63c8f1a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a98fb6f037124098f4c2283286a0431a4bb0b1d243b90ca1a4d34dd268ea5b96"
+dependencies = [
+ "cc",
+ "which",
+]
+
+[[package]]
 name = "luau0-src"
 version = "0.24.1+luau748"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2089,6 +2107,8 @@ dependencies = [
  "cc",
  "cfg-if",
  "libc",
+ "lua-src",
+ "luajit-src",
  "luau0-src",
  "pkg-config",
 ]
@@ -3937,8 +3957,11 @@ checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
 
 [[package]]
 name = "veer"
-version = "0.20.0"
-source = "git+https://github.com/Rhyslos/veer?rev=30cd2bc3600aee3c22fae55778459c267d2148fa#30cd2bc3600aee3c22fae55778459c267d2148fa"
+version = "0.20.1"
+source = "git+https://github.com/Rhyslos/veer?rev=650e329eaf5b49e9b7f10c52ea270b4f0bce84e4#650e329eaf5b49e9b7f10c52ea270b4f0bce84e4"
+dependencies = [
+ "mlua",
+]
 
 [[package]]
 name = "vello_common"
@@ -4411,6 +4434,15 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
+]
+
+[[package]]
+name = "which"
+version = "8.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bae2f2b2b816647a1cab1acc91f5bd20812d53cb344382635ec2181940c8034f"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
