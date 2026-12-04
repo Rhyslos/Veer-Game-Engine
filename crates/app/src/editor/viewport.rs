@@ -149,6 +149,7 @@ impl Editor {
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
         self.zone_outlines(ui, &view, &found);
+        self.zone_drawing(ui, &view);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
@@ -289,12 +290,13 @@ impl Editor {
         let ctrl = ui.input(|i| i.modifiers.command);
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let painting = self.paint_in_view(ui, &response, view);
-        if !painting {
+        let drawing = !painting && self.draw_zone_in_view(&response, view);
+        if !painting && !drawing {
             self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
         }
         // What a click would pick, while the mouse rests over the picture
-        // and nothing is being dragged or painted.
-        let busy = painting || response.dragged() || ui.input(|i| i.pointer.any_down());
+        // and nothing is being dragged, painted or drawn.
+        let busy = painting || drawing || response.dragged() || ui.input(|i| i.pointer.any_down());
         self.hovered = pointer
             .filter(|at| !busy && response.hovered() && view.picture.contains(*at))
             .and_then(|at| selection::pick(shapes, view.world_at(at)));

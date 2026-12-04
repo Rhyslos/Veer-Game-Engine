@@ -35,6 +35,7 @@ mod view_pills;
 pub(crate) use problems::code_problems;
 pub(crate) use unsaved::Leaving;
 mod viewport;
+mod zone_points;
 
 use crate::gamepad::Gamepads;
 use crate::level_file::{self, FileWindow, Purpose};
@@ -177,6 +178,8 @@ pub(crate) struct Editor {
     front_table: Option<usize>,
     /// The painting tool in hand and the tile it paints with.
     painting: tile_paint::Painting,
+    /// A freeform zone's shape being drawn in the view.
+    zone_points: zone_points::ZonePoints,
     /// The level as it was when Play was pressed, while the game runs.
     play: play::PlayState,
     /// The project open, if one is: its folder is the Library's.
@@ -313,6 +316,7 @@ impl Editor {
             tables: Vec::new(),
             front_table: None,
             painting: tile_paint::Painting::default(),
+            zone_points: zone_points::ZonePoints::default(),
             play: play::PlayState::default(),
             project: None,
             unsaved: unsaved::Unsaved::default(),
@@ -785,7 +789,10 @@ impl Editor {
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
         let typing = ui.ctx().text_edit_focused() || self.front_clips || self.front_table.is_some();
-        let painted = !typing && ui.input(|input| self.paint_keys(input) || self.tool_keys(input));
+        let painted = !typing
+            && ui.input(|input| {
+                self.zone_keys(input) || self.paint_keys(input) || self.tool_keys(input)
+            });
         let mut command = ui.input_mut(|input| keys(input, typing || painted));
         self.search_key(ui, typing || painted);
         let room = ui.max_rect();

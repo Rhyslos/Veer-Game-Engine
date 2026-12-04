@@ -138,3 +138,22 @@ fn a_zone_with_no_shape_notices_nothing() {
     world.get_mut(thing).unwrap().local.position = [0.5, 0.0];
     assert_eq!(world.inside(16.0).len(), 1);
 }
+
+#[test]
+fn a_point_that_would_cross_the_outline_being_drawn_is_refused() {
+    let so_far = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]];
+    assert_eq!(next_point_problem(&so_far, [1.0, 3.0]), None);
+    assert_eq!(next_point_problem(&[], [1.0, 3.0]), None);
+    let crossing = next_point_problem(&so_far, [1.0, -1.0]).unwrap();
+    assert!(crossing.contains("point 1"), "{crossing}");
+    let back = next_point_problem(&so_far, [2.0, 1.0]).unwrap();
+    assert!(
+        back.contains("point 2"),
+        "folding back along the last edge: {back}"
+    );
+    assert!(
+        next_point_problem(&so_far, [2.0, 2.0])
+            .unwrap()
+            .contains("last point")
+    );
+}

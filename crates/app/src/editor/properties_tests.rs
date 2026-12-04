@@ -616,8 +616,6 @@ fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
         }
     };
     window.frame(vec![], &mut draw);
-    // Freeform isn't offered until a shape can be drawn.
-    assert_eq!(window.find("Zone shape: Freeform"), egui::Rect::NOTHING);
     let circle = window.find("Zone shape: Circle").center();
     click(&mut window, circle, &mut draw);
     window.frame(vec![], &mut draw);
