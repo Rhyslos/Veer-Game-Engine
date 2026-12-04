@@ -588,19 +588,20 @@ module Walker {
         int lifts: 0;
         int ticks: 0;
     }
+    link entity.Frame: onFrame;
     init {
         print("playing", entity.clip, "in", entity.look, "facing", entity.facing);
+    }
+    method onFrame(FrameEvent which) {
+        check which {
+            when Step { steps +: 1; }
+            when Lift { lifts +: 1; }
+        }
     }
     update {
         entity.clip: Clip.Walk;
         entity.look: Look.Red;
         entity.facing: Facing.Down;
-        is entity.heard(FrameEvent.Step)? then {
-            steps +: 1;
-        }
-        is entity.heard(FrameEvent.Lift)? then {
-            lifts +: 1;
-        }
         ticks +: 1;
         is ticks == 60? then {
             print(steps, "steps", lifts, "lifts", "playing", entity.clip);
@@ -645,25 +646,72 @@ end
 }
 
 #[test]
-fn a_frame_event_is_heard_once_on_the_tick_its_frame_comes() {
-    let (mut world, _) = walking("Walk");
-    let mut bridge = Bridge::new(
-        "seen = ''\nfunction tick() if engine.heard(engine.find('Hero'), 'Step') then seen ..= \
-         engine.tick() .. ' ' end end",
-        "test",
-        1,
-    )
-    .unwrap();
-    if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
-        context.clips = walker_clips();
+fn a_frame_event_is_heard_once_on_the_tick_its_frame_comes_before_update() {
+    let source = r#"
+import FrameEvent from "game";
+
+module Listener {
+    has {
+        int ticks: 0;
     }
+    link entity.Frame: onFrame;
+    method onFrame(FrameEvent which) {
+        is which == FrameEvent.Step? then {
+            print(ticks + 1);              -- this tick, before its update
+        }
+    }
+    update {
+        ticks +: 1;
+    }
+}
+end
+"#;
+    let (mut world, hero) = walking("Walk");
+    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    bridge.put_on(hero, "Listener");
     for tick in 1..=30 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
     }
-    let seen: String = bridge.lua.globals().get("seen").unwrap();
     // The second frame shows from 0.1 s (tick 6), again from 0.3 s (tick
     // 18) and 0.5 s (tick 30).
-    assert_eq!(seen, "6 18 30 ", "heard on the tick it comes to show");
+    let printed = bridge.take_printed();
+    assert_eq!(
+        &printed[printed.len() - 3..],
+        ["6", "18", "30"],
+        "{printed:?}"
+    );
+}
+
+#[test]
+fn a_frame_event_reaches_only_its_own_entity_s_modules_and_heard_goes() {
+    let source = r#"
+import FrameEvent from "game";
+
+module Listener {
+    link entity.Frame: onFrame;
+    method onFrame(FrameEvent which) {
+        print("{entity.position.x} {which}");
+    }
+}
+end
+"#;
+    let (mut world, hero) = walking("Walk");
+    let still = world.spawn("Still", Transform::at([5.0, 0.0]));
+    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    bridge.put_on(hero, "Listener");
+    bridge.put_on(still, "Listener");
+    for tick in 1..=6 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    assert_eq!(
+        &printed[printed.len() - 2..],
+        ["0.0 Lift", "0.0 Step"],
+        "{printed:?}"
+    );
+    // `entity.heard` is gone: frame events are events now.
+    let old = "import FrameEvent from \"game\";\nmodule W {\n    update {\n        is entity.heard(FrameEvent.Step)? then { }\n    }\n}\nend\n";
+    assert!(Bridge::veer_with_clips(old, "old.vr", 1, &[], walker_clips()).is_err());
 }
 
 #[test]
@@ -671,6 +719,7 @@ fn the_clips_example_in_the_docs_is_veer_the_engine_reads() {
     let source = r#"import Input, Action, Clip, FrameEvent from "game";
 
 module Walker {
+    link entity.Frame: onFrame;           -- hears its own entity's frame events
     update {
         Vector2 move: Input.axis(Action.Move);
         is move == [0, 0]? then {
@@ -678,7 +727,9 @@ module Walker {
         } or {
             entity.clip: Clip.Walk;
         }
-        is entity.heard(FrameEvent.Step)? then {
+    }
+    method onFrame(FrameEvent which) {
+        is which == FrameEvent.Step? then {
             print("step");                 -- a foot landed
         }
     }
@@ -1307,4 +1358,41 @@ end
     );
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     assert_eq!(bridge.take_printed(), vec!["1.5"]);
+}
+
+#[test]
+fn a_problem_in_a_linked_method_is_said_and_the_game_goes_on() {
+    let source = r#"
+import FrameEvent from "game";
+
+module Listener {
+    has {
+        Array(int) none: [];
+        int ticks: 0;
+    }
+    link entity.Frame: onFrame;
+    method onFrame(FrameEvent which) {
+        print(none[3]);
+    }
+    update {
+        ticks +: 1;
+        is ticks == 6? then {
+            print("still going");
+        }
+    }
+}
+end
+"#;
+    let (mut world, hero) = walking("Walk");
+    let mut bridge = Bridge::veer_with_clips(source, "test.vr", 1, &[], walker_clips()).unwrap();
+    bridge.put_on(hero, "Listener");
+    for tick in 1..=6 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    assert!(
+        printed.iter().any(|l| l.starts_with("test.vr:11:")),
+        "{printed:?}"
+    );
+    assert_eq!(printed.last().map(String::as_str), Some("still going"));
 }

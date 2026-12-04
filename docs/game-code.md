@@ -85,6 +85,7 @@ An entity whose look plays clips (chosen in Properties) is steered by its own cl
 import Input, Action, Clip, FrameEvent from "game";
 
 module Walker {
+    link entity.Frame: onFrame;           -- hears its own entity's frame events
     update {
         Vector2 move: Input.axis(Action.Move);
         is move == [0, 0]? then {
@@ -92,7 +93,9 @@ module Walker {
         } or {
             entity.clip: Clip.Walk;
         }
-        is entity.heard(FrameEvent.Step)? then {
+    }
+    method onFrame(FrameEvent which) {
+        is which == FrameEvent.Step? then {
             print("step");                 -- a foot landed
         }
     }
@@ -102,7 +105,7 @@ module Walker {
 - **`entity.clip`**: the clip its look plays. Setting another starts it from its first frame; setting the one playing carries on, so it can be set every tick.
 - **`entity.look`**: the clips' look it's shown in (`Look.Red`); `nothing` for the clips' own picture.
 - **`entity.facing`**: the way it faces (`Facing.Right`, `Facing.Down`, `Facing.UpLeft` and the rest), for clips made to face four or eight ways; the nearest way the clip has is shown.
-- **`entity.heard(event)`**: `true` on the tick a frame with that event comes to show (a foot landing, a sword's swing hitting), once each time.
+- **`entity.Frame`**: an event the entity sends as a frame with a frame event comes to show (a foot landing, a sword's swing hitting), once each time, carrying which (`FrameEvent which`). Hear it with Veer's own `link`, written in the module (`link entity.Frame: onFrame;`), to a method taking a `FrameEvent`. It's heard at the start of the tick the frame comes in, before `update`, so `update` sees what it changed. A frame event whose name Veer can't use isn't sent.
 - `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Veer can't use is left out, with a note saying so.
 - An entity whose look plays no clips has no clip: reading gives `nothing`, and setting changes nothing. A clip that isn't in the entity's own clips file shows the placeholder slime.
 

@@ -30,7 +30,7 @@ There's no button or field for these in the editor. That's often right (they hap
 | Shaking the camera | `Camera.shake(intensity, seconds, camera)` | `World::shake` (`crates/game/src/cameras.rs`) | A "Try a shake" button on the Camera card, to feel the numbers. |
 | Switching the active camera while playing | (none yet: Active is ticked in the editor) | `World::active_camera` | A game-code call when a game needs it. |
 | Painting tiles while playing | `entity.setTile`, `tileAt`, `cellAt` | `bridge/tiles.rs` `tile`/`set_tile`/`cell_at` | Painting is in the editor already; nothing more needed. |
-| Hearing frame events | `entity.heard(event)` | `bridge/looks.rs` `heard` | Events are made on the clips page; a "fired" flash on the clips page while playing could show them. |
+| Hearing frame events | `link entity.Frame: …` | `bridge/looks.rs` `Context::hear`, sent by `bridge/host.rs` `tell` | Events are made on the clips page; a "fired" flash on the clips page while playing could show them. |
 | Changing clips, looks and facing while playing | `entity.clip`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
 | Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held), with the Input page above. |
 | A component's fields the editor doesn't set: arrays, grids, data blocks, other modules, entities, `Vector3`s, `Rotation`s, `bigInt`s | Their starting values in code; Properties shows them as "set in code" | `game::code::Type::Other`; `code_cards.rs` `field_row` | An entity picker for an `Entity` field (as the Camera card's Follows), and rows for a list, when a game needs them. |

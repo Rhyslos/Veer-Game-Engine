@@ -533,3 +533,13 @@ The project lead asked for it (2026-12-04), between the split and events: the en
 4. **A project's code is read once, as the engine runs it** (`veer::info::gather_hosted` with the engine's `Host`): the modules for Properties and the mistakes for Problems come from the same reading, so a module using `entity` has no false mistakes and a real one in it goes to Problems.
 5. **Hit is still made with `V.new`,** and lists with `V.list`, `V.each` and `V.stop`: `V.list` is a documented helper, and the rest weren't asked for. *For the language (to review, not changed):* a documented way for a host's Luau to make a module of the library with values (a `Hit`), and to go through an array given to it.
 
+### 37c: frame events as events
+
+1. **A clip's frame events are one event of the entity, `Frame`, carrying which** (`FrameEvent which`), linked with Veer's own `link entity.Frame: onFrame;`. `entity.heard` and the engine's `heard` call are gone (the project lead, 2026-12-04).
+2. **They're heard at the start of the tick their frame comes in, before `update`,** after modules waiting to be put on entities are put on, so a module made this tick hears them too. Within a tick, entities go in the order of their numbers, and each one's frame events in the order their frames came. *Alternative:* after `update`, a tick late for `update` to see.
+3. **Each is heard at once, as Veer hears an event sent at the top of a file:** whatever is linked to it runs before the next is sent. A problem in a linked method is said, with its file and line, and the game goes on, as with any of Veer's linked methods.
+4. **Nothing is sent for an entity no Veer code has** (no module on it, and none got it from a line trace), since nothing could be linked to it, nor for a frame event whose name Veer can't use.
+
+**For the language (to review, not changed):**
+- **Sending a thing's event from the host.** Veer's host tools have no way for a host to send an event on one of its things, as if the thing had sent it, so the engine does it in one helper in its Luau (`tell`, in `bridge/host.rs`) with Veer's runtime: `V.begin(function() V.send(entity, "Frame", which) end)`. *Asked for:* a stable helper, such as `V.send_from(thing, event, values…)`, heard as an event sent at the top of a file is, or `Hosted::send(thing, event, values)` from Rust.
+

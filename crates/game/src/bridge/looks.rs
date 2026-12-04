@@ -1,11 +1,12 @@
 //! Looks and the clips they play: a look's tint and piece, and the clip
 //! its look plays, the clips' look it's shown in and the way it faces,
-//! read and set, and the frame events heard this tick. In game code,
-//! `entity.clip`, `look`, `facing` and `heard`, and the game's clips',
+//! read and set, and the frame events heard this tick (sent to game code
+//! as `entity.Frame`). In game code, `entity.clip`, `look` and `facing`,
+//! the event `Frame`, and the game's clips',
 //! looks' and frame events' names as the states `Clip`, `Look` and
 //! `FrameEvent`, with the ways to face as `Facing`.
 
-use super::context::{Context, change_entity, context, from_number, on_entity, real};
+use super::context::{Context, change_entity, context, on_entity, real};
 use super::library::options;
 use crate::clips::{Clips, Facing, Ways};
 use std::collections::BTreeSet;
@@ -106,16 +107,17 @@ pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
         Facing facing: Facing.Right;
 ";
 
-/// Its methods in game code's `Entity`, stand-ins for the engine's own.
-pub(super) const ENTITY_METHODS: &str =
-    "    method bool heard(FrameEvent frameEvent) { return false; }
+/// Its events in game code's `Entity`, sent by the engine: `Frame`, as a
+/// frame with a frame event comes to show.
+pub(super) const ENTITY_EVENTS: &str = "    event Frame(FrameEvent frameEvent);
 ";
 
 /// Its side of game code's library in Luau: the clip, look and facing as
-/// the library's states' options, and `heard`.
+/// the library's states' options. Its `Frame` events are sent by the core
+/// (`host.rs`, `tell`).
 pub(super) const LUAU: &str = r#"
 local _, E = ...
-local ids, option, named = E.ids, E.option, E.named
+local option = E.option
 
 return {
 	get = {
@@ -144,13 +146,6 @@ return {
 			if value ~= nil then
 				engine.set_facing(id, value.path)
 			end
-		end,
-	},
-	entity = {
-		-- `entity.heard(event)`: whether the clip its look plays showed a frame with that event
-		-- since the last tick.
-		heard = function(e, event)
-			return engine.heard(ids[e], named(event, "entity.heard( … )", "frame events, like `FrameEvent.Step`"))
 		end,
 	},
 }
@@ -252,13 +247,6 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             })
         }
     );
-    call!(lua, engine, "heard", |lua, (id, event): (f64, String)| {
-        context(lua, |c| {
-            from_number(&c.world, id)
-                .and_then(|id| c.heard.get(&id))
-                .is_some_and(|names| names.contains(&event))
-        })
-    });
     Ok(())
 }
 
