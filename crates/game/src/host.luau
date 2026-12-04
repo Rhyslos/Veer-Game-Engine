@@ -345,6 +345,32 @@ V.hosted = {
 	},
 }
 
-return function(module: string, id: number)
-	V.attach(module, { entity = entity(id) })
+-- A value chosen in the editor for a field, as Veer code holds it: `kind` is what the field
+-- holds ("int", "float", "bool", "string", "Vector2", "Colour", or a state's name for one of
+-- its options, `value` the option's path, `Combat.Melee`). The engine checked it fits first.
+local function given_value(kind: string, value)
+	if kind == "int" or kind == "float" or kind == "bool" or kind == "string" then
+		return value
+	elseif kind == "Vector2" then
+		return V.v2(value[1], value[2])
+	elseif kind == "Colour" then
+		return V.colour(value[1], value[2], value[3], value[4])
+	end
+	-- A state keeps each option by its whole path (`Combat.Melee`).
+	local state = V.states[kind]
+	local at = if state == nil then nil else state[value]
+	if at == nil or at.group then
+		error("There's no option `" .. tostring(value) .. "` in `" .. kind .. "` to give this.", 0)
+	end
+	return at
+end
+
+-- Puts a new module of the template `module` on entity `id`, with `entity` filled in and the
+-- values chosen in the editor (`{ { name, kind, value }, … }`) given before its `init` runs.
+return function(module: string, id: number, chosen)
+	local fields = { entity = entity(id) }
+	for _, one in chosen or {} do
+		fields[one[1]] = given_value(one[2], one[3])
+	end
+	V.attach(module, fields)
 end

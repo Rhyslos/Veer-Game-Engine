@@ -38,7 +38,7 @@ pub(super) struct Pending {
 impl Pending {
     /// Notes `response`'s change, named `step`; whether its field still
     /// holds on (being dragged or typed in).
-    fn note(&mut self, response: &Response, step: impl FnOnce() -> String) -> bool {
+    pub(super) fn note(&mut self, response: &Response, step: impl FnOnce() -> String) -> bool {
         if response.changed() {
             self.step = Some(step());
         }
@@ -79,6 +79,18 @@ impl Editor {
                 ui.close();
             }
         });
+        // A `.vr` file dropped from the Library onto Properties goes on what's
+        // picked as a component.
+        if let Some(id) = picked
+            && ui.rect_contains_pointer(under)
+            && ui.input(|i| i.pointer.any_released())
+            && egui::DragAndDrop::payload::<super::library_panel::Dragged>(ui.ctx())
+                .is_some_and(|d| d.kind == crate::library::Kind::Code)
+            && let Some(dragged) =
+                egui::DragAndDrop::take_payload::<super::library_panel::Dragged>(ui.ctx())
+        {
+            self.drop_code(id, &dragged.path);
+        }
         let room = under.shrink2(vec2(size::GAP + 2.0, size::GAP + 2.0));
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
         inside.set_clip_rect(under);
@@ -117,7 +129,14 @@ impl Editor {
                         } else if self.world.get(id).is_some_and(|e| e.link.is_some()) {
                             self.copy_card(ui, id);
                         }
-                        let mut adding = Adding::default();
+                        let mut adding = Adding {
+                            offered: if ids.len() == 1 {
+                                super::code_cards::addable(self.code.last.as_ref(), &self.world, id)
+                            } else {
+                                Vec::new()
+                            },
+                            ..Adding::default()
+                        };
                         let kept = entity_cards(
                             ui,
                             &mut self.world,
@@ -173,6 +192,10 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            if let Some(module) = adding.code.take() {
+                                self.add_component(id, &module);
+                            }
+                            self.code_cards(ui, id);
                         }
                         let hints = self.world.get(id).map(hints_for).unwrap_or_default();
                         self.hints_card(ui, hints);
@@ -405,10 +428,11 @@ pub(super) fn entity_cards(
             let can_collide = !many && !has_collider;
             let can_film = !many && !has_camera;
             let can_layer = !many && has_look && !has_parallax;
-            let component = ui
-                .add_enabled_ui(lacks_look || can_collide || can_film || can_layer, |ui| {
-                    widgets::plain(ui, "+ Component")
-                });
+            let can_code = !many && !adding.offered.is_empty();
+            let component = ui.add_enabled_ui(
+                lacks_look || can_collide || can_film || can_layer || can_code,
+                |ui| widgets::plain(ui, "+ Component"),
+            );
             #[cfg(test)]
             crate::ui::test_window::note(&component.inner, "+ Component");
             egui::Popup::menu(&component.inner).show(|ui| {
@@ -432,6 +456,12 @@ pub(super) fn entity_cards(
                 if can_layer && widgets::menu_row(ui, "Parallax", "").clicked() {
                     adding.parallax = true;
                     ui.close();
+                }
+                if can_code {
+                    adding.code = game_code_rows(ui, &adding.offered);
+                    if adding.code.is_some() {
+                        ui.close();
+                    }
                 }
             });
             widgets::shortened(ui, &quiet, text::row(), colour::TEXT_META);
@@ -683,13 +713,48 @@ pub(super) fn entity_cards(
     pending.step.take()
 }
 
+/// The Game code rows of the + Component menu, as Solis's: a line, a quiet
+/// heading, and a row for each module written in code not on the entity
+/// yet, with a box to find one in when there are more than a handful. The
+/// one picked.
+fn game_code_rows(ui: &mut egui::Ui, offered: &[String]) -> Option<String> {
+    widgets::menu_line(ui);
+    widgets::label(ui, "GAME CODE", text::small(), colour::TEXT_META);
+    let find_id = ui.id().with("find a component");
+    let mut typed: String = ui.data_mut(|d| d.get_temp(find_id).unwrap_or_default());
+    if offered.len() > fields::HANDFUL {
+        fields::search_box(
+            ui,
+            "Find a component",
+            &mut typed,
+            "Find a component",
+            f32::INFINITY,
+        );
+        ui.data_mut(|d| d.insert_temp(find_id, typed.clone()));
+    }
+    let mut picked = None;
+    for module in offered.iter().filter(|m| fields::matches(m, &typed)) {
+        if widgets::menu_row(ui, module, "").clicked() {
+            picked = Some(module.clone());
+        }
+    }
+    if picked.is_some() {
+        ui.data_mut(|d| d.remove::<String>(find_id));
+    }
+    picked
+}
+
 /// What + Component asked to add to the entity picked alone, for its
 /// cards to make.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct Adding {
     pub(super) collider: bool,
     pub(super) camera: bool,
     pub(super) parallax: bool,
+    /// The modules written in code + Component offers (those not on the
+    /// entity yet), given; the one picked, if one was.
+    pub(super) offered: Vec<String>,
+    pub(super) code: Option<String>,
 }
 
 /// The Camera card of the entity `id`, picked alone: Active (the camera

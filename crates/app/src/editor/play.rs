@@ -9,7 +9,6 @@
 //! (`review.rs`), to keep or throw away once stopped.
 
 use super::Editor;
-use crate::scene;
 use game::bridge::ScriptError;
 use game::world::World;
 
@@ -69,11 +68,29 @@ impl Editor {
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
-        let actions: Vec<String> = self.actions.0.keys().cloned().collect();
+        // The game's code, read and checked again now, as its files may
+        // have changed since the last look on the checker's thread.
+        let input = self.code_input();
+        let checked = crate::code::check(&input);
+        for note in &checked.notes {
+            self.console.add(super::console::Level::Warning, note);
+        }
+        if let Some(first) = checked.mistakes.first() {
+            let more = match checked.mistakes.len() {
+                1 => String::new(),
+                n => format!(" (and {} more in Problems)", n - 1),
+            };
+            let at = if first.file.is_empty() {
+                String::new()
+            } else {
+                format!("{}, line {}: ", first.file, first.line)
+            };
+            let error = ScriptError(format!("{at}{}{more}", first.words));
+            self.game_code_failed(&error);
+            return;
+        }
         let clips = self.project_clips();
-        let tiles = self.level_tiles();
-        let tables = self.project_tables();
-        match scene::game_code(&self.world, &actions, clips, &tiles, &tables) {
+        match crate::code::ready(&checked, &self.world, &input.actions, clips, &input.tiles) {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
@@ -203,32 +220,6 @@ impl Editor {
 
     /// Game code made a mistake: it stops, the game is held, and the
     /// status bar says what and where.
-    /// Every data table in the project (its `.vtable` files), each with its
-    /// file's name, in the Library's order, for game code to read; one
-    /// that can't be read is left out, the Console saying why.
-    fn project_tables(&mut self) -> Vec<(String, game::tables::Table)> {
-        let Some(library) = &self.library else {
-            return Vec::new();
-        };
-        let mut tables = Vec::new();
-        let mut unread = Vec::new();
-        for entry in library.table_files() {
-            let read = crate::files::read_text(&library.full_path(entry), game::tables::MAX_BYTES)
-                .and_then(|text| game::tables::read(&text).map_err(|e| e.0));
-            match read {
-                Ok(table) => tables.push((entry.name().to_string(), table)),
-                Err(why) => unread.push(format!(
-                    "The table {} is left out of game code: it can't be read ({why}).",
-                    entry.path
-                )),
-            }
-        }
-        for words in unread {
-            self.console.add(super::console::Level::Warning, &words);
-        }
-        tables
-    }
-
     fn game_code_failed(&mut self, error: &ScriptError) {
         self.game = None;
         self.clock.paused = true;

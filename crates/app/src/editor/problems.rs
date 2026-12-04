@@ -290,7 +290,14 @@ pub(crate) fn file_problems(
                     }
                 }
             },
-            Kind::Folder | Kind::Picture | Kind::TileMap | Kind::Project | Kind::Other => {}
+            // Game code's mistakes are found with the whole program
+            // (`code_cards.rs`), not file by file.
+            Kind::Code
+            | Kind::Folder
+            | Kind::Picture
+            | Kind::TileMap
+            | Kind::Project
+            | Kind::Other => {}
         }
     }
     found
@@ -455,19 +462,80 @@ impl ReadFiles {
 #[path = "problems_tests.rs"]
 mod tests;
 
+/// The game's code's problems: its mistakes, each pointing at its file
+/// (and at the Library for the hidden file importing them), the files and
+/// tables left out, and each component in `world` whose module is gone or
+/// keeps a value its field can't take.
+pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for mistake in &checked.mistakes {
+        let (words, place) = if mistake.file.is_empty() {
+            (mistake.words.clone(), "Game code".to_string())
+        } else {
+            (
+                format!("{}, line {}: {}", mistake.file, mistake.line, mistake.words),
+                mistake.file.clone(),
+            )
+        };
+        found.push(Problem {
+            weight: Weight::Error,
+            words,
+            place,
+            cause: Cause::File(mistake.file.clone()),
+        });
+    }
+    for note in &checked.notes {
+        found.push(Problem {
+            weight: Weight::Warning,
+            words: note.clone(),
+            place: "Game code".to_string(),
+            cause: Cause::File(String::new()),
+        });
+    }
+    // With mistakes, the modules Veer could read may be fewer than there
+    // are: a missing module isn't called out until the code reads.
+    let whole = checked.mistakes.is_empty();
+    for (id, entity) in world.iter() {
+        if entity.in_copy {
+            continue;
+        }
+        for component in &entity.code {
+            for trouble in game::code::troubles(component, &checked.modules) {
+                if trouble == game::code::Trouble::NoModule && !whole {
+                    continue;
+                }
+                found.push(Problem {
+                    weight: if trouble == game::code::Trouble::NoModule {
+                        Weight::Error
+                    } else {
+                        Weight::Warning
+                    },
+                    words: trouble.words(&entity.name, &component.module),
+                    place: entity.name.clone(),
+                    cause: Cause::Entity(id),
+                });
+            }
+        }
+    }
+    found
+}
+
 /// How often problems are looked for again.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl super::Editor {
     /// Looks for problems again, twice a second.
     pub(super) fn find_problems(&mut self) {
-        if self
-            .problems_found
-            .is_some_and(|at| at.elapsed() < LOOK_EVERY)
+        let code_changed = self.code.take();
+        if !code_changed
+            && self
+                .problems_found
+                .is_some_and(|at| at.elapsed() < LOOK_EVERY)
         {
             return;
         }
         self.problems_found = Some(std::time::Instant::now());
+        self.look_at_code();
         let unreadable: HashSet<String> = self
             .pictures
             .iter()
@@ -491,6 +559,9 @@ impl super::Editor {
                         read_files.text(library, entry)
                     }),
             );
+        }
+        if let Some(checked) = &self.code.last {
+            found.extend(code_problems(checked, &self.world));
         }
         found.sort_by_key(|p| p.weight);
         self.problems = found;
@@ -623,6 +694,8 @@ impl super::Editor {
                     self.open_clips(path);
                 } else if kind == Some(Kind::Table) {
                     self.open_table(path);
+                } else if kind == Some(Kind::Code) {
+                    self.open_code(path);
                 } else {
                     self.show_in_library(path);
                 }

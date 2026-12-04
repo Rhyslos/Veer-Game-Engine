@@ -59,7 +59,7 @@ fn clips() -> BTreeMap<String, Clips> {
 /// printed.
 fn run(source: &str, tables: &[(String, Table)]) -> Vec<String> {
     let mut bridge =
-        Bridge::veer_with_tables(source, "shop.vr", 1, &[], clips(), &[], tables).unwrap();
+        Bridge::veer_with_tables(source, "shop.vr", 1, &[], clips(), &[], tables, &[]).unwrap();
     bridge
         .tick(&mut World::default(), &Frame::default(), 1)
         .unwrap();
@@ -352,8 +352,9 @@ fn a_misspelt_row_or_column_is_a_mistake_before_the_game_runs() {
         ("Item.Apple.price: 3;", "attached"),
     ] {
         let source = format!("import Item from \"game\";\n{line}\nend\n");
-        let error = Bridge::veer_with_tables(&source, "shop.vr", 1, &[], clips(), &[], &tables)
-            .unwrap_err();
+        let error =
+            Bridge::veer_with_tables(&source, "shop.vr", 1, &[], clips(), &[], &tables, &[])
+                .unwrap_err();
         assert!(error.0.contains(why), "{line}: {error}");
     }
 }

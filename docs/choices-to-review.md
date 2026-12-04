@@ -479,3 +479,27 @@ The project lead chose (2026-12-04): the component card is Solis's (its file and
 3. **Veer's `Random` reaches the engine's numbers through a weak hold on its Luau** (`Chance`), so the program never keeps its own Luau alive. *Alternative:* the numbers shared between the engine's calls and Veer's, which would need the engine's calls changed.
 4. **Plain translation for now,** not the editor's (which can be reloaded): reloading comes with 36c, if it's built.
 5. **The engine reaches mlua only through Veer, as `veer::mlua`** (the project lead, 2026-12-04), so the two can never drift onto different versions; and Luau is built without its self-checks (`.cargo/config.toml`), as a release build of Luau is. A Veer loop of 3 million steps, translation and all, went from 559 ms to 458 ms in release (medians of nine runs each).
+
+### 36b: a project's code as components
+
+1. **The game's code is every `.vr` file in the project's folder,** loaded through a hidden first file that imports everything each exports. Every module in them, exported or not, can be a component. *Alternative:* one main file the project names, importing the rest itself.
+2. **Two files exporting one name** can't be loaded together. Problems says so in plain words ("Two of the game's files export `Same`… take `export` off one"), rather than Veer's own message about the hidden file.
+3. **A file Veer can't import by its name** (a `#` in it, say) is left out, with a warning in Problems saying how to name it.
+4. **What a module offers comes from Veer's `veer info`,** without running anything: its plain modules (not `single`), and their fields that aren't private or static.
+5. **The values chosen are handed to `V.attach` before `init` runs.** The engine makes them as Veer holds them (numbers, words, `V.v2`, `V.colour`, a state's option by its whole path), checked against each field's type first. A value that doesn't fit is never given.
+6. **Shown and set in Properties:** `int`, `float`, `bool`, `string`, `Vector2`, `Colour` and a state's options. Everything else (arrays, modules, an `Entity`, `Vector3`, `bigInt`…) shows "set in code" (docs/no-ui-yet.md). *For later:* an entity picker for an `Entity` field, as the Camera card's Follows.
+7. **A field whose start is worked out in code** (`float speed: Walker.Player.speed;`) shows its type's plain value with "starts as its code works it out, until set here" under it; choosing a value replaces the worked-out one for that entity.
+8. **Values are saved loosely, as TOML writes them** (`values = { speed = 6.5, idle = "Walk" }`), and read by their field's type when the game starts. This is what lets a value outlive a renamed or changed field. Only values chosen are saved, so a field changed in code reaches every entity that didn't choose its own.
+9. **An entity has one of each module,** so reading another entity's component by kind (step 44, `other.get(Health)`) always has one answer. *Alternative:* several, with `all(Health)` for them.
+10. **Components are one part of a copy** (`code`): a copy has its file's components unless it changed any of them, then all of its own.
+11. **Code cards show while one entity is picked,** as the tile map and collider cards do.
+12. **Play checks the code again as it starts** (the files may have just changed), and doesn't start with mistakes, saying the first in the status bar and the Console. Problems shows them all, found on a thread of its own whenever the Library sees a file change.
+13. **A dropped `.vr` file** puts the first of its modules not on the entity yet; a file with none says so.
+14. **New code makes `Code.vr`** (then `Code 2.vr`…), one module named after the file (`Code`). With an example, ticked under New code in the right-click menu, starts it with a `speed` field and an `update` moving the entity with Move. It's off until ticked, and is kept until changed while the editor runs.
+15. **Open code opens the file in the computer's program for `.vr` files.** Veer has no code page yet. In the test scene, its code is built in and can't be opened.
+16. **Game code's colour in the Library is a soft pink,** with Solis's page-with-brackets icon. Solis's own code colour sat too near saved entities' orange.
+17. **The test scene's modules are components** on its Player, Lift and Patroller, with hints: the player's Feel (how hard a landing shakes the camera), the lift's Swing (reach and turn, with ranges), and the patroller's first way. Their numbers are as before, so it plays the same. `rising`, `lean` and the lift's `angle` are private now.
+
+**For the language (to review, not changed):**
+- **Giving values to `V.attach` from Rust.** `Hosted::attach(module, fields)` takes a Luau table of Veer's own runtime values, and `veer::host::Value` can't be turned into one from outside Veer (its `to_plain` is Veer's own). So the engine builds them itself in `host.luau` (`V.v2`, `V.colour`, a state's option by its path in `V.states`), leaning on how the runtime keeps them. *Asked for:* `Hosted::attach_with(module, host_fields, values: &[(name, Value)])`, checked like `Fields::set` but before `init`.
+- **`veer info` for a hosted program.** `veer::info::gather` takes no `Host`, so a module using `entity` has mistakes in its own check (ignored by the engine, which only reads definitions). *Asked for:* a hosted form, as `translate_hosted` has.

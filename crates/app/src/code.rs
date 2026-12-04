@@ -1,0 +1,364 @@
+//! Game code in the editor (roadmap step 36): reading the game's code,
+//! checking it, and what it offers as components.
+//!
+//! The game's code is the test scene's built-in `scene.vr` while the test
+//! scene is open, or every `.vr` file in a project's folder, loaded through
+//! a hidden first file that imports each ([`game::code::root`]). [`check`]
+//! reads the files, translates them as the game will run them (so their
+//! mistakes are known before Play) and asks Veer what each module offers
+//! ([`game::code::modules`]). It's slow enough to run on a thread of its own
+//! ([`Checker`]), started again whenever the files or the game's names
+//! change.
+
+use game::bridge::ClipNames;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
+
+/// The test scene's game code, built in, written in Veer: its modules are
+/// the test scene's entities' components ([`crate::scene::test_level`]).
+/// It's never offered to game makers.
+pub(crate) const SCENE: &str = include_str!("scene.vr");
+
+/// The test scene's code file, as shown.
+pub(crate) const SCENE_FILE: &str = "scene.vr";
+
+/// The most bytes a `.vr` file may have.
+pub(crate) const MAX_BYTES: usize = 1024 * 1024;
+
+/// Whose code it is.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Whose {
+    /// The test scene's own, built in.
+    Scene,
+    /// A project's: its `.vr` files, each by its path in the project and its
+    /// full path on the disk.
+    Project(Vec<(String, PathBuf)>),
+}
+
+/// What checking needs: whose code, and the game's names game code's
+/// library holds (its actions, clips, tiles and tables).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Input {
+    pub(crate) whose: Whose,
+    pub(crate) actions: Vec<String>,
+    pub(crate) clips: ClipNames,
+    pub(crate) tiles: Vec<String>,
+    /// The data tables, each by its file's name and full path, read when
+    /// checked; the test scene's own comes first.
+    pub(crate) tables: Vec<(String, PathBuf)>,
+}
+
+/// A mistake in the game's code, found before it runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Mistake {
+    /// Its file's path in the project (`player.vr`), or empty for the
+    /// hidden first file.
+    pub(crate) file: String,
+    pub(crate) line: usize,
+    pub(crate) words: String,
+}
+
+/// The game's code, read and checked.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Checked {
+    /// The first file's text and name as shown: `scene.vr`, or the hidden
+    /// file importing a project's files.
+    pub(crate) main: (String, String),
+    /// A project's files, each named as Veer imports it, with its text.
+    pub(crate) others: Vec<(String, String)>,
+    /// The data tables, read, each with its file's name.
+    pub(crate) tables: Vec<(String, game::tables::Table)>,
+    /// What each module offers as a component.
+    pub(crate) modules: Vec<game::code::Module>,
+    /// Its mistakes: none means it runs.
+    pub(crate) mistakes: Vec<Mistake>,
+    /// Files and tables left out, in words.
+    pub(crate) notes: Vec<String>,
+}
+
+impl Checked {
+    /// The module called `name`, if the game's code has one.
+    pub(crate) fn module(&self, name: &str) -> Option<&game::code::Module> {
+        self.modules.iter().find(|m| m.name == name)
+    }
+}
+
+/// Reads and checks the game's code as `input` says. It reads files, so
+/// it's run on [`Checker`]'s thread, or once as Play starts.
+pub(crate) fn check(input: &Input) -> Checked {
+    let mut notes = Vec::new();
+    let mut tables = Vec::new();
+    for (name, path) in &input.tables {
+        if name == crate::scene::WALKERS_FILE && path.as_os_str().is_empty() {
+            if let Ok(table) = game::tables::read(crate::scene::WALKERS) {
+                tables.push((name.clone(), table));
+            }
+            continue;
+        }
+        match crate::files::read_text(path, game::tables::MAX_BYTES)
+            .and_then(|text| game::tables::read(&text).map_err(|e| e.0))
+        {
+            Ok(table) => tables.push((name.clone(), table)),
+            Err(why) => notes.push(format!(
+                "The table {name} is left out of game code: it can't be read ({why})."
+            )),
+        }
+    }
+    let (main, others) = match &input.whose {
+        Whose::Scene => ((SCENE.to_string(), SCENE_FILE.to_string()), Vec::new()),
+        Whose::Project(files) => {
+            let mut others = Vec::new();
+            for (path, full) in files.iter().take(game::code::MAX_FILES) {
+                let Some(name) = game::code::veer_name(path) else {
+                    notes.push(format!(
+                        "{path} is left out of game code: Veer can't import a file with that \
+                         name. Use letters, digits, `_`, `-`, spaces and `.` in its name and \
+                         its folders' names."
+                    ));
+                    continue;
+                };
+                match crate::files::read_text(full, MAX_BYTES) {
+                    Ok(text) => others.push((name, text)),
+                    Err(why) => {
+                        notes.push(format!("{path} is left out of game code: {why}."));
+                    }
+                }
+            }
+            let names: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+            (
+                (game::code::root(&names), game::code::ROOT.to_string()),
+                others,
+            )
+        }
+    };
+    let (library, table_notes) =
+        game::bridge::library_with_tables(&input.actions, &input.clips, &input.tiles, &tables);
+    notes.extend(table_notes);
+    let (text, shown) = &main;
+    let (found, modules) = game::code::check(text, shown, &others, &library);
+    let mistakes = found
+        .into_iter()
+        .map(|m| {
+            if m.file == game::code::ROOT {
+                Mistake {
+                    file: String::new(),
+                    line: 0,
+                    words: root_mistake(&m.words),
+                }
+            } else {
+                Mistake {
+                    file: m.file,
+                    line: m.line,
+                    words: m.words,
+                }
+            }
+        })
+        .collect();
+    Checked {
+        main,
+        others,
+        tables,
+        modules,
+        mistakes,
+        notes,
+    }
+}
+
+/// A mistake in the hidden first file in words: two of the game's files
+/// export the same name, which it imports from both.
+fn root_mistake(message: &str) -> String {
+    let named = message
+        .split('`')
+        .nth(1)
+        .map_or_else(|| "a name".to_string(), |n| format!("`{n}`"));
+    format!(
+        "Two of the game's files export {named}, so the game's code can't load them together. \
+         Rename one, or take `export` off one (a module needn't be exported to be a \
+         component)."
+    )
+}
+
+/// Checks the game's code on a thread of its own, keeping the last result.
+#[derive(Debug, Default)]
+pub(crate) struct Checker {
+    /// What was last asked for, and the Library's revision then.
+    asked: Option<(Input, u64)>,
+    /// Asked for again while a check was under way: started once it ends.
+    again: bool,
+    waiting: Option<Receiver<Checked>>,
+    /// The last result, once there is one.
+    pub(crate) last: Option<Checked>,
+}
+
+impl Checker {
+    /// Asks for the code to be checked as `input` says, unless it was
+    /// asked for the same at the same `revision` of the Library (which
+    /// changes whenever the Library sees a file change).
+    pub(crate) fn want(&mut self, input: Input, revision: u64) {
+        let asked = Some((input, revision));
+        if self.asked == asked {
+            return;
+        }
+        self.asked = asked;
+        if self.waiting.is_some() {
+            self.again = true;
+        } else {
+            self.start();
+        }
+    }
+
+    fn start(&mut self) {
+        let Some((input, _)) = self.asked.clone() else {
+            return;
+        };
+        let (send, receive) = channel();
+        let started = std::thread::Builder::new()
+            .name("checking game code".to_string())
+            .spawn(move || {
+                let _ = send.send(check(&input));
+            });
+        if started.is_ok() {
+            self.waiting = Some(receive);
+        }
+    }
+
+    /// Takes in a finished check, if there is one; gives whether the last
+    /// result changed.
+    pub(crate) fn take(&mut self) -> bool {
+        let Some(waiting) = &self.waiting else {
+            return false;
+        };
+        let checked = match waiting.try_recv() {
+            Ok(checked) => Some(checked),
+            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        };
+        self.waiting = None;
+        if std::mem::take(&mut self.again) {
+            self.start();
+        }
+        let Some(checked) = checked else {
+            return false;
+        };
+        let changed = self.last.as_ref() != Some(&checked);
+        self.last = Some(checked);
+        changed
+    }
+}
+
+/// The game's checked code, ready to run on `world`: each entity's
+/// components put on it, in the world's order and each entity's, with the
+/// values chosen for their fields; one whose module isn't in the code is
+/// passed over (Problems says so).
+pub(crate) fn ready(
+    checked: &Checked,
+    world: &game::world::World,
+    actions: &[String],
+    clips: std::collections::BTreeMap<String, game::clips::Clips>,
+    tiles: &[String],
+) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
+    let (text, shown) = &checked.main;
+    let mut bridge = game::bridge::Bridge::veer_with_tables(
+        text,
+        shown,
+        crate::scene::SEED,
+        actions,
+        clips,
+        tiles,
+        &checked.tables,
+        &checked.others,
+    )?;
+    for (id, entity) in world.iter() {
+        for component in &entity.code {
+            let Some(module) = checked.module(&component.module) else {
+                continue;
+            };
+            let values = game::code::values_for(component, module)
+                .into_iter()
+                .map(|(field, saved)| (field.name.clone(), field.ty.clone(), saved))
+                .collect();
+            bridge.put_on_with(id, &component.module, values);
+        }
+    }
+    Ok(bridge)
+}
+
+/// A new `.vr` file's text: one module named `module`, empty, or with an
+/// example field and `update` to start from (`example`).
+pub(crate) fn starter(module: &str, example: bool) -> String {
+    if example {
+        format!(
+            "-- {module}: a component written in code. Put it on an entity with + Component in\n\
+             -- Properties; its fields are its settings there.\n\
+             import Input, Action from \"game\";\n\
+             \n\
+             module {module} {{\n    \
+                 has {{\n        \
+                     group \"Moving\";\n        \
+                     float speed: 5 (0..20, \"How fast it moves, in units a second\");\n    \
+                 }}\n\
+             \n    \
+                 update {{\n        \
+                     Vector2 move: Input.axis(Action.Move);\n        \
+                     entity.position +: move * speed * delta;\n    \
+                 }}\n\
+             }}\n\
+             end\n"
+        )
+    } else {
+        format!(
+            "-- {module}: a component written in code. Put it on an entity with + Component in\n\
+             -- Properties; its fields are its settings there.\n\
+             \n\
+             module {module} {{\n    \
+                 init {{\n    \
+                 }}\n\
+             }}\n\
+             end\n"
+        )
+    }
+}
+
+/// The module name a new file called `stem` gets: its letters and digits,
+/// starting with a capital (`my walker` gives `MyWalker`), or `Code`.
+pub(crate) fn module_name(stem: &str) -> String {
+    let mut name = String::new();
+    for word in stem.split(|c: char| !c.is_ascii_alphanumeric()) {
+        let mut letters = word.chars();
+        if let Some(first) = letters.next() {
+            name.push(first.to_ascii_uppercase());
+            name.extend(letters);
+        }
+    }
+    if name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+        name
+    } else {
+        "Code".to_string()
+    }
+}
+
+/// Opens `path` in the program the computer uses for its kind of file (a
+/// `.vr` file's code editor); says why not, if it can't.
+pub(crate) fn open_outside(path: &std::path::Path) -> Result<(), String> {
+    let mut command = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]).arg(path);
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg(path);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(path);
+        c
+    };
+    command
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("the computer couldn't open it ({e})"))
+}
+
+#[cfg(test)]
+#[path = "code_tests.rs"]
+mod tests;

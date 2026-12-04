@@ -152,6 +152,9 @@ pub struct Entity {
     /// Its look as a parallax layer, moving with the camera at its own
     /// speed, if it is one.
     pub parallax: Option<crate::parallax::Parallax>,
+    /// Its components written in code, in the order they were added: a
+    /// module and the values chosen for its fields each.
+    pub code: Vec<crate::code::Component>,
     /// Its link to a saved entity file, if it's a copy of one.
     pub link: Option<crate::copies::Link>,
     /// Whether it's one of a copy's children from the copy's file: never
@@ -222,6 +225,7 @@ impl World {
             collider: None,
             camera: None,
             parallax: None,
+            code: Vec::new(),
             link: None,
             in_copy: false,
             parent: None,

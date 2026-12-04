@@ -223,6 +223,15 @@ impl Context {
 /// `import Input, Action from "game";`.
 pub const LIBRARY: &str = "game";
 
+/// What the engine gives game code as Veer's host: its library, `game`, and
+/// `entity` in every module it puts on an entity.
+pub fn host() -> veer::project::Host {
+    veer::project::Host {
+        library: LIBRARY.to_string(),
+        fields: vec![("entity".to_string(), "Entity".to_string())],
+    }
+}
+
 /// The engine's side of game code's library, in Luau (see `host.luau`).
 const HOST: &str = include_str!("host.luau");
 
@@ -491,8 +500,9 @@ struct Veer {
     names: Vec<String>,
     /// Puts a module on an entity (`host.luau`).
     put_on: Function,
-    /// Modules waiting to be put on entities, at the next tick.
-    waiting: Vec<(EntityId, String)>,
+    /// Modules waiting to be put on entities, at the next tick, with the
+    /// values chosen for their fields.
+    waiting: Vec<(EntityId, String, Vec<Given>)>,
 }
 
 /// Game code, read and ready to run.
@@ -567,13 +577,16 @@ impl Bridge {
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
     ) -> Result<Self, ScriptError> {
-        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[])
+        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[], &[])
     }
 
     /// As [`Bridge::veer_with_tiles`], for a game with these data `tables`
     /// (each with its file's name), read in game code through the states
     /// and data blocks they give the library ([`library_with_tables`]);
-    /// what's left out of them is said before the program runs.
+    /// what's left out of them is said before the program runs. `others`
+    /// are the game's other `.vr` files, each named as Veer imports it
+    /// (`enemies/goblin`) with its text: a project's code is a hidden first
+    /// file importing each ([`crate::code::root`]).
     #[allow(clippy::too_many_arguments)]
     pub fn veer_with_tables(
         source: &str,
@@ -583,17 +596,18 @@ impl Bridge {
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
         tables: &[(String, crate::tables::Table)],
+        others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
         let (library, table_notes) = library_with_tables(actions, &names, tiles, tables);
         files.files.insert(LIBRARY.to_string(), library);
+        for (file, text) in others {
+            files.files.insert(file.clone(), text.clone());
+        }
         let left_out: Vec<&String> = actions.iter().filter(|a| !usable_action(a)).collect();
-        let host = veer::project::Host {
-            library: LIBRARY.to_string(),
-            fields: vec![("entity".to_string(), "Entity".to_string())],
-        };
-        let module_name = name.strip_suffix(".vr").unwrap_or(name);
+        let host = host();
+        let module_name = crate::code::veer_main_name(name);
         let built =
             veer::project::translate_hosted(name, module_name, source, &mut files, false, &host);
         let translated = built.result.map_err(|mistakes| {
@@ -684,8 +698,26 @@ impl Bridge {
     /// `entity` filled in: game code written in Veer only. It's made at the
     /// start of the next tick, before game code runs.
     pub fn put_on(&mut self, entity: EntityId, module: &str) {
+        self.put_on_with(entity, module, Vec::new());
+    }
+
+    /// As [`Bridge::put_on`], with `values` given to its fields before its
+    /// `init` runs: each field's name, what it holds and the value chosen,
+    /// which must fit it ([`crate::code::Type::fits`]); a field whose type
+    /// the editor doesn't set is passed over.
+    pub fn put_on_with(
+        &mut self,
+        entity: EntityId,
+        module: &str,
+        values: Vec<(String, crate::code::Type, crate::code::Saved)>,
+    ) {
         if let Some(veer) = &mut self.veer {
-            veer.waiting.push((entity, module.to_string()));
+            let given = values
+                .into_iter()
+                .filter(|(_, ty, saved)| ty.fits(saved))
+                .filter_map(|(name, ty, saved)| Given::of(name, &ty, saved))
+                .collect();
+            veer.waiting.push((entity, module.to_string(), given));
         }
     }
 
@@ -829,10 +861,11 @@ impl Bridge {
     fn run_tick(&mut self) -> Result<(), ScriptError> {
         if let Some(veer) = &mut self.veer {
             let waiting = std::mem::take(&mut veer.waiting);
-            for (entity, module) in waiting {
+            for (entity, module, given) in waiting {
                 let put_on = &veer.put_on;
+                let chosen = given_table(&self.lua, &given)?;
                 self.deadline.set(Some(Instant::now() + TIME_LIMIT));
-                let put = put_on.call::<()>((module.as_str(), to_number(entity)));
+                let put = put_on.call::<()>((module.as_str(), to_number(entity), chosen));
                 self.deadline.set(None);
                 put.map_err(|e| {
                     ScriptError(format!(
@@ -906,6 +939,75 @@ fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
     }
+}
+
+/// A value chosen in the editor for a field, ready for `host.luau`: the
+/// field's name, what it holds as Veer names it, and the value.
+#[derive(Debug, Clone)]
+struct Given {
+    name: String,
+    kind: String,
+    value: GivenValue,
+}
+
+#[derive(Debug, Clone)]
+enum GivenValue {
+    Number(f64),
+    Bool(bool),
+    Text(String),
+    Numbers(Vec<f64>),
+}
+
+impl Given {
+    /// `saved` for the field `name` of type `ty`, or `None` for a type the
+    /// editor doesn't set.
+    fn of(name: String, ty: &crate::code::Type, saved: crate::code::Saved) -> Option<Self> {
+        use crate::code::{Saved, Type};
+        let kind = match ty {
+            Type::Int => "int",
+            Type::Float => "float",
+            Type::Bool => "bool",
+            Type::Text => "string",
+            Type::Vector2 => "Vector2",
+            Type::Colour => "Colour",
+            Type::Option { state, .. } => state.as_str(),
+            Type::Other(_) => return None,
+        }
+        .to_string();
+        let value = match saved {
+            Saved::Int(n) => GivenValue::Number(n as f64),
+            Saved::Float(x) => GivenValue::Number(x),
+            Saved::Bool(b) => GivenValue::Bool(b),
+            Saved::Text(t) => GivenValue::Text(t),
+            Saved::Numbers(list) => GivenValue::Numbers(list),
+        };
+        Some(Self { name, kind, value })
+    }
+}
+
+/// The values chosen for a module's fields, as `host.luau`'s `put_on`
+/// takes them: `{ { name, kind, value }, … }`.
+fn given_table(lua: &Lua, given: &[Given]) -> Result<mlua::Table, ScriptError> {
+    let made = (|| -> mlua::Result<mlua::Table> {
+        let all = lua.create_table()?;
+        for one in given {
+            let value = match &one.value {
+                GivenValue::Number(x) => Value::Number(*x),
+                GivenValue::Bool(b) => Value::Boolean(*b),
+                GivenValue::Text(t) => Value::String(lua.create_string(t)?),
+                GivenValue::Numbers(list) => {
+                    Value::Table(lua.create_sequence_from(list.iter().copied())?)
+                }
+            };
+            all.push(lua.create_sequence_from([
+                Value::String(lua.create_string(&one.name)?),
+                Value::String(lua.create_string(&one.kind)?),
+                value,
+            ])?)?;
+        }
+        Ok(all)
+    })();
+    Ok(made?)
 }
 
 /// The engine's seeded random numbers, for Veer's `Random`.

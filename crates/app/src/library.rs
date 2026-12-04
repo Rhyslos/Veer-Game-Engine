@@ -95,6 +95,9 @@ pub(crate) enum Kind {
     /// A data table (`.vtable`): no ID, since nothing points at it by its
     /// file.
     Table,
+    /// Game code (`.vr`): no ID, since game code names a module by its
+    /// name, never its file.
+    Code,
     /// The project's own file (`.vge`).
     Project,
     /// Anything else: listed, but without an ID.
@@ -113,6 +116,7 @@ impl Kind {
             e if e == game::clips::EXTENSION => Self::Clips,
             e if e == game::tiles::EXTENSION => Self::TileMap,
             e if e == game::tables::EXTENSION => Self::Table,
+            "vr" => Self::Code,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -138,6 +142,7 @@ impl Kind {
             Self::Clips => "Clips",
             Self::TileMap => "Tile map",
             Self::Table => "Table",
+            Self::Code => "Code",
             Self::Project => "Project",
             Self::Other => "File",
         }

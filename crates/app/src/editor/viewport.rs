@@ -446,6 +446,13 @@ impl Editor {
                 crate::library::Kind::TileMap => self.place_tile_map(&dragged, place),
                 crate::library::Kind::Picture => self.place_picture(&dragged, place),
                 crate::library::Kind::Entity => self.place_copy(&dragged, place),
+                // Code goes on the entity under the pointer as a
+                // component.
+                crate::library::Kind::Code => {
+                    if let Some(id) = self.hovered {
+                        self.drop_code(id, &dragged.path);
+                    }
+                }
                 // Levels, clips and folders aren't placed in a level.
                 _ => {}
             }

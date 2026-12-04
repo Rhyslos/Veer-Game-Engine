@@ -21,6 +21,38 @@ module Walker {
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
 - **Written for Veer 0.20.1.**
 
+## Components: settings in Properties
+
+A plain `module` in any of the game's `.vr` files is a **component**: + Component in Properties puts it on the entity picked (under Game code), as does dragging its file from the Library onto an entity or onto Properties. Its fields are its settings there, chosen for each entity and saved with it, in the level or the `.entity` file:
+
+```
+import Clip from "game";
+
+module Walker {
+    has {
+        group "Moving";
+        float speed: 5 (0..10, "How fast it walks, in units a second");
+        int lives: 3;
+        group "Looks";
+        Colour tint: "#59A1E0";
+        Clip idle: Clip.Idle;
+        private float rising: 0;          -- not a setting: the walker's own
+    }
+    init {
+        print("{speed}");                 -- the value chosen for this entity
+    }
+}
+end
+```
+
+- **Every `.vr` file in the project's folder is the game's code,** loaded together, so a component needn't be exported. Two files exporting the same name can't be loaded together: Problems says so, and taking `export` off one is the fix.
+- **The values chosen are given before `init` runs,** so `init` sees them. A field no value was chosen for starts as its code says.
+- **What Properties shows:** a whole number or a number as a box (with a slider for a range), `bool` as a check box, `string` as words, `Vector2` as X and Y, `Colour` as a colour, and one of a state's options (the game's own, or `Clip`, `Look`, `Action` and the rest) as a dropdown. Other types (arrays, modules, entities…) are set in code, and Properties says so.
+- **Hints** (Veer's own, its rulebook's section 13): a range keeps the slider (and what's typed) inside it, though code may set any value; a tip is written under the field, with the range; `group "…";` puts the fields after it under a heading. Private fields aren't settings.
+- **A field renamed, removed or changed in code keeps the value saved for it,** unused, until it comes back or is forgotten on the card (Forget it); Problems says which. A component whose module is gone from the code is kept too, and isn't put on its entity while playing.
+- **An entity has one of each module.** The game's mistakes show in Problems before Play, and Play doesn't start while there are any.
+- **A `single module`** isn't a component: it's made once as the game starts.
+
 ## Input
 
 Read by the game's own action names, brought in with `import Action from "game";`. For now every game has the same two, Move and Jump; editing them in the editor comes later (docs/no-ui-yet.md):

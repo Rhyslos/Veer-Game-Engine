@@ -2,7 +2,8 @@
 -- into its walk, and jumps with Jump, landing on the ground and on one-way platforms
 -- (jumping up through them from below); Down and Jump together drop it through the one-way
 -- platform it stands on. The lift (the entity named Lift) goes back and forth, carrying
--- what stands on it (its collider carries). It's never offered to game makers.
+-- what stands on it (its collider carries). Each module is a component on the entity of its
+-- name, its fields settings in Properties. It's never offered to game makers.
 --
 -- It moves with `entity.move`, which stops it against colliders, so a player moved by
 -- hand while playing carries on from where it's put. What it adds to its turn (the lean)
@@ -14,12 +15,12 @@ lock float WALK: Walker.Player.speed;     -- units a second
 lock float JUMP: Walker.Player.jump;      -- units a second, leaving the ground
 lock float FALL: 30;                      -- units a second, each second
 lock float LEAN: 0.2 * 180 / Maths.pi;    -- degrees, into the walk
-lock float HARD_LANDING: 14;              -- units a second, falling: the camera shakes
-
 module Player {
     has {
-        float rising: 0;
-        float lean: 0;
+        group "Feel";
+        float hardLanding: 14 (0..40, "How fast a fall, in units a second, shakes the camera");
+        private float rising: 0;
+        private float lean: 0;
     }
 
     update {
@@ -40,7 +41,7 @@ module Player {
             }
         }
         entity.move([move.x * WALK, rising] * delta);
-        is entity.isOnGround() && rising < -HARD_LANDING? then {
+        is entity.isOnGround() && rising < -hardLanding? then {
             Camera.shake(0.15, 0.3);      -- a hard landing
         }
         is entity.isOnGround() || entity.hitCeiling()? then {
@@ -58,7 +59,7 @@ lock float PATROL_SPEED: Walker.Patroller.speed;    -- units a second
 -- edge or at anything in its way.
 module Patrol {
     has {
-        float way: 1;
+        float way: 1 ("Which way it walks first: 1 to the right, -1 to the left");
     }
 
     update {
@@ -74,19 +75,19 @@ module Patrol {
     }
 }
 
-lock float LIFT_REACH: 5;                -- units either side of where it starts
-lock float LIFT_TURN: 36;                -- degrees a second: there and back in ten seconds
-
 module Lift {
     has {
-        float angle: 0;
+        group "Swing";
+        float reach: 5 (0..20, "How far it goes either side of where it starts, in units");
+        float turn: 36 (1..360, "Degrees a second round its swing: 36 is there and back in ten seconds");
+        private float angle: 0;
     }
 
     -- It moves by a little each tick rather than to a place, so a lift moved by hand while
     -- playing carries on from where it's put.
     update {
-        angle +: LIFT_TURN * delta;
-        float speed: Maths.cos(angle) * LIFT_REACH * LIFT_TURN * Maths.pi / 180;
+        angle +: turn * delta;
+        float speed: Maths.cos(angle) * reach * turn * Maths.pi / 180;
         entity.position +: [speed, 0] * delta;
     }
 }

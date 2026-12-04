@@ -33,7 +33,7 @@ pub(crate) enum Axis {
 }
 
 impl Axis {
-    fn letter(self) -> &'static str {
+    pub(crate) fn letter(self) -> &'static str {
         match self {
             Self::X => "X",
             Self::Y => "Y",
@@ -822,6 +822,91 @@ pub(crate) fn kept_name(was: &str, typed: &str) -> Renamed {
     } else {
         Renamed::Keep(typed.to_string())
     }
+}
+
+/// A slider for `value` within `low..=high`, as wide as the room given, as
+/// Solis's: a thin track filled with the accent up to a round light knob.
+/// Dragging or clicking moves the knob, as do the arrow keys while it holds
+/// the keyboard (fifty presses end to end). A value outside the range (set
+/// in code) shows at the slider's end, and changes only when moved. `name`
+/// is what it sets.
+pub(crate) fn slider(ui: &mut Ui, name: &str, value: &mut f64, low: f64, high: f64) -> Response {
+    let span = (high - low).max(f64::EPSILON);
+    let wanted = vec2(
+        ui.available_width().max(size::SLIDER_KNOB * 2.0),
+        size::FIELD_H,
+    );
+    let (rect, mut response) = ui.allocate_exact_size(wanted, Sense::click_and_drag());
+    let reach = size::SLIDER_KNOB / 2.0;
+    let (from, to) = (rect.left() + reach, rect.right() - reach);
+    let before = *value;
+    if let Some(pointer) = response.interact_pointer_pos() {
+        let share = f64::from((pointer.x - from) / (to - from).max(1.0)).clamp(0.0, 1.0);
+        *value = low + share * span;
+    }
+    if response.has_focus() {
+        let step = ui.input(|i| {
+            i32::from(i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp))
+                - i32::from(
+                    i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown),
+                )
+        });
+        if step != 0 {
+            *value = (value.clamp(low, high) + f64::from(step) * span / 50.0).clamp(low, high);
+        }
+    }
+    if *value != before {
+        response.mark_changed();
+    }
+    response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), *value, name));
+    #[cfg(test)]
+    super::test_window::note(&response, &format!("{name} slider"));
+    if ui.is_rect_visible(rect) {
+        let share = ((value.clamp(low, high) - low) / span) as f32;
+        let knob = egui::pos2(from + share * (to - from), rect.center().y);
+        let track = Rect::from_center_size(rect.center(), vec2(rect.width(), size::SLIDER_TRACK));
+        let round = CornerRadius::same((size::SLIDER_TRACK / 2.0) as u8);
+        let painter = ui.painter();
+        painter.rect_filled(track, round, colour::FIELD_BORDER);
+        let filled = Rect::from_min_max(track.min, egui::pos2(knob.x, track.bottom()));
+        painter.rect_filled(filled, round, colour::ACCENT);
+        let knob_fill = if response.hovered() || response.dragged() {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_PRIMARY
+        };
+        painter.circle_filled(knob, reach, knob_fill);
+        let ring = Rect::from_center_size(knob, vec2(size::SLIDER_KNOB, size::SLIDER_KNOB));
+        super::widgets::focus_ring(ui, ring, &response, CornerRadius::same(reach as u8));
+    }
+    response
+}
+
+/// A heading over a group of a card's rows, in small capitals, with a thin
+/// line above it, as Solis's.
+pub(crate) fn group_heading(ui: &mut Ui, title: &str) {
+    ui.add_space(size::ROW_GAP);
+    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), size::LINE), Sense::hover());
+    ui.painter()
+        .rect_filled(line, CornerRadius::ZERO, colour::LINE);
+    ui.add_space(size::ROW_GAP);
+    super::widgets::label(ui, &title.to_uppercase(), text::small(), colour::TEXT_META);
+}
+
+/// A quiet line under a row, lined up with its field: a field's tip, or
+/// its range.
+pub(crate) fn tip_line(ui: &mut Ui, words: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(size::FIELD_LABEL_W + size::GAP);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(words)
+                    .font(text::small())
+                    .color(colour::TEXT_META),
+            )
+            .wrap(),
+        );
+    });
 }
 
 /// A card in Properties: a lifted box with its title, holding a few rows.
