@@ -577,5 +577,14 @@ The project lead chose (2026-12-04): a zone is its own component with its own ca
 8. **Fires once and Only tags** (Solis's) aren't built: "once" is a `bool` in game code, and tags come with step 43.
 9. **A zone is one part of a copy** (`zone` in a copy's own parts), as its parallax is.
 
+### 38b: the Zone card
+
+1. **+ Component › Zone** gives the entity picked alone a zone (2 units square on its feet, on layer 1), its card after the Collider card: Size, Offset and Layers, as the Collider card's box, and a sentence on what it does; ⋯ › Remove the zone. Each change is one undo step ("Make Slime a zone", "Change Slime's zone's size").
+2. **The card is cut down from Solis's:** no Shape (box only), Notices, Fires or Only tags (38a, items 1, 2 and 8), and no Inside now while playing, which needs the running game's state in Properties (docs/no-ui-yet.md lists it). No "New code for this zone…" button either: + Component's Game code, or dragging a `.vr` file, puts code on it.
+3. **Zones are drawn in Solis's teal, always, stopped or playing:** solid over a faint fill when picked, dashed when not, as Solis's mock-up has it. They're not behind Show › Colliders, as a zone isn't a collider and can't be seen any other way. *Alternative:* their own switch in Show.
+4. **An entity with only a zone is "Zone"** in Properties' header (and still drawn as an empty entity's marker, which is where it's picked). There's no Create › Zone on the ribbon yet: Create › Entity, then + Component › Zone. *Alternative:* Solis's Trigger zone button in Create.
+5. **A zone counts in what the view sees,** its box joined to its entity's, so a zone is drawn when only its box is on screen.
+6. **The test scene has a sign:** a zone on the ground three units left of the start, whose `Sign` module (in `scene.vr`) prints a greeting when the player walks in, with how many are inside, and a goodbye as it leaves.
+
 **For the language (to review, not changed):**
 - **An event carrying a host's stand-in.** `V.send_from` (and `Hosted::send`) take the engine's entity, its stand-in for the library's `Entity`, as the one sending, but not as a value an event carries: a value of a module's type must be a module Veer made. So the zones' events, which carry an entity, are sent between ticks with Veer's runtime as before 0.20.3 (`V.begin` with `V.send`), in one place, `tell` in `bridge/host.rs`. *Asked for (with 0.20.4):* `V.send_from` and `Hosted::send` taking a host's stand-in (a table whose metatable's `__shown` names the module) as a value of that module's type, as they take it as the sender.

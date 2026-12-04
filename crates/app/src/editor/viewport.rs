@@ -148,6 +148,7 @@ impl Editor {
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
+        self.zone_outlines(ui, &view, &found);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
@@ -492,6 +493,46 @@ impl Editor {
         let pointer = pointer.unwrap_or(view.picture.center());
         let at = (pointer - view.picture.min) / view.scale;
         self.camera.zoom_at(steps as i32, [at.x, at.y], view.size);
+    }
+
+    /// Each trigger zone among the entities `seen`, while stopped and while
+    /// playing: its box in teal, solid over a faint fill when its entity is
+    /// picked, dashed when not.
+    fn zone_outlines(&self, ui: &egui::Ui, view: &View, seen: &[EntityId]) {
+        let painter = ui.painter().with_clip_rect(view.picture);
+        for id in seen {
+            let Some(zone) = self.world.get(*id).and_then(|e| e.zone) else {
+                continue;
+            };
+            let Some(placed) = self.world.world_transform(*id) else {
+                continue;
+            };
+            let [[x0, y0], [x1, y1]] = zone.area(&placed);
+            let rect = egui::Rect::from_two_pos(view.screen_of([x0, y1]), view.screen_of([x1, y0]));
+            if self.selection.has(*id) {
+                painter.rect(
+                    rect,
+                    0.0,
+                    colour::ZONE.gamma_multiply(0.12),
+                    egui::Stroke::new(1.5, colour::ZONE),
+                    egui::StrokeKind::Middle,
+                );
+            } else {
+                let corners = [
+                    rect.left_top(),
+                    rect.right_top(),
+                    rect.right_bottom(),
+                    rect.left_bottom(),
+                    rect.left_top(),
+                ];
+                painter.extend(egui::Shape::dashed_line(
+                    &corners,
+                    egui::Stroke::new(1.0, colour::ZONE),
+                    5.0,
+                    4.0,
+                ));
+            }
+        }
     }
 
     /// The picked sprites' outlines, in the accent.

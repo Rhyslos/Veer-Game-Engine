@@ -4,7 +4,8 @@
 //! as lines, one-way platforms over it, a
 //! lift going back and forth over them, carrying what stands on it, and a
 //! lime slime, the player, carrying a little one on its head, followed by
-//! the game's camera, which shakes when it lands hard. It's a level
+//! the game's camera, which shakes when it lands hard, and a sign, a
+//! trigger zone that greets what walks into it. It's a level
 //! like any other: saved, opened and added to. Its game code (`scene.vr`,
 //! written in Veer, through the bridge) makes the player walk, lean, jump
 //! and land on the ground and platforms with the game's Move and Jump
@@ -125,6 +126,13 @@ pub(crate) fn test_level() -> World {
         entity.collider = Some(Collider::solid(NEW_BOX));
         entity.code = vec![Component::new(PLAYER_MODULE)];
     }
+    // A sign by the path: a trigger zone on the ground left of the start,
+    // whose code greets what walks in and says goodbye as it leaves.
+    let sign = world.spawn(SIGN, Transform::at(SIGN_AT));
+    if let Some(entity) = world.get_mut(sign) {
+        entity.zone = Some(game::zones::Zone::default());
+        entity.code = vec![Component::new(SIGN_MODULE)];
+    }
     // The game's camera, following the player with room to move.
     let camera = world.spawn("Camera", Transform::default());
     if let Some(entity) = world.get_mut(camera) {
@@ -235,6 +243,16 @@ pub(crate) const PATROLLER: &str = "Patroller";
 
 /// The test scene's component on the patroller, in `scene.vr`.
 pub(crate) const PATROL_MODULE: &str = "Patrol";
+
+/// The sign: a trigger zone two units square on the ground left of where
+/// the player starts.
+pub(crate) const SIGN: &str = "Sign";
+
+/// Where the sign stands: on the ground, three units left of the start.
+pub(crate) const SIGN_AT: [f32; 2] = [-3.0, -4.0];
+
+/// The test scene's component on the sign, in `scene.vr`.
+pub(crate) const SIGN_MODULE: &str = "Sign";
 
 /// The patroller's colour: orange.
 const ORANGE: [f32; 4] = [1.0, 0.6, 0.25, 1.0];
@@ -358,11 +376,8 @@ pub(crate) fn area_of<'a>(
             ],
         ))
     });
-    match (look, tiles) {
-        (Some(a), Some(b)) => Some([
-            [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
-            [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
-        ]),
+    let seen = match (look, tiles) {
+        (Some(a), Some(b)) => Some(joined(a, b)),
         // An entity with nothing to see: the editor's marker for it, so
         // it's found where it stands.
         (None, None) => {
@@ -370,7 +385,20 @@ pub(crate) fn area_of<'a>(
             Some(game::grid::around(placed, [[-m, -m], [m, m]]))
         }
         (a, b) => a.or(b),
+    };
+    // A trigger zone is drawn in the editor, so it's seen wherever its box is.
+    match (seen, entity.zone) {
+        (Some(seen), Some(zone)) => Some(joined(seen, zone.area(placed))),
+        (seen, _) => seen,
     }
+}
+
+/// The box round two boxes.
+fn joined(a: Seen, b: Seen) -> Seen {
+    [
+        [a[0][0].min(b[0][0]), a[0][1].min(b[0][1])],
+        [a[1][0].max(b[1][0]), a[1][1].max(b[1][1])],
+    ]
 }
 
 /// How far round an entity with nothing to see its marker reaches, in game

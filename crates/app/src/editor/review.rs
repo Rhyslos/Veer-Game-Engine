@@ -48,6 +48,8 @@ pub(super) enum Field {
     Camera(Option<Camera>),
     /// Its parallax layer given, taken away or changed, whole.
     Parallax(Option<Parallax>),
+    /// Its trigger zone given, taken away or changed, whole.
+    Zone(Option<game::zones::Zone>),
     Parent(Option<EntityId>),
 }
 
@@ -63,6 +65,7 @@ pub(super) enum Edit {
         collider: Option<Box<Collider>>,
         camera: Option<Box<Camera>>,
         parallax: Option<Parallax>,
+        zone: Option<game::zones::Zone>,
         parent: Option<EntityId>,
     },
     Removed,
@@ -94,6 +97,7 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
                     collider: now.collider.clone().map(Box::new),
                     camera: now.camera.map(Box::new),
                     parallax: now.parallax,
+                    zone: now.zone,
                     parent: now.parent(),
                 },
             ));
@@ -142,6 +146,9 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         }
         if was.parallax != now.parallax {
             fields.push(Field::Parallax(now.parallax));
+        }
+        if was.zone != now.zone {
+            fields.push(Field::Zone(now.zone));
         }
         if was.parent() != now.parent() {
             fields.push(Field::Parent(now.parent()));
@@ -311,6 +318,7 @@ impl Review {
                     collider,
                     camera,
                     parallax,
+                    zone,
                     parent,
                 } => {
                     let made = level.spawn(name, *local);
@@ -320,6 +328,7 @@ impl Review {
                         entity.collider = collider.as_deref().cloned();
                         entity.camera = camera.as_deref().copied();
                         entity.parallax = *parallax;
+                        entity.zone = *zone;
                     }
                     if let Some(parent) = parent {
                         let parent = self.in_level(*parent);
@@ -408,6 +417,7 @@ impl Review {
                             Field::Collider(collider) => entity.collider = collider.clone(),
                             Field::Camera(camera) => entity.camera = *camera,
                             Field::Parallax(layer) => entity.parallax = *layer,
+                            Field::Zone(zone) => entity.zone = *zone,
                             Field::Parent(_) => {}
                         }
                     }

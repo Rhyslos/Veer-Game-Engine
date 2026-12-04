@@ -170,6 +170,12 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept =
+                                zone_card(ui, &mut self.world, &mut self.pending, id, adding.zone);
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept = parallax_card(
                                 ui,
                                 &mut self.world,
@@ -390,6 +396,7 @@ pub(super) fn entity_cards(
     let has_collider = first.collider.is_some();
     let has_camera = first.camera.is_some();
     let has_parallax = first.parallax.is_some();
+    let has_zone = first.zone.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -417,6 +424,8 @@ pub(super) fn entity_cards(
             "Tile map"
         } else if first.look.is_some() {
             "Sprite"
+        } else if has_zone {
+            "Zone"
         } else {
             "Entity"
         };
@@ -428,9 +437,10 @@ pub(super) fn entity_cards(
             let can_collide = !many && !has_collider;
             let can_film = !many && !has_camera;
             let can_layer = !many && has_look && !has_parallax;
+            let can_zone = !many && !has_zone;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
-                lacks_look || can_collide || can_film || can_layer || can_code,
+                lacks_look || can_collide || can_zone || can_film || can_layer || can_code,
                 |ui| widgets::plain(ui, "+ Component"),
             );
             #[cfg(test)]
@@ -447,6 +457,10 @@ pub(super) fn entity_cards(
                 }
                 if can_collide && widgets::menu_row(ui, "Collider", "").clicked() {
                     adding.collider = true;
+                    ui.close();
+                }
+                if can_zone && widgets::menu_row(ui, "Zone", "").clicked() {
+                    adding.zone = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -751,6 +765,7 @@ pub(super) struct Adding {
     pub(super) collider: bool,
     pub(super) camera: bool,
     pub(super) parallax: bool,
+    pub(super) zone: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
@@ -1214,6 +1229,101 @@ pub(super) fn collider_card(
     }
     if collider != before {
         world.get_mut(id)?.collider = collider;
+    }
+    if holding {
+        return None;
+    }
+    pending.step.take()
+}
+
+/// The Zone card of the entity `id`, picked alone: its box's Size and
+/// Offset, and the Layers it notices; its ⋯ menu removes it. `add` (asked
+/// by + Component) gives it a zone if it has none: 2 units square on its
+/// feet, on layer 1. Gives back an undo step's name when a change is to be
+/// kept, as [`collider_card`] does.
+pub(super) fn zone_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    add: bool,
+) -> Option<String> {
+    use game::zones::{BIGGEST_ZONE, Zone};
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.zone;
+    let mut zone = before;
+    let mut holding = false;
+    let mut remove = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+    match &mut zone {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Zone",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the zone", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    fields::row(ui, "Size", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in
+                            [(0, Axis::W, "Zone width"), (1, Axis::H, "Zone height")]
+                        {
+                            let number = Number {
+                                range: 0.0..=f64::from(BIGGEST_ZONE),
+                                ..Number::default()
+                            }
+                            .on(axis);
+                            let r =
+                                fields::number_box(ui, field, &mut shown.size[n], &number, width);
+                            holding |= pending.note(&r, || whose("zone's size"));
+                        }
+                    });
+                    fields::row(ui, "Offset", |ui| {
+                        let width = fields::share_of(ui, 2);
+                        for (n, axis, field) in [
+                            (0, Axis::X, "Zone offset across"),
+                            (1, Axis::Y, "Zone offset up"),
+                        ] {
+                            let number = Number::default().on(axis);
+                            let r =
+                                fields::number_box(ui, field, &mut shown.offset[n], &number, width);
+                            holding |= pending.note(&r, || whose("zone's offset"));
+                        }
+                    });
+                    fields::row(ui, "Layers", |ui| {
+                        if fields::layers(ui, &mut shown.layers) {
+                            pending.step = Some(whose("zone's layers"));
+                        }
+                    });
+                    widgets::sentence(
+                        ui,
+                        "Blocks nothing. Tells its code when a collider on these layers comes in (Entered) or goes out (Exited); what came in hears EnteredZone and LeftZone.",
+                    );
+                },
+            );
+            if remove_asked.get() {
+                remove = true;
+                pending.step = Some(format!("Remove {name}'s zone"));
+            }
+        }
+        None => {
+            if add {
+                zone = Some(Zone::default());
+                pending.step = Some(format!("Make {name} a zone"));
+            }
+        }
+    }
+    if remove {
+        zone = None;
+    }
+    if zone != before {
+        world.get_mut(id)?.zone = zone;
     }
     if holding {
         return None;

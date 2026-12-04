@@ -554,3 +554,47 @@ fn ticking_a_camera_active_unticks_the_others_in_one_step() {
     assert!(!world.get(other).unwrap().camera.unwrap().active);
     assert_eq!(world.active_camera(), Some(id));
 }
+
+#[test]
+fn a_zone_is_added_changed_and_removed_in_its_card() {
+    let (mut world, mut history, mut pending, id) = level();
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut add = true;
+    let mut draw = |ui: &mut egui::Ui| {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add) {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+        add = false;
+    };
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let width = window.find("Zone width").center();
+    window.frame(press(width), &mut draw);
+    for n in 1..=10 {
+        window.frame(
+            vec![Event::PointerMoved(width + vec2(n as f32 * 4.0, 0.0))],
+            &mut draw,
+        );
+    }
+    window.frame(release(width + vec2(40.0, 0.0)), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(
+        kept,
+        vec![
+            "Make Slime a zone".to_string(),
+            "Change Slime's zone's size".to_string()
+        ]
+    );
+    let zone = world.get(id).unwrap().zone.unwrap();
+    assert!(zone.size[0] > 2.0, "wider: {:?}", zone.size);
+    assert_eq!(zone.layers, 1);
+    history.undo(&mut world);
+    assert_eq!(
+        world.get(id).unwrap().zone,
+        Some(game::zones::Zone::default())
+    );
+    history.undo(&mut world);
+    assert_eq!(world.get(id).unwrap().zone, None);
+}
