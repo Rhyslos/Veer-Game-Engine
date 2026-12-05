@@ -118,7 +118,7 @@ pub(super) const ENTITY_EVENTS: &str = "    event Frame(FrameEvent frameEvent);
 /// the library's states' options. Its `Frame` events are sent by the core
 /// (`host.rs`, `tell`).
 pub(super) const LUAU: &str = r#"
-local _, E = ...
+local V, E = ...
 local option = E.option
 
 return {
@@ -137,16 +137,16 @@ return {
 		clip = function(id, value)
 			-- `nothing` changes nothing: the clip playing carries on.
 			if value ~= nil then
-				engine.set_clip(id, value.path)
+				engine.set_clip(id, V.option_path(value))
 			end
 		end,
 		look = function(id, value)
 			-- `nothing` is the clips' own picture.
-			engine.set_clip_look(id, if value == nil then nil else value.path)
+			engine.set_clip_look(id, if value == nil then nil else V.option_path(value))
 		end,
 		facing = function(id, value)
 			if value ~= nil then
-				engine.set_facing(id, value.path)
+				engine.set_facing(id, V.option_path(value))
 			end
 		end,
 	},

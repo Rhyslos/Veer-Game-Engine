@@ -1656,7 +1656,7 @@ end
 "#;
     let mut world = World::default();
     let crowd = world.spawn("Crowd", Transform::default());
-    let mut bridge = Bridge::veer(source, "game.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::veer(source, "coins.vr", 1, &[]).unwrap();
     bridge.put_on(crowd, "Crowd");
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     // Line ends as written on any computer (Windows checks out `\r\n`).
@@ -1853,5 +1853,20 @@ end
     assert!(
         docs.contains(source.trim_start()),
         "the docs show this example"
+    );
+}
+
+#[test]
+fn a_game_file_named_like_the_library_is_a_plain_mistake() {
+    let source = "module Coin { has { int worth: 5; } }\nend\n";
+    let Err(error) = Bridge::veer(source, "game.vr", 1, &[]) else {
+        panic!("a file named like the library can't run");
+    };
+    assert!(
+        error
+            .0
+            .contains("`game.vr` has the same name as the library it's run with, `game`"),
+        "{}",
+        error.0
     );
 }

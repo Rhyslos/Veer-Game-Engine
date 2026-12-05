@@ -57,7 +57,7 @@ return {
 			if cell == nil then
 				V.stop("entity.setTile( … ) was given nothing for its cell: give it one, like `[3, 0]`.")
 			end
-			engine.set_tile(ids[e], cell.x, cell.y, if tile == nil then nil else tile.path)
+			engine.set_tile(ids[e], cell.x, cell.y, if tile == nil then nil else V.option_path(tile))
 		end,
 		-- `entity.cellAt(point)`: the cell of its tile map a point in the world is in.
 		cellAt = function(e, point)
