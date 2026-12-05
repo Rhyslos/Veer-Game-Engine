@@ -55,8 +55,11 @@ pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<(Function, F
 /// the entity's number), `entity` (its methods, each given the entity), and
 /// `hosted` (the library's other modules, each a table of methods).
 ///
-/// Veer's values are made with Veer's stable helpers for hosts
-/// (`V.vector2`, `V.option`), in "Veer's own values" below.
+/// Only Veer's documented host tools are used (its docs/host-api.md): an
+/// entity is Veer's stand-in (`V.stand_in`), its fields given to Veer as
+/// `Entity`'s under `fields`; values are made with `V.vector2` and
+/// `V.option`, an option given is read with `V.option_path`, and events
+/// are sent with `V.send_from`.
 const HOST: &str = r#"
 local V, parts = ...
 
@@ -80,19 +83,21 @@ local function named(value, tool: string, like: string)
 	if value == nil then
 		V.stop(tool .. " was given nothing: give it one of the game's " .. like .. ".")
 	end
-	return value.path
+	return V.option_path(value)
 end
 
--- An entity, as Veer code sees it: a table standing for the engine's entity, its parts read
--- from and written to the engine's calls as they're used. The same entity is always the
--- same table, so `==` works; a removed one counts as `nothing`.
+-- An entity, as Veer code sees it: Veer's stand-in for one of the host's things
+-- (`V.stand_in`), its fields and methods the engine's, given in `V.hosted` below. The same
+-- entity is always the same stand-in, so `==` works; a removed one counts as `nothing`.
 local ids = setmetatable({}, { __mode = "k" })
-local meta = { __shown = "Entity" }
 local made = {}
+local function gone(e)
+	return not engine.exists(ids[e])
+end
 local function entity(id: number)
 	local e = made[id]
 	if e == nil then
-		e = setmetatable({}, meta)
+		e = V.stand_in("Entity", gone)
 		ids[e] = id
 		made[id] = e
 	end
@@ -108,43 +113,37 @@ end
 
 local E = { ids = ids, entity = entity, v2 = v2, option = option, named = named, send = send }
 
--- Each area's part, put together.
-local get, set, methods = {}, {}, {}
-local hosted = { Entity = {} }
+-- Each area's part, put together: an entity's fields (each given the entity's number) as
+-- `Entity`'s fields, read and set; its methods; and the library's other modules.
+local getters, setters = {}, {}
+local hosted = { Entity = { fields = {} } }
 for _, part in parts do
 	local adds = part(V, E)
 	for name, f in adds.get or {} do
-		get["v_" .. name] = f
+		getters[name] = f
 	end
 	for name, f in adds.set or {} do
-		set["v_" .. name] = f
+		setters[name] = f
 	end
 	for name, f in adds.entity or {} do
-		methods["v_" .. name] = f
 		hosted.Entity[name] = f
 	end
 	for name, module in adds.hosted or {} do
 		hosted[name] = module
 	end
 end
-
-meta.__index = function(e, key)
-	local id = ids[e]
-	if key == "__gone" then
-		return not engine.exists(id)
-	end
-	local read = get[key]
-	if read ~= nil then
-		return read(id)
-	end
-	return methods[key]
-end
-
-meta.__newindex = function(e, key, value)
-	local write = set[key]
-	if write ~= nil then
-		write(ids[e], value)
-	end
+for name, read in getters do
+	local write = setters[name]
+	hosted.Entity.fields[name] = {
+		get = function(e)
+			return read(ids[e])
+		end,
+		set = if write == nil
+			then nil
+			else function(e, value)
+				write(ids[e], value)
+			end,
+	}
 end
 
 -- The library's modules, with the engine's methods in place of its stand-ins.
@@ -161,13 +160,7 @@ local function tell(id: number, event: string, state, name, other)
 		return
 	end
 	if other ~= nil then
-		-- Veer 0.20.3's `V.send_from` takes an engine's entity as the one sending, but not as a
-		-- value an event carries (only a module Veer made), so an event carrying an entity (a
-		-- zone's) uses Veer's runtime as before 0.20.3: docs/choices-to-review.md, step 38.
-		local value = entity(other)
-		V.begin(function()
-			V.send(e, event, value)
-		end)
+		send(e, event, entity(other))
 		return
 	end
 	if state == nil then

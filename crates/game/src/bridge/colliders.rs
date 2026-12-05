@@ -161,7 +161,7 @@ local function cast(caster, from, to, layers, oneWay, infinite, tool: string)
 		to.x,
 		to.y,
 		bits,
-		if oneWay == nil then "FromAbove" else oneWay.path,
+		if oneWay == nil then "FromAbove" else V.option_path(oneWay),
 		infinite == true
 	)
 	if id == nil then
