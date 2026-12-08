@@ -612,3 +612,18 @@ The project lead asked (2026-12-04) for zones of many shapes, and a freeform one
 
 **For the language (to review, not changed):**
 - ~~**An event carrying a host's stand-in.** `V.send_from` (and `Hosted::send`) take the engine's entity, its stand-in for the library's `Entity`, as the one sending, but not as a value an event carries: a value of a module's type must be a module Veer made. So the zones' events, which carry an entity, are sent between ticks with Veer's runtime as before 0.20.3 (`V.begin` with `V.send`), in one place, `tell` in `bridge/host.rs`. *Asked for (with 0.20.4):* `V.send_from` and `Hosted::send` taking a host's stand-in (a table whose metatable's `__shown` names the module) as a value of that module's type, as they take it as the sender.~~ **Done with Veer 0.20.6:** an entity is Veer's stand-in (`V.stand_in`), which an event can carry, so the zones' events are sent with `V.send_from` like every other (pull request 142).
+
+## Step 39: the Links tab
+
+The project lead's choices (2026-12-04) are in docs/rebuild.md's step 39. Built on Veer 0.20.7; the move to Veer's next version waits until the project lead says no more are coming (2026-12-08).
+
+### 39a: links kept with the level, made at Play, checked in Problems
+
+1. **A link is kept on the entity that sends the event,** as `[[entity.sends]]` under it in the level file: the `event`, whose it is (`of`, a component's module, left out for the entity's own), and where it goes, the entity's number (`to`), its component (`module`) and `method`. *Alternative:* on the entity that hears it, as `link` in code is written in the hearing module.
+2. **A link goes to a component's method, never the entity's own** (`dropDown`, `lineTrace`): those take values no event carries. Its event may be the entity's own (`Entered`, `Landed`) or a component's.
+3. **Links are the level's own, not a part a copy shares with its file:** a copy's links are kept with the level, and a link to one of a copy's children from its file isn't saved, as a camera following one isn't.
+4. **Links are made at the start of the first tick, after every component is on its entity,** in the order the level has them, with Veer's `Hosted::link`, which checks each. One that can't be made is said in the Console ("The link Entered → Door.open wasn't made: …", with Veer's own reason) and the game goes on without it.
+5. **A broken link is an error in Problems, never dropped:** an entity deleted, a component no longer on its entity or gone from the code, an event or method not there (listing those there are), or a method not taking exactly what the event carries ("Write `method open(Entity who)` in door.vr."). Checked only once the code reads without mistakes, as components are.
+6. **Methods a link may run are a module's not private or static ones,** and its events those not private; what each takes is read from `veer info`'s types.
+7. **The most links one entity sends is 256.**
+

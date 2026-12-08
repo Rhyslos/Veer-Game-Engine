@@ -70,6 +70,8 @@ pub(crate) struct Checked {
     pub(crate) tables: Vec<(String, game::tables::Table)>,
     /// What each module offers as a component.
     pub(crate) modules: Vec<game::code::Module>,
+    /// The events every entity sends itself (`Entered`, `Landed`).
+    pub(crate) entity_events: Vec<game::code::Signature>,
     /// Its mistakes: none means it runs.
     pub(crate) mistakes: Vec<Mistake>,
     /// Files and tables left out, in words.
@@ -135,7 +137,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         game::bridge::library_with_tables(&input.actions, &input.clips, &input.tiles, &tables);
     notes.extend(table_notes);
     let (text, shown) = &main;
-    let (found, modules) = game::code::check(text, shown, &others, &library);
+    let (found, modules, entity_events) = game::code::check(text, shown, &others, &library);
     let mistakes = found
         .into_iter()
         .map(|m| {
@@ -159,6 +161,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         others,
         tables,
         modules,
+        entity_events,
         mistakes,
         notes,
     }
@@ -249,7 +252,8 @@ impl Checker {
 /// The game's checked code, ready to run on `world`: each entity's
 /// components put on it, in the world's order and each entity's, with the
 /// values chosen for their fields; one whose module isn't in the code is
-/// passed over (Problems says so).
+/// passed over (Problems says so). Then the links made in the editor, each
+/// made as the game starts (one that can't be is said in the Console).
 pub(crate) fn ready(
     checked: &Checked,
     world: &game::world::World,
@@ -278,6 +282,11 @@ pub(crate) fn ready(
                 .map(|(field, saved)| (field.name.clone(), field.ty.clone(), saved))
                 .collect();
             bridge.put_on_with(id, &component.module, values);
+        }
+    }
+    for (id, entity) in world.iter() {
+        for link in &entity.links {
+            bridge.link_from(id, link.clone());
         }
     }
     Ok(bridge)

@@ -54,10 +54,10 @@ use crate::world::{EntityId, World};
 use clock::Chance;
 use context::{Context, to_number};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Value, VmState};
+use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Table, Value, VmState};
 
 /// Every call game code can make, by name, in the `engine` table: this
 /// list, and nothing else. A call is added here with the feature that
@@ -191,6 +191,12 @@ struct Veer {
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
+    /// Links made in the editor waiting to be made, at the next tick, once
+    /// the modules waiting are on their entities.
+    linking: Vec<(EntityId, crate::links::Link)>,
+    /// Each component put on an entity, by the entity and its module's
+    /// name, for links to find.
+    on: HashMap<(EntityId, String), veer::host::Module>,
 }
 
 /// A value chosen in the editor for a module's field: the field's name and
@@ -414,6 +420,8 @@ impl Bridge {
             entity,
             tell,
             waiting: Vec::new(),
+            linking: Vec::new(),
+            on: HashMap::new(),
         });
         Ok(bridge)
     }
@@ -441,6 +449,18 @@ impl Bridge {
                 .filter_map(|(name, ty, saved)| Some((name, given::value(&ty, saved)?)))
                 .collect();
             veer.waiting.push((entity, module.to_string(), given));
+        }
+    }
+
+    /// Makes `link`, sent by `entity`, as Veer's `link` written in code
+    /// makes one: at the start of the next tick, once the modules waiting
+    /// are on their entities. One that can't be made (an entity, component,
+    /// event or method that isn't there, or a method that doesn't take what
+    /// the event carries) is said in the Console with why, and the game goes
+    /// on without it.
+    pub fn link_from(&mut self, entity: EntityId, link: crate::links::Link) {
+        if let Some(veer) = &mut self.veer {
+            veer.linking.push((entity, link));
         }
     }
 
@@ -671,12 +691,27 @@ impl Bridge {
                 self.deadline.set(Some(Instant::now() + TIME_LIMIT));
                 let put = veer.game.attach_with(&module, fields, &values);
                 self.deadline.set(None);
-                put.map_err(|stop| {
+                let put = put.map_err(|stop| {
                     ScriptError(format!(
                         "putting {module} on an entity: {}",
                         stopped(&stop, &veer.names, "")
                     ))
                 })?;
+                veer.on.insert((entity, module), put);
+            }
+            for (sender, link) in std::mem::take(&mut veer.linking) {
+                if let Err(why) = make_link(veer, sender, &link) {
+                    self.printed.borrow_mut().push_str(&format!(
+                        "The link {} → {}.{} wasn't made: {why}\n",
+                        if link.from == crate::links::ENTITY {
+                            link.event.clone()
+                        } else {
+                            format!("{}.{}", link.from, link.event)
+                        },
+                        link.module,
+                        link.method
+                    ));
+                }
             }
             // The engine's events at the start of the tick, heard before its
             // `update`: each entity's frame events, in the order their frames
@@ -770,3 +805,32 @@ fn stopped(stop: &veer::run::Stop, names: &[String], main: &str) -> String {
 #[cfg(test)]
 #[path = "../bridge_tests.rs"]
 mod tests;
+
+/// Makes one link made in the editor ([`Bridge::link_from`]) with Veer's
+/// `Hosted::link`, or says why it can't be.
+fn make_link(veer: &Veer, sender: EntityId, link: &crate::links::Link) -> Result<(), String> {
+    let from: Table = if link.from == crate::links::ENTITY {
+        veer.entity
+            .call::<Table>(to_number(sender))
+            .map_err(|e| e.to_string())?
+    } else {
+        veer.on
+            .get(&(sender, link.from.clone()))
+            .ok_or_else(|| format!("the entity sending it has no {} component", link.from))?
+            .table()
+            .clone()
+    };
+    let to = veer
+        .on
+        .get(&(link.to, link.module.clone()))
+        .ok_or_else(|| {
+            format!(
+                "the entity it goes to has no {} component, or isn't in the level",
+                link.module
+            )
+        })?;
+    veer.game
+        .link(&from, &link.event, to.table(), &link.method)
+        .map(|_| ())
+        .map_err(|stop| stopped(&stop, &veer.names, ""))
+}

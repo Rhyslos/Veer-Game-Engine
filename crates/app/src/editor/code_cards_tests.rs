@@ -18,6 +18,7 @@ fn checked() -> Checked {
                 tip: Some("How fast it walks".to_string()),
                 group: Some("Moving".to_string()),
             }],
+            ..Default::default()
         }],
         ..Checked::default()
     }
@@ -108,6 +109,7 @@ fn add_component_offers_only_modules_not_on_the_entity_yet() {
         file: "health.vr".to_string(),
         line: 1,
         fields: Vec::new(),
+        ..Default::default()
     });
     assert_eq!(
         addable(Some(&checked), &world, id),

@@ -64,7 +64,7 @@ fn files_are_named_as_veer_imports_them() {
 #[test]
 fn a_project_s_modules_and_their_fields_come_from_veer_info() {
     let others = vec![("walker".to_string(), WALKER.to_string())];
-    let (mistakes, modules) = check(&root(&["walker".to_string()]), ROOT, &others, &lib());
+    let (mistakes, modules, _) = check(&root(&["walker".to_string()]), ROOT, &others, &lib());
     assert_eq!(mistakes, vec![]);
     // The single module isn't one to put on an entity.
     assert_eq!(modules.len(), 1, "{modules:?}");
@@ -131,7 +131,7 @@ fn mistakes_are_found_before_running_with_their_file_and_line() {
         "broken".to_string(),
         "module Broken {\n    update {\n        nope();\n    }\n}\nend\n".to_string(),
     )];
-    let (mistakes, _) = check(&root(&["broken".to_string()]), ROOT, &others, &lib());
+    let (mistakes, _, _) = check(&root(&["broken".to_string()]), ROOT, &others, &lib());
     assert_eq!(mistakes.len(), 1, "{mistakes:?}");
     assert_eq!(
         (mistakes[0].file.as_str(), mistakes[0].line),
@@ -142,7 +142,7 @@ fn mistakes_are_found_before_running_with_their_file_and_line() {
         ("a".to_string(), "export module Same { }\nend\n".to_string()),
         ("b".to_string(), "export module Same { }\nend\n".to_string()),
     ];
-    let (mistakes, _) = check(
+    let (mistakes, _, _) = check(
         &root(&["a".to_string(), "b".to_string()]),
         ROOT,
         &others,
@@ -157,13 +157,13 @@ fn code_using_entity_is_read_as_the_engine_runs_it() {
     // mistakes and is offered; a real mistake in one is found, with its line.
     let good = "module Hopper {\n    has {\n        float height: 2;\n    }\n    update {\n        entity.position +: [0, height] * delta;\n    }\n}\nend\n";
     let others = vec![("hopper".to_string(), good.to_string())];
-    let (mistakes, modules) = check(&root(&["hopper".to_string()]), ROOT, &others, &lib());
+    let (mistakes, modules, _) = check(&root(&["hopper".to_string()]), ROOT, &others, &lib());
     assert!(mistakes.is_empty(), "{mistakes:?}");
     assert_eq!(modules.len(), 1);
     assert_eq!(modules[0].name, "Hopper");
     let bad = good.replace("entity.position", "entity.positon");
     let others = vec![("hopper".to_string(), bad)];
-    let (mistakes, _) = check(&root(&["hopper".to_string()]), ROOT, &others, &lib());
+    let (mistakes, _, _) = check(&root(&["hopper".to_string()]), ROOT, &others, &lib());
     assert_eq!(mistakes.len(), 1, "{mistakes:?}");
     assert_eq!(
         (mistakes[0].file.as_str(), mistakes[0].line),
@@ -192,7 +192,7 @@ fn values_are_checked_against_their_field_s_type() {
 #[test]
 fn a_value_kept_for_a_field_gone_or_changed_is_a_trouble_and_never_given() {
     let others = vec![("walker".to_string(), WALKER.to_string())];
-    let (_, modules) = check(&root(&["walker".to_string()]), ROOT, &others, &lib());
+    let (_, modules, _) = check(&root(&["walker".to_string()]), ROOT, &others, &lib());
     let mut walker = Component::new("Walker");
     walker.values.insert("speed".to_string(), Saved::Float(7.0));
     walker
@@ -350,4 +350,30 @@ fn a_copy_takes_its_file_s_components_unless_they_re_its_own() {
     );
     // Not its own: not written with the level, as its file has it.
     assert!(!crate::level::write(&level).contains("Walker"));
+}
+
+#[test]
+fn a_module_s_methods_and_events_and_an_entity_s_own_events_come_from_veer_info() {
+    let door = "import Entity from \"game\";\n\
+                module Door {\n\
+                    event Opened(int times);\n\
+                    event Shut();\n\
+                    method open(Entity who) { }\n\
+                    method knock(int times, string by) { }\n\
+                    private method secret() { }\n\
+                    static method make() { }\n\
+                }\n\
+                end\n";
+    let others = vec![("door".to_string(), door.to_string())];
+    let (mistakes, modules, entity_events) =
+        check(&root(&["door".to_string()]), ROOT, &others, &lib());
+    assert_eq!(mistakes, vec![]);
+    let door = &modules[0];
+    let shown = |s: &[crate::code::Signature]| s.iter().map(|x| x.shown()).collect::<Vec<_>>();
+    assert_eq!(shown(&door.methods), ["open(Entity)", "knock(int, string)"]);
+    assert_eq!(shown(&door.events), ["Opened(int)", "Shut()"]);
+    let names: Vec<&str> = entity_events.iter().map(|e| e.name.as_str()).collect();
+    for event in ["Frame", "Landed", "HitWall", "ClipEnded", "Entered"] {
+        assert!(names.contains(&event), "{names:?}");
+    }
 }

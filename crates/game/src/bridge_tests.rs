@@ -1,5 +1,6 @@
 use super::*;
 use crate::input::{Actions, Devices};
+use crate::links::{ENTITY, Link};
 use crate::world::{Look, Transform};
 
 fn world_with(names: &[&str]) -> World {
@@ -1868,5 +1869,129 @@ fn a_game_file_named_like_the_library_is_a_plain_mistake() {
             .contains("`game.vr` has the same name as the library it's run with, `game`"),
         "{}",
         error.0
+    );
+}
+
+#[test]
+fn a_link_made_in_the_editor_is_heard_as_one_written_in_code() {
+    let source = r#"
+import Entity from "game";
+
+module Door {
+    event Opened(int times);
+    has {
+        int times: 0;
+    }
+    method open(Entity who) {
+        times +: 1;
+        print("door opens for {who.position.y}");
+        send Opened(times);
+    }
+}
+
+module Alarm {
+    method ring(int times) {
+        print("alarm rings {times}");
+    }
+}
+
+module Walk {
+    update {
+        entity.position +: [6, 0] * delta;
+    }
+}
+end
+"#;
+    let (mut world, zone, walker) = zoned();
+    let door = world.spawn("Door", Transform::at([20.0, 0.0]));
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on(door, "Door");
+    bridge.put_on(door, "Alarm");
+    bridge.put_on(walker, "Walk");
+    // The zone's own event to the door's method; the door's component's
+    // event to another component on the same entity.
+    let link = |from: &str, event: &str, to, module: &str, method: &str| Link {
+        from: from.to_string(),
+        event: event.to_string(),
+        to,
+        module: module.to_string(),
+        method: method.to_string(),
+    };
+    bridge.link_from(zone, link(ENTITY, "Entered", door, "Door", "open"));
+    bridge.link_from(door, link("Door", "Opened", door, "Alarm", "ring"));
+    for tick in 1..=40 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    assert_eq!(
+        printed
+            .iter()
+            .filter(|l| l.starts_with("door") || l.starts_with("alarm"))
+            .collect::<Vec<_>>(),
+        [
+            "door opens for 2.0",
+            "alarm rings 1",
+            "door opens for 1.0",
+            "alarm rings 2"
+        ],
+        "{printed:?}"
+    );
+}
+
+#[test]
+fn a_link_that_cant_be_made_is_said_and_the_game_goes_on() {
+    let source = r#"
+import Entity from "game";
+
+module Door {
+    method open() {
+        print("never");
+    }
+    update {
+        print("door still here");
+    }
+}
+end
+"#;
+    let (mut world, zone, walker) = zoned();
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.put_on(walker, "Door");
+    let link = |event: &str, to, module: &str, method: &str| Link {
+        from: ENTITY.to_string(),
+        event: event.to_string(),
+        to,
+        module: module.to_string(),
+        method: method.to_string(),
+    };
+    // A method that doesn't take what the event carries; one that isn't
+    // there; a component the entity hasn't; an event the entity hasn't.
+    bridge.link_from(zone, link("Entered", walker, "Door", "open"));
+    bridge.link_from(zone, link("Entered", walker, "Door", "shut"));
+    bridge.link_from(zone, link("Entered", zone, "Door", "open"));
+    bridge.link_from(zone, link("Pressed", walker, "Door", "open"));
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let printed = bridge.take_printed();
+    let said: Vec<&String> = printed
+        .iter()
+        .filter(|l| l.starts_with("The link"))
+        .collect();
+    assert_eq!(said.len(), 4, "{printed:?}");
+    assert!(
+        said[0].starts_with("The link Entered → Door.open wasn't made: "),
+        "{said:?}"
+    );
+    assert!(
+        said[0].contains("`Entered` carries an `Entity`"),
+        "{said:?}"
+    );
+    assert!(said[1].contains("shut"), "{said:?}");
+    assert!(
+        said[2].ends_with("the entity it goes to has no Door component, or isn't in the level"),
+        "{said:?}"
+    );
+    assert!(said[3].contains("Pressed"), "{said:?}");
+    assert!(
+        printed.iter().any(|l| l == "door still here"),
+        "{printed:?}"
     );
 }

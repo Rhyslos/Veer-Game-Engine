@@ -488,3 +488,74 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
         assert!(error.contains(why), "{bad}: {error}");
     }
 }
+
+#[test]
+fn links_made_in_the_editor_are_saved_on_the_sender_by_number() {
+    use crate::links::{ENTITY, Link};
+    let mut world = World::default();
+    let zone = world.spawn("Zone", Transform::default());
+    let door = world.spawn("Door", Transform::at([3.0, 0.0]));
+    world.get_mut(zone).unwrap().links = vec![Link {
+        from: ENTITY.to_string(),
+        event: "Entered".to_string(),
+        to: door,
+        module: "Door".to_string(),
+        method: "open".to_string(),
+    }];
+    world.get_mut(door).unwrap().links = vec![Link {
+        from: "Door".to_string(),
+        event: "Opened".to_string(),
+        to: door,
+        module: "Alarm".to_string(),
+        method: "ring".to_string(),
+    }];
+    let text = write(&world);
+    assert!(
+        text.contains(
+            "[[entity.sends]]\nevent = \"Entered\"\nto = 1\nmodule = \"Door\"\nmethod = \"open\"\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("event = \"Opened\"\nof = \"Door\"\nto = 1\n"),
+        "{text}"
+    );
+    let read_back = read(&text).unwrap();
+    let find = |name: &str| read_back.iter().find(|(_, e)| e.name == name).unwrap();
+    let (door2, d) = find("Door");
+    let (_, z) = find("Zone");
+    assert_eq!(z.links.len(), 1);
+    assert_eq!(z.links[0].from, ENTITY);
+    assert_eq!(z.links[0].to, door2);
+    assert_eq!(
+        (
+            d.links[0].from.as_str(),
+            d.links[0].event.as_str(),
+            d.links[0].to
+        ),
+        ("Door", "Opened", door2)
+    );
+    assert_eq!(write(&read_back), text);
+    // Damaged: a missing entity, or nothing named, say why.
+    for (bad, why) in [
+        (
+            "{ event = \"Entered\", to = 7, module = \"Door\", method = \"open\" }",
+            "goes to entity 7, which isn't in the level",
+        ),
+        (
+            "{ event = \"\", to = 0, module = \"Door\", method = \"open\" }",
+            "no event, module or method named",
+        ),
+        (
+            "{ event = \"Entered\", to = 0, module = \"Door\" }",
+            "method",
+        ),
+    ] {
+        let error = read(&format!(
+            "format = 1\n[[entity]]\nname = \"A\"\nposition = [0.0, 0.0]\nsends = [{bad}]\n"
+        ))
+        .unwrap_err()
+        .0;
+        assert!(error.contains(why), "{bad}: {error}");
+    }
+}
