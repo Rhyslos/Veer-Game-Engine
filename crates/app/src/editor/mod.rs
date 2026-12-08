@@ -170,6 +170,8 @@ pub(crate) struct Editor {
     links_tab: links_tab::LinksTab,
     /// A link the Links tab's form has just made, added once it's drawn.
     pending_link: Option<(EntityId, game::links::Link)>,
+    /// What the links' watcher knows: what's broken, and its pop-up.
+    watch: links_tab::Watch,
     /// The files in the level's folder, once there is one.
     library: Option<crate::library::Library>,
     /// What the Library panel remembers.
@@ -321,6 +323,7 @@ impl Editor {
             right_tab: links_tab::RightTab::default(),
             links_tab: links_tab::LinksTab::default(),
             pending_link: None,
+            watch: links_tab::Watch::default(),
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
             cutting: None,
@@ -359,6 +362,7 @@ impl Editor {
         self.dragging = None;
         self.level = level_panel::LevelPanel::default();
         self.review.clear();
+        self.watch.forget();
     }
 
     /// Keeps a change to the level called `step`: an undo step, or while

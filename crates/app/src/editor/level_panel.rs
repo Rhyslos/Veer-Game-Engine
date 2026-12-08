@@ -413,6 +413,21 @@ impl Editor {
             );
             icons::icon(ui.painter(), link, Icon::Link, colour::KIND_ENTITY);
         }
+        // Something broken on it (a link, or what it points at) is marked
+        // at the row's end, before a copy's link.
+        let marked = self.watch.marks(row.id);
+        if marked {
+            let right = if is_copy {
+                rect.right() - size::ROW_PAD - size::ROW_ICON - size::GAP
+            } else {
+                rect.right() - size::ROW_PAD
+            };
+            let mark = Rect::from_center_size(
+                pos2(right - size::ROW_ICON / 2.0, rect.center().y),
+                vec2(size::ROW_ICON, size::ROW_ICON),
+            );
+            icons::icon(ui.painter(), mark, Icon::Warning, colour::ERROR);
+        }
         let icon = if has_look { Icon::Sprite } else { Icon::Empty };
         let spot = Rect::from_center_size(
             pos2(left + size::ROW_ICON / 2.0, rect.center().y),
@@ -428,10 +443,11 @@ impl Editor {
                 colour::TEXT_META
             },
         );
-        let words_end = if is_copy {
-            rect.right() - size::ROW_PAD - size::ROW_ICON - size::GAP
-        } else {
+        let marks = usize::from(is_copy) + usize::from(marked);
+        let words_end = if marks == 0 {
             rect.right()
+        } else {
+            rect.right() - size::ROW_PAD - marks as f32 * (size::ROW_ICON + size::GAP)
         };
         let words_at = Rect::from_min_max(
             pos2(spot.right() + size::GAP, rect.top()),

@@ -650,3 +650,12 @@ The project lead chose both ways (2026-12-08): a short form, and dragging onto a
 5. **The same link twice isn't added,** and no entity sends more than 256.
 6. **Found while building it: dropping a `.vr` file from the Library onto an entity in the view didn't put it on.** The view only knew what was under the pointer while no button was held, so at the drop it knew nothing. Both drops now find the entity under the pointer as it's let go, and a dropped thing is looked at before it's taken (taking one takes it whatever it is).
 
+### 39d: the watcher's marks and pop-up
+
+The project lead chose a pop-up that stays until it's closed (2026-12-08).
+
+1. **The watcher looks again with Problems, twice a second.** What's broken (a link made in the editor, or a file or entity something points at) gets a red warning mark at its entity's row in the Level list, and the Links tab's count.
+2. **What a change has just broken pops up over the bottom of the view, above the tool bar:** "Something broke: Gate zone's link Entered → Door.open", with Show (picking the entity and opening the Links tab) and ×. It stays until it's closed, or until what it says is fixed. When several break at once, the last one found shows; the tab lists them all.
+3. **What was already broken as the level opened doesn't pop up,** only its marks show: the watcher's first look waits until the game's code has been read, so links are judged as they really are. While the code has mistakes, the watcher waits too.
+4. **Found while building it: a `.vr` file (or a table) changed outside the editor wasn't noticed.** The Library only counted a file as changed when it had an ID, and code and tables have none, so the game's code wasn't checked again until something else in the folder changed. Files with no ID are now found by their path (`Changes::edited`), so saving a `.vr` file is seen within about a second, as step 36c meant.
+

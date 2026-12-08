@@ -20,7 +20,11 @@
 //!
 //! A link is broken when [`game::links::trouble`] says so, once the game's
 //! code reads without mistakes; a file or entity pointed at is broken when
-//! it's gone. Nothing broken is ever removed by itself.
+//! it's gone. Nothing broken is ever removed by itself. The watcher
+//! ([`Watch`]) looks again with Problems, twice a second: what's broken is
+//! marked on its entity in the Level list, and something that a change has
+//! just broken pops up over the bottom of the view until it's closed or
+//! fixed (not what was broken already as the level opened).
 
 use super::Editor;
 use crate::ui::fields;
@@ -148,6 +152,83 @@ pub(super) fn hearers(world: &World) -> Vec<EntityId> {
         .collect()
 }
 
+/// What the watcher knows: what's broken now, by the entity it's marked
+/// on and in words, what was broken when it last looked (none before its
+/// first look at a level), and the pop-up for what's just broken.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Watch {
+    pub(super) broken: Vec<(EntityId, String)>,
+    pub(super) known: Option<std::collections::BTreeSet<String>>,
+    pub(super) alert: Option<(EntityId, String)>,
+}
+
+impl Watch {
+    /// Whether anything on `id` is broken.
+    pub(super) fn marks(&self, id: EntityId) -> bool {
+        self.broken.iter().any(|(e, _)| *e == id)
+    }
+
+    /// Takes in what's broken `now`: what wasn't broken when it last
+    /// looked pops up (the last of them); the pop-up goes when what it
+    /// says is fixed. The first look at a level pops up nothing.
+    pub(super) fn take_in(&mut self, now: Vec<(EntityId, String)>) {
+        let words: std::collections::BTreeSet<String> =
+            now.iter().map(|(_, w)| w.clone()).collect();
+        if let Some(known) = &self.known
+            && let Some(new) = now.iter().rev().find(|(_, w)| !known.contains(w))
+        {
+            self.alert = Some(new.clone());
+        }
+        if self.alert.as_ref().is_some_and(|(_, w)| !words.contains(w)) {
+            self.alert = None;
+        }
+        self.known = Some(words);
+        self.broken = now;
+    }
+
+    /// Forgets the level: the next look is a first look.
+    pub(super) fn forget(&mut self) {
+        *self = Watch::default();
+    }
+}
+
+/// Everything broken in the level, each on the entity it's marked on, in
+/// a few words: links made in the editor that are broken (on the entity
+/// sending them) and things pointed at that are gone. Links are only
+/// judged once the code reads without mistakes.
+pub(super) fn broken_now(
+    world: &World,
+    checked: Option<&crate::code::Checked>,
+    file: &dyn Fn(&str) -> Option<String>,
+) -> Vec<(EntityId, String)> {
+    let mut found = Vec::new();
+    for link in every(world) {
+        if broken(world, &link, checked).is_some() {
+            let from = world.get(link.sender).map_or("", |e| e.name.as_str());
+            found.push((
+                link.sender,
+                format!(
+                    "{from}'s link {} → {}.{}",
+                    event_words(&link.link),
+                    link.link.module,
+                    link.link.method
+                ),
+            ));
+        }
+    }
+    for (id, entity) in world.iter() {
+        for pointer in points_at(world, id, file) {
+            if pointer.gone {
+                found.push((
+                    id,
+                    format!("{}'s {}", entity.name, pointer.what.to_lowercase()),
+                ));
+            }
+        }
+    }
+    found
+}
+
 /// A link made in the editor, found in the world: the entity sending it,
 /// its place in that entity's list, and the link.
 #[derive(Debug, Clone, PartialEq)]
@@ -227,14 +308,6 @@ pub(super) fn broken(
     )
 }
 
-/// How many links made in the editor in the level are broken.
-pub(super) fn broken_count(world: &World, checked: Option<&crate::code::Checked>) -> usize {
-    every(world)
-        .iter()
-        .filter(|f| broken(world, f, checked).is_some())
-        .count()
-}
-
 /// One thing an entity points at: what it is to the entity ("Follows",
 /// "Clips"), its name, whether it's an entity or a file, and whether it's
 /// gone.
@@ -299,14 +372,6 @@ pub(super) fn points_at(
     found
 }
 
-/// How many things entities in the level point at are gone.
-pub(super) fn gone_count(world: &World, file: &dyn Fn(&str) -> Option<String>) -> usize {
-    world
-        .iter()
-        .map(|(id, _)| points_at(world, id, file).iter().filter(|p| p.gone).count())
-        .sum()
-}
-
 /// A link's event as a chip shows it: `Entered`, `Door.Opened`.
 fn event_words(link: &Link) -> String {
     if link.from == ENTITY {
@@ -339,10 +404,7 @@ impl Editor {
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         strip.spacing_mut().item_spacing.x = 2.0;
-        let broken = {
-            let name_file = self.file_namer();
-            broken_count(&self.world, self.code.last.as_ref()) + gone_count(&self.world, &name_file)
-        };
+        let broken = self.watch.broken.len();
         let count = if broken == 0 {
             String::new()
         } else {
@@ -600,6 +662,53 @@ impl Editor {
             fields::tip_line_in(ui, &words, colour::ERROR_TEXT);
         }
         removed
+    }
+
+    /// Looks at what's broken again, with Problems: the Level list's marks,
+    /// the Links tab's count and the pop-up follow. Until the code has been
+    /// read, and while it has mistakes, links can't be judged, so nothing
+    /// changes.
+    pub(super) fn watch_links(&mut self) {
+        let checked = self.code.last.as_ref();
+        if checked.is_none_or(|c| !c.mistakes.is_empty()) {
+            return;
+        }
+        let now = {
+            let name_file = self.file_namer();
+            broken_now(&self.world, checked, &name_file)
+        };
+        self.watch.take_in(now);
+    }
+
+    /// The pop-up for what a change has just broken, over the bottom of
+    /// the view `area`, above `above`, until it's closed or fixed: what
+    /// broke, Show (picking its entity and opening the Links tab) and ×.
+    pub(super) fn broken_bar(&mut self, ui: &mut egui::Ui, area: Rect, above: f32) {
+        let Some((id, words)) = self.watch.alert.clone() else {
+            return;
+        };
+        let width = (area.width() - 4.0 * size::GAP).min(size::BROKEN_BAR_W);
+        let bar = Rect::from_center_size(
+            egui::pos2(area.center().x, above - size::GAP - size::FIELD_H),
+            vec2(width, size::FIELD_H + 2.0 * size::GAP),
+        );
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+        let (show, close) = fields::alert_bar(
+            &mut inside,
+            bar,
+            Icon::Link,
+            &format!("Something broke: {words}"),
+            "Show",
+        );
+        if show {
+            self.selection.only(id);
+            self.right_tab = RightTab::Links;
+            self.links_tab.all = false;
+            self.watch.alert = None;
+        }
+        if close {
+            self.watch.alert = None;
+        }
     }
 
     /// The form for a link being made: its event, where it goes and the

@@ -157,6 +157,7 @@ impl Editor {
         self.view_pills(ui, area);
         let tool_bar = self.tool_bar(ui, area);
         self.snapping_pills(ui, area, tool_bar);
+        self.broken_bar(ui, area, tool_bar.top());
     }
 
     /// The entities seen within `seen`, found through the level's grid of
