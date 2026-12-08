@@ -470,6 +470,90 @@ pub(crate) fn new_tab_button(ui: &mut Ui, hint: &str) -> Response {
     response.on_hover_text(hint)
 }
 
+/// A folder's row in a tree, as the Library's folders and the Level list's
+/// categories are: a fold arrow while `folded` is given (down when open),
+/// a folder icon `depth` steps in, its name, and `count` at the right; lit
+/// while `front`. The row's response, and whether its arrow was clicked.
+pub(crate) fn folder_row(
+    ui: &mut Ui,
+    name: &str,
+    depth: usize,
+    front: bool,
+    folded: Option<bool>,
+    count: &str,
+) -> (Response, bool) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, front, name));
+    #[cfg(test)]
+    super::test_window::note(&response, name);
+    let painter = ui.painter();
+    if front {
+        painter.rect_filled(rect, 0.0, colour::SELECT_ROW);
+    } else if response.hovered() {
+        painter.rect_filled(rect, 0.0, colour::ROW_HOVER);
+    }
+    let fold_w = if folded.is_some() {
+        size::TREE_FOLD_W
+    } else {
+        0.0
+    };
+    let left = rect.left() + size::ROW_PAD + fold_w + depth as f32 * size::TREE_LEVEL;
+    let mut fold_clicked = false;
+    if let Some(folded) = folded {
+        let fold = Rect::from_min_size(
+            pos2(left - size::TREE_FOLD_W - 2.0, rect.top()),
+            vec2(size::TREE_FOLD_W, rect.height()),
+        );
+        let arrow = if folded {
+            Icon::ChevronRight
+        } else {
+            Icon::ChevronDown
+        };
+        let spot = Rect::from_center_size(fold.center(), vec2(size::FOLD_ICON, size::FOLD_ICON));
+        icons::icon(painter, spot, arrow, colour::TEXT_META);
+        fold_clicked = ui
+            .interact(fold, ui.id().with(("fold", name)), Sense::click())
+            .clicked();
+    }
+    let spot = Rect::from_center_size(
+        pos2(left + size::ROW_ICON / 2.0, rect.center().y),
+        vec2(size::ROW_ICON, size::ROW_ICON),
+    );
+    let ink = if front {
+        colour::TEXT_EMPHASIS
+    } else {
+        colour::TEXT_BODY
+    };
+    icons::icon(
+        ui.painter(),
+        spot,
+        Icon::Library,
+        if front { ink } else { colour::TEXT_META },
+    );
+    let count_w = if count.is_empty() {
+        0.0
+    } else {
+        width_of(ui, count, text::row()) + size::GAP
+    };
+    let room = Rect::from_min_max(
+        pos2(spot.right() + size::GAP, rect.top()),
+        pos2(rect.right() - size::ROW_PAD - count_w, rect.bottom()),
+    );
+    super::widgets::words_cut(ui, room, Align2::LEFT_CENTER, name, text::row(), ink);
+    if !count.is_empty() {
+        words(
+            ui,
+            rect.shrink2(vec2(size::ROW_PAD, 0.0)),
+            Align2::RIGHT_CENTER,
+            count,
+            text::row(),
+            colour::TEXT_META,
+        );
+    }
+    (response, fold_clicked)
+}
+
 /// A tab on the bottom panel's bar: its icon, its name and a count after
 /// it if any, on a lighter fill while `front`.
 pub(crate) fn bottom_tab(

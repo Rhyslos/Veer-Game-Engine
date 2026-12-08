@@ -4,6 +4,13 @@
 //! a row onto another makes it that one's child (onto the empty room
 //! under the rows, a child of nothing), and a right-click offers Rename,
 //! Duplicate and Delete. Every change is one undo step.
+//!
+//! Categories group entities without being entities: a folder row with
+//! its entities under it, first in the list, in the level's order. A
+//! right-click on the empty room makes a new one; on an entity, puts what's
+//! picked in a new one or takes it out of its own; on a category, renames
+//! or deletes it (its entities stay). Dragging entities onto a category
+//! puts them in it. They play no part in the game.
 
 use super::selection;
 use super::{Command, Editor};
@@ -34,6 +41,69 @@ pub(super) struct LevelPanel {
     picked_here: bool,
     /// The words the rows are filtered by, while the search is open.
     search: Option<String>,
+    /// Categories folded away, by name.
+    folded_categories: HashSet<String>,
+    /// The category being renamed: its name, what's typed so far, and
+    /// whether it started this frame.
+    renaming_category: Option<(String, String, bool)>,
+}
+
+/// One line of the Level list: a category's row, with how many entities
+/// are in it, or an entity's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Line {
+    Category { name: String, count: usize },
+    Entity(Row),
+}
+
+/// The Level list's lines: each of the level's categories with its
+/// entities' families under it (none while folded), then the entities in
+/// none (or in one the level doesn't have).
+pub(super) fn lines(
+    world: &World,
+    folded: &HashSet<EntityId>,
+    folded_categories: &HashSet<String>,
+) -> Vec<Line> {
+    let tops: Vec<(EntityId, Option<&String>)> = world
+        .iter()
+        .filter(|(_, e)| e.parent().is_none())
+        .map(|(id, e)| {
+            (
+                id,
+                e.category.as_ref().filter(|c| world.categories.contains(c)),
+            )
+        })
+        .collect();
+    let mut found = Vec::new();
+    for category in &world.categories {
+        let inside: Vec<EntityId> = tops
+            .iter()
+            .filter(|(_, c)| *c == Some(category))
+            .map(|(id, _)| *id)
+            .collect();
+        found.push(Line::Category {
+            name: category.clone(),
+            count: inside.len(),
+        });
+        if !folded_categories.contains(category) {
+            found.extend(
+                rows_from(world, &inside, folded, 1)
+                    .into_iter()
+                    .map(Line::Entity),
+            );
+        }
+    }
+    let loose: Vec<EntityId> = tops
+        .iter()
+        .filter(|(_, c)| c.is_none())
+        .map(|(id, _)| *id)
+        .collect();
+    found.extend(
+        rows_from(world, &loose, folded, 0)
+            .into_iter()
+            .map(Line::Entity),
+    );
+    found
 }
 
 impl LevelPanel {
@@ -60,13 +130,24 @@ pub(super) struct Row {
 /// The rows of `world`'s tree, parents before their children, leaving
 /// out the children of `folded` families.
 pub(super) fn rows(world: &World, folded: &HashSet<EntityId>) -> Vec<Row> {
-    let mut rows = Vec::with_capacity(world.len());
-    // Each on the stack with its depth and the families it's inside.
-    let mut stack: Vec<(EntityId, usize, usize)> = world
+    let tops: Vec<EntityId> = world
         .iter()
         .filter(|(_, e)| e.parent().is_none())
-        .map(|(id, _)| (id, 0, 0))
+        .map(|(id, _)| id)
         .collect();
+    rows_from(world, &tops, folded, 0)
+}
+
+/// The rows of the families of `tops`, `depth` steps in.
+fn rows_from(
+    world: &World,
+    tops: &[EntityId],
+    folded: &HashSet<EntityId>,
+    depth: usize,
+) -> Vec<Row> {
+    let mut rows = Vec::with_capacity(world.len());
+    // Each on the stack with its depth and the families it's inside.
+    let mut stack: Vec<(EntityId, usize, usize)> = tops.iter().map(|id| (*id, depth, 0)).collect();
     stack.reverse();
     while let Some((id, depth, outside)) = stack.pop() {
         let Some(entity) = world.get(id) else {
@@ -80,7 +161,7 @@ pub(super) fn rows(world: &World, folded: &HashSet<EntityId>) -> Vec<Row> {
         let family = outside + usize::from(has_children);
         // A line between groups: above a top-level row, unless it and the
         // row before are both on their own, outside any family.
-        let line_above = depth == 0
+        let line_above = entity.parent().is_none()
             && rows
                 .last()
                 .is_some_and(|before: &Row| before.family > 0 || has_children);
@@ -197,20 +278,39 @@ impl Editor {
         let picked_elsewhere = first != self.level.shown_pick && !picked_here;
         self.level.shown_pick = first;
         if picked_elsewhere && let Some(id) = first {
+            let mut top = id;
             let mut up = self.world.get(id).and_then(|e| e.parent());
             while let Some(parent) = up {
                 self.level.folded.remove(&parent);
+                top = parent;
                 up = self.world.get(parent).and_then(|e| e.parent());
             }
+            if let Some(category) = self.world.get(top).and_then(|e| e.category.as_ref()) {
+                self.level.folded_categories.remove(category);
+            }
         }
-        let rows = match &self.level.search {
+        // While searching, the matches show without their categories.
+        let lines: Vec<Line> = match &self.level.search {
             Some(typed) if !typed.trim().is_empty() => {
                 filtered(&self.world, rows(&self.world, &HashSet::new()), typed)
+                    .into_iter()
+                    .map(Line::Entity)
+                    .collect()
             }
-            _ => rows(&self.world, &self.level.folded),
+            _ => lines(
+                &self.world,
+                &self.level.folded,
+                &self.level.folded_categories,
+            ),
         };
         let scroll_to = picked_elsewhere
-            .then(|| first.and_then(|id| rows.iter().position(|r| r.id == id)))
+            .then(|| {
+                first.and_then(|id| {
+                    lines
+                        .iter()
+                        .position(|l| matches!(l, Line::Entity(r) if r.id == id))
+                })
+            })
             .flatten();
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(under));
         inside.set_clip_rect(under);
@@ -218,6 +318,7 @@ impl Editor {
         inside.spacing_mut().item_spacing.y = 0.0;
         let row_h = size::TREE_ROW_H;
         let mut dropped_on: Option<Option<EntityId>> = None;
+        let mut dropped_in: Option<String> = None;
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt("level rows")
             .auto_shrink([false, false]);
@@ -225,33 +326,53 @@ impl Editor {
             let middle = n as f32 * row_h - (under.height() - row_h) / 2.0;
             scroll = scroll.vertical_scroll_offset(middle.max(0.0));
         }
-        scroll.show_rows(&mut inside, row_h, rows.len(), |ui, range| {
+        let shown = scroll.show_rows(&mut inside, row_h, lines.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for row in &rows[range] {
-                if let Some(target) = self.level_row(ui, row, command) {
-                    dropped_on = Some(Some(target));
-                }
-            }
-            // The room under the rows: a drop there is onto nothing.
-            let rest = ui.available_rect_before_wrap();
-            if rest.height() > 0.0 && self.level.dragged.is_some() {
-                let response = ui.allocate_rect(rest, Sense::hover());
-                if response.contains_pointer() {
-                    ui.painter().hline(
-                        rest.x_range(),
-                        rest.top() + 1.0,
-                        egui::Stroke::new(2.0, colour::ACCENT),
-                    );
-                    if ui.input(|i| i.pointer.any_released()) {
-                        dropped_on = Some(None);
+            for line in &lines[range] {
+                match line {
+                    Line::Entity(row) => {
+                        if let Some(target) = self.level_row(ui, row, command) {
+                            dropped_on = Some(Some(target));
+                        }
+                    }
+                    Line::Category { name, count } => {
+                        if self.category_row(ui, name, *count) {
+                            dropped_in = Some(name.clone());
+                        }
                     }
                 }
             }
         });
+        // The room under the rows: a drop there is onto nothing, and a
+        // right-click there makes a new category.
+        let rows_end = shown.inner_rect.top() + shown.content_size.y - shown.state.offset.y;
+        let rest = Rect::from_min_max(pos2(under.left(), rows_end.max(under.top())), under.max);
+        if rest.height() > 0.0 {
+            let response = inside.interact(rest, Id::new("level room"), Sense::click());
+            if self.level.dragged.is_some() && response.contains_pointer() {
+                inside.painter().hline(
+                    rest.x_range(),
+                    rest.top() + 1.0,
+                    egui::Stroke::new(2.0, colour::ACCENT),
+                );
+                if ui.input(|i| i.pointer.any_released()) {
+                    dropped_on = Some(None);
+                }
+            }
+            response.context_menu(|ui| {
+                ui.set_width(size::FILE_MENU_W);
+                if widgets::menu_row(ui, "New category", "").clicked() {
+                    self.new_category(&[]);
+                    ui.close();
+                }
+            });
+        }
         if ui.input(|i| i.pointer.any_released()) {
             let dragged = self.level.dragged.take();
-            if let (Some(id), Some(parent)) = (dragged, dropped_on) {
-                self.drop_under(id, parent);
+            match (dragged, dropped_on, dropped_in) {
+                (Some(id), _, Some(category)) => self.put_in_category(id, Some(&category)),
+                (Some(id), Some(parent), None) => self.drop_under(id, parent),
+                _ => {}
             }
         }
     }
@@ -549,6 +670,23 @@ impl Editor {
                 ui.close();
             }
             widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Put in a new category", "").clicked() {
+                let picked = selection::tops(&self.world, self.selection.ids());
+                self.new_category(&picked);
+                ui.close();
+            }
+            let category = self
+                .world
+                .get(row.id)
+                .filter(|e| e.parent().is_none())
+                .and_then(|e| e.category.clone());
+            if let Some(category) = category
+                && widgets::menu_row(ui, &format!("Take out of {category}"), "").clicked()
+            {
+                self.put_in_category(row.id, None);
+                ui.close();
+            }
+            widgets::menu_line(ui);
             if widgets::menu_row(ui, "Delete", "Delete").clicked() {
                 *command = Some(Command::Delete);
                 ui.close();
@@ -556,6 +694,198 @@ impl Editor {
         });
         let released = ui.input(|i| i.pointer.any_released());
         (hovered_drop && released).then_some(row.id)
+    }
+
+    /// A category's row: its fold arrow, folder, name and how many are in
+    /// it, renamed in place; a click picks its entities. Whether a dragged
+    /// row was let go on it.
+    fn category_row(&mut self, ui: &mut egui::Ui, name: &str, count: usize) -> bool {
+        let renaming = matches!(&self.level.renaming_category, Some((n, ..)) if n == name);
+        let inside: Vec<EntityId> = self
+            .world
+            .iter()
+            .filter(|(_, e)| e.parent().is_none() && e.category.as_deref() == Some(name))
+            .map(|(id, _)| id)
+            .collect();
+        let front = !inside.is_empty() && inside.iter().all(|id| self.selection.has(*id));
+        let folded = self.level.folded_categories.contains(name);
+        let shown = if renaming { "" } else { name };
+        let (response, fold_clicked) =
+            frame::folder_row(ui, shown, 0, front, Some(folded), &count.to_string());
+        if fold_clicked {
+            if folded {
+                self.level.folded_categories.remove(name);
+            } else {
+                self.level.folded_categories.insert(name.to_string());
+            }
+            return false;
+        }
+        let dropping = self.level.dragged.is_some() && response.contains_pointer();
+        if dropping {
+            ui.painter().rect_stroke(
+                response.rect.shrink(1.0),
+                3.0,
+                egui::Stroke::new(1.0, colour::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if renaming && let Some((was, typed, first)) = &mut self.level.renaming_category {
+            let left = response.rect.left()
+                + size::ROW_PAD
+                + size::TREE_FOLD_W
+                + size::ROW_ICON
+                + size::GAP;
+            let field = Rect::from_min_max(
+                pos2(left - 3.0, response.rect.top() + 1.0),
+                pos2(
+                    response.rect.right() - size::GAP,
+                    response.rect.bottom() - 1.0,
+                ),
+            );
+            let answer = fields::rename_in(
+                ui,
+                field,
+                Id::new(("rename category", was.as_str())),
+                was,
+                typed,
+                *first,
+            );
+            *first = false;
+            match answer {
+                Renamed::Typing => {}
+                Renamed::Leave => self.level.renaming_category = None,
+                Renamed::Keep(new) => {
+                    let was = was.clone();
+                    self.level.renaming_category = None;
+                    self.rename_category(&was, &new);
+                }
+            }
+        }
+        if response.clicked() {
+            self.selection.clear();
+            for id in &inside {
+                self.selection.click(Some(*id), true);
+            }
+            self.level.picked_here = true;
+        }
+        if response.double_clicked() {
+            self.level.renaming_category = Some((name.to_string(), name.to_string(), true));
+        }
+        response.context_menu(|ui| {
+            ui.set_width(size::FILE_MENU_W);
+            if widgets::menu_row(ui, "Rename", "").clicked() {
+                self.level.renaming_category = Some((name.to_string(), name.to_string(), true));
+                ui.close();
+            }
+            widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Delete category", "").clicked() {
+                self.delete_category(name);
+                ui.close();
+            }
+        });
+        dropping && ui.input(|i| i.pointer.any_released())
+    }
+
+    /// Makes a new category, named "Category" (with a number if that's
+    /// taken), first in the list, with `ids` in it, and starts renaming
+    /// it: one undo step.
+    fn new_category(&mut self, ids: &[EntityId]) {
+        let name = free_category_name(&self.world.categories);
+        self.world.categories.insert(0, name.clone());
+        for id in ids {
+            if let Some(entity) = self.world.get_mut(*id)
+                && entity.parent().is_none()
+                && !entity.in_copy
+            {
+                entity.category = Some(name.clone());
+            }
+        }
+        let step = format!("New category {name}");
+        self.commit(&step);
+        self.message = Some(step);
+        self.level.folded_categories.remove(&name);
+        self.level.renaming_category = Some((name.clone(), name, true));
+    }
+
+    /// Puts what's picked (with `id` among it), or `id` alone, in the
+    /// category `category`, or in none: each out of its parent first, as a
+    /// category holds entities with no parent. One undo step.
+    fn put_in_category(&mut self, id: EntityId, category: Option<&str>) {
+        let mut moving = selection::tops(&self.world, self.selection.ids());
+        if !moving.contains(&id) {
+            moving = vec![id];
+        }
+        moving.retain(|m| self.world.get(*m).is_some_and(|e| !e.in_copy));
+        let mut moved = Vec::new();
+        for each in moving {
+            if self.world.get(each).and_then(|e| e.parent()).is_some() {
+                reparent(&mut self.world, each, None);
+            }
+            if let Some(entity) = self.world.get_mut(each)
+                && entity.category.as_deref() != category
+            {
+                entity.category = category.map(str::to_string);
+                moved.push(each);
+            }
+        }
+        if moved.is_empty() {
+            return;
+        }
+        let what = selection::step_name(&self.world, "Move", &moved);
+        let step = match category {
+            Some(category) => format!("{what} into {category}"),
+            None => format!("{what} out of its category"),
+        };
+        self.commit(&step);
+        self.message = Some(step);
+    }
+
+    /// Renames the category `was` to `name`, its entities going with it:
+    /// one undo step. A name another category has, or none, changes
+    /// nothing.
+    fn rename_category(&mut self, was: &str, name: &str) {
+        let name = name.trim();
+        if name.is_empty() || name == was || self.world.categories.iter().any(|c| c == name) {
+            if !name.is_empty() && name != was {
+                self.message = Some(format!("There's already a category called {name}"));
+            }
+            return;
+        }
+        let Some(at) = self.world.categories.iter().position(|c| c == was) else {
+            return;
+        };
+        self.world.categories[at] = name.to_string();
+        let ids: Vec<EntityId> = self.world.iter().map(|(id, _)| id).collect();
+        for id in ids {
+            if let Some(entity) = self.world.get_mut(id)
+                && entity.category.as_deref() == Some(was)
+            {
+                entity.category = Some(name.to_string());
+            }
+        }
+        if self.level.folded_categories.remove(was) {
+            self.level.folded_categories.insert(name.to_string());
+        }
+        let step = format!("Rename category {was} to {name}");
+        self.commit(&step);
+        self.message = Some(step);
+    }
+
+    /// Deletes the category `name`; its entities stay, in none: one undo
+    /// step.
+    fn delete_category(&mut self, name: &str) {
+        self.world.categories.retain(|c| c != name);
+        let ids: Vec<EntityId> = self.world.iter().map(|(id, _)| id).collect();
+        for id in ids {
+            if let Some(entity) = self.world.get_mut(id)
+                && entity.category.as_deref() == Some(name)
+            {
+                entity.category = None;
+            }
+        }
+        let step = format!("Delete category {name}");
+        self.commit(&step);
+        self.message = Some(step);
     }
 
     /// Renames `id` to `name`: one undo step.
@@ -581,6 +911,13 @@ impl Editor {
             if Some(each) != parent && reparent(&mut self.world, each, parent) {
                 moved.push(each);
             }
+            // Under a parent, or let go under the rows: in no category.
+            if let Some(entity) = self.world.get_mut(each)
+                && entity.category.take().is_some()
+                && !moved.contains(&each)
+            {
+                moved.push(each);
+            }
         }
         if moved.is_empty() {
             return;
@@ -598,6 +935,23 @@ impl Editor {
         }
         self.commit(&step);
         self.message = Some(step);
+    }
+}
+
+/// A name for a new category that none of `categories` has: "Category",
+/// then "Category 2" and on.
+pub(super) fn free_category_name(categories: &[String]) -> String {
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            "Category".to_string()
+        } else {
+            format!("Category {n}")
+        };
+        if !categories.contains(&name) {
+            return name;
+        }
+        n += 1;
     }
 }
 

@@ -167,3 +167,50 @@ fn the_search_keeps_matches_and_the_families_they_re_in() {
     assert_eq!(filtered(&world, all.clone(), "  ").len(), all.len());
     assert!(filtered(&world, all, "nothing like it").is_empty());
 }
+
+#[test]
+fn categories_come_first_with_their_entities_under_them() {
+    let mut world = World::default();
+    world.categories = vec!["Enemies".to_string(), "Empty".to_string()];
+    let rock = world.spawn("Rock", Transform::default());
+    let slime = world.spawn("Slime", Transform::default());
+    world.get_mut(slime).unwrap().category = Some("Enemies".to_string());
+    let eye = world.spawn_child(slime, "Eye", Transform::default());
+    // A category the level doesn't have counts as none.
+    let lost = world.spawn("Lost", Transform::default());
+    world.get_mut(lost).unwrap().category = Some("Gone".to_string());
+    let shown = |folded: &HashSet<String>| -> Vec<String> {
+        lines(&world, &HashSet::new(), folded)
+            .iter()
+            .map(|l| match l {
+                Line::Category { name, count } => format!("{name} ({count})"),
+                Line::Entity(row) => format!(
+                    "{}{}",
+                    "  ".repeat(row.depth),
+                    world.get(row.id).unwrap().name
+                ),
+            })
+            .collect()
+    };
+    assert_eq!(
+        shown(&HashSet::new()),
+        [
+            "Enemies (1)",
+            "  Slime",
+            "    Eye",
+            "Empty (0)",
+            "Rock",
+            "Lost"
+        ]
+    );
+    let folded: HashSet<String> = ["Enemies".to_string()].into();
+    assert_eq!(shown(&folded), ["Enemies (1)", "Empty (0)", "Rock", "Lost"]);
+    let _ = (rock, eye);
+}
+
+#[test]
+fn a_new_category_takes_a_name_no_other_has() {
+    assert_eq!(free_category_name(&[]), "Category");
+    let taken = vec!["Category".to_string(), "Category 2".to_string()];
+    assert_eq!(free_category_name(&taken), "Category 3");
+}

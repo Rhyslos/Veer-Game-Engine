@@ -559,3 +559,31 @@ fn links_made_in_the_editor_are_saved_on_the_sender_by_number() {
         assert!(error.contains(why), "{bad}: {error}");
     }
 }
+
+#[test]
+fn categories_are_saved_in_order_with_each_top_entity_s() {
+    let mut world = World::default();
+    world.categories = vec!["Enemies".to_string(), "Empty".to_string()];
+    let slime = world.spawn("Slime", Transform::default());
+    world.get_mut(slime).unwrap().category = Some("Enemies".to_string());
+    let eye = world.spawn_child(slime, "Eye", Transform::default());
+    // A child's category, or one the level doesn't have, isn't written.
+    world.get_mut(eye).unwrap().category = Some("Enemies".to_string());
+    let rock = world.spawn("Rock", Transform::default());
+    world.get_mut(rock).unwrap().category = Some("Gone".to_string());
+    let text = write(&world);
+    assert!(
+        text.starts_with("format = 1\ncategories = [\"Enemies\", \"Empty\"]\n"),
+        "{text}"
+    );
+    assert_eq!(text.matches("category = ").count(), 1, "{text}");
+    let back = read(&text).unwrap();
+    assert_eq!(back.categories, ["Enemies", "Empty"]);
+    let (_, slime) = back.iter().find(|(_, e)| e.name == "Slime").unwrap();
+    assert_eq!(slime.category.as_deref(), Some("Enemies"));
+    assert_eq!(write(&back), text);
+    for bad in ["categories = [\"\"]", "categories = [\"A\", \"A\"]"] {
+        let error = read(&format!("format = 1\n{bad}\n")).unwrap_err().0;
+        assert!(error.contains("empty name or one twice"), "{bad}: {error}");
+    }
+}

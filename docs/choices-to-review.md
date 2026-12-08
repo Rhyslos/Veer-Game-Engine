@@ -659,3 +659,15 @@ The project lead chose a pop-up that stays until it's closed (2026-12-08).
 3. **What was already broken as the level opened doesn't pop up,** only its marks show: the watcher's first look waits until the game's code has been read, so links are judged as they really are. While the code has mistakes, the watcher waits too.
 4. **Found while building it: a `.vr` file (or a table) changed outside the editor wasn't noticed.** The Library only counted a file as changed when it had an ID, and code and tables have none, so the game's code wasn't checked again until something else in the folder changed. Files with no ID are now found by their path (`Changes::edited`), so saving a `.vr` file is seen within about a second, as step 36c meant.
 
+## Between steps: categories in the Level list
+
+The project lead asked for a right-click menu in the Level list to add a category, so entities can be grouped without making empty entities (2026-12-08). Built without questions, as a quick one; each choice is open to change.
+
+1. **A category isn't an entity:** a name the level keeps (`categories = [...]` at the top of its file, in order) and each entity with no parent in one names it (`category = "Enemies"`). It has no place, no children of its own and no part in the game: game code never sees it. *Alternative:* a category as an entity of its own kind, which would also move its entities.
+2. **Categories come first in the Level list, in the level's order, each a folder row** (the Library's folder row, now a shared part with a fold arrow and a count) with its entities' families under it; entities in none follow. A new category goes at the top. While searching, matches show without their categories.
+3. **Only entities with no parent are in a category;** a child goes with its parent. Putting a child in a category takes it out of its parent first (it stays where it is), and dragging an entity under another, or onto the empty room under the rows, takes it out of its category.
+4. **Right-click menus:** on the empty room, New category; on an entity, Put in a new category (what's picked) and Take out of its category; on a category, Rename and Delete category (its entities stay, in none). A click on a category picks its entities; a double-click renames it. Dragging entities onto a category puts them in it.
+5. **A new category is called "Category" (then "Category 2" and on) and starts being renamed at once.** Two categories can't share a name; renaming one to a name another has changes nothing and says so.
+6. **Every change is one undo step,** categories included (undo now keeps the level's list of categories as well as its entities).
+7. **A copy's children from its file can't be put in a category,** as they can't be changed in the level; an entity file saved from the level keeps no category.
+

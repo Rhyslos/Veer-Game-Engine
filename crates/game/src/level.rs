@@ -60,6 +60,11 @@
 //! one the game looks through, `dead_zone` and `smoothing`, and the
 //! entities it `follows` and `stay_inside`s by their numbers, as a parent.
 //!
+//! The level's categories, names grouping entities in the editor's Level
+//! list, are `categories = ["Enemies", "Props"]` at the top, in order, and
+//! an entity with no parent in one has `category = "Enemies"`. They play no
+//! part in the game.
+//!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
 
@@ -69,6 +74,9 @@ use crate::world::{EntityId, Look, Transform, World};
 use crate::zones::ZoneShape;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
+
+/// The most categories a level has.
+pub const MOST_CATEGORIES: usize = 1_000;
 
 /// The format this version writes, and the newest it reads.
 pub const FORMAT: u32 = 1;
@@ -99,6 +107,8 @@ impl std::error::Error for LevelError {}
 #[serde(deny_unknown_fields)]
 struct File {
     format: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    categories: Vec<String>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -107,6 +117,8 @@ struct File {
 #[serde(deny_unknown_fields)]
 struct Saved {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parent: Option<usize>,
     position: [f64; 2],
@@ -357,6 +369,10 @@ pub fn write(world: &World) -> String {
                 own: link.own.iter().map(|p| p.word().to_string()).collect(),
             }),
             name: entity.name.clone(),
+            category: entity
+                .category
+                .clone()
+                .filter(|c| entity.parent().is_none() && world.categories.contains(c)),
             parent: entity.parent().and_then(|p| number.get(&p).copied()),
             position: entity.local.position.map(written),
             rotation: written(entity.local.rotation),
@@ -489,6 +505,7 @@ pub fn write(world: &World) -> String {
         .collect();
     toml::to_string(&File {
         format: FORMAT,
+        categories: world.categories.clone(),
         entities,
     })
     .unwrap_or_default()
@@ -514,7 +531,20 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             "it has more than {MAX_ENTITIES} entities"
         )));
     }
+    if file.categories.len() > MOST_CATEGORIES {
+        return Err(LevelError(format!(
+            "it has more than {MOST_CATEGORIES} categories"
+        )));
+    }
     let mut world = World::default();
+    for category in &file.categories {
+        if category.trim().is_empty() || world.categories.contains(category) {
+            return Err(LevelError(format!(
+                "its categories have an empty name or one twice (\"{category}\")"
+            )));
+        }
+        world.categories.push(category.clone());
+    }
     let mut ids = Vec::with_capacity(file.entities.len());
     for (n, saved) in file.entities.iter().enumerate() {
         let local = Transform {
@@ -527,6 +557,9 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             flip_x: saved.flip_x,
         };
         let id = world.spawn(&saved.name, local);
+        if let (Some(category), Some(entity)) = (&saved.category, world.get_mut(id)) {
+            entity.category = Some(category.clone());
+        }
         if let (Some(look), Some(entity)) = (&saved.look, world.get_mut(id)) {
             let mut tint = [0.0; 4];
             for (into, v) in tint.iter_mut().zip(look.tint) {
