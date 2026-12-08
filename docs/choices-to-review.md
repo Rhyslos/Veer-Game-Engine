@@ -639,3 +639,14 @@ The mock-up was approved as drawn (2026-12-08). Making a link (+ Link, and dragg
 6. **A link is only called broken once the game's code reads without mistakes,** as Problems does: while the code has mistakes, what it has isn't known.
 7. **The × removes a link made in the editor at once, as one undo step,** with no question: Undo brings it back.
 
+### 39c: making a link
+
+The project lead chose both ways (2026-12-08): a short form, and dragging onto an entity in the view.
+
+1. **+ Link opens a "New link" card above Sends:** Event (every entity's own events, then each of its components'), Goes to (the entities with a component, or the link handle beside it dragged onto an entity in the view), and Runs (only the methods of that entity's components that take exactly what the event carries). Add link is one undo step; Cancel closes it. *Alternative for the drag:* dragging straight from a Sends row, without opening the form first.
+2. **When nothing on the chosen entity fits, the card says so with an example to write** ("Gate has no method taking what Frame carries. Write one in one of its components, such as `method onFrame(FrameEvent)`.").
+3. **The form closes when another entity is picked, or "All in level" is chosen.**
+4. **While the game's code has mistakes, the form says to fix them first:** what modules have isn't known until it reads.
+5. **The same link twice isn't added,** and no entity sends more than 256.
+6. **Found while building it: dropping a `.vr` file from the Library onto an entity in the view didn't put it on.** The view only knew what was under the pointer while no button was held, so at the drop it knew nothing. Both drops now find the entity under the pointer as it's let go, and a dropped thing is looked at before it's taken (taking one takes it whatever it is).
+

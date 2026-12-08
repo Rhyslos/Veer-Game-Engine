@@ -436,6 +436,20 @@ impl Editor {
                 egui::StrokeKind::Inside,
             );
         }
+        // The Links tab's handle, dropped on an entity: the link being made
+        // goes to it.
+        if response.hovered()
+            && ui.input(|i| i.pointer.any_released())
+            && let Some(at) = pointer
+            && view.picture.contains(at)
+            && let Some(id) = selection::pick(&self.shapes, view.world_at(at))
+            // Only looked at first: taking a payload takes it whatever it is.
+            && egui::DragAndDrop::has_payload_of_type::<super::links_tab::LinkDrag>(ui.ctx())
+            && let Some(drag) =
+                egui::DragAndDrop::take_payload::<super::links_tab::LinkDrag>(ui.ctx())
+        {
+            self.dropped_link_on(*drag, id);
+        }
         if response.hovered()
             && ui.input(|i| i.pointer.any_released())
             && let Some(dragged) =
@@ -455,7 +469,7 @@ impl Editor {
                 // Code goes on the entity under the pointer as a
                 // component.
                 crate::library::Kind::Code => {
-                    if let Some(id) = self.hovered {
+                    if let Some(id) = selection::pick(&self.shapes, view.world_at(at)) {
                         self.drop_code(id, &dragged.path);
                     }
                 }

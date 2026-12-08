@@ -126,7 +126,7 @@ A link can also be kept with the level instead of written in code: one entity's 
 
 - The method must take exactly what the event carries: `Entered` carries an `Entity`, so the door's method is `method open(Entity who)`.
 - A link that can't be made (an entity deleted, a component removed, an event or method renamed, or a method taking something else) isn't dropped: Problems says what broke and how to fix it, and at Play the Console says it wasn't made, and the game goes on without it.
-- The Links tab, beside Properties, where they're made and seen, is being built (roadmap step 39); until then a level's links are written in its file (`[[entity.sends]]`, crates/game/src/level.rs says how).
+- They're made and seen in the Links tab, beside Properties: + Link, then the event, the entity it goes to (from a list, or by dragging the form's link handle onto it in the view) and one of its components' methods, only those taking what the event carries being offered. A level keeps them as `[[entity.sends]]` (crates/game/src/level.rs says how).
 
 ## Input
 
