@@ -275,3 +275,30 @@ fn undoing_strokes_on_a_big_tile_map_keeps_only_what_they_touched() {
     // chunks are copied and compared.
     assert!(took.as_secs_f64() < 5.0, "{took:?}");
 }
+
+#[test]
+fn a_new_category_and_entities_put_in_it_are_one_step_undone_and_redone() {
+    let mut world = World::default();
+    let slime = world.spawn("Slime", Transform::default());
+    let mut history = History::new(&world);
+    world.categories.push("Enemies".to_string());
+    world.get_mut(slime).unwrap().category = Some("Enemies".to_string());
+    history.commit(&world, "Put Slime in Enemies");
+    assert_eq!(
+        history.undo(&mut world).as_deref(),
+        Some("Put Slime in Enemies")
+    );
+    assert!(world.categories.is_empty());
+    assert_eq!(world.get(slime).unwrap().category, None);
+    history.redo(&mut world);
+    assert_eq!(world.categories, ["Enemies"]);
+    assert_eq!(
+        world.get(slime).unwrap().category.as_deref(),
+        Some("Enemies")
+    );
+    // Renaming a category alone is a step too.
+    world.categories[0] = "Foes".to_string();
+    history.commit(&world, "Rename Enemies");
+    history.undo(&mut world);
+    assert_eq!(world.categories, ["Enemies"]);
+}

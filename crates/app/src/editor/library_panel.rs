@@ -218,7 +218,7 @@ impl Editor {
                 );
                 for (path, name, depth) in rows {
                     let front = path == self.library_panel.folder;
-                    let row = folder_row(ui, &name, depth, front);
+                    let (row, _) = crate::ui::frame::folder_row(ui, &name, depth, front, None, "");
                     if row.clicked() {
                         open_folder = Some(path.clone());
                     }
@@ -846,36 +846,6 @@ enum TileOutcome {
     Delete,
     /// The file or folder at this place was dropped onto this folder.
     MoveHere(String),
-}
-
-/// A row of the folder column, `depth` folders in, lit while `front`.
-fn folder_row(ui: &mut egui::Ui, name: &str, depth: usize, front: bool) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), size::TREE_ROW_H), Sense::click());
-    if front {
-        ui.painter().rect_filled(rect, 0.0, colour::SELECT_ROW);
-    } else if response.hovered() {
-        ui.painter().rect_filled(rect, 0.0, colour::ROW_HOVER);
-    }
-    let left = rect.left() + size::ROW_PAD + depth as f32 * size::TREE_LEVEL;
-    let spot = Rect::from_center_size(
-        pos2(left + size::ROW_ICON / 2.0, rect.center().y),
-        vec2(size::ROW_ICON, size::ROW_ICON),
-    );
-    let ink = if front {
-        colour::TEXT_EMPHASIS
-    } else {
-        colour::TEXT_BODY
-    };
-    icons::icon(
-        ui.painter(),
-        spot,
-        Icon::Library,
-        if front { ink } else { colour::TEXT_META },
-    );
-    let room = Rect::from_min_max(pos2(spot.right() + size::GAP, rect.top()), rect.max);
-    widgets::words_cut(ui, room, Align2::LEFT_CENTER, name, text::row(), ink);
-    response
 }
 
 /// `name` cut to fit `width` in a tile's words, ending with "…".

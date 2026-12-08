@@ -34,6 +34,8 @@ struct Step {
     slots: Vec<(usize, Option<Slot>, Option<Slot>)>,
     /// The emptied slots' list before and after.
     free: (Vec<u32>, Vec<u32>),
+    /// The level's categories before and after.
+    categories: (Vec<String>, Vec<String>),
 }
 
 impl History {
@@ -95,11 +97,14 @@ impl History {
             }
         }
         let free_changed = self.baseline.free != world.free;
-        if changed.is_empty() && !free_changed {
+        let categories_changed = self.baseline.categories != world.categories;
+        if changed.is_empty() && !free_changed && !categories_changed {
             return;
         }
         let free = (self.baseline.free.clone(), world.free.clone());
+        let categories = (self.baseline.categories.clone(), world.categories.clone());
         apply(&mut self.baseline, &changed, &free.1, Way::Forward);
+        self.baseline.categories = categories.1.clone();
         self.redo.clear();
         self.count += 1;
         if fold
@@ -113,6 +118,7 @@ impl History {
                 }
             }
             last.free.1 = free.1;
+            last.categories.1 = categories.1;
             last.id = self.count;
             return;
         }
@@ -121,6 +127,7 @@ impl History {
             name: name.to_string(),
             slots: changed,
             free,
+            categories,
         });
         if self.undo.len() > MOST_STEPS {
             self.undo.remove(0);
@@ -134,6 +141,8 @@ impl History {
         let step = self.undo.pop()?;
         apply(world, &step.slots, &step.free.0, Way::Back);
         apply(&mut self.baseline, &step.slots, &step.free.0, Way::Back);
+        world.categories = step.categories.0.clone();
+        self.baseline.categories = step.categories.0.clone();
         let name = step.name.clone();
         self.redo.push(step);
         Some(name)
@@ -144,6 +153,8 @@ impl History {
         let step = self.redo.pop()?;
         apply(world, &step.slots, &step.free.1, Way::Forward);
         apply(&mut self.baseline, &step.slots, &step.free.1, Way::Forward);
+        world.categories = step.categories.1.clone();
+        self.baseline.categories = step.categories.1.clone();
         let name = step.name.clone();
         self.undo.push(step);
         Some(name)

@@ -158,6 +158,10 @@ pub struct Entity {
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
+    /// The category it's grouped under in the Level list, by name, if any:
+    /// for an entity with no parent (a child goes with its parent). No part
+    /// in the game.
+    pub category: Option<String>,
     /// The links made in the editor from its events, each to a method of
     /// a component on an entity (step 39), in the order they were made.
     pub links: Vec<crate::links::Link>,
@@ -210,6 +214,9 @@ pub struct World {
     pub(crate) moves: crate::moving::Moves,
     /// The cameras' shakes going on, while the game runs; never saved.
     pub(crate) shakes: Vec<crate::cameras::Shake>,
+    /// The level's categories, in order: names grouping entities in the
+    /// editor's Level list, with no part in the game ([`Entity::category`]).
+    pub categories: Vec<String>,
 }
 
 /// One place for an entity: the entity in it now, if any, and how many
@@ -233,6 +240,7 @@ impl World {
             parallax: None,
             zone: None,
             code: Vec::new(),
+            category: None,
             links: Vec::new(),
             link: None,
             in_copy: false,
