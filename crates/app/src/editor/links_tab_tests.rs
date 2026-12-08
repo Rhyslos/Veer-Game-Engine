@@ -1,0 +1,178 @@
+use super::*;
+use game::code::{CodeLink, Component, Module, Signature};
+use game::world::Transform;
+
+fn link(from: &str, event: &str, to: EntityId, module: &str, method: &str) -> Link {
+    Link {
+        from: from.to_string(),
+        event: event.to_string(),
+        to,
+        module: module.to_string(),
+        method: method.to_string(),
+    }
+}
+
+/// A zone sending Entered to the gate's Door, and the gate's Door sending
+/// Opened to its own Alarm.
+fn level() -> (World, EntityId, EntityId) {
+    let mut world = World::default();
+    let zone = world.spawn("Zone", Transform::default());
+    let gate = world.spawn("Gate", Transform::default());
+    world.get_mut(gate).unwrap().code = vec![Component::new("Door"), Component::new("Alarm")];
+    world.get_mut(zone).unwrap().links = vec![link(ENTITY, "Entered", gate, "Door", "open")];
+    world.get_mut(gate).unwrap().links = vec![link("Door", "Opened", gate, "Alarm", "ring")];
+    (world, zone, gate)
+}
+
+fn checked() -> crate::code::Checked {
+    let sig = |name: &str, takes: &[&str]| Signature {
+        name: name.to_string(),
+        takes: takes.iter().map(|t| t.to_string()).collect(),
+    };
+    crate::code::Checked {
+        modules: vec![
+            Module {
+                name: "Door".to_string(),
+                file: "door.vr".to_string(),
+                methods: vec![sig("open", &["Entity"])],
+                events: vec![sig("Opened", &["int"])],
+                ..Default::default()
+            },
+            Module {
+                name: "Alarm".to_string(),
+                file: "door.vr".to_string(),
+                methods: vec![sig("ring", &["int"])],
+                ..Default::default()
+            },
+        ],
+        entity_events: vec![sig("Entered", &["Entity"])],
+        links: vec![
+            CodeLink {
+                event: "Landed".to_string(),
+                from: "host".to_string(),
+                from_name: Some("entity".to_string()),
+                method: "landed".to_string(),
+                module: Some("Alarm".to_string()),
+                file: "door.vr".to_string(),
+                line: 9,
+                ..Default::default()
+            },
+            CodeLink {
+                event: "Scored".to_string(),
+                from: "game".to_string(),
+                method: "cheer".to_string(),
+                module: Some("Crowd".to_string()),
+                file: "crowd.vr".to_string(),
+                line: 3,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_entity_s_links_are_what_it_sends_and_what_its_components_hear() {
+    let (world, zone, gate) = level();
+    let sent: Vec<String> = sends(&world, zone)
+        .into_iter()
+        .map(|f| f.link.event)
+        .collect();
+    assert_eq!(sent, ["Entered"]);
+    // The gate hears the zone's link and its own Door's.
+    let heard: Vec<(EntityId, String)> = hears(&world, gate)
+        .iter()
+        .map(|f| (f.sender, f.link.event.clone()))
+        .collect();
+    assert_eq!(
+        heard,
+        [(zone, "Entered".to_string()), (gate, "Opened".to_string())]
+    );
+    assert!(hears(&world, zone).is_empty());
+    assert_eq!(every(&world).len(), 2);
+    // Links written in code show for the entity whose components wrote them.
+    let checked = checked();
+    let written: Vec<&str> = written_for(&checked.links, &world, gate)
+        .iter()
+        .map(|l| l.file.as_str())
+        .collect();
+    assert_eq!(written, ["door.vr"]);
+    assert!(written_for(&checked.links, &world, zone).is_empty());
+    assert_eq!(checked.links[0].event_written(), "entity.Landed");
+    assert_eq!(checked.links[1].event_written(), "Scored");
+}
+
+#[test]
+fn broken_links_are_counted_only_once_the_code_reads() {
+    let (mut world, zone, gate) = level();
+    let mut code = checked();
+    assert_eq!(broken_count(&world, Some(&code)), 0);
+    world.get_mut(zone).unwrap().links[0].method = "close".to_string();
+    assert_eq!(broken_count(&world, Some(&code)), 1);
+    let found = &sends(&world, zone)[0];
+    assert!(
+        broken(&world, found, Some(&code))
+            .unwrap()
+            .contains("Door has no method called close")
+    );
+    // Deleting the gate breaks both: the zone's goes nowhere, and the
+    // gate's own is gone with it.
+    world.despawn(gate);
+    assert_eq!(broken_count(&world, Some(&code)), 1);
+    // With mistakes in the code, or none checked yet, nothing is called
+    // broken: what the code has isn't known.
+    code.mistakes.push(crate::code::Mistake {
+        file: "door.vr".to_string(),
+        line: 1,
+        words: "a mistake".to_string(),
+    });
+    assert_eq!(broken_count(&world, Some(&code)), 0);
+    assert_eq!(broken_count(&world, None), 0);
+}
+
+#[test]
+fn what_an_entity_points_at_is_marked_when_it_s_gone() {
+    let mut world = World::default();
+    let hero = world.spawn("Hero", Transform::default());
+    let ground = world.spawn("Ground", Transform::default());
+    let cam = world.spawn("Camera", Transform::default());
+    world.get_mut(cam).unwrap().camera = Some(game::cameras::Camera {
+        follows: Some(hero),
+        stay_inside: Some(ground),
+        ..game::cameras::Camera::default()
+    });
+    world.get_mut(hero).unwrap().look = Some(game::world::Look::new("a1"));
+    let files = |key: &str| (key == "a1").then(|| "hero.png".to_string());
+    let shown = |world: &World, id| {
+        points_at(world, id, &files)
+            .iter()
+            .map(|p| (p.what, p.name.clone(), p.gone))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown(&world, cam),
+        [
+            ("Follows", "Hero".to_string(), false),
+            ("Stays inside", "Ground".to_string(), false)
+        ]
+    );
+    assert_eq!(
+        shown(&world, hero),
+        [("Picture", "hero.png".to_string(), false)]
+    );
+    assert_eq!(gone_count(&world, &files), 0);
+    world.despawn(ground);
+    world.get_mut(hero).unwrap().look = Some(game::world::Look::new("b2"));
+    assert_eq!(
+        shown(&world, cam)[1],
+        ("Stays inside", "a deleted entity".to_string(), true)
+    );
+    assert_eq!(
+        shown(&world, hero),
+        [("Picture", "a missing file".to_string(), true)]
+    );
+    assert_eq!(gone_count(&world, &files), 2);
+    // No picture yet points at nothing.
+    world.get_mut(hero).unwrap().look = Some(game::world::Look::new(game::world::NO_PICTURE));
+    assert!(shown(&world, hero).is_empty());
+}

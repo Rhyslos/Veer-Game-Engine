@@ -627,3 +627,15 @@ The project lead's choices (2026-12-04) are in docs/rebuild.md's step 39. Built 
 6. **Methods a link may run are a module's not private or static ones,** and its events those not private; what each takes is read from `veer info`'s types.
 7. **The most links one entity sends is 256.**
 
+### 39b: the Links tab, showing links and what's broken
+
+The mock-up was approved as drawn (2026-12-08). Making a link (+ Link, and dragging in the view) and the pop-up come next.
+
+1. **The right column's head is two tabs, Properties and Links,** drawn with the bottom panel's tab (its count in red: the level's broken links and things pointed at that are gone). Properties' ⋯ stays on its own tab.
+2. **"This entity" shows Sends, Hears and Points at; "All in level" a card for each entity sending links, and one for links written in code.** With nothing picked, the whole level shows.
+3. **Hears includes the links written in code in the entity's components' modules,** with their file and line; links written in code in a module on no entity show only under "All in level".
+4. **A click on a link written in code opens its file** in the computer's program for `.vr` files. It can't go to the line itself (that depends on the program), so the line is shown in the row.
+5. **Points at lists the entities its camera follows and stays inside, and its files:** its saved entity file, its picture (or its clips, when it plays them), its tile map. `Entity` fields set in Properties come when Properties can set them (code's `Entity` fields are set in code only for now).
+6. **A link is only called broken once the game's code reads without mistakes,** as Problems does: while the code has mistakes, what it has isn't known.
+7. **The × removes a link made in the editor at once, as one undo step,** with no question: Undo brings it back.
+

@@ -479,6 +479,19 @@ pub(crate) fn bottom_tab(
     count: &str,
     front: bool,
 ) -> Response {
+    counted_tab(ui, icon, name, count, colour::TEXT_META, front)
+}
+
+/// As [`bottom_tab`], its count in `count_ink`: the Links tab's count of
+/// broken links is in the error's red.
+pub(crate) fn counted_tab(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    count: &str,
+    count_ink: egui::Color32,
+    front: bool,
+) -> Response {
     let font = if front {
         text::tab_active()
     } else {
@@ -526,7 +539,7 @@ pub(crate) fn bottom_tab(
                 Align2::RIGHT_CENTER,
                 count,
                 text::tab(),
-                colour::TEXT_META,
+                count_ink,
             );
         }
     }
