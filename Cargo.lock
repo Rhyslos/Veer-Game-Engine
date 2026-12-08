@@ -3957,8 +3957,8 @@ checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
 
 [[package]]
 name = "veer"
-version = "0.20.7"
-source = "git+https://github.com/Rhyslos/veer?rev=c1a8fc9347da10c45731189ab75596d9d1252854#c1a8fc9347da10c45731189ab75596d9d1252854"
+version = "0.22.1"
+source = "git+https://github.com/Rhyslos/veer?rev=54f8b79f829aabfdd9d0c90bebc48d0e24bd46c7#54f8b79f829aabfdd9d0c90bebc48d0e24bd46c7"
 dependencies = [
  "mlua",
 ]

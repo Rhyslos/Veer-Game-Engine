@@ -19,7 +19,7 @@ module Walker {
 - **Its parts are fields, changed with `:`** like any other value: `entity.position` (a `Vector2`), `entity.turn` (degrees, anticlockwise), `entity.size` (1 as made) and `entity.mirrored` (`true` or `false`). A child's are relative to its parent.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.20.7,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix.
+- **Written for Veer 0.22.1,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`).
 
 ## Components: settings in Properties
 

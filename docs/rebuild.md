@@ -122,7 +122,7 @@ The bridge and the Veer language are already in (stage B½); each feature here a
 45. ⬜ Shots: projectiles fired, with what they hit.
 46. ⬜ Changing levels from game code, with `single module`s (code for the whole game, such as a match or a director) kept from one level to the next.
 47. ⬜ Screens: text, pictures and bars drawn over the game (a HUD), reading game state and data tables.
-48. ⬜ Saving and loading a game.
+48. ⬜ Saving and loading a game. Veer 0.22 already saves and reads back a module's fields (`Save.write`, `Save.read`, the same fields as the host's `Fields::snapshot`); the engine adds its entities, their places and parts, and where the game keeps its saves.
 
 ### Stage E: playing without the editor (about 4 features)
 
