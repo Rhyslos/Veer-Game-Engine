@@ -1020,6 +1020,80 @@ pub(crate) fn drag_handle(ui: &mut Ui, icon: Icon, name: &str) -> Response {
     response
 }
 
+/// A bar that stays over the view until it's closed: `icon` in the
+/// error's red, `words_said` cut with … where they run out, an accent
+/// `action` and an ×, on a card with a red edge, filling `bar`. Whether
+/// the action and the × were clicked.
+pub(crate) fn alert_bar(
+    ui: &mut Ui,
+    bar: Rect,
+    icon: Icon,
+    words_said: &str,
+    action: &str,
+) -> (bool, bool) {
+    let painter = ui.painter();
+    let radius = CornerRadius::same(size::radius::CARD);
+    painter.rect_filled(bar, radius, colour::CARD);
+    painter.rect_stroke(
+        bar,
+        radius,
+        Stroke::new(
+            size::LINE,
+            super::theme::mix(colour::ERROR, colour::CARD, 0.5),
+        ),
+        StrokeKind::Inside,
+    );
+    let room = bar.shrink2(vec2(size::GAP + 2.0, 0.0));
+    let spot = Rect::from_min_size(
+        pos2(room.left(), room.center().y - size::ICON_SMALL / 2.0),
+        vec2(size::ICON_SMALL, size::ICON_SMALL),
+    );
+    icons::icon(painter, spot, icon, colour::ERROR);
+    let close = Rect::from_center_size(
+        pos2(room.right() - size::FIELD_H / 2.0, room.center().y),
+        vec2(size::FIELD_H, size::FIELD_H),
+    );
+    let font = text::row();
+    let action_w = width_of(ui, action, font.clone()) + 2.0 * size::GAP;
+    let act = Rect::from_center_size(
+        pos2(close.left() - size::GAP - action_w / 2.0, room.center().y),
+        vec2(action_w, size::FIELD_H),
+    );
+    let said = Rect::from_min_max(
+        pos2(spot.right() + size::GAP, room.top()),
+        pos2(act.left() - size::GAP, room.bottom()),
+    );
+    words_cut(
+        ui,
+        said,
+        Align2::LEFT_CENTER,
+        words_said,
+        font.clone(),
+        colour::TEXT_PRIMARY,
+    );
+    let shown = ui.interact(act, ui.id().with(("alert", action)), Sense::click());
+    shown.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, action));
+    #[cfg(test)]
+    super::test_window::note(&shown, action);
+    let shut = ui.interact(close, ui.id().with(("alert", "close")), Sense::click());
+    shut.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close"));
+    #[cfg(test)]
+    super::test_window::note(&shut, "Close");
+    let painter = ui.painter();
+    if shown.hovered() {
+        painter.rect_filled(act, CornerRadius::same(size::radius::SMALL), colour::HOVER);
+    }
+    words(ui, act, Align2::CENTER_CENTER, action, font, colour::ACCENT);
+    let ink = if shut.hovered() {
+        colour::TEXT_EMPHASIS
+    } else {
+        colour::TEXT_FAINT
+    };
+    let x = Rect::from_center_size(close.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+    icons::icon(painter, x, Icon::Close, ink);
+    (shown.clicked(), shut.clicked())
+}
+
 /// A link's row, as the Links tab shows it: a tinted chip naming its event
 /// in `chip_ink`, an arrow, then `rest` (words, each in its ink), cut with …
 /// where they run out of room; an × at its right end when `removable`; a

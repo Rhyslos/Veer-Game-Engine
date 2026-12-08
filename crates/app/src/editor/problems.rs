@@ -585,6 +585,7 @@ impl super::Editor {
         }
         found.sort_by_key(|p| p.weight);
         self.problems = found;
+        self.watch_links();
     }
 
     /// How many errors and warnings there are.

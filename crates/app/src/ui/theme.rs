@@ -227,6 +227,8 @@ pub(crate) mod size {
     /// A field: its height, the room each side of its words, its
     /// label's column in a card's row.
     pub(crate) const FIELD_H: f32 = 24.0;
+    /// The widest the pop-up over the view saying something broke is.
+    pub(crate) const BROKEN_BAR_W: f32 = 460.0;
     pub(crate) const FIELD_PAD: f32 = 7.0;
     pub(crate) const FIELD_LABEL_W: f32 = 84.0;
     /// A slider's knob, across; its track's thickness; the number box

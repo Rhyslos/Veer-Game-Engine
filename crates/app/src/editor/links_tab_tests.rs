@@ -106,9 +106,15 @@ fn an_entity_s_links_are_what_it_sends_and_what_its_components_hear() {
 fn broken_links_are_counted_only_once_the_code_reads() {
     let (mut world, zone, gate) = level();
     let mut code = checked();
-    assert_eq!(broken_count(&world, Some(&code)), 0);
+    assert_eq!(
+        broken_now(&world, Some(&code), &|k: &str| Some(k.to_string())).len(),
+        0
+    );
     world.get_mut(zone).unwrap().links[0].method = "close".to_string();
-    assert_eq!(broken_count(&world, Some(&code)), 1);
+    assert_eq!(
+        broken_now(&world, Some(&code), &|k: &str| Some(k.to_string())).len(),
+        1
+    );
     let found = &sends(&world, zone)[0];
     assert!(
         broken(&world, found, Some(&code))
@@ -118,7 +124,10 @@ fn broken_links_are_counted_only_once_the_code_reads() {
     // Deleting the gate breaks both: the zone's goes nowhere, and the
     // gate's own is gone with it.
     world.despawn(gate);
-    assert_eq!(broken_count(&world, Some(&code)), 1);
+    assert_eq!(
+        broken_now(&world, Some(&code), &|k: &str| Some(k.to_string())).len(),
+        1
+    );
     // With mistakes in the code, or none checked yet, nothing is called
     // broken: what the code has isn't known.
     code.mistakes.push(crate::code::Mistake {
@@ -126,8 +135,14 @@ fn broken_links_are_counted_only_once_the_code_reads() {
         line: 1,
         words: "a mistake".to_string(),
     });
-    assert_eq!(broken_count(&world, Some(&code)), 0);
-    assert_eq!(broken_count(&world, None), 0);
+    assert_eq!(
+        broken_now(&world, Some(&code), &|k: &str| Some(k.to_string())).len(),
+        0
+    );
+    assert_eq!(
+        broken_now(&world, None, &|k: &str| Some(k.to_string())).len(),
+        0
+    );
 }
 
 #[test]
@@ -160,7 +175,7 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
         shown(&world, hero),
         [("Picture", "hero.png".to_string(), false)]
     );
-    assert_eq!(gone_count(&world, &files), 0);
+    assert_eq!(broken_now(&world, None, &files).len(), 0);
     world.despawn(ground);
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new("b2"));
     assert_eq!(
@@ -171,7 +186,7 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
         shown(&world, hero),
         [("Picture", "a missing file".to_string(), true)]
     );
-    assert_eq!(gone_count(&world, &files), 2);
+    assert_eq!(broken_now(&world, None, &files).len(), 2);
     // No picture yet points at nothing.
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new(game::world::NO_PICTURE));
     assert!(shown(&world, hero).is_empty());
@@ -205,4 +220,36 @@ fn the_form_offers_an_entity_s_events_and_only_methods_that_fit() {
     let plain = world.spawn("Rock", Transform::default());
     let can: Vec<EntityId> = hearers(&world);
     assert!(can.contains(&gate) && can.contains(&zone) && !can.contains(&plain));
+}
+
+#[test]
+fn the_watcher_pops_up_what_a_change_breaks_but_not_what_was_broken_already() {
+    let (mut world, zone, gate) = level();
+    let code = checked();
+    let names = |k: &str| Some(k.to_string());
+    world.get_mut(zone).unwrap().links[0].method = "close".to_string();
+    let mut watch = Watch::default();
+    // Broken as the level opens: marked, no pop-up.
+    watch.take_in(broken_now(&world, Some(&code), &names));
+    assert!(watch.marks(zone) && !watch.marks(gate));
+    assert_eq!(watch.alert, None);
+    // A change breaks the gate's own link: it pops up.
+    world.get_mut(gate).unwrap().links[0].method = "buzz".to_string();
+    watch.take_in(broken_now(&world, Some(&code), &names));
+    assert_eq!(
+        watch.alert,
+        Some((gate, "Gate's link Door.Opened → Alarm.buzz".to_string()))
+    );
+    // Looking again changes nothing; fixing it takes the pop-up away.
+    watch.take_in(broken_now(&world, Some(&code), &names));
+    assert!(watch.alert.is_some());
+    world.get_mut(gate).unwrap().links[0].method = "ring".to_string();
+    watch.take_in(broken_now(&world, Some(&code), &names));
+    assert_eq!(watch.alert, None);
+    assert!(!watch.marks(gate));
+    // Forgetting the level: the next look pops up nothing.
+    watch.forget();
+    world.get_mut(gate).unwrap().links[0].method = "buzz".to_string();
+    watch.take_in(broken_now(&world, Some(&code), &names));
+    assert_eq!(watch.alert, None);
 }

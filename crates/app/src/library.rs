@@ -226,6 +226,8 @@ pub(crate) struct Changes {
     pub(crate) changed: Vec<AssetId>,
     /// Files renamed or moved, from and to, keeping their IDs.
     pub(crate) moved: Vec<(String, String)>,
+    /// Files with no ID (code, tables) whose content changed: their paths.
+    pub(crate) edited: Vec<String>,
 }
 
 impl Changes {
@@ -235,6 +237,7 @@ impl Changes {
             && self.removed.is_empty()
             && self.changed.is_empty()
             && self.moved.is_empty()
+            && self.edited.is_empty()
     }
 }
 
@@ -521,6 +524,11 @@ impl Library {
             }
         }
         sort(&mut entries);
+        let without_id: HashMap<&str, &Entry> = old
+            .iter()
+            .filter(|e| e.id.is_none())
+            .map(|e| (e.path.as_str(), e))
+            .collect();
         let mut changes = Changes {
             moved,
             ..Changes::default()
@@ -543,7 +551,14 @@ impl Library {
                 None if !before_paths.contains(entry.path.as_str()) => {
                     changes.added.push(entry.path.clone())
                 }
-                None => {}
+                // A file with no ID (code, a table) is found by its path.
+                None => {
+                    if let Some(was) = without_id.get(entry.path.as_str())
+                        && (was.size != entry.size || was.modified != entry.modified)
+                    {
+                        changes.edited.push(entry.path.clone());
+                    }
+                }
             }
         }
         let now: HashSet<&str> = entries.iter().map(|e| e.path.as_str()).collect();
