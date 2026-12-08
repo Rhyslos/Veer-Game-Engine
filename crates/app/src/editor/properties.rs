@@ -10,7 +10,6 @@
 
 use super::Editor;
 use crate::ui::fields::{self, Axis, Number};
-use crate::ui::frame;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
@@ -58,7 +57,11 @@ impl Editor {
             (Some(_), n) => format!("{n} picked"),
             (None, _) => "The game".to_string(),
         };
-        let under = frame::column_head(ui, slot, "Properties", &quiet, "");
+        let under = self.right_head(ui, slot, &quiet);
+        if self.right_tab == super::links_tab::RightTab::Links {
+            self.links_tab(ui, under);
+            return;
+        }
         let head = Rect::from_min_max(slot.min, egui::pos2(slot.right(), under.top()));
         let mut tools = ui.new_child(
             egui::UiBuilder::new()

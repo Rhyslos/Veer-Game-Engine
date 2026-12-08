@@ -17,6 +17,7 @@ mod cut_picture;
 mod documents;
 mod level_panel;
 mod library_panel;
+mod links_tab;
 mod play;
 mod problems;
 mod properties;
@@ -163,6 +164,10 @@ pub(crate) struct Editor {
     level: level_panel::LevelPanel,
     /// A change made in Properties, not yet an undo step.
     pending: properties::Pending,
+    /// The right column's tab in front: Properties or Links.
+    right_tab: links_tab::RightTab,
+    /// What the Links tab remembers.
+    links_tab: links_tab::LinksTab,
     /// The files in the level's folder, once there is one.
     library: Option<crate::library::Library>,
     /// What the Library panel remembers.
@@ -311,6 +316,8 @@ impl Editor {
             dragging: None,
             level: level_panel::LevelPanel::default(),
             pending: properties::Pending::default(),
+            right_tab: links_tab::RightTab::default(),
+            links_tab: links_tab::LinksTab::default(),
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
             cutting: None,

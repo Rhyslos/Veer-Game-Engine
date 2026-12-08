@@ -909,6 +909,16 @@ pub(crate) fn tip_line(ui: &mut Ui, words: &str) {
     });
 }
 
+/// Small words that wrap, the width of a card, in `ink`: what's wrong
+/// with the row above and how to fix it, in the error's red.
+pub(crate) fn tip_line_in(ui: &mut Ui, words: &str, ink: Color32) {
+    ui.add(
+        egui::Label::new(egui::RichText::new(words).font(text::small()).color(ink))
+            .wrap()
+            .selectable(false),
+    );
+}
+
 /// A card in Properties: a lifted box with its title, holding a few rows.
 pub(crate) fn card<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
@@ -979,6 +989,120 @@ pub(crate) fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -
         add(ui)
     })
     .inner
+}
+
+/// A link's row, as the Links tab shows it: a tinted chip naming its event
+/// in `chip_ink`, an arrow, then `rest` (words, each in its ink), cut with …
+/// where they run out of room; an × at its right end when `removable`; a
+/// light red wash and a warning mark when `broken`. `name` is what the row
+/// is, for the × and for tests. The row's response (it can be clicked),
+/// and whether the × was clicked.
+pub(crate) fn link_row(
+    ui: &mut Ui,
+    chip: &str,
+    chip_ink: Color32,
+    rest: &[(&str, Color32)],
+    broken: bool,
+    removable: bool,
+    name: &str,
+) -> (Response, bool) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), size::FIELD_H), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), name));
+    #[cfg(test)]
+    super::test_window::note(&response, name);
+    let close = Rect::from_center_size(
+        pos2(rect.right() - size::ICON_SMALL, rect.center().y),
+        vec2(size::FIELD_H, size::FIELD_H),
+    );
+    let x = removable.then(|| {
+        let x = ui.interact(close, ui.id().with((name, "remove")), Sense::click());
+        x.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), "Remove link"));
+        #[cfg(test)]
+        super::test_window::note(&x, &format!("Remove {name}"));
+        x.on_hover_text("Remove this link")
+    });
+    let removed = x.as_ref().is_some_and(Response::clicked);
+    if !ui.is_rect_visible(rect) {
+        return (response, removed);
+    }
+    let painter = ui.painter();
+    let radius = CornerRadius::same(size::radius::SMALL);
+    if broken {
+        painter.rect_filled(
+            rect,
+            radius,
+            super::theme::mix(colour::ERROR, colour::CARD, 0.14),
+        );
+    } else if response.hovered() || x.as_ref().is_some_and(Response::hovered) {
+        painter.rect_filled(rect, radius, colour::ROW_HOVER);
+    }
+    if let Some(x) = &x {
+        let ink = if x.hovered() {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_FAINT
+        };
+        let spot = Rect::from_center_size(close.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+        icons::icon(painter, spot, Icon::Close, ink);
+    }
+    let mut left = rect.left() + size::GAP;
+    if broken {
+        let spot = Rect::from_min_size(
+            pos2(left, rect.center().y - size::ICON_SMALL / 2.0),
+            vec2(size::ICON_SMALL, size::ICON_SMALL),
+        );
+        icons::icon(painter, spot, Icon::Warning, colour::ERROR);
+        left = spot.right() + size::GAP;
+    }
+    let end = if removable {
+        close.left()
+    } else {
+        rect.right() - size::GAP
+    };
+    let font = text::row();
+    let chip_w = (width_of(ui, chip, font.clone()) + 2.0 * size::GAP).min((end - left).max(0.0));
+    let chip_rect = Rect::from_min_size(
+        pos2(left, rect.center().y - size::FIELD_H * 0.36),
+        vec2(chip_w, size::FIELD_H * 0.72),
+    );
+    painter.rect_filled(
+        chip_rect,
+        radius,
+        super::theme::mix(chip_ink, colour::CARD, 0.18),
+    );
+    words_cut(
+        ui,
+        chip_rect.shrink2(vec2(size::GAP, 0.0)),
+        Align2::LEFT_CENTER,
+        chip,
+        font.clone(),
+        chip_ink,
+    );
+    left = chip_rect.right() + size::GAP;
+    let arrow = "→";
+    let arrow_w = width_of(ui, arrow, font.clone());
+    if left + arrow_w < end {
+        words(
+            ui,
+            Rect::from_min_max(pos2(left, rect.top()), pos2(end, rect.bottom())),
+            Align2::LEFT_CENTER,
+            arrow,
+            font.clone(),
+            colour::TEXT_FAINT,
+        );
+        left += arrow_w + size::GAP;
+    }
+    for (part, ink) in rest {
+        if left >= end {
+            break;
+        }
+        let w = width_of(ui, part, font.clone());
+        let room = Rect::from_min_max(pos2(left, rect.top()), pos2(end, rect.bottom()));
+        words_cut(ui, room, Align2::LEFT_CENTER, part, font.clone(), *ink);
+        left += w + size::GAP;
+    }
+    (response, removed)
 }
 
 /// The widths of `n` fields side by side in the room left in `ui`, a gap

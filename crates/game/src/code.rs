@@ -414,12 +414,7 @@ pub struct CodeMistake {
 /// `others` files (each named as Veer imports it, with its text), as the
 /// game will run it: its mistakes, and the modules its files other than
 /// the library and the hidden first file offer as components.
-pub fn check(
-    text: &str,
-    shown: &str,
-    others: &[(String, String)],
-    library: &str,
-) -> (Vec<CodeMistake>, Vec<Module>, Vec<Signature>) {
+pub fn check(text: &str, shown: &str, others: &[(String, String)], library: &str) -> Found {
     let files = || {
         let mut files = veer::project::InMemory::default();
         files
@@ -451,7 +446,77 @@ pub fn check(
         .filter(|(_, f)| **f != library_shown && f.as_str() != ROOT)
         .map(|(n, _)| n)
         .collect();
-    (mistakes, modules(&info, &ours), entity_events(&info))
+    Found {
+        mistakes,
+        modules: modules(&info, &ours),
+        entity_events: entity_events(&info),
+        links: code_links(&info, &ours),
+    }
+}
+
+/// What checking a game's code found ([`check`]).
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    /// Its mistakes: none means it runs.
+    pub mistakes: Vec<CodeMistake>,
+    /// What each module offers as a component.
+    pub modules: Vec<Module>,
+    /// The events every entity sends itself (`Entered`, `Landed`).
+    pub entity_events: Vec<Signature>,
+    /// The links written in the game's files.
+    pub links: Vec<CodeLink>,
+}
+
+/// A `link` (or `unlink`) written in one of the game's files, as Veer's
+/// checker placed it: for the Links tab.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CodeLink {
+    /// `unlink` rather than `link`.
+    pub unlink: bool,
+    /// The event's name, as written.
+    pub event: String,
+    /// Where the event is from, as `veer info` says: `host` for the
+    /// entity's own (`entity.Frame`), `self`, `field`, `game` (game-wide)
+    /// and the rest, or `unknown`.
+    pub from: String,
+    /// What it's from, as written (`entity`, `door`), if anything.
+    pub from_name: Option<String>,
+    /// The method it runs.
+    pub method: String,
+    /// The module it's written in, if any (none at the top of a file).
+    pub module: Option<String>,
+    /// Its file, as shown (`zone.vr`).
+    pub file: String,
+    /// Its line in that file.
+    pub line: usize,
+}
+
+impl CodeLink {
+    /// Its event as written: `entity.Frame`, `door.Opened`, `Scored`.
+    pub fn event_written(&self) -> String {
+        match &self.from_name {
+            Some(name) => format!("{name}.{}", self.event),
+            None => self.event.clone(),
+        }
+    }
+}
+
+/// The links written in the files numbered `ours` in `info`.
+fn code_links(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<CodeLink> {
+    info.links
+        .iter()
+        .filter(|l| ours.contains(&l.at.file))
+        .map(|l| CodeLink {
+            unlink: l.unlink,
+            event: l.event.clone(),
+            from: l.from.to_string(),
+            from_name: l.from_name.clone(),
+            method: l.method.clone(),
+            module: l.module.clone(),
+            file: info.files.get(l.at.file).cloned().unwrap_or_default(),
+            line: l.at.line,
+        })
+        .collect()
 }
 
 /// The name Veer is given for a program's first file, shown as `shown`.

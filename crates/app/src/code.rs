@@ -72,6 +72,8 @@ pub(crate) struct Checked {
     pub(crate) modules: Vec<game::code::Module>,
     /// The events every entity sends itself (`Entered`, `Landed`).
     pub(crate) entity_events: Vec<game::code::Signature>,
+    /// The links written in the game's files.
+    pub(crate) links: Vec<game::code::CodeLink>,
     /// Its mistakes: none means it runs.
     pub(crate) mistakes: Vec<Mistake>,
     /// Files and tables left out, in words.
@@ -137,7 +139,12 @@ pub(crate) fn check(input: &Input) -> Checked {
         game::bridge::library_with_tables(&input.actions, &input.clips, &input.tiles, &tables);
     notes.extend(table_notes);
     let (text, shown) = &main;
-    let (found, modules, entity_events) = game::code::check(text, shown, &others, &library);
+    let game::code::Found {
+        mistakes: found,
+        modules,
+        entity_events,
+        links,
+    } = game::code::check(text, shown, &others, &library);
     let mistakes = found
         .into_iter()
         .map(|m| {
@@ -162,6 +169,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         tables,
         modules,
         entity_events,
+        links,
         mistakes,
         notes,
     }
