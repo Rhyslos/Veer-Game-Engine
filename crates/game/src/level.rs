@@ -48,6 +48,14 @@
 //! starts: whole numbers, numbers, true or false, words (an option's path
 //! for a state), and lists of numbers (a vector's two, a colour's four).
 //!
+//! A link made in the editor is `[[entity.sends]]` under the entity that
+//! sends the event, in the order made: the `event`, whose it is (`of`, a
+//! component's module, left out for the entity's own), and where it goes:
+//! the entity's number (`to`), its component (`module`) and `method`
+//! (`{ event = "Entered", to = 3, module = "Door", method = "open" }`). A
+//! link to an entity not saved with the level (one of a copy's children)
+//! isn't written.
+//!
 //! A camera is `[entity.camera]` under its entity: `active = true` for the
 //! one the game looks through, `dead_zone` and `smoothing`, and the
 //! entities it `follows` and `stay_inside`s by their numbers, as a parent.
@@ -122,8 +130,22 @@ struct Saved {
     zone: Option<SavedZone>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sends: Vec<SavedSend>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     link: Option<SavedLink>,
+}
+
+/// A link made in the editor, as written under the entity sending it.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedSend {
+    event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    of: Option<String>,
+    to: usize,
+    module: String,
+    method: String,
 }
 
 /// A component written in code, as written: its module and the values
@@ -393,6 +415,19 @@ pub fn write(world: &World) -> String {
                         .iter()
                         .map(|(name, value)| (name.clone(), saved_value(value)))
                         .collect(),
+                })
+                .collect(),
+            sends: entity
+                .links
+                .iter()
+                .filter_map(|link| {
+                    Some(SavedSend {
+                        event: link.event.clone(),
+                        of: (link.from != crate::links::ENTITY).then(|| link.from.clone()),
+                        to: *number.get(&link.to)?,
+                        module: link.module.clone(),
+                        method: link.method.clone(),
+                    })
                 })
                 .collect(),
             parallax: entity.parallax.map(|layer| SavedParallax {
@@ -696,6 +731,46 @@ pub fn read(text: &str) -> Result<World, LevelError> {
         }
         if let Some(entity) = world.get_mut(ids[n]) {
             entity.code = code;
+        }
+    }
+    // Links made in the editor, once every entity they may name is in.
+    for (n, saved) in file.entities.iter().enumerate() {
+        if saved.sends.is_empty() {
+            continue;
+        }
+        if saved.sends.len() > crate::links::MOST_LINKS {
+            return Err(LevelError(format!(
+                "entity {n} sends more than {} links",
+                crate::links::MOST_LINKS
+            )));
+        }
+        let mut links = Vec::with_capacity(saved.sends.len());
+        for send in &saved.sends {
+            let Some(&to) = ids.get(send.to) else {
+                return Err(LevelError(format!(
+                    "entity {n}'s link from {} goes to entity {}, which isn't in the level",
+                    send.event, send.to
+                )));
+            };
+            let named = |words: &str| !words.trim().is_empty();
+            if !named(&send.event) || !named(&send.module) || !named(&send.method) {
+                return Err(LevelError(format!(
+                    "entity {n} has a link with no event, module or method named"
+                )));
+            }
+            links.push(crate::links::Link {
+                from: send
+                    .of
+                    .clone()
+                    .unwrap_or_else(|| crate::links::ENTITY.to_string()),
+                event: send.event.clone(),
+                to,
+                module: send.module.clone(),
+                method: send.method.clone(),
+            });
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.links = links;
         }
     }
     // Cameras, once every entity they may name is in.

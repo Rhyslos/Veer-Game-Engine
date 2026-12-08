@@ -158,6 +158,9 @@ pub struct Entity {
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
+    /// The links made in the editor from its events, each to a method of
+    /// a component on an entity (step 39), in the order they were made.
+    pub links: Vec<crate::links::Link>,
     /// Its link to a saved entity file, if it's a copy of one.
     pub link: Option<crate::copies::Link>,
     /// Whether it's one of a copy's children from the copy's file: never
@@ -230,6 +233,7 @@ impl World {
             parallax: None,
             zone: None,
             code: Vec::new(),
+            links: Vec::new(),
             link: None,
             in_copy: false,
             parent: None,

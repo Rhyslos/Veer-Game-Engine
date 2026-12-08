@@ -174,7 +174,7 @@ pub struct Field {
 
 /// A module that can be put on an entity: a plain `module` in one of the
 /// project's files.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Module {
     /// Its name, as written.
     pub name: String,
@@ -185,6 +185,78 @@ pub struct Module {
     /// Its fields Properties shows (not private or static), in the order
     /// written, those it gets with `like` first.
     pub fields: Vec<Field>,
+    /// Its methods a link may run (not private or static), in the order
+    /// written.
+    pub methods: Vec<Signature>,
+    /// Its events, in the order written.
+    pub events: Vec<Signature>,
+}
+
+/// A method's or an event's name and the types of what it takes, in
+/// order, as Veer writes them (`Entity`, `int`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Signature {
+    /// Its name, as written.
+    pub name: String,
+    /// The type of each value it takes, in order.
+    pub takes: Vec<String>,
+}
+
+impl Signature {
+    /// As people read it: `open(Entity)`, `ring()`.
+    pub fn shown(&self) -> String {
+        format!("{}({})", self.name, self.takes.join(", "))
+    }
+}
+
+/// What a method or event, of the type `ty` as `veer info` writes it
+/// (`method int(int a, Entity who)`, `event(int times)`), takes: each
+/// value's type, in order.
+pub fn takes(ty: &str) -> Vec<String> {
+    let Some(inside) = ty.strip_suffix(')') else {
+        return Vec::new();
+    };
+    // The values' list is the last bracket's: find its opening.
+    let mut depth = 0;
+    let mut open = None;
+    for (at, c) in inside.char_indices().rev() {
+        match c {
+            ')' => depth += 1,
+            '(' if depth == 0 => {
+                open = Some(at);
+                break;
+            }
+            '(' => depth -= 1,
+            _ => {}
+        }
+    }
+    let Some(open) = open else {
+        return Vec::new();
+    };
+    let list = &inside[open + 1..];
+    let mut parts = Vec::new();
+    let (mut depth, mut start) = (0, 0);
+    for (at, c) in list.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&list[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&list[start..]);
+    parts
+        .into_iter()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| match p.rsplit_once(' ') {
+            Some((ty, _name)) => ty.trim().to_string(),
+            None => p.to_string(),
+        })
+        .collect()
 }
 
 impl Module {
@@ -215,10 +287,46 @@ pub fn modules(info: &veer::info::Info, ours: &BTreeSet<usize>) -> Vec<Module> {
                 .filter_map(|m| by_id.get(&m.definition?))
                 .map(|f| field_of(f, defs))
                 .collect(),
+            methods: signatures(d, "method", &by_id),
+            events: signatures(d, "event", &by_id),
         })
         .collect();
     found.sort_by(|a, b| a.name.cmp(&b.name).then(a.file.cmp(&b.file)));
     found
+}
+
+/// The module `module`'s members of the kind `kind` (`method`, `event`)
+/// as signatures, in the order written: not private or static ones.
+fn signatures(
+    module: &veer::info::Definition,
+    kind: &str,
+    by_id: &BTreeMap<usize, &veer::info::Definition>,
+) -> Vec<Signature> {
+    module
+        .members
+        .iter()
+        .filter(|m| m.kind == kind && !m.private && !m.is_static)
+        .filter_map(|m| by_id.get(&m.definition?))
+        .map(|d| Signature {
+            name: d.name.clone(),
+            takes: takes(&d.ty),
+        })
+        .collect()
+}
+
+/// The events of the library's `Entity` in `info`, which every entity
+/// sends (`Entered`, `Landed`, `Frame`).
+pub fn entity_events(info: &veer::info::Info) -> Vec<Signature> {
+    let defs = &info.definitions;
+    let by_id: BTreeMap<usize, &veer::info::Definition> = defs.iter().map(|d| (d.id, d)).collect();
+    let library = info
+        .files
+        .iter()
+        .position(|f| *f == format!("{}.vr", crate::bridge::LIBRARY));
+    defs.iter()
+        .find(|d| d.kind == "module" && d.name == "Entity" && Some(d.at.file) == library)
+        .map(|entity| signatures(entity, "event", &by_id))
+        .unwrap_or_default()
 }
 
 /// A field's definition as Properties shows it.
@@ -311,7 +419,7 @@ pub fn check(
     shown: &str,
     others: &[(String, String)],
     library: &str,
-) -> (Vec<CodeMistake>, Vec<Module>) {
+) -> (Vec<CodeMistake>, Vec<Module>, Vec<Signature>) {
     let files = || {
         let mut files = veer::project::InMemory::default();
         files
@@ -343,7 +451,7 @@ pub fn check(
         .filter(|(_, f)| **f != library_shown && f.as_str() != ROOT)
         .map(|(n, _)| n)
         .collect();
-    (mistakes, modules(&info, &ours))
+    (mistakes, modules(&info, &ours), entity_events(&info))
 }
 
 /// The name Veer is given for a program's first file, shown as `shown`.

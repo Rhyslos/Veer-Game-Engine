@@ -516,6 +516,23 @@ pub(crate) fn code_problems(checked: &crate::code::Checked, world: &World) -> Ve
                 });
             }
         }
+        // Links made in the editor, checked once the code reads whole: a
+        // broken one is never dropped, only said, until it's fixed.
+        if !whole {
+            continue;
+        }
+        for link in &entity.links {
+            if let Some(words) =
+                game::links::trouble(world, id, link, &checked.modules, &checked.entity_events)
+            {
+                found.push(Problem {
+                    weight: Weight::Error,
+                    words,
+                    place: entity.name.clone(),
+                    cause: Cause::Entity(id),
+                });
+            }
+        }
     }
     found
 }

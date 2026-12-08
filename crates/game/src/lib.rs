@@ -17,6 +17,7 @@ pub mod grid;
 pub mod history;
 pub mod input;
 pub mod level;
+pub mod links;
 pub mod moving;
 pub mod parallax;
 pub mod random;
@@ -44,6 +45,10 @@ mod world_tests;
 #[cfg(test)]
 #[path = "level_tests.rs"]
 mod level_tests;
+
+#[cfg(test)]
+#[path = "links_tests.rs"]
+mod links_tests;
 
 #[cfg(test)]
 #[path = "history_tests.rs"]

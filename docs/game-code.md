@@ -120,6 +120,14 @@ end
 - A `link` written in a module is made for every one of it as it's put on its entity, after its `init`.
 - Reaching another entity's modules by their kind (`other.get(Door)`, to link its own events) comes with roadmap step 44.
 
+### Links made in the editor
+
+A link can also be kept with the level instead of written in code: one entity's event (its own, such as a zone's `Entered`, or one of its components', such as `Door`'s `Opened`) to a method of a component on another entity, or the same one (`Door.open` on the gate). It's made as the game starts, after every component is on its entity, exactly as `link` written in the component's code makes one, so the method runs each time the event is sent, with what it carries.
+
+- The method must take exactly what the event carries: `Entered` carries an `Entity`, so the door's method is `method open(Entity who)`.
+- A link that can't be made (an entity deleted, a component removed, an event or method renamed, or a method taking something else) isn't dropped: Problems says what broke and how to fix it, and at Play the Console says it wasn't made, and the game goes on without it.
+- The Links tab, beside Properties, where they're made and seen, is being built (roadmap step 39); until then a level's links are written in its file (`[[entity.sends]]`, crates/game/src/level.rs says how).
+
 ## Input
 
 Read by the game's own action names, brought in with `import Action from "game";`. For now every game has the same two, Move and Jump; editing them in the editor comes later (docs/no-ui-yet.md):
