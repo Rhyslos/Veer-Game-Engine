@@ -12,6 +12,12 @@
 //! - **Points at:** the entities its camera follows and stays inside, and
 //!   the files it uses (its saved entity file, picture, clips, tile map).
 //!
+//! The + Link button opens a short form: the entity's event, the entity it goes to
+//! (chosen in a list, or by dragging the form's handle onto an entity in
+//! the view) and one of that entity's components' methods, only those that
+//! take exactly what the event carries being offered, so a link made here
+//! can't be wrong when it's made.
+//!
 //! A link is broken when [`game::links::trouble`] says so, once the game's
 //! code reads without mistakes; a file or entity pointed at is broken when
 //! it's gone. Nothing broken is ever removed by itself.
@@ -37,10 +43,109 @@ pub(super) enum RightTab {
 }
 
 /// What the Links tab remembers.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct LinksTab {
     /// Showing every link in the level, not only the picked entity's.
     pub(super) all: bool,
+    /// A link being made with + Link, while its form is open.
+    pub(super) making: Option<Making>,
+}
+
+/// A link being made: from the entity `sender`, its event chosen by its
+/// place in [`events_of`]'s list, the entity it goes to, and the method by
+/// its place in [`fitting`]'s list.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Making {
+    pub(super) sender: EntityId,
+    pub(super) event: usize,
+    pub(super) to: Option<EntityId>,
+    pub(super) method: usize,
+}
+
+/// What's carried while the form's handle is dragged onto an entity in the
+/// view: the entity the link is being made from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct LinkDrag {
+    pub(super) sender: EntityId,
+}
+
+/// An event a link can be made from: whose it is ([`ENTITY`] or a
+/// component's module) and the event.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Sent {
+    pub(super) from: String,
+    pub(super) event: game::code::Signature,
+}
+
+impl Sent {
+    /// As the form lists it: `Entered(Entity)`, `Door.Opened(int)`.
+    pub(super) fn shown(&self) -> String {
+        if self.from == ENTITY {
+            self.event.shown()
+        } else {
+            format!("{}.{}", self.from, self.event.shown())
+        }
+    }
+}
+
+/// The events `id` can send: every entity's own, then each of its
+/// components' in the order added.
+pub(super) fn events_of(world: &World, id: EntityId, checked: &crate::code::Checked) -> Vec<Sent> {
+    let Some(entity) = world.get(id) else {
+        return Vec::new();
+    };
+    let mut found: Vec<Sent> = checked
+        .entity_events
+        .iter()
+        .map(|e| Sent {
+            from: ENTITY.to_string(),
+            event: e.clone(),
+        })
+        .collect();
+    for component in &entity.code {
+        if let Some(module) = checked.module(&component.module) {
+            found.extend(module.events.iter().map(|e| Sent {
+                from: module.name.clone(),
+                event: e.clone(),
+            }));
+        }
+    }
+    found
+}
+
+/// The methods of `to`'s components that take exactly `takes`, as each
+/// component's module and the method, in the order the components were
+/// added.
+pub(super) fn fitting(
+    world: &World,
+    to: EntityId,
+    takes: &[String],
+    checked: &crate::code::Checked,
+) -> Vec<(String, String)> {
+    let Some(entity) = world.get(to) else {
+        return Vec::new();
+    };
+    entity
+        .code
+        .iter()
+        .filter_map(|c| checked.module(&c.module))
+        .flat_map(|m| {
+            m.methods
+                .iter()
+                .filter(|method| method.takes == takes)
+                .map(|method| (m.name.clone(), method.name.clone()))
+        })
+        .collect()
+}
+
+/// The entities a link can go to: those with a component, in the world's
+/// order.
+pub(super) fn hearers(world: &World) -> Vec<EntityId> {
+    world
+        .iter()
+        .filter(|(_, e)| !e.code.is_empty() && !e.in_copy)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// A link made in the editor, found in the world: the entity sending it,
@@ -307,7 +412,34 @@ impl Editor {
                     {
                         self.links_tab.all = all;
                     }
+                    if let Some(id) = picked
+                        && !all
+                        && self.links_tab.making.is_none()
+                    {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if widgets::plain(ui, "+ Link").clicked() {
+                                self.links_tab.making = Some(Making {
+                                    sender: id,
+                                    event: 0,
+                                    to: None,
+                                    method: 0,
+                                });
+                            }
+                        });
+                    }
                 });
+                // The form closes when another entity is picked.
+                if self
+                    .links_tab
+                    .making
+                    .as_ref()
+                    .is_some_and(|m| Some(m.sender) != picked || all)
+                {
+                    self.links_tab.making = None;
+                }
+                if self.links_tab.making.is_some() {
+                    self.making_card(ui);
+                }
                 let mut removing: Option<(EntityId, usize)> = None;
                 let mut opening: Option<String> = None;
                 match picked {
@@ -468,6 +600,169 @@ impl Editor {
             fields::tip_line_in(ui, &words, colour::ERROR_TEXT);
         }
         removed
+    }
+
+    /// The form for a link being made: its event, where it goes and the
+    /// method, then Add and Cancel.
+    fn making_card(&mut self, ui: &mut egui::Ui) {
+        let Some(mut making) = self.links_tab.making.clone() else {
+            return;
+        };
+        let Some(checked) = self.code.last.as_ref().filter(|c| c.mistakes.is_empty()) else {
+            fields::card(ui, "New link", |ui| {
+                widgets::sentence(
+                    ui,
+                    "The game's code has mistakes (Problems lists them): fix them to make a link.",
+                );
+                if widgets::plain(ui, "Cancel").clicked() {
+                    self.links_tab.making = None;
+                }
+            });
+            return;
+        };
+        let events = events_of(&self.world, making.sender, checked);
+        let hearers = hearers(&self.world);
+        let mut done: Option<bool> = None;
+        fields::card(ui, "New link", |ui| {
+            if events.is_empty() {
+                widgets::sentence(ui, "This entity sends no events yet.");
+            } else {
+                let names: Vec<String> = events.iter().map(Sent::shown).collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                making.event = making.event.min(events.len() - 1);
+                fields::row(ui, "Event", |ui| {
+                    if fields::dropdown(ui, "Event", &mut making.event, &names, f32::INFINITY) {
+                        making.method = 0;
+                    }
+                });
+            }
+            // Where it goes: a list, or the handle dragged onto the view.
+            let mut names = vec!["Choose an entity"];
+            let shown: Vec<String> = hearers
+                .iter()
+                .map(|id| {
+                    self.world
+                        .get(*id)
+                        .map(|e| e.name.clone())
+                        .unwrap_or_default()
+                })
+                .collect();
+            names.extend(shown.iter().map(String::as_str));
+            let mut at = making
+                .to
+                .and_then(|to| hearers.iter().position(|h| *h == to))
+                .map_or(0, |n| n + 1);
+            fields::row(ui, "Goes to", |ui| {
+                let handle = fields::drag_handle(ui, Icon::Link, "Drag onto an entity in the view");
+                if handle.drag_started() {
+                    egui::DragAndDrop::set_payload(
+                        ui.ctx(),
+                        LinkDrag {
+                            sender: making.sender,
+                        },
+                    );
+                }
+                if fields::dropdown(ui, "Goes to", &mut at, &names, f32::INFINITY) {
+                    making.to = at.checked_sub(1).and_then(|n| hearers.get(n).copied());
+                    making.method = 0;
+                }
+            });
+            let sent = events.get(making.event);
+            let methods = match (sent, making.to) {
+                (Some(sent), Some(to)) => fitting(&self.world, to, &sent.event.takes, checked),
+                _ => Vec::new(),
+            };
+            if let (Some(sent), Some(to)) = (sent, making.to) {
+                if methods.is_empty() {
+                    let name = self.world.get(to).map_or("It", |e| e.name.as_str());
+                    fields::tip_line_in(
+                        ui,
+                        &format!(
+                            "{name} has no method taking what {} carries. Write one in one of its \
+                             components, such as `method {}`.",
+                            sent.event.name,
+                            game::code::Signature {
+                                name: format!("on{}", sent.event.name),
+                                takes: sent.event.takes.clone(),
+                            }
+                            .shown()
+                        ),
+                        colour::TEXT_META,
+                    );
+                } else {
+                    let names: Vec<String> =
+                        methods.iter().map(|(m, f)| format!("{m}.{f}")).collect();
+                    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                    making.method = making.method.min(methods.len() - 1);
+                    fields::row(ui, "Runs", |ui| {
+                        fields::dropdown(ui, "Runs", &mut making.method, &names, f32::INFINITY);
+                    });
+                }
+            }
+            ui.horizontal(|ui| {
+                let ready = sent.is_some() && !methods.is_empty();
+                if ui
+                    .add_enabled_ui(ready, |ui| widgets::primary(ui, "Add link"))
+                    .inner
+                    .clicked()
+                {
+                    done = Some(true);
+                }
+                if widgets::plain(ui, "Cancel").clicked() {
+                    done = Some(false);
+                }
+            });
+            if done == Some(true)
+                && let (Some(sent), Some(to), Some((module, method))) =
+                    (sent, making.to, methods.get(making.method))
+            {
+                let link = Link {
+                    from: sent.from.clone(),
+                    event: sent.event.name.clone(),
+                    to,
+                    module: module.clone(),
+                    method: method.clone(),
+                };
+                self.pending_link = Some((making.sender, link));
+            }
+        });
+        self.links_tab.making = match done {
+            Some(_) => None,
+            None => Some(making),
+        };
+        if let Some((sender, link)) = self.pending_link.take() {
+            self.add_link(sender, link);
+        }
+    }
+
+    /// Adds `link` to what `sender` sends: one undo step.
+    pub(super) fn add_link(&mut self, sender: EntityId, link: Link) {
+        let Some(entity) = self.world.get_mut(sender) else {
+            return;
+        };
+        if entity.links.contains(&link) || entity.links.len() >= game::links::MOST_LINKS {
+            return;
+        }
+        let step = format!(
+            "Add link {} → {}.{}",
+            event_words(&link),
+            link.module,
+            link.method
+        );
+        entity.links.push(link);
+        self.commit(&step);
+        self.message = Some(step);
+    }
+
+    /// The form's handle dropped on the entity `id` in the view: the link
+    /// being made goes to it.
+    pub(super) fn dropped_link_on(&mut self, drag: LinkDrag, id: EntityId) {
+        if let Some(making) = &mut self.links_tab.making
+            && making.sender == drag.sender
+        {
+            making.to = Some(id);
+            making.method = 0;
+        }
     }
 
     /// Removes the link made in the editor numbered `index` that `sender`

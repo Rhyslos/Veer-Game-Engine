@@ -168,6 +168,8 @@ pub(crate) struct Editor {
     right_tab: links_tab::RightTab,
     /// What the Links tab remembers.
     links_tab: links_tab::LinksTab,
+    /// A link the Links tab's form has just made, added once it's drawn.
+    pending_link: Option<(EntityId, game::links::Link)>,
     /// The files in the level's folder, once there is one.
     library: Option<crate::library::Library>,
     /// What the Library panel remembers.
@@ -318,6 +320,7 @@ impl Editor {
             pending: properties::Pending::default(),
             right_tab: links_tab::RightTab::default(),
             links_tab: links_tab::LinksTab::default(),
+            pending_link: None,
             library: None,
             library_panel: library_panel::LibraryPanel::default(),
             cutting: None,

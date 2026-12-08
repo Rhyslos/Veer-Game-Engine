@@ -112,6 +112,7 @@ The bridge and the Veer language are already in (stage B½); each feature here a
     - ✅ Veer 0.20.6 first (pull request 142): an entity is Veer's own stand-in, with the engine's fields; options read with `V.option_path`; every event sent with `V.send_from`. The engine now uses only Veer's documented host tools, and Veer 0.20.4's links (`Hosted::link`, links in `veer info`) are ready for the tab.
     - ✅ 39a: links kept with the level (`[[entity.sends]]`), made at Play with Veer's `Hosted::link`, and broken ones said in Problems with the fix (pull request 144).
     - ✅ 39b: the Links tab beside Properties, showing what an entity sends, hears (links in code too) and points at, or every link in the level, with broken ones in red and the fix, and an × to remove a link (pull request 145).
+    - ✅ 39c: + Link, a short form offering only methods that fit, with a handle to drag onto an entity in the view (pull request 146).
 40. ⬜ The game's own input actions: added, named and given keys, buttons and sticks in the project's settings, and read by game code by name as today (`Action.Attack`). Every game gets only Move and Jump until then.
 41. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.
 42. ⬜ Veer's states and timers on the game's clock: states with `enter`, `exit` and `stateTime`, and `after` and `every`, checked against the game's ticks, pausing and reloading, and written up in game code's docs. Veer does the rest.

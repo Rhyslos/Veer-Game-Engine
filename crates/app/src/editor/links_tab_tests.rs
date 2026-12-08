@@ -176,3 +176,33 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new(game::world::NO_PICTURE));
     assert!(shown(&world, hero).is_empty());
 }
+
+#[test]
+fn the_form_offers_an_entity_s_events_and_only_methods_that_fit() {
+    let (mut world, zone, gate) = level();
+    world.get_mut(zone).unwrap().code = vec![Component::new("Door")];
+    let code = checked();
+    // Every entity's own events, then its components'.
+    let events: Vec<String> = events_of(&world, zone, &code)
+        .iter()
+        .map(Sent::shown)
+        .collect();
+    assert_eq!(events, ["Entered(Entity)", "Door.Opened(int)"]);
+    // Entered carries an Entity: only Door.open takes one; Opened carries
+    // an int: only Alarm.ring.
+    let entered = &events_of(&world, zone, &code)[0].event.takes;
+    assert_eq!(
+        fitting(&world, gate, entered, &code),
+        [("Door".to_string(), "open".to_string())]
+    );
+    let opened = &events_of(&world, zone, &code)[1].event.takes;
+    assert_eq!(
+        fitting(&world, gate, opened, &code),
+        [("Alarm".to_string(), "ring".to_string())]
+    );
+    assert!(fitting(&world, gate, &[], &code).is_empty());
+    // A link goes to an entity with a component.
+    let plain = world.spawn("Rock", Transform::default());
+    let can: Vec<EntityId> = hearers(&world);
+    assert!(can.contains(&gate) && can.contains(&zone) && !can.contains(&plain));
+}

@@ -991,6 +991,35 @@ pub(crate) fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -
     .inner
 }
 
+/// A handle to drag from: `icon` in a field-high square that lights up
+/// under the pointer, with a hand to grab it. `name` says what dragging
+/// it does.
+pub(crate) fn drag_handle(ui: &mut Ui, icon: Icon, name: &str) -> Response {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(size::FIELD_H, size::FIELD_H), Sense::click_and_drag());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), name));
+    #[cfg(test)]
+    super::test_window::note(&response, name);
+    let response = response
+        .on_hover_text(name)
+        .on_hover_cursor(egui::CursorIcon::Grab);
+    if ui.is_rect_visible(rect) {
+        let lit = response.hovered() || response.dragged();
+        if lit {
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(size::radius::SMALL), colour::HOVER);
+        }
+        let ink = if lit {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_LABEL
+        };
+        let spot = Rect::from_center_size(rect.center(), vec2(size::ICON_SMALL, size::ICON_SMALL));
+        icons::icon(ui.painter(), spot, icon, ink);
+    }
+    response
+}
+
 /// A link's row, as the Links tab shows it: a tinted chip naming its event
 /// in `chip_ink`, an arrow, then `rest` (words, each in its ink), cut with …
 /// where they run out of room; an × at its right end when `removable`; a

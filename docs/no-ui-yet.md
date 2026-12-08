@@ -14,7 +14,6 @@ The engine has it; nothing in the editor sets it, and game code can't either.
 |---|---|---|---|
 | **The game's input actions** | Named actions with their keys, mouse buttons and gamepad (a button like Jump, or an axis like Move). Every game gets the same two, Move (W A S D, arrows, left stick, pad arrows) and Jump (Space, pad A). docs/game-code.md says they're "made in the editor", which isn't true yet. | `game::input::Actions` (`crates/game/src/input.rs`, its `Default`); held by the editor in `Editor::actions` | An Input page in the project's settings: actions in a list, each with its kind and the keys pressed to bind them. Planned: step 40, the game's own input actions. |
 | **The random seed** | Every Play starts game code's random numbers from the same seed, 1, so it plays the same each time. | `scene::SEED`; `Bridge::veer_with_tiles` | A Seed field in the game's settings, perhaps with "a new seed each Play". |
-| **Making a link in the editor** | Links are kept with the level, made at Play, seen in the Links tab and removed there, but not yet made there. | `game::links`; `editor::links_tab` | + Link in the Links tab, and dragging from an event to an entity in the view (step 39c). |
 | **The steepest walkable slope** | 50°: steeper lines of ground are walls to a walker. | `game::moving::STEEPEST` | A setting on the game, or per character once characters are components. |
 
 ## 2. Only game code can do it
