@@ -12,6 +12,7 @@ Veer is judged by the games it makes well:
 - a farming and life game (single player): crops through the seasons, a town of villagers to get to know, mines below;
 - a platformer;
 - a 2D combat game: a platformer with sword fighting, or a side-view shooter.
+- a card battler: two players, lanes, decks of cards, and an AI to play against (the project lead's own Felor is the one to rebuild).
 
 Once those can be made, Veer has most of what any 2D game needs.
 
@@ -57,9 +58,12 @@ Games are made possible cheapest first:
 3. **The platformer.**
 4. **The 2D combat game.**
 5. **Dialogue, built in full:** the one system worth going all out on.
-6. **The farming game.**
+6. **The card battler,** smaller than the farming game, so before it (the project lead, 2026-12-08).
+7. **The farming game.**
 
-Sound comes once the first game can be made, as its own milestone (the project lead, 2026-12-03).
+Sound comes once the first game can be made, as its own milestone (the project lead, 2026-12-03). Sound is played from recordings: synthesizing sound in the engine isn't planned.
+
+**Networking, and everything else that isn't purely 2D, is planned as its own thing once the 2D games' pieces are in place,** and built once for 2D and 3D alike rather than twice (the project lead, 2026-12-08). The card battler's online play waits for it.
 
 The rebuild's full order, feature by feature, and where it's up to, is in [docs/rebuild.md](docs/rebuild.md).
 
