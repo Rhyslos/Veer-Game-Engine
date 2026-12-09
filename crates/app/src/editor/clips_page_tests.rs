@@ -56,15 +56,8 @@ fn changes_undo_and_redo_in_order_and_a_new_change_clears_redo() {
 }
 
 #[test]
-fn at_most_so_many_steps_are_kept() {
-    let mut page = page();
-    for n in 0..(MOST_UNDO + 20) {
-        let was = page.clips.clone();
-        page.clips.clips[0].fps = 1.0 + n as f32 * 0.1;
-        page.before_change(was);
-    }
-    assert_eq!(page.undo.len(), MOST_UNDO);
-    assert_eq!(page.name(), "k.vclips");
+fn its_tab_is_named_after_its_file() {
+    assert_eq!(page().name(), "k.vclips");
 }
 
 #[test]

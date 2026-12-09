@@ -9,6 +9,7 @@
 
 use super::Editor;
 use super::library_panel::read_picture;
+use super::steps::Steps;
 use crate::library::{AssetId, Kind, Piece};
 use crate::ui::fields::{self, Number, Renamed};
 use crate::ui::frame;
@@ -18,9 +19,6 @@ use crate::ui::widgets;
 use eframe::egui::{self, Align2, Id, Rect, Sense, pos2, vec2};
 use game::clips::{self, Clip, ClipLook, Clips, Event, Facing, Ways};
 use std::time::SystemTime;
-
-/// The most steps kept to undo on a clips file.
-const MOST_UNDO: usize = 200;
 
 /// A clips file open on its page.
 pub(super) struct OpenClips {
@@ -38,8 +36,7 @@ pub(super) struct OpenClips {
     paused_at: Option<usize>,
     started: f64,
     /// Earlier and undone versions, for undo and redo.
-    undo: Vec<Clips>,
-    redo: Vec<Clips>,
+    steps: Steps<Clips>,
     /// The clip being renamed, what's typed, and whether it started now.
     renaming: Option<(usize, String, bool)>,
     /// A new event's frame and name, as typed.
@@ -62,8 +59,7 @@ impl OpenClips {
             facing: Facing::Right,
             paused_at: None,
             started: 0.0,
-            undo: Vec::new(),
-            redo: Vec::new(),
+            steps: Steps::default(),
             renaming: None,
             event_frame: 1,
             event_name: String::new(),
@@ -78,24 +74,19 @@ impl OpenClips {
 
     /// Notes the clips as they were before a change, to undo it.
     fn before_change(&mut self, was: Clips) {
-        self.undo.push(was);
-        if self.undo.len() > MOST_UNDO {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
+        self.steps.note(was);
+    }
+
+    /// Whether there's a change to undo (`back`) or redo.
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.steps.can(back)
     }
 
     /// Undoes or redoes the last change; whether there was one.
     pub(super) fn step(&mut self, back: bool) -> bool {
-        let (from, to) = if back {
-            (&mut self.undo, &mut self.redo)
-        } else {
-            (&mut self.redo, &mut self.undo)
-        };
-        let Some(clips) = from.pop() else {
+        if !self.steps.step(back, &mut self.clips) {
             return false;
-        };
-        to.push(std::mem::replace(&mut self.clips, clips));
+        }
         self.picked = self.picked.min(self.clips.clips.len().saturating_sub(1));
         true
     }

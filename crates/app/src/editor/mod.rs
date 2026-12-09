@@ -29,6 +29,7 @@ mod screen_page;
 mod search;
 mod selection;
 mod snapping;
+mod steps;
 mod table_page;
 mod tags;
 mod tile_files;
@@ -392,6 +393,27 @@ impl Editor {
         }
     }
 
+    /// With a page in front other than a level's, whether it has a change
+    /// to undo and to redo.
+    fn page_steps(&self) -> Option<[bool; 2]> {
+        let both = |can: &dyn Fn(bool) -> bool| [can(true), can(false)];
+        if let Some(open) = self.front_table.and_then(|at| self.tables.get(at)) {
+            Some(both(&|back| open.can_step(back)))
+        } else if self.front_clips
+            && let Some(page) = &self.clips_page
+        {
+            Some(both(&|back| page.can_step(back)))
+        } else if self.front_screen
+            && let Some(page) = &self.screen_page
+        {
+            Some(both(&|back| page.can_step(back)))
+        } else if self.front_settings {
+            Some([false, false])
+        } else {
+            None
+        }
+    }
+
     /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
         if self.front_table.is_some() {
@@ -402,16 +424,17 @@ impl Editor {
             && let Some(page) = &mut self.clips_page
         {
             let done = page.step(back);
-            let name = page.name().to_string();
-            self.message = Some(match (done, back) {
-                (true, true) => format!("Undid a change to {name}"),
-                (true, false) => format!("Redid a change to {name}"),
-                (false, true) => "Nothing to undo".to_string(),
-                (false, false) => "Nothing to redo".to_string(),
-            });
+            self.message = Some(steps::said(done, back, page.name()));
             if done {
                 self.save_clips_now();
             }
+            return;
+        }
+        if self.front_screen && self.screen_page.is_some() {
+            self.message = Some(self.step_screen(back));
+            return;
+        }
+        if self.front_settings {
             return;
         }
         if back && let Some(name) = self.review.bring_back(self.history.steps_made()) {
@@ -993,10 +1016,15 @@ impl Editor {
         ribbon::group(&mut row, "Edit", |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
+                // A file's own page in front undoes on that file.
+                let page = self.page_steps();
                 let undo = ui
                     .add_enabled_ui(
-                        bring_back.is_some()
-                            || (self.history.next_undo().is_some() && !self.running()),
+                        page.map_or(
+                            bring_back.is_some()
+                                || (self.history.next_undo().is_some() && !self.running()),
+                            |[back, _]| back,
+                        ),
                         |ui| ribbon::row(ui, Icon::Undo, "Undo"),
                     )
                     .inner;
@@ -1011,7 +1039,10 @@ impl Editor {
                 ));
                 let redo = ui
                     .add_enabled_ui(
-                        self.history.next_redo().is_some() && !self.running(),
+                        page.map_or(
+                            self.history.next_redo().is_some() && !self.running(),
+                            |[_, on]| on,
+                        ),
                         |ui| ribbon::row(ui, Icon::Redo, "Redo"),
                     )
                     .inner;

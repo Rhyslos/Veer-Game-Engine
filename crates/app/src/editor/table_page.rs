@@ -19,6 +19,7 @@
 
 use super::Editor;
 use super::console::Level;
+use super::steps::Steps;
 use crate::ui::fields;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{colour, mix, size, text};
@@ -31,8 +32,6 @@ use game::tables::{self, Cell, Column, Kind, Table};
 use game::tables_text as sheet;
 use std::sync::Arc;
 
-/// The most steps kept to undo on a table.
-const MOST_UNDO: usize = 200;
 /// A row's height in the grid.
 const ROW_H: f32 = 30.0;
 /// The headings' height: a column's name and what it holds.
@@ -76,8 +75,7 @@ pub(super) struct OpenTable {
     pub(super) table: Table,
     /// The text last written or read, to tell a change made outside.
     written: String,
-    undo: Vec<Table>,
-    redo: Vec<Table>,
+    steps: Steps<Table>,
     /// The cursor: the cell the keys act on.
     pub(super) cursor: Option<Place>,
     /// The other corner of the block picked with the cursor (Shift).
@@ -108,8 +106,7 @@ impl OpenTable {
             path: path.to_string(),
             table,
             written,
-            undo: Vec::new(),
-            redo: Vec::new(),
+            steps: Steps::default(),
             cursor,
             anchor: None,
             typing: None,
@@ -161,26 +158,21 @@ impl OpenTable {
             self.table = before;
             return false;
         }
-        self.undo.push(before);
-        if self.undo.len() > MOST_UNDO {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
+        self.steps.note(before);
         self.keep_picks();
         true
     }
 
+    /// Whether there's a change to undo (`back`) or redo.
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.steps.can(back)
+    }
+
     /// Undoes (`back`) or redoes the last change; whether there was one.
     pub(super) fn step_history(&mut self, back: bool) -> bool {
-        let (from, to) = if back {
-            (&mut self.undo, &mut self.redo)
-        } else {
-            (&mut self.redo, &mut self.undo)
-        };
-        let Some(table) = from.pop() else {
+        if !self.steps.step(back, &mut self.table) {
             return false;
-        };
-        to.push(std::mem::replace(&mut self.table, table));
+        }
         self.typing = None;
         self.keep_picks();
         true
@@ -189,8 +181,7 @@ impl OpenTable {
     /// Takes in the file as it is now (changed outside), as one undo step.
     fn taken_in(&mut self, table: Table, written: String) {
         let was = std::mem::replace(&mut self.table, table);
-        self.undo.push(was);
-        self.redo.clear();
+        self.steps.note(was);
         self.written = written;
         self.typing = None;
         self.keep_picks();
@@ -762,12 +753,7 @@ impl Editor {
         if done {
             self.save_front_table();
         }
-        match (done, back) {
-            (true, true) => format!("Undid a change to {name}"),
-            (true, false) => format!("Redid a change to {name}"),
-            (false, true) => "Nothing to undo".to_string(),
-            (false, false) => "Nothing to redo".to_string(),
-        }
+        super::steps::said(done, back, &name)
     }
 
     /// Saves the table in front as it is now.
