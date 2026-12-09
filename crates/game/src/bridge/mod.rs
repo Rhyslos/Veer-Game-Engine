@@ -40,8 +40,8 @@ mod host;
 mod input;
 mod library;
 mod looks;
+mod projectiles;
 mod screens;
-mod shots;
 mod tags;
 mod things;
 mod tiles;
@@ -961,19 +961,19 @@ impl Bridge {
             });
             self.deadline.set(None);
             told?;
-            // Shots done are taken away once what they hit is heard.
+            // Projectiles done are taken away once what they hit is heard.
             let spent: Vec<EntityId> = self
                 .lua
                 .app_data_mut::<Context>()
                 .map(|mut c| std::mem::take(&mut c.spent))
                 .unwrap_or_default();
-            for shot in spent {
+            for projectile in spent {
                 let gone = self
                     .lua
                     .app_data_mut::<Context>()
                     .map(|mut c| {
-                        let family = things::family(&c.world, shot);
-                        c.world.despawn(shot);
+                        let family = things::family(&c.world, projectile);
+                        c.world.despawn(projectile);
                         family
                     })
                     .unwrap_or_default();

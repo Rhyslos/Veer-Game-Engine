@@ -173,8 +173,13 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
-                            let kept =
-                                shot_card(ui, &mut self.world, &mut self.pending, id, adding.shot);
+                            let kept = projectile_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.projectile,
+                            );
                             if let Some(step) = kept {
                                 self.commit(&step);
                                 self.message = Some(step);
@@ -379,7 +384,7 @@ pub(super) fn entity_cards(
     let has_camera = first.camera.is_some();
     let has_parallax = first.parallax.is_some();
     let has_zone = first.zone.is_some();
-    let has_shot = first.shot.is_some();
+    let has_projectile = first.projectile.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -421,7 +426,7 @@ pub(super) fn entity_cards(
             let can_film = !many && !has_camera;
             let can_layer = !many && has_look && !has_parallax;
             let can_zone = !many && !has_zone;
-            let can_shoot = !many && !has_shot;
+            let can_shoot = !many && !has_projectile;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -453,8 +458,8 @@ pub(super) fn entity_cards(
                     adding.zone = true;
                     ui.close();
                 }
-                if can_shoot && widgets::menu_row(ui, "Shot", "").clicked() {
-                    adding.shot = true;
+                if can_shoot && widgets::menu_row(ui, "Projectile", "").clicked() {
+                    adding.projectile = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -764,7 +769,7 @@ pub(super) struct Adding {
     pub(super) camera: bool,
     pub(super) parallax: bool,
     pub(super) zone: bool,
-    pub(super) shot: bool,
+    pub(super) projectile: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
@@ -1723,35 +1728,35 @@ fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {
     }
 }
 
-/// The Shot card of the entity `id`, picked alone: its Speed, how far it
+/// The Projectile card of the entity `id`, picked alone: its Speed, how far it
 /// Goes at most (0 for no limit), and whether walls and things it hits
 /// Stop it; its ⋯ menu removes it. `add` (asked by + Component) makes it a
-/// shot: 12 units a second, 20 units at most, stopped by both. Gives back
+/// projectile: 12 units a second, 20 units at most, stopped by both. Gives back
 /// an undo step's name when a change is to be kept, as [`zone_card`]
 /// does.
-pub(super) fn shot_card(
+pub(super) fn projectile_card(
     ui: &mut egui::Ui,
     world: &mut World,
     pending: &mut Pending,
     id: EntityId,
     add: bool,
 ) -> Option<String> {
-    use game::shots::{FASTEST, FURTHEST, Shot};
+    use game::projectiles::{FASTEST, FURTHEST, Projectile};
     let entity = world.get(id)?;
     let name = entity.name.clone();
-    let before = entity.shot.clone();
-    let mut shot = before.clone();
+    let before = entity.projectile.clone();
+    let mut projectile = before.clone();
     let mut holding = false;
     let mut remove = false;
     let whose = |what: &str| format!("Change {name}'s {what}");
-    match &mut shot {
+    match &mut projectile {
         Some(shown) => {
             let remove_asked = std::cell::Cell::new(false);
             fields::card_with_menu(
                 ui,
-                "Shot",
+                "Projectile",
                 |ui| {
-                    if widgets::menu_row(ui, "Remove the shot", "").clicked() {
+                    if widgets::menu_row(ui, "Remove the projectile", "").clicked() {
                         remove_asked.set(true);
                         ui.close();
                     }
@@ -1767,12 +1772,12 @@ pub(super) fn shot_card(
                         .unit(" a second");
                         let r = fields::number_box(
                             ui,
-                            "Shot speed",
+                            "Projectile speed",
                             &mut shown.speed,
                             &number,
                             f32::INFINITY,
                         );
-                        holding |= pending.note(&r, || whose("shot's speed"));
+                        holding |= pending.note(&r, || whose("projectile's speed"));
                     });
                     fields::row(ui, "Goes at most", |ui| {
                         let number = Number {
@@ -1784,18 +1789,22 @@ pub(super) fn shot_card(
                         .unit(" units");
                         let r = fields::number_box(
                             ui,
-                            "How far the shot goes",
+                            "How far the projectile goes",
                             &mut shown.range,
                             &number,
                             f32::INFINITY,
                         );
-                        holding |= pending.note(&r, || whose("shot's range"));
+                        holding |= pending.note(&r, || whose("projectile's range"));
                     });
                     fields::row(ui, "Stops on", |ui| {
                         ui.horizontal(|ui| {
                             for (on, label, what) in [
-                                (&mut shown.stops_on_walls, "walls", "shot's walls"),
-                                (&mut shown.stops_on_things, "what it hits", "shot's hits"),
+                                (&mut shown.stops_on_walls, "walls", "projectile's walls"),
+                                (
+                                    &mut shown.stops_on_things,
+                                    "what it hits",
+                                    "projectile's hits",
+                                ),
                             ] {
                                 if fields::checkbox(ui, label, on).changed() {
                                     pending.step = Some(whose(what));
@@ -1813,21 +1822,21 @@ pub(super) fn shot_card(
             );
             if remove_asked.get() {
                 remove = true;
-                pending.step = Some(format!("Remove {name}'s shot"));
+                pending.step = Some(format!("Remove {name}'s projectile"));
             }
         }
         None => {
             if add {
-                shot = Some(Shot::default());
-                pending.step = Some(format!("Make {name} a shot"));
+                projectile = Some(Projectile::default());
+                pending.step = Some(format!("Make {name} a projectile"));
             }
         }
     }
     if remove {
-        shot = None;
+        projectile = None;
     }
-    if shot != before {
-        world.get_mut(id)?.shot = shot;
+    if projectile != before {
+        world.get_mut(id)?.projectile = projectile;
     }
     if holding {
         return None;

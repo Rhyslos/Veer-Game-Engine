@@ -2309,7 +2309,7 @@ fn bullet_thing() -> crate::bridge::Thing {
     use crate::code::{Saved, Type};
     let mut world = World::default();
     let top = world.spawn("Bullet", Transform::at([5.0, 5.0]));
-    world.get_mut(top).unwrap().tags.push("Shot".into());
+    world.get_mut(top).unwrap().tags.push("Projectile".into());
     let spark = world.spawn_child(top, "Spark", Transform::at([0.5, 0.0]));
     crate::bridge::Thing {
         world,
@@ -2353,21 +2353,21 @@ module Glow {
 module Gun {
     has {
         int ticks: 0;
-        Entity shot: nothing;
+        Entity projectile: nothing;
     }
     update {
         ticks +: 1;
         is ticks == 1? then {
-            shot: World.make(EntityFile.Bullet, [2, 3]);
-            Bullet b: shot.get(Bullet);
-            print("speed {b.speed}, has glow {shot.has(Glow)}, bullets {World.having(Bullet).count()}");
+            projectile: World.make(EntityFile.Bullet, [2, 3]);
+            Bullet b: projectile.get(Bullet);
+            print("speed {b.speed}, has glow {projectile.has(Glow)}, bullets {World.having(Bullet).count()}");
             b.speed: 9;
-            print("all {shot.all(Bullet).count()}, nothing here {entity.get(Bullet) == nothing}");
+            print("all {projectile.all(Bullet).count()}, nothing here {entity.get(Bullet) == nothing}");
         }
         is ticks == 2? then {
-            print("still {shot.get(Bullet).speed}");
-            shot.remove();
-            print("gone {shot == nothing}, bullets {World.having(Bullet).count()}");
+            print("still {projectile.get(Bullet).speed}");
+            projectile.remove();
+            print("gone {projectile == nothing}, bullets {World.having(Bullet).count()}");
         }
     }
 }
@@ -2376,7 +2376,7 @@ end
     let mut world = World::default();
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
-        tags: vec!["Shot".into()],
+        tags: vec!["Projectile".into()],
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
@@ -2410,7 +2410,7 @@ end
     // The bullet is where it was made, with its tag and its child.
     let made = world.iter().find(|(_, e)| e.name == "Bullet").unwrap().0;
     assert_eq!(world.get(made).unwrap().local.position, [2.0, 3.0]);
-    assert_eq!(world.get(made).unwrap().tags, ["Shot"]);
+    assert_eq!(world.get(made).unwrap().tags, ["Projectile"]);
     let spark = world.get(made).unwrap().children()[0];
     assert!(!world.get(spark).unwrap().in_copy);
     bridge.tick(&mut world, &Frame::default(), 2).unwrap();
@@ -2461,7 +2461,7 @@ end
 }
 
 #[test]
-fn a_shot_s_hit_is_heard_by_both_and_the_shot_goes() {
+fn a_projectile_s_hit_is_heard_by_both_and_the_projectile_goes() {
     use crate::colliders::{Collider, Shape};
     let source = r#"
 import Entity from "game";
@@ -2483,7 +2483,7 @@ module Bullet {
 
 module Target {
     link entity.HitBy: hurt;
-    method hurt(Entity shot) {
+    method hurt(Entity projectile) {
         print("target hit");
     }
 }
@@ -2491,16 +2491,16 @@ end
 "#;
     let mut world = World::default();
     let bullet = world.spawn("Bullet", Transform::at([0.0, 0.0]));
-    world.get_mut(bullet).unwrap().shot = Some(crate::shots::Shot {
+    world.get_mut(bullet).unwrap().projectile = Some(crate::projectiles::Projectile {
         speed: 120.0,
-        ..crate::shots::Shot::default()
+        ..crate::projectiles::Projectile::default()
     });
     let target = world.spawn("Target", Transform::at([3.0, -0.5]));
     world.get_mut(target).unwrap().collider = Some(Collider::solid(Shape::Box {
         size: [1.0, 1.0],
         offset: [0.0, 0.5],
     }));
-    let mut bridge = Bridge::veer(source, "shots.vr", 1, &[]).unwrap();
+    let mut bridge = Bridge::veer(source, "projectiles.vr", 1, &[]).unwrap();
     bridge.put_on(bullet, "Bullet");
     bridge.put_on(target, "Target");
     for tick in 1..=3 {

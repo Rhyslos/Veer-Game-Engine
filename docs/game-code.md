@@ -144,7 +144,7 @@ module Gun {
 }
 ```
 
-- **`Input.isPressed(action)`**: `true` on the one tick the action starts (a jump, a single shot).
+- **`Input.isPressed(action)`**: `true` on the one tick the action starts (a jump, a single projectile).
 - **`Input.isHeld(action)`**: `true` on every tick it's down (charging, running, full-auto fire).
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
@@ -340,11 +340,11 @@ end
 - **Colliders it starts inside are passed through,** so a trace from inside the entity's own box, or anything else, gets out.
 - **Three settings, each left out unless wanted, in this order:**
   - `onLayers`: the layers it sees, as a list (`[1, 2]`), instead of the entity's own (or every layer, for `Colliders`).
-  - `oneWay`: how it meets one-way platforms and lines of ground: `TraceOneWay.FromAbove` (as made: only coming down onto them, as characters do, so a shot up passes through), `TraceOneWay.Always` (from every side) or `TraceOneWay.Never` (straight through them).
+  - `oneWay`: how it meets one-way platforms and lines of ground: `TraceOneWay.FromAbove` (as made: only coming down onto them, as characters do, so a projectile up passes through), `TraceOneWay.Always` (from every side) or `TraceOneWay.Never` (straight through them).
   - `infinite`: `true` to carry on past `to`, the same way, until it meets something or is past every collider in the level, so `to` only gives the way.
 
 ```
-Hit shot: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
+Hit projectile: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 ```
 
 ## Trigger zones
@@ -486,29 +486,29 @@ import Entity, EntityFile, World from "game";
 
 module Gun {
     method fire() {
-        Entity shot: World.make(EntityFile.Bullet, entity.position);
-        Bullet b: shot.get(Bullet);
+        Entity projectile: World.make(EntityFile.Bullet, entity.position);
+        Bullet b: projectile.get(Bullet);
         b.speed: 12;                      -- its components are on it at once
     }
 }
 ```
 
 - **`World.make(file, at)`** makes a copy of the saved entity with its top at `at`, its children too, every component on them put on at once with the values chosen in the editor, their `init` run. It gives the new entity, or `nothing` for a file the game can't read.
-- **`entity.remove()`** takes it away with its children: the modules on them are destroyed as Veer's `destroy` does (`exit` runs, timers stop), and everything holding it now holds `nothing`, so `is shot != nothing?` asks whether it's still there.
+- **`entity.remove()`** takes it away with its children: the modules on them are destroyed as Veer's `destroy` does (`exit` runs, timers stop), and everything holding it now holds `nothing`, so `is projectile != nothing?` asks whether it's still there.
 - **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
 - **`World.having(Health)`**: every entity with a Health, in the level's order.
 
-## Shots
+## Projectiles
 
-A shot is an entity with a Shot (+ Component › Shot): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved shot and turning it:
+A projectile is an entity with a Projectile (+ Component › Projectile): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved projectile and turning it:
 
 ```
 import Entity, EntityFile, World from "game";
 
 module Gun {
     method fire(float turn) {
-        Entity shot: World.make(EntityFile.Bullet, entity.position);
-        shot.turn: turn;                  -- 0 is to the right, counting up anticlockwise
+        Entity projectile: World.make(EntityFile.Bullet, entity.position);
+        projectile.turn: turn;                  -- 0 is to the right, counting up anticlockwise
     }
 }
 
@@ -523,8 +523,8 @@ module Bullet {
 ```
 
 - **Its card:** Speed (units a second), Goes at most (units; 0 for no limit), and Stops on walls (tile maps and lines of ground) and what it hits. One that doesn't stop on what it hits goes through, telling each thing once.
-- **`Hit(Entity what)`** is sent by the shot; **`HitBy(Entity shot)`** by what it hit, both before the tick's `update`.
-- **A shot that stops, or has gone as far as it may, is taken away** once its events are heard, its modules destroyed. It ignores what it starts inside, such as the gun that made it.
+- **`Hit(Entity what)`** is sent by the projectile; **`HitBy(Entity projectile)`** by what it hit, both before the tick's `update`.
+- **A projectile that stops, or has gone as far as it may, is taken away** once its events are heard, its modules destroyed. It ignores what it starts inside, such as the gun that made it.
 
 ## Changing levels
 

@@ -27,8 +27,8 @@ pub enum Part {
     Parallax,
     /// Its trigger zone.
     Zone,
-    /// Its shot.
-    Shot,
+    /// Its projectile.
+    Projectile,
     /// Its components written in code, with their values, as one part.
     Code,
 }
@@ -42,7 +42,7 @@ impl Part {
         Part::Camera,
         Part::Parallax,
         Part::Zone,
-        Part::Shot,
+        Part::Projectile,
         Part::Code,
     ];
 
@@ -55,13 +55,15 @@ impl Part {
             Part::Camera => "camera",
             Part::Parallax => "parallax",
             Part::Zone => "zone",
-            Part::Shot => "shot",
+            Part::Projectile => "projectile",
             Part::Code => "code",
         }
     }
 
     /// The part a level file's name is, if any.
     pub fn named(word: &str) -> Option<Part> {
+        // A projectile was called a shot when it was made.
+        let word = if word == "shot" { "projectile" } else { word };
         Part::ALL.into_iter().find(|p| p.word() == word)
     }
 }
@@ -116,8 +118,8 @@ impl World {
             if !own.contains(&Part::Zone) {
                 copy.zone.clone_from(&top.zone);
             }
-            if !own.contains(&Part::Shot) {
-                copy.shot.clone_from(&top.shot);
+            if !own.contains(&Part::Projectile) {
+                copy.projectile.clone_from(&top.projectile);
             }
             if !own.contains(&Part::Code) {
                 copy.code.clone_from(&top.code);
@@ -137,7 +139,7 @@ impl World {
                 copy.camera = entity.camera;
                 copy.parallax = entity.parallax;
                 copy.zone.clone_from(&entity.zone);
-                copy.shot.clone_from(&entity.shot);
+                copy.projectile.clone_from(&entity.projectile);
                 copy.link.clone_from(&entity.link);
                 copy.in_copy = true;
             }
