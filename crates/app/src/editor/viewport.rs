@@ -136,6 +136,8 @@ impl Editor {
             return;
         };
         let sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
+        self.renderer
+            .set_smooth_pictures(self.pixels.smooth_pictures);
         self.renderer.draw(
             &gpu.device,
             &gpu.queue,

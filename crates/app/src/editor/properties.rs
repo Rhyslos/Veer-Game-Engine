@@ -15,17 +15,6 @@ use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Response, vec2};
 use game::world::{EntityId, Look, World};
-use render::{PixelSettings, Scaling};
-
-/// The game's least and most resolution, each way, and pixels a unit.
-const RESOLUTION: (f64, f64) = (16.0, 3840.0);
-const PER_UNIT: (f64, f64) = (1.0, 256.0);
-
-/// The scaling's choices, in the dropdown's order.
-const SCALINGS: [(Scaling, &str); 2] = [
-    (Scaling::PixelPerfect, "Pixel-perfect"),
-    (Scaling::Smooth, "Smooth"),
-];
 
 /// A change made in Properties and not yet an undo step: its name, kept
 /// until the field that made it lets go.
@@ -55,7 +44,7 @@ impl Editor {
         let quiet = match (&name, self.selection.ids().len()) {
             (Some(_), 1) => String::new(),
             (Some(_), n) => format!("{n} picked"),
-            (None, _) => "The game".to_string(),
+            (None, _) => "Nothing picked".to_string(),
         };
         let under = self.right_head(ui, slot, &quiet);
         if self.right_tab == super::links_tab::RightTab::Links {
@@ -211,18 +200,12 @@ impl Editor {
                     });
             }
             _ => {
-                if fields::icon_button(&mut tools, Icon::Reset, "Put the game's settings back")
-                    .clicked()
-                {
-                    self.pixels = PixelSettings::default();
-                    self.ticks_per_second = game::TICKS_PER_SECOND;
-                }
-                self.game_card(&mut inside);
                 self.hints_card(
                     &mut inside,
                     &[
                         "Pick something in the level or the view to see its properties here.",
                         "Create › Entity or Sprite puts a new thing in the middle of the view.",
+                        "The game's resolution, pixels and ticks are in File › Project settings.",
                     ],
                 );
             }
@@ -262,61 +245,6 @@ impl Editor {
         if off {
             self.sizes.hints_off = true;
         }
-    }
-
-    /// The game's settings, as a card.
-    fn game_card(&mut self, ui: &mut egui::Ui) {
-        let pixels = &mut self.pixels;
-        let ticks = &mut self.ticks_per_second;
-        fields::card(ui, "The game", |ui| {
-            fields::row(ui, "Resolution", |ui| {
-                let width = fields::share_of(ui, 2);
-                let whole = Number::whole(RESOLUTION.0, RESOLUTION.1).unit(" px");
-                fields::number_box(
-                    ui,
-                    "Width",
-                    &mut pixels.resolution[0],
-                    &whole.clone().on(Axis::W),
-                    width,
-                );
-                fields::number_box(
-                    ui,
-                    "Height",
-                    &mut pixels.resolution[1],
-                    &whole.on(Axis::H),
-                    width,
-                );
-            });
-            fields::row(ui, "Pixels a unit", |ui| {
-                let number = Number::whole(PER_UNIT.0, PER_UNIT.1).unit(" px");
-                fields::number_box(
-                    ui,
-                    "Pixels a unit",
-                    &mut pixels.per_unit,
-                    &number,
-                    f32::INFINITY,
-                );
-            });
-            fields::row(ui, "Scaling", |ui| {
-                let mut chosen = SCALINGS
-                    .iter()
-                    .position(|(s, _)| *s == pixels.scaling)
-                    .unwrap_or(0);
-                let names = SCALINGS.map(|(_, name)| name);
-                if fields::dropdown(ui, "Scaling", &mut chosen, &names, f32::INFINITY)
-                    && let Some((scaling, _)) = SCALINGS.get(chosen)
-                {
-                    pixels.scaling = *scaling;
-                }
-            });
-            // How often the game moves: `update`, timers and waiting code run once a
-            // tick. 60 unless the game wants another feel; it counts from the next Play.
-            fields::row(ui, "Ticks a second", |ui| {
-                let (least, most) = game::TICKS_A_SECOND_RANGE;
-                let number = Number::whole(f64::from(least), f64::from(most));
-                fields::number_box(ui, "Ticks a second", ticks, &number, f32::INFINITY);
-            });
-        });
     }
 }
 

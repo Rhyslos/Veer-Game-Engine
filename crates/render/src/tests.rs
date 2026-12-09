@@ -412,3 +412,51 @@ fn a_sprite_showing_a_part_draws_only_that_part_at_its_size() {
         assert_eq!(at(x, y), [0, 0, 0], "nothing beyond it, at {x}, {y}");
     }
 }
+
+#[test]
+fn smooth_pictures_blend_between_pixels_and_sharp_ones_dont() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // A 2 by 1 picture, black then white, drawn 8 times bigger.
+    let pixels = [0, 0, 0, 255, 255, 255, 255, 255];
+    let picture = renderer
+        .add_picture(&device, &queue, [2, 1], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [16, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let sprite = Sprite {
+        scale: 8.0,
+        ..Sprite::new(picture, [0.0, -4.0])
+    };
+    let middle_row = |renderer: &mut Renderer| {
+        renderer.draw(
+            &device,
+            &queue,
+            &target,
+            &camera,
+            &[sprite],
+            [0.0, 0.0, 0.0, 1.0],
+        );
+        let all = read(&device, &queue, &target);
+        (0..16)
+            .map(|x| all[((4 * 16 + x) * 4) as usize])
+            .collect::<Vec<u8>>()
+    };
+    let sharp = middle_row(&mut renderer);
+    assert!(
+        sharp.iter().all(|v| *v == 0 || *v == 255),
+        "sharp: {sharp:?}"
+    );
+    renderer.set_smooth_pictures(true);
+    let smooth = middle_row(&mut renderer);
+    assert!(
+        smooth.iter().any(|v| *v > 20 && *v < 235),
+        "smooth: {smooth:?}"
+    );
+}

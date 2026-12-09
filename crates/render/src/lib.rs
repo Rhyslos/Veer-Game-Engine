@@ -117,7 +117,9 @@ impl Instance {
 #[derive(Debug)]
 struct Picture {
     size: [u32; 2],
-    bind_group: wgpu::BindGroup,
+    /// Bound with the sharp sampler, and with the smooth one.
+    sharp: wgpu::BindGroup,
+    smooth: wgpu::BindGroup,
 }
 
 /// A picture to draw into, the size of a viewport.
@@ -178,6 +180,11 @@ pub struct Renderer {
     pipeline: wgpu::RenderPipeline,
     picture_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    /// Blends between a picture's pixels when it's drawn bigger: for
+    /// high-resolution art rather than pixel art.
+    smooth_sampler: wgpu::Sampler,
+    /// Whether pictures are drawn smooth.
+    smooth: bool,
     camera: wgpu::Buffer,
     camera_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
@@ -271,6 +278,12 @@ impl Renderer {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("smooth sprite sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
         let camera = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("camera"),
             size: 16,
@@ -290,6 +303,8 @@ impl Renderer {
             pipeline,
             picture_layout,
             sampler,
+            smooth_sampler,
+            smooth: false,
             camera,
             camera_group,
             instances: instance_buffer(device, capacity),
@@ -345,22 +360,37 @@ impl Renderer {
             extent,
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("picture"),
-            layout: &self.picture_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-            ],
+        let bind = |sampler: &wgpu::Sampler| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("picture"),
+                layout: &self.picture_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(sampler),
+                    },
+                ],
+            })
+        };
+        let sharp = bind(&self.sampler);
+        let smooth = bind(&self.smooth_sampler);
+        self.pictures.push(Picture {
+            size,
+            sharp,
+            smooth,
         });
-        self.pictures.push(Picture { size, bind_group });
         Some(PictureId(self.pictures.len() - 1))
+    }
+
+    /// Draws pictures smooth (blended between their pixels when drawn
+    /// bigger, for high-resolution art) or sharp (pixel art, the
+    /// default).
+    pub fn set_smooth_pictures(&mut self, smooth: bool) {
+        self.smooth = smooth;
     }
 
     /// A picture's size in pixels, if it's one of this renderer's.
@@ -430,7 +460,13 @@ impl Renderer {
                     .iter()
                     .position(|s| s.picture != picture)
                     .map_or(ordered.len(), |n| start + n);
-                pass.set_bind_group(1, &self.pictures[picture.0].bind_group, &[]);
+                let shown = &self.pictures[picture.0];
+                let group = if self.smooth {
+                    &shown.smooth
+                } else {
+                    &shown.sharp
+                };
+                pass.set_bind_group(1, group, &[]);
                 pass.draw(0..6, start as u32..end as u32);
                 start = end;
             }

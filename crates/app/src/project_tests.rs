@@ -80,6 +80,7 @@ fn the_game_s_pixels_are_kept_and_read_back_within_limits() {
         resolution: [480, 270],
         per_unit: 32.0,
         scaling: Scaling::Smooth,
+        smooth_pictures: true,
     };
     made.file.game = Game::from(&pixels);
     made.save().unwrap();
@@ -89,6 +90,7 @@ fn the_game_s_pixels_are_kept_and_read_back_within_limits() {
         per_unit: f32::NAN,
         scaling: SavedScaling::PixelPerfect,
         ticks_per_second: 100_000,
+        smooth_pictures: false,
     };
     let kept = wild.pixels();
     assert_eq!(kept.resolution, [16, 3840]);

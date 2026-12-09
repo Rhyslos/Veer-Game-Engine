@@ -28,6 +28,9 @@ pub struct PixelSettings {
     pub resolution: [u32; 2],
     /// How that picture fills the space it has.
     pub scaling: Scaling,
+    /// Whether pictures are blended between their pixels when drawn
+    /// bigger: for high-resolution art. Pixel art stays sharp without.
+    pub smooth_pictures: bool,
 }
 
 impl Default for PixelSettings {
@@ -36,6 +39,7 @@ impl Default for PixelSettings {
             per_unit: 16.0,
             resolution: [320, 180],
             scaling: Scaling::PixelPerfect,
+            smooth_pictures: false,
         }
     }
 }

@@ -194,6 +194,8 @@ pub(crate) mod size {
     /// The input settings: the card column's width, a table row's
     /// height, the test's stick ring.
     pub(crate) const INPUT_SIDE_W: f32 = 320.0;
+    /// Project settings › General's width at most.
+    pub(crate) const SETTINGS_W: f32 = 560.0;
     pub(crate) const INPUT_ROW_H: f32 = 34.0;
     pub(crate) const INPUT_RING: f32 = 64.0;
     /// The tab bar's search box, and its list of results.

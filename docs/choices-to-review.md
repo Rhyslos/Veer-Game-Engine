@@ -671,3 +671,14 @@ The project lead asked for a right-click menu in the Level list to add a categor
 6. **Every change is one undo step,** categories included (undo now keeps the level's list of categories as well as its entities).
 7. **A copy's children from its file can't be put in a category,** as they can't be changed in the level; an entity file saved from the level keeps no category.
 
+
+## Stage D, built in one go (9 December 2026)
+
+The project lead asked for steps 41 to 48 to be built in one go and answered the interface questions first: Project settings gets a General tab that takes "The game" card; tags work as Solis's (a list in Project settings › Tags, chips under an entity's name); a shot is a component with a card; screens get an editor now, as files opening as pages, their values read from single modules' fields by name and set by code too, elements pinned to a corner or edge, shown by a level's list and by code. Everything below was the builder's choice, and stands unless the project lead says otherwise.
+
+### Step 41: pixel settings for high-resolution 2D
+
+1. **High resolution is a switch, Pictures: Sharp pixels or Smooth,** on General beside the resolution, pixels a unit and scaling. Smooth blends between a picture's pixels when it's drawn bigger, turned or between whole pixels, as high-resolution art wants; Sharp keeps pixel art crisp (the default, and what every project had). *Alternatives:* a choice per picture (in its sidecar); a "pixel art / high resolution" preset changing several settings at once. *Why:* one game is almost always one kind of art; a per-picture choice can come when a game mixes them.
+2. **Pixels a unit now goes up to 1024** (it stopped at 256), so art drawn at 100 or 512 pixels a unit fits; the resolution already went to 3840.
+3. **Properties no longer shows "The game" when nothing is picked:** its Hints say the settings are in File › Project settings, and the head says "Nothing picked". *Why:* settings that belong to the project live in one place.
+4. **The put-back button sits beside General's first line,** as it sat on Properties' head, and puts the picture's settings and ticks back (not the input actions).

@@ -173,6 +173,10 @@ pub(crate) struct Game {
     /// before it was a setting have none, and get 60.
     #[serde(default = "ticks_per_second")]
     pub(crate) ticks_per_second: u32,
+    /// Whether pictures are blended between their pixels when drawn
+    /// bigger (high-resolution art); pixel art, the default, stays sharp.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) smooth_pictures: bool,
 }
 
 fn ticks_per_second() -> u32 {
@@ -203,6 +207,7 @@ impl From<&PixelSettings> for Game {
                 Scaling::Smooth => SavedScaling::Smooth,
             },
             ticks_per_second: game::TICKS_PER_SECOND,
+            smooth_pictures: pixels.smooth_pictures,
         }
     }
 }
@@ -218,7 +223,7 @@ impl Game {
     pub(crate) fn pixels(&self) -> PixelSettings {
         let clamp = |v: u32| v.clamp(16, 3840);
         let per_unit = if self.per_unit.is_finite() {
-            self.per_unit.clamp(1.0, 256.0)
+            self.per_unit.clamp(1.0, 1024.0)
         } else {
             16.0
         };
@@ -229,6 +234,7 @@ impl Game {
                 SavedScaling::PixelPerfect => Scaling::PixelPerfect,
                 SavedScaling::Smooth => Scaling::Smooth,
             },
+            smooth_pictures: self.smooth_pictures,
         }
     }
 }
