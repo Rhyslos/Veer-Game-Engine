@@ -339,6 +339,21 @@ pub(crate) fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// A table's card: raised and bordered as a card, with no room inside,
+/// so its rows reach its edges.
+pub(crate) fn table_card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(colour::CARD)
+        .stroke(Stroke::new(size::LINE, colour::CARD_BORDER))
+        .corner_radius(CornerRadius::same(size::radius::CARD))
+        .inner_margin(Margin::ZERO)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
 /// Words that can't be selected, in `font` and `ink`.
 pub(crate) fn label(ui: &mut Ui, words: &str, font: FontId, ink: Color32) -> Response {
     ui.add(egui::Label::new(RichText::new(words).font(font).color(ink)).selectable(false))
@@ -524,4 +539,118 @@ pub(crate) fn pill(ui: &Ui, spot: Rect, words: &str, menu: bool, on: bool, id: &
         ));
     }
     response
+}
+
+/// What a keycap is saying.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cap {
+    /// A bound key or button.
+    Bound,
+    /// One that sets off two actions: in the warning's amber.
+    Clash,
+    /// Waiting for a key to be pressed: the accent, dashed.
+    Listening,
+}
+
+/// A keycap reading `key`, as the input settings show a binding: a small
+/// raised cap, its edge thicker along its foot. With `removable`, a × at
+/// its right end takes it away. The cap's response, and whether the ×
+/// was clicked.
+pub(crate) fn keycap(ui: &mut Ui, key: &str, cap: Cap, removable: bool) -> (Response, bool) {
+    let font = text::mono();
+    let cross_w = if removable { size::KEYCAP_CROSS } else { 0.0 };
+    let width =
+        (width_of(ui, key, font.clone()) + 2.0 * size::KEYCAP_PAD + cross_w).max(size::KEYCAP);
+    let sense = if removable {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::KEYCAP), sense);
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), key));
+    if !ui.is_rect_visible(rect) {
+        return (response, false);
+    }
+    let round = CornerRadius::same(size::radius::SMALL);
+    let (fill, edge, ink) = match cap {
+        Cap::Bound => (colour::PRESSED, colour::STRONG_LINE, colour::TEXT_PRIMARY),
+        Cap::Clash => (colour::CLASH_FILL, colour::WARNING, colour::WARNING),
+        Cap::Listening => (colour::ACTIVE_BUTTON, colour::ACCENT, colour::TEXT_EMPHASIS),
+    };
+    let painter = ui.painter();
+    if cap == Cap::Listening {
+        painter.rect_filled(rect, round, fill);
+        dashed_outline(ui, rect, edge);
+    } else {
+        painter.rect_filled(rect, round, edge);
+        let face = Rect::from_min_max(
+            rect.min + vec2(size::LINE, size::LINE),
+            pos2(rect.right() - size::LINE, rect.bottom() - 2.0 * size::LINE),
+        );
+        painter.rect_filled(face, round, fill);
+    }
+    let words_room = Rect::from_min_max(rect.min, pos2(rect.right() - cross_w, rect.bottom()));
+    words(ui, words_room, Align2::CENTER_CENTER, key, font, ink);
+    let mut removed = false;
+    if removable {
+        let cross = Rect::from_min_max(pos2(rect.right() - cross_w, rect.top()), rect.max);
+        let over = response
+            .hover_pos()
+            .is_some_and(|at| cross.expand(1.0).contains(at));
+        let spot = Rect::from_center_size(
+            cross.center() - vec2(size::LINE, 0.0),
+            vec2(size::KEYCAP_CROSS_ICON, size::KEYCAP_CROSS_ICON),
+        );
+        let cross_ink = if over {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_META
+        };
+        icons::icon(ui.painter(), spot, Icon::Close, cross_ink);
+        removed = response.clicked() && over;
+        if over {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+    }
+    (response, removed)
+}
+
+/// A quiet button with a dashed edge, for adding one more of something:
+/// `+ Add binding`.
+pub(crate) fn dashed_button(ui: &mut Ui, label: &str) -> Response {
+    let font = text::row();
+    let width = width_of(ui, label, font.clone()) + 2.0 * size::KEYCAP_PAD;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::KEYCAP), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let (edge, ink) = if response.hovered() {
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(size::radius::SMALL), colour::HOVER);
+            (colour::TEXT_META, colour::TEXT_PRIMARY)
+        } else {
+            (colour::STRONG_LINE, colour::TEXT_META)
+        };
+        dashed_outline(ui, rect, edge);
+        words(ui, rect, Align2::CENTER_CENTER, label, font, ink);
+        focus_ring(ui, rect, &response, CornerRadius::same(size::radius::SMALL));
+    }
+    response
+}
+
+/// A dashed line round `rect`, in `ink`.
+fn dashed_outline(ui: &Ui, rect: Rect, ink: Color32) {
+    let r = rect.shrink(size::LINE / 2.0);
+    let points = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    ui.painter().extend(Shape::dashed_line(
+        &points,
+        Stroke::new(size::LINE, ink),
+        size::DASH,
+        size::DASH,
+    ));
 }

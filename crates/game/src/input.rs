@@ -30,6 +30,22 @@ pub const PAD_BUTTONS: [&str; 16] = [
     "Right",
 ];
 
+/// The most actions a game has.
+pub const MOST_ACTIONS: usize = 200;
+/// The most inputs in one of an action's lists.
+pub const MOST_INPUTS: usize = 16;
+/// The longest an input's name is.
+pub const LONGEST_INPUT: usize = 40;
+/// The sticks an axis can follow.
+pub const STICKS: [&str; 2] = ["Pad LeftStick", "Pad RightStick"];
+
+/// Whether `name` could be an input's: a few printable letters, no lines.
+pub fn valid_input(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.chars().count() <= LONGEST_INPUT
+        && name.chars().all(|c| !c.is_control())
+}
+
 /// How far a stick must lean before it counts: sticks rarely rest at
 /// exactly zero.
 pub const DEAD_ZONE: f32 = 0.15;
@@ -53,6 +69,29 @@ pub enum Action {
         /// Sticks: `Pad LeftStick` or `Pad RightStick`.
         sticks: Vec<String>,
     },
+}
+
+impl Action {
+    /// Every input that sets it off, sticks included, each once, in order.
+    pub fn inputs(&self) -> Vec<&str> {
+        let lists: Vec<&Vec<String>> = match self {
+            Action::Button(inputs) => vec![inputs],
+            Action::Axis {
+                left,
+                right,
+                down,
+                up,
+                sticks,
+            } => vec![left, right, down, up, sticks],
+        };
+        let mut all: Vec<&str> = Vec::new();
+        for input in lists.into_iter().flatten() {
+            if !all.contains(&input.as_str()) {
+                all.push(input);
+            }
+        }
+        all
+    }
 }
 
 /// A game's actions, by name.
@@ -80,6 +119,26 @@ impl Default for Actions {
             Action::Button(words(&["Space", "Pad A"])),
         );
         Self(actions)
+    }
+}
+
+impl Actions {
+    /// Inputs set off by two actions at once: each input with the two
+    /// actions' names, in order.
+    pub fn clashes(&self) -> Vec<(String, String, String)> {
+        let list: Vec<(&String, Vec<&str>)> =
+            self.0.iter().map(|(name, a)| (name, a.inputs())).collect();
+        let mut found = Vec::new();
+        for (n, (a, a_inputs)) in list.iter().enumerate() {
+            for (b, b_inputs) in &list[n + 1..] {
+                for input in a_inputs {
+                    if b_inputs.contains(input) {
+                        found.push(((*input).to_string(), (*a).clone(), (*b).clone()));
+                    }
+                }
+            }
+        }
+        found
     }
 }
 

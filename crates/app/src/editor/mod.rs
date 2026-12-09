@@ -15,6 +15,7 @@ mod console;
 mod copies;
 mod cut_picture;
 mod documents;
+mod input_page;
 mod level_panel;
 mod library_panel;
 mod links_tab;
@@ -81,6 +82,8 @@ pub(crate) enum Asked {
     Nothing,
     /// Go back to the launcher.
     Launcher,
+    /// Go to the launcher's Project settings.
+    ProjectSettings,
 }
 
 /// The editor: the level being edited, its history, the view onto it,
@@ -112,7 +115,10 @@ pub(crate) struct Editor {
     /// The keyboard, mouse and gamepad, fed while the game plays.
     devices: Devices,
     gamepads: Gamepads,
+    /// The game's input actions: the project's, or the ready-made ones.
     actions: Actions,
+    /// File › Project settings › Input's own state.
+    input_page: input_page::InputPage,
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
     camera: Camera,
@@ -293,6 +299,7 @@ impl Editor {
             devices: Devices::default(),
             gamepads: Gamepads::default(),
             actions: Actions::default(),
+            input_page: input_page::InputPage::default(),
             game: None,
             camera: Camera::default(),
             looked_before_play: None,
@@ -621,6 +628,11 @@ impl Editor {
         }
     }
 
+    /// Whether a project is open.
+    pub(crate) fn has_project(&self) -> bool {
+        self.project.is_some()
+    }
+
     /// Opens the project at `path` (its folder or its project file): the
     /// Library shows its folder, its pixels are the game's, and its first
     /// level opens (an empty one if it's gone). Its name, or why it can't
@@ -631,6 +643,8 @@ impl Editor {
         self.show_folder(&project.root);
         self.pixels = project.file.game.pixels();
         self.ticks_per_second = project.file.game.ticks();
+        self.actions = crate::project::actions_from(project.file.actions.as_deref());
+        self.input_page = input_page::InputPage::default();
         let main = project.main_level();
         let name = project.file.name.clone();
         self.project = Some(project);
@@ -668,6 +682,8 @@ impl Editor {
         self.path = None;
         self.pixels = PixelSettings::default();
         self.ticks_per_second = game::TICKS_PER_SECOND;
+        self.actions = Actions::default();
+        self.input_page = input_page::InputPage::default();
         self.message = Some("Opened the test scene".to_string());
     }
 
@@ -897,7 +913,7 @@ impl Editor {
         );
         strip.spacing_mut().item_spacing.x = 0.0;
         let file = widgets::tab(&mut strip, "File", false);
-        file_menu(&file, asked, command);
+        file_menu(&file, asked, command, self.project.is_some());
         widgets::tab(&mut strip, "Home", true);
         let tabs_end = strip.min_rect().right();
 
@@ -1756,8 +1772,14 @@ const REDO_SHIFT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
 );
 
 /// The File menu, opened by its tab: opening and saving the level, going
-/// back to the launcher, and quitting.
-fn file_menu(tab: &egui::Response, asked: &mut Asked, command: &mut Option<Command>) {
+/// back to the launcher or to Project settings (with a project open), and
+/// quitting.
+fn file_menu(
+    tab: &egui::Response,
+    asked: &mut Asked,
+    command: &mut Option<Command>,
+    project: bool,
+) {
     egui::Popup::menu(tab).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_width(size::FILE_MENU_W);
@@ -1775,6 +1797,10 @@ fn file_menu(tab: &egui::Response, asked: &mut Asked, command: &mut Option<Comma
         widgets::menu_line(ui);
         if widgets::menu_row(ui, "Projects…", "").clicked() {
             *asked = Asked::Launcher;
+            ui.close();
+        }
+        if project && widgets::menu_row(ui, "Project settings…", "").clicked() {
+            *asked = Asked::ProjectSettings;
             ui.close();
         }
         if widgets::menu_row(ui, "Quit Veer", "").clicked() {

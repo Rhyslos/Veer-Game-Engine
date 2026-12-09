@@ -1,6 +1,7 @@
 //! The launcher: the window Veer opens on, laid out as the earlier engine's
 //! launcher (the design's File page). A column down the left with the logo
-//! and the pages, and the page in front beside it. The editor opens in the
+//! and the pages (Project settings while a project is open), and the page
+//! in front beside it. The editor opens in the
 //! same window; its File tab comes back here.
 
 use crate::branding;
@@ -36,6 +37,8 @@ pub(crate) enum Opening {
 enum Page {
     Projects,
     Updates,
+    /// The open project's settings.
+    Settings,
 }
 
 /// The launcher window, and the editor it opens in the same window.
@@ -149,8 +152,13 @@ impl eframe::App for Launcher {
         if self.in_editor
             && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
         {
-            if editor.ui(ui, gpu) == Asked::Launcher {
-                self.in_editor = false;
+            match editor.ui(ui, gpu) {
+                Asked::Nothing => {}
+                Asked::Launcher => self.in_editor = false,
+                Asked::ProjectSettings => {
+                    self.in_editor = false;
+                    self.page = Page::Settings;
+                }
             }
             self.project_outcome();
             return;
@@ -171,6 +179,10 @@ impl eframe::App for Launcher {
                     }
                 }
                 Page::Updates => self.updates_page(ui),
+                Page::Settings => match &mut self.editor {
+                    Some(editor) if editor.has_project() => editor.project_settings(ui),
+                    _ => self.page = Page::Projects,
+                },
             });
         if open {
             self.open_editor(frame);
@@ -208,10 +220,16 @@ impl Launcher {
                 {
                     *open = true;
                 }
-                for (icon, label, page) in [
+                let project = self.editor.as_ref().is_some_and(Editor::has_project);
+                let pages = [
                     (Icon::FourSquares, "Projects", Page::Projects),
+                    (Icon::Gear, "Project settings", Page::Settings),
                     (Icon::Import, "Updates", Page::Updates),
-                ] {
+                ];
+                for (icon, label, page) in pages {
+                    if page == Page::Settings && !project {
+                        continue;
+                    }
                     if widgets::menu_item(ui, icon, label, self.page == page).clicked() {
                         self.page = page;
                     }

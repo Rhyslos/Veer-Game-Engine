@@ -130,7 +130,7 @@ A link can also be kept with the level instead of written in code: one entity's 
 
 ## Input
 
-Read by the game's own action names, brought in with `import Action from "game";`. For now every game has the same two, Move and Jump; editing them in the editor comes later (docs/no-ui-yet.md):
+Read by the game's own action names, brought in with `import Action from "game";`. A new game has two, Move (an axis) and Jump (a button); File › Project settings › Input adds more, renames them and gives them keys, mouse buttons and gamepad buttons, each set by pressing it. They're kept in the project file, and `Action` follows at once. Renaming an action leaves the code using its old name with a mistake to fix, in Problems:
 
 ```
 import Input, Action from "game";
