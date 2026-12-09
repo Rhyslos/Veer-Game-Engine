@@ -981,3 +981,38 @@ fn an_entity_with_a_skeleton_is_seen_round_its_bones() {
     assert!(seen[1][1] >= 8.0, "{seen:?}");
     assert!(!is_empty(entity));
 }
+
+#[test]
+fn a_hidden_entity_and_its_children_arent_drawn_and_a_flash_is_passed_on() {
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    let gun = world.spawn("Gun", Transform::at([1.0, 0.0]));
+    world.set_parent(gun, Some(soldier)).unwrap();
+    for id in [soldier, gun] {
+        world.get_mut(id).unwrap().look = Some(Look::new("soldier"));
+    }
+    world.get_mut(soldier).unwrap().look.as_mut().unwrap().flash = [1.0, 1.0, 1.0, 0.8];
+    let drawn = |world: &World| {
+        sprites(
+            world,
+            0.0,
+            16.0,
+            None,
+            [0.0, 0.0],
+            render_picture(),
+            |_, _| None,
+            |_| None,
+            |_| None,
+            |_| None,
+        )
+    };
+    let shown = drawn(&world);
+    assert_eq!(shown.len(), 2);
+    let flash = shown.iter().find(|(id, _)| *id == soldier).unwrap().1.flash;
+    assert_eq!(flash, [1.0, 1.0, 1.0, 0.8]);
+    world.get_mut(soldier).unwrap().hidden = true;
+    assert!(drawn(&world).is_empty(), "the gun hides with its soldier");
+    world.get_mut(soldier).unwrap().hidden = false;
+    world.get_mut(gun).unwrap().hidden = true;
+    assert_eq!(drawn(&world).len(), 1);
+}

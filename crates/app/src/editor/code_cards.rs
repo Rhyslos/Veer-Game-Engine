@@ -91,6 +91,16 @@ pub(super) fn skeleton_files(library: &crate::library::Library) -> Vec<(String, 
     found
 }
 
+/// The pieces the project's pictures are cut into, by name, each once and
+/// sorted: game code's `Piece`.
+pub(super) fn picture_pieces(library: &crate::library::Library) -> Vec<String> {
+    let names: std::collections::BTreeSet<String> = library
+        .pictures()
+        .flat_map(|e| e.pieces.iter().map(|p| p.name.clone()))
+        .collect();
+    names.into_iter().collect()
+}
+
 impl Editor {
     /// What checking the game's code needs now: the test scene's own code
     /// while it's open (no Library), otherwise the `.vr` files in the
@@ -130,6 +140,7 @@ impl Editor {
                     .collect(),
                 screens: Vec::new(),
                 bones: Vec::new(),
+                pieces: picture_pieces(library),
                 saves: Some(library.root().join(SAVES)),
             },
             skeleton_files: skeleton_files(library)

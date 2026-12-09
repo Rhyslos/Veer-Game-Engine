@@ -2192,6 +2192,7 @@ end
             levels: Vec::new(),
             screens: Vec::new(),
             bones: Vec::new(),
+            pieces: Vec::new(),
             saves: None,
         },
         &[],
@@ -2232,6 +2233,7 @@ end
                 levels: Vec::new(),
                 screens: Vec::new(),
                 bones: Vec::new(),
+                pieces: Vec::new(),
                 saves: None,
             },
             &[],
@@ -2294,6 +2296,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             levels: Vec::new(),
             screens: Vec::new(),
             bones: Vec::new(),
+            pieces: Vec::new(),
             saves: None,
         },
         &[],
@@ -2384,6 +2387,7 @@ end
         levels: Vec::new(),
         screens: Vec::new(),
         bones: Vec::new(),
+        pieces: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2446,6 +2450,7 @@ end
         levels: Vec::new(),
         screens: Vec::new(),
         bones: Vec::new(),
+        pieces: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2558,6 +2563,7 @@ end
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
         bones: Vec::new(),
+        pieces: Vec::new(),
         saves: None,
     };
     let mut meadow = World::default();
@@ -3021,4 +3027,96 @@ end
     assert!(printed[6].contains("would hold itself"), "{printed:?}");
     assert_eq!(world.get(soldier).unwrap().parent(), None);
     assert_eq!(world.get(soldier).unwrap().children(), [bar, gun]);
+}
+
+#[test]
+fn game_code_tints_flashes_hides_and_picks_a_piece() {
+    let source = r#"
+import Piece from "game";
+
+module Soldier {
+    update {
+        print("{entity.tint} {entity.visible} {entity.piece == nothing}");
+        entity.tint: [1, 0.5, 0];
+        entity.flash: [1, 1, 1, 0.8];
+        entity.piece: Piece.Rifle;
+        entity.visible: false;
+        print("{entity.piece == Piece.Rifle} {entity.visible}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().look = Some(crate::world::Look::new("soldier"));
+    let names = Names {
+        pieces: vec!["Pistol".into(), "Rifle".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "soldier.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(soldier, "Soldier");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(printed[1], "true false", "{printed:?}");
+    assert!(printed[0].ends_with("true true"), "{printed:?}");
+    let entity = world.get(soldier).unwrap();
+    let look = entity.look.as_ref().unwrap();
+    assert_eq!(look.tint, [1.0, 0.5, 0.0, 1.0]);
+    assert_eq!(look.flash, [1.0, 1.0, 1.0, 0.8]);
+    assert_eq!(look.piece.as_deref(), Some("Rifle"));
+    assert!(entity.hidden);
+}
+
+#[test]
+fn the_looks_example_in_docs_game_code_md_runs() {
+    let page = include_str!("../../../docs/game-code.md");
+    let start = page.find("## Looks: tint").unwrap();
+    let code = &page[start..];
+    let code = &code[code.find("```\n").unwrap() + 4..];
+    let code = &code[..code.find("```").unwrap()];
+    let source = format!(
+        "{code}\nmodule Tester {{\n    has {{ bool done: false; }}\n    update {{\n        is not done? then {{\n            Soldier s: entity.get(Soldier);\n            s.hurt();\n            done: true;\n        }}\n    }}\n}}\nend\n"
+    );
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().look = Some(crate::world::Look::new("soldier"));
+    let names = Names {
+        pieces: vec!["Rifle".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        &source,
+        "soldier.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(soldier, "Soldier");
+    bridge.put_on(soldier, "Tester");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let flash = world.get(soldier).unwrap().look.as_ref().unwrap().flash;
+    assert_eq!(flash, [1.0, 1.0, 1.0, 0.8], "{:?}", bridge.take_printed());
+    for tick in 2..20 {
+        let _ = bridge.tick(&mut world, &Frame::default(), tick);
+    }
+    let printed = bridge.take_printed();
+    assert!(printed.is_empty(), "{printed:?}");
+    let flash = world.get(soldier).unwrap().look.as_ref().unwrap().flash;
+    assert_eq!(flash[3], 0.0);
 }

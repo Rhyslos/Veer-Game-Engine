@@ -60,6 +60,10 @@ pub struct Sprite {
     pub flip_x: bool,
     /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
     pub tint: [f32; 4],
+    /// A colour laid over each pixel after the tint, by its own
+    /// see-through (0 for none, 1 for all of it): white at 0.8 makes a
+    /// picture flash nearly white. Its outline and see-through stay.
+    pub flash: [f32; 4],
     /// The part of its picture it shows, in the picture's pixels: left,
     /// top, width, height. The whole picture if none.
     pub part: Option<[u32; 4]>,
@@ -81,6 +85,7 @@ impl Sprite {
             rotation: 0.0,
             flip_x: false,
             tint: [1.0; 4],
+            flash: [0.0; 4],
             part: None,
             sorted_at: None,
         }
@@ -108,6 +113,7 @@ struct Instance {
     turn: [f32; 2],
     part: [f32; 4],
     tint: [f32; 4],
+    flash: [f32; 4],
 }
 
 impl Instance {
@@ -115,7 +121,8 @@ impl Instance {
         array_stride: std::mem::size_of::<Instance>() as wgpu::BufferAddress,
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &wgpu::vertex_attr_array![
-            0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4
+            0 => Float32x2, 1 => Float32x2, 2 => Float32x2, 3 => Float32x4, 4 => Float32x4,
+            5 => Float32x4
         ],
     };
 }
@@ -508,6 +515,7 @@ impl Renderer {
             },
             part,
             tint: sprite.tint,
+            flash: sprite.flash,
         }
     }
 }

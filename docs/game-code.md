@@ -169,6 +169,41 @@ module Gun {
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
 - **An action's name must be one Veer can use:** letters, digits and `_`, starting with a letter, and not one of Veer's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
 
+## Looks: tint, flash, piece and hiding
+
+An entity's look can be coloured, flashed, cut to another piece of its picture, or hidden from game code:
+
+```
+import Piece from "game";
+
+module Soldier {
+    has { float flashing: 0; }
+    method hurt() {
+        flashing: 0.1;
+        entity.flash: [1, 1, 1, 0.8];     -- nearly white
+    }
+    update {
+        is flashing > 0? then {
+            flashing -: delta;
+            is flashing <= 0? then { entity.flash: nothing; }
+        }
+    }
+    method die() {
+        entity.visible: false;            -- its gun and health bar hide with it
+    }
+    method pickUp() {
+        entity.piece: Piece.Rifle;
+    }
+}
+```
+
+- **`entity.tint`** (a `Colour`) is multiplied with each pixel: it colours or darkens a picture (`[1, 0.5, 0]` for orange, `[1, 1, 1, 0.5]` for half see-through), but can't make one lighter. `nothing` is untinted.
+- **`entity.flash`** (a `Colour`) is laid over each pixel after the tint, by its own see-through: `[1, 1, 1, 0.8]` turns a picture nearly white, as a hit's flash does, keeping its outline. `[1, 1, 1, 0]` or `nothing` is no flash.
+- **`entity.piece`** is the piece of its picture it shows, from the state `Piece`: every piece the project's pictures are cut into, by name (brought in with `import Piece from "game";`). `nothing` shows the whole picture. A piece its picture doesn't have shows the placeholder slime, as a missing picture does. A look that plays clips shows its clip's frames instead, whatever its piece.
+- **`entity.visible`** (`true` as made): `false` hides the entity and all its children. They're still there: they move, block and hear events as before, and only aren't drawn. Reading it gives the entity's own setting, not its parent's.
+- An entity with no picture (no look) has no tint, flash or piece: reading gives `nothing`, and setting changes nothing.
+- All four are kept in saved games, and put back when the game stops, as everything it does is.
+
 ## Clips
 
 An entity whose look plays clips (chosen in Properties) is steered by its own clips' names, brought in with `import Clip, Look, FrameEvent, Facing from "game";`:
