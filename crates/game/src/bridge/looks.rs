@@ -2,9 +2,10 @@
 //! its look plays, the clips' look it's shown in and the way it faces,
 //! read and set, and the frame events heard this tick (sent to game code
 //! as `entity.Frame`). In game code, `entity.clip`, `look` and `facing`,
-//! the event `Frame`, and the game's clips',
-//! looks' and frame events' names as the states `Clip`, `Look` and
-//! `FrameEvent`, with the ways to face as `Facing`.
+//! `tint`, `flash`, `piece` and `visible`, the event `Frame`, and the
+//! game's clips', looks' and frame events' names as the states `Clip`,
+//! `Look` and `FrameEvent`, with the ways to face as `Facing` and the
+//! pieces of the game's pictures as `Piece`.
 
 use super::context::{Carried, Context, Told, change_entity, context, on_entity, real};
 use super::library::options;
@@ -73,6 +74,18 @@ fn playing_mut(e: &mut crate::world::Entity) -> Option<&mut crate::clips::Playin
 const NO_CLIPS: &str = "NoClipsYet";
 const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";
+const NO_PIECES: &str = "NoPiecesYet";
+
+/// Its state of the pieces the game's pictures are cut into, by name, each
+/// once whatever picture it's in.
+pub(super) fn pieces_library(pieces: &[String]) -> String {
+    format!(
+        "-- The pieces the game's pictures are cut into, by name.
+export state Piece = [{}];
+",
+        options(pieces, NO_PIECES)
+    )
+}
 
 /// The state of the game's clips, as game code's library has it.
 pub(super) fn clip_state(clips: &ClipNames) -> String {
@@ -105,6 +118,10 @@ export state Facing = [{}];
 pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
         Look look: nothing;
         Facing facing: Facing.Right;
+        Colour tint: [1, 1, 1];
+        Colour flash: [1, 1, 1, 0];
+        Piece piece: nothing;
+        bool visible: true;
 ";
 
 /// Its events in game code's `Entity`, sent by the engine: `Frame`, as a
@@ -132,6 +149,21 @@ return {
 		facing = function(id)
 			return option("Facing", engine.facing(id))
 		end,
+		tint = function(id)
+			local r, g, b, a = engine.tint(id)
+			return if r == nil then nil else V.colour(r, g, b, a)
+		end,
+		flash = function(id)
+			local r, g, b, a = engine.flash(id)
+			return if r == nil then nil else V.colour(r, g, b, a)
+		end,
+		piece = function(id)
+			return option("Piece", engine.piece(id))
+		end,
+		visible = function(id)
+			local hidden = engine.hidden(id)
+			return if hidden == nil then nil else not hidden
+		end,
 	},
 	set = {
 		clip = function(id, value)
@@ -148,6 +180,28 @@ return {
 			if value ~= nil then
 				engine.set_facing(id, V.option_path(value))
 			end
+		end,
+		-- `nothing` is untinted, and no flash.
+		tint = function(id, value)
+			if value == nil then
+				engine.set_tint(id, 1, 1, 1, 1)
+			else
+				engine.set_tint(id, value.r, value.g, value.b, value.a)
+			end
+		end,
+		flash = function(id, value)
+			if value == nil then
+				engine.set_flash(id, 0, 0, 0, 0)
+			else
+				engine.set_flash(id, value.r, value.g, value.b, value.a)
+			end
+		end,
+		-- `nothing` is the whole picture.
+		piece = function(id, value)
+			engine.set_piece(id, if value == nil then nil else V.option_path(value))
+		end,
+		visible = function(id, value)
+			engine.set_hidden(id, value == false)
 		end,
 	},
 }
@@ -183,6 +237,42 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
         })
     });
+    call!(lua, engine, "flash", |lua, id: f64| {
+        let flash = on_entity(lua, id, |e| e.look.as_ref().map(|l| l.flash))?.flatten();
+        Ok(match flash {
+            Some([r, g, b, a]) => (
+                Some(f64::from(r)),
+                Some(f64::from(g)),
+                Some(f64::from(b)),
+                Some(f64::from(a)),
+            ),
+            None => (None, None, None, None),
+        })
+    });
+    call!(lua, engine, "set_flash", |lua,
+                                     (id, r, g, b, a): (
+        f64,
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let [r, g, b, a] = real("set_flash", [r, g, b, a])?;
+        change_entity(lua, id, |e| {
+            if let Some(look) = &mut e.look {
+                look.flash = [r, g, b, a].map(|n| (n as f32).clamp(0.0, 1.0));
+            }
+        })
+    });
+    call!(lua, engine, "hidden", |lua, id: f64| {
+        on_entity(lua, id, |e| e.hidden)
+    });
+    call!(
+        lua,
+        engine,
+        "set_hidden",
+        |lua, (id, hidden): (f64, bool)| { change_entity(lua, id, |e| e.hidden = hidden) }
+    );
     call!(lua, engine, "piece", |lua, id: f64| {
         Ok(on_entity(lua, id, |e| e.look.as_ref().and_then(|l| l.piece.clone()))?.flatten())
     });

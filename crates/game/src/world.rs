@@ -114,6 +114,9 @@ pub struct Look {
     pub picture: String,
     /// Multiplied with each pixel: red, green, blue, see-through (0 to 1).
     pub tint: [f32; 4],
+    /// A colour laid over each pixel after the tint, by its own
+    /// see-through: none (0) as made; white at 0.8 flashes it nearly white.
+    pub flash: [f32; 4],
     /// The piece of the picture it shows, by the piece's name, if the
     /// picture is cut into pieces; the whole picture if none.
     pub piece: Option<String>,
@@ -128,6 +131,7 @@ impl Look {
         Self {
             picture: picture.to_string(),
             tint: [1.0; 4],
+            flash: [0.0; 4],
             piece: None,
             clips: None,
         }
@@ -164,6 +168,9 @@ pub struct Entity {
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
+    /// Whether game code hid it: it isn't drawn, nor are its children,
+    /// though it's still there (it moves, blocks and hears). Shown as made.
+    pub hidden: bool,
     /// The category it's grouped under in the Level list, by name, if any:
     /// for an entity with no parent (a child goes with its parent). No part
     /// in the game.
@@ -254,6 +261,7 @@ impl World {
             parallax: None,
             zone: None,
             code: Vec::new(),
+            hidden: false,
             category: None,
             tags: Vec::new(),
             projectile: None,
@@ -465,6 +473,27 @@ impl World {
                 self.free.push(at.index);
             }
         }
+    }
+
+    /// Whether `id` is hidden, or one of its parents is: hidden things
+    /// aren't drawn.
+    pub fn hidden(&self, id: EntityId) -> bool {
+        let mut at = Some(id);
+        let mut steps = 0;
+        while let Some(here) = at {
+            let Some(entity) = self.get(here) else {
+                return false;
+            };
+            if entity.hidden {
+                return true;
+            }
+            steps += 1;
+            if steps > self.slots.len() {
+                return false;
+            }
+            at = entity.parent;
+        }
+        false
     }
 
     /// Where `id` is as the world sees it: its local transform, carried

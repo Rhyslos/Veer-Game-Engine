@@ -460,3 +460,42 @@ fn smooth_pictures_blend_between_pixels_and_sharp_ones_dont() {
         "smooth: {smooth:?}"
     );
 }
+
+#[test]
+fn a_flash_lays_its_colour_over_the_picture_by_its_see_through() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU here: the drawing test didn't run");
+        return;
+    };
+    let mut renderer = Renderer::new(&device);
+    // A 2 by 2 red picture whose top right pixel is see-through.
+    let mut pixels = [255, 0, 0, 255].repeat(4);
+    pixels[4..8].copy_from_slice(&[0, 0, 0, 0]);
+    let picture = renderer
+        .add_picture(&device, &queue, [2, 2], &pixels)
+        .unwrap();
+    let target = Target::new(&device, [8, 8]);
+    let camera = Camera {
+        pixels_per_unit: 1.0,
+        ..Camera::default()
+    };
+    let sprite = Sprite {
+        flash: [1.0, 1.0, 1.0, 1.0],
+        ..Sprite::new(picture, [0.0, 0.0])
+    };
+    renderer.draw(
+        &device,
+        &queue,
+        &target,
+        &camera,
+        &[sprite],
+        [0.0, 0.0, 0.0, 1.0],
+    );
+    let shown = read(&device, &queue, &target);
+    let at = |x: u32, y: u32| &shown[((y * 8 + x) * 4) as usize..((y * 8 + x) * 4 + 3) as usize];
+    for (x, y) in [(3, 2), (3, 3), (4, 3)] {
+        assert_eq!(at(x, y), [255, 255, 255], "flashed white, at {x}, {y}");
+    }
+    // The see-through pixel stays see-through: the background shows.
+    assert_eq!(at(4, 2), [0, 0, 0]);
+}

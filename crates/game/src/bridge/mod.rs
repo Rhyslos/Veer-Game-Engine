@@ -94,6 +94,10 @@ pub const CALLS: &[&str] = &[
     // Looks.
     "tint",
     "set_tint",
+    "flash",
+    "set_flash",
+    "hidden",
+    "set_hidden",
     "piece",
     "set_piece",
     // Clips a look plays.

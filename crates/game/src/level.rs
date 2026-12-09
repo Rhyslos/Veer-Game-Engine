@@ -74,7 +74,9 @@
 //! part in the game. Its tags are `tags = ["Enemy", "Flying"]`, each once.
 //!
 //! An entity's parent is its number in the file, counting from 0. What's
-//! as made (no turn, size 1, unmirrored, untinted) is left out.
+//! as made (no turn, size 1, unmirrored, untinted, no flash, shown) is left
+//! out. `hidden = true` and a look's `flash` are only ever set by game code,
+//! and kept so a saved game comes back as it was.
 
 use crate::clips::{Facing, Playing};
 use crate::colliders::{BIGGEST, Collider, FIRST_LAYER, LAYERS, MOST_POINTS, Shape};
@@ -140,6 +142,8 @@ struct Saved {
     scale: f64,
     #[serde(default, skip_serializing_if = "is_false")]
     flip_x: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    hidden: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     look: Option<SavedLook>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -327,6 +331,8 @@ struct SavedLook {
     picture: String,
     #[serde(default = "white", skip_serializing_if = "is_white")]
     tint: [f64; 4],
+    #[serde(default, skip_serializing_if = "is_clear")]
+    flash: [f64; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     piece: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -370,6 +376,9 @@ fn is_false(v: &bool) -> bool {
 }
 fn is_white(v: &[f64; 4]) -> bool {
     *v == [1.0; 4]
+}
+fn is_clear(v: &[f64; 4]) -> bool {
+    v[3] == 0.0
 }
 
 /// A number as written: the shortest decimal that reads back as the same
@@ -439,9 +448,11 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
             rotation: written(entity.local.rotation),
             scale: written(entity.local.scale),
             flip_x: entity.local.flip_x,
+            hidden: entity.hidden,
             look: entity.look.as_ref().map(|look| SavedLook {
                 picture: look.picture.clone(),
                 tint: look.tint.map(written),
+                flash: look.flash.map(written),
                 piece: look.piece.clone(),
                 clips: look.clips.as_ref().map(|playing| SavedPlaying {
                     file: playing.file.clone(),
@@ -645,6 +656,9 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             flip_x: saved.flip_x,
         };
         let id = world.spawn(&saved.name, local);
+        if let Some(entity) = world.get_mut(id) {
+            entity.hidden = saved.hidden;
+        }
         if let (Some(category), Some(entity)) = (&saved.category, world.get_mut(id)) {
             entity.category = Some(category.clone());
         }
@@ -664,6 +678,10 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             for (into, v) in tint.iter_mut().zip(look.tint) {
                 *into = read_number(v, "tint", n)?;
             }
+            let mut flash = [0.0; 4];
+            for (into, v) in flash.iter_mut().zip(look.flash) {
+                *into = read_number(v, "flash", n)?.clamp(0.0, 1.0);
+            }
             // Levels from before the placeholder named the test slime
             // "slime": it's the placeholder now, shown for no picture.
             let picture = if look.picture == OLD_SLIME {
@@ -674,6 +692,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.look = Some(Look {
                 picture,
                 tint,
+                flash,
                 piece: look.piece.clone(),
                 clips: look.clips.as_ref().map(|saved| Playing {
                     look: saved.look.clone(),

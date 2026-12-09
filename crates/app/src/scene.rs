@@ -597,6 +597,9 @@ pub(crate) fn sprites<'a>(
         let Some(entity) = world.get(id) else {
             continue;
         };
+        if world.hidden(id) {
+            continue;
+        }
         if let Some(map) = &entity.tiles {
             sprites.extend(tile_sprites(
                 world,
@@ -659,6 +662,7 @@ pub(crate) fn sprites<'a>(
                 scale: seen.scale,
                 flip_x: seen.flip_x,
                 tint: look.tint,
+                flash: look.flash,
                 part,
                 depth: -ground + depth as f32 * 0.001,
                 ..Sprite::new(picture, seen.position)
@@ -713,6 +717,9 @@ fn layer_sprites<'a>(
         let (Some(layer), Some(look)) = (entity.parallax, &entity.look) else {
             continue;
         };
+        if world.hidden(id) {
+            continue;
+        }
         let Some(placed) = world.world_transform(id) else {
             continue;
         };
@@ -761,6 +768,7 @@ fn layer_sprites<'a>(
                         scale: placed.scale,
                         flip_x: placed.flip_x,
                         tint: look.tint,
+                        flash: look.flash,
                         part,
                         layer: layer_number,
                         depth,

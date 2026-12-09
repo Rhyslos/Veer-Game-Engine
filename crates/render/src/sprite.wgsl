@@ -22,12 +22,15 @@ struct Instance {
     @location(3) part: vec4<f32>,
     // Multiplied with each pixel: red, green, blue, see-through.
     @location(4) tint: vec4<f32>,
+    // Laid over each pixel after the tint, by its own see-through.
+    @location(5) flash: vec4<f32>,
 };
 
 struct Out {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) tint: vec4<f32>,
+    @location(2) flash: vec4<f32>,
 };
 
 @vertex
@@ -53,6 +56,7 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: Instance) -> Out {
         mix(sprite.part.w, sprite.part.y, c.y),
     );
     out.tint = sprite.tint;
+    out.flash = sprite.flash;
     return out;
 }
 
@@ -62,5 +66,5 @@ fn fs_main(in: Out) -> @location(0) vec4<f32> {
     if colour.a <= 0.0 {
         discard;
     }
-    return colour;
+    return vec4(mix(colour.rgb, in.flash.rgb, in.flash.a), colour.a);
 }

@@ -78,6 +78,8 @@ pub struct Names {
     pub screens: Vec<(String, Vec<String>)>,
     /// The project's skeletons: each one's name and its bones' names.
     pub bones: Vec<(String, Vec<String>)>,
+    /// The pieces the project's pictures are cut into, by name, each once.
+    pub pieces: Vec<String>,
     /// Where the game keeps its saves: saved games, and Veer's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
@@ -132,9 +134,11 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
+        looks::pieces_library(&names.pieces),
         tiles::library(tiles),
         colliders::LIBRARY,
         camera::LIBRARY,
@@ -155,6 +159,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "FrameEvent",
     "Facing",
     "Tile",
+    "Piece",
     "Entity",
     "Collider",
     "TraceOneWay",

@@ -692,3 +692,24 @@ fn a_projectiles_layers_and_one_way_are_kept() {
     );
     assert!(read(&text.replace("speed", "one_way = \"sideways\"\nspeed")).is_err());
 }
+
+#[test]
+fn hidden_and_a_flash_are_kept_and_left_out_when_as_made() {
+    let mut world = World::default();
+    let id = world.spawn("Soldier", Transform::default());
+    let entity = world.get_mut(id).unwrap();
+    entity.look = Some(crate::world::Look::new("soldier"));
+    let text = write(&world);
+    assert!(
+        !text.contains("hidden") && !text.contains("flash"),
+        "{text}"
+    );
+    let entity = world.get_mut(id).unwrap();
+    entity.hidden = true;
+    entity.look.as_mut().unwrap().flash = [1.0, 1.0, 1.0, 0.5];
+    let text = write(&world);
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert!(entity.hidden);
+    assert_eq!(entity.look.as_ref().unwrap().flash, [1.0, 1.0, 1.0, 0.5]);
+}
