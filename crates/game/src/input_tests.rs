@@ -92,3 +92,44 @@ fn an_unknown_action_is_at_rest() {
     devices.set("Space", true);
     assert_eq!(tick(&mut devices).get("Fly"), ActionState::default());
 }
+
+#[test]
+fn an_action_s_inputs_are_every_list_once_and_clashes_are_found() {
+    let words = |list: &[&str]| list.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    let mut actions = Actions::default();
+    assert_eq!(actions.clashes(), vec![]);
+    assert_eq!(
+        actions.0["Move"].inputs(),
+        [
+            "A",
+            "Left",
+            "Pad Left",
+            "D",
+            "Right",
+            "Pad Right",
+            "S",
+            "Down",
+            "Pad Down",
+            "W",
+            "Up",
+            "Pad Up",
+            "Pad LeftStick"
+        ]
+    );
+    actions.0.insert(
+        "Attack".to_string(),
+        Action::Button(words(&["J", "J", "Space"])),
+    );
+    assert_eq!(actions.0["Attack"].inputs(), ["J", "Space"]);
+    assert_eq!(
+        actions.clashes(),
+        vec![(
+            "Space".to_string(),
+            "Attack".to_string(),
+            "Jump".to_string()
+        )]
+    );
+    assert!(valid_input("Pad A") && valid_input("Space"));
+    assert!(!valid_input("") && !valid_input("  ") && !valid_input("a\nb"));
+    assert!(!valid_input(&"x".repeat(LONGEST_INPUT + 1)));
+}

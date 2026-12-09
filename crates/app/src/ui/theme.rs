@@ -117,6 +117,10 @@ pub(crate) mod colour {
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xe0, 0x7f, 0xb4);
     /// A warning, as a dot or an icon; an error.
     pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);
+    /// A keycap's fill when its key sets off two actions.
+    pub(crate) const CLASH_FILL: Color32 = mix(WARNING, CARD, 0.14);
+    /// The band under the input table saying a key sets off two actions.
+    pub(crate) const CLASH_BAND: Color32 = mix(WARNING, CARD, 0.1);
     pub(crate) const ERROR: Color32 = Color32::from_rgb(0xf0, 0x6a, 0x6a);
     /// The logo's light tile.
     pub(crate) const LOGO_TILE: Color32 = grey(0xe6);
@@ -178,6 +182,20 @@ pub(crate) mod size {
     pub(crate) const CONSOLE_LINE_H: f32 = 30.0;
     /// A filter chip's height: the Console's Info, Warnings and Errors.
     pub(crate) const CHIP_H: f32 = 22.0;
+    /// A keycap's height, and its least width.
+    pub(crate) const KEYCAP: f32 = 22.0;
+    /// The room each side of a keycap's words.
+    pub(crate) const KEYCAP_PAD: f32 = 7.0;
+    /// The room for a removable keycap's ×, and the ×'s size.
+    pub(crate) const KEYCAP_CROSS: f32 = 16.0;
+    pub(crate) const KEYCAP_CROSS_ICON: f32 = 9.0;
+    /// A dashed edge's dashes and gaps.
+    pub(crate) const DASH: f32 = 3.0;
+    /// The input settings: the card column's width, a table row's
+    /// height, the test's stick ring.
+    pub(crate) const INPUT_SIDE_W: f32 = 320.0;
+    pub(crate) const INPUT_ROW_H: f32 = 34.0;
+    pub(crate) const INPUT_RING: f32 = 64.0;
     /// The tab bar's search box, and its list of results.
     pub(crate) const SEARCH_BOX_W: f32 = 380.0;
     pub(crate) const SEARCH_BOX_H: f32 = 24.0;

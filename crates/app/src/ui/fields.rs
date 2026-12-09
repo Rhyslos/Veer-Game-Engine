@@ -178,6 +178,19 @@ pub(crate) fn bare_line(
     response
 }
 
+/// Puts the keyboard on the field `field` (a box for words) with all of
+/// its `value` chosen, so typing replaces it: for a name just made.
+pub(crate) fn choose_all(ui: &Ui, field: &Response, value: &str) {
+    field.request_focus();
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+    let all = egui::text::CCursorRange::two(
+        egui::text::CCursor::new(0),
+        egui::text::CCursor::new(value.chars().count()),
+    );
+    state.cursor.set_char_range(Some(all));
+    state.store(ui.ctx(), field.id);
+}
+
 /// A search box: a magnifying glass, then a box for words, `width` wide,
 /// showing `hint` quietly while empty. `name` is what it searches.
 pub(crate) fn search_box(

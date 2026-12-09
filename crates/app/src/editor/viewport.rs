@@ -5,6 +5,7 @@
 //! what's picked or draws a box that picks. While the game plays, the
 //! keys, mouse and gamepad are handed to it.
 
+use super::input_page::mouse_name;
 use super::selection::{self, Quad};
 use super::transform_tools::Tool;
 use super::{BACKGROUND, Drag, Editor, Shown};
@@ -763,16 +764,6 @@ fn wheel_notches(ui: &egui::Ui) -> f32 {
             })
             .sum()
     })
-}
-
-/// A mouse button's input name.
-fn mouse_name(button: egui::PointerButton) -> Option<&'static str> {
-    match button {
-        egui::PointerButton::Primary => Some("Mouse Left"),
-        egui::PointerButton::Secondary => Some("Mouse Right"),
-        egui::PointerButton::Middle => Some("Mouse Middle"),
-        _ => None,
-    }
 }
 
 /// The game's time as minutes, seconds and tenths: `1:05.3`.

@@ -158,7 +158,8 @@ proptest! {
 
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default() });
+        let actions = Some(saved_actions(&game::input::Actions::default()));
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), actions });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -231,4 +232,75 @@ fn only_a_project_s_folder_can_be_deleted() {
     std::fs::create_dir_all(folder.0.join("Not a project")).unwrap();
     assert!(delete(&folder.0.join("Not a project")).is_err());
     assert!(folder.0.join("Not a project").exists(), "left alone");
+}
+
+#[test]
+fn actions_are_kept_in_the_project_file_and_read_back() {
+    use game::input::{Action, Actions};
+    let mut actions = Actions::default();
+    actions.0.insert(
+        "Attack".to_string(),
+        Action::Button(vec!["J".to_string(), "Pad X".to_string()]),
+    );
+    let file = ProjectFile {
+        format: FORMAT,
+        name: "Meadow".into(),
+        main: "main.vlevel".into(),
+        game: Game::default(),
+        actions: Some(saved_actions(&actions)),
+    };
+    let text = write(&file);
+    assert!(text.contains("[[actions]]"), "{text}");
+    let back = read(&text).unwrap();
+    assert_eq!(back, file);
+    assert_eq!(actions_from(back.actions.as_deref()), actions);
+    // None written: the ready-made ones. An empty list: none at all.
+    assert_eq!(actions_from(None), Actions::default());
+    assert_eq!(actions_from(Some(&[])), Actions(Default::default()));
+}
+
+#[test]
+fn what_game_code_can_t_use_is_left_out_of_the_actions_read() {
+    let text = r#"
+name = "Meadow"
+
+[[actions]]
+name = "Jump"
+kind = "button"
+inputs = ["Space", "Space", "", "Pad A"]
+
+[[actions]]
+name = "Jump"
+kind = "axis"
+
+[[actions]]
+name = "end"
+kind = "button"
+
+[[actions]]
+name = "2Fast"
+kind = "button"
+
+[[actions]]
+name = "Walk"
+kind = "axis"
+left = ["A"]
+sticks = ["Pad LeftStick", "Pad Nose"]
+"#;
+    let file = read(text).unwrap();
+    let actions = actions_from(file.actions.as_deref());
+    let names: Vec<&String> = actions.0.keys().collect();
+    assert_eq!(names, ["Jump", "Walk"]);
+    assert_eq!(
+        actions.0["Jump"],
+        game::input::Action::Button(vec!["Space".into(), "Pad A".into()])
+    );
+    let game::input::Action::Axis { left, sticks, .. } = &actions.0["Walk"] else {
+        panic!("Walk is an axis");
+    };
+    assert_eq!(
+        (left.as_slice(), sticks.as_slice()),
+        (&["A".to_string()][..], &["Pad LeftStick".to_string()][..])
+    );
+    assert!(read("name = \"M\"\n[[actions]]\nname = \"X\"\nkind = \"wheel\"\n").is_err());
 }

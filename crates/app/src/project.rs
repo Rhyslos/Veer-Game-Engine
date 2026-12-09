@@ -1,11 +1,12 @@
 //! Projects: a game's folder, holding its pictures, levels and clips, and
 //! a project file at its top named after the game, `Farm Days.vge`: the
 //! game's name, its first level, its pixels (resolution, pixels a
-//! unit, scaling) and its ticks a second. It's the file to open a game with. Making one (`create`)
+//! unit, scaling), its ticks a second and its input actions. It's the file to open a game with. Making one (`create`)
 //! makes the folder, the file and an empty first level; opening one reads
 //! the file (`open`), given the file or its folder. The launcher remembers
 //! the projects opened last (`Recent`).
 
+use game::input::{Action, Actions};
 use render::{PixelSettings, Scaling};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -32,6 +33,124 @@ pub(crate) struct ProjectFile {
     pub(crate) main: String,
     #[serde(default)]
     pub(crate) game: Game,
+    /// The game's input actions; none written means the ready-made Move
+    /// and Jump.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) actions: Option<Vec<SavedAction>>,
+}
+
+/// An input action as kept in the project file: a button's inputs, or an
+/// axis's for each way and the sticks it follows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SavedAction {
+    pub(crate) name: String,
+    /// `button` or `axis`.
+    pub(crate) kind: SavedKind,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) inputs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) left: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) right: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) down: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) up: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) sticks: Vec<String>,
+}
+
+/// What kind of action is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SavedKind {
+    Button,
+    Axis,
+}
+
+/// The game's actions as the project file keeps them.
+pub(crate) fn saved_actions(actions: &Actions) -> Vec<SavedAction> {
+    actions
+        .0
+        .iter()
+        .map(|(name, action)| {
+            let mut saved = SavedAction {
+                name: name.clone(),
+                kind: SavedKind::Button,
+                inputs: Vec::new(),
+                left: Vec::new(),
+                right: Vec::new(),
+                down: Vec::new(),
+                up: Vec::new(),
+                sticks: Vec::new(),
+            };
+            match action {
+                Action::Button(inputs) => saved.inputs.clone_from(inputs),
+                Action::Axis {
+                    left,
+                    right,
+                    down,
+                    up,
+                    sticks,
+                } => {
+                    saved.kind = SavedKind::Axis;
+                    saved.left.clone_from(left);
+                    saved.right.clone_from(right);
+                    saved.down.clone_from(down);
+                    saved.up.clone_from(up);
+                    saved.sticks.clone_from(sticks);
+                }
+            }
+            saved
+        })
+        .collect()
+}
+
+/// The game's actions from the project file's, or the ready-made ones
+/// when it keeps none. What game code can't use is left out: a name Veer
+/// can't use or used twice, an input that can't be one or is there twice,
+/// a stick that isn't one, and anything past the most allowed.
+pub(crate) fn actions_from(saved: Option<&[SavedAction]>) -> Actions {
+    let Some(saved) = saved else {
+        return Actions::default();
+    };
+    let tidy = |list: &[String]| {
+        let mut kept: Vec<String> = Vec::new();
+        for input in list {
+            if game::input::valid_input(input)
+                && !kept.contains(input)
+                && kept.len() < game::input::MOST_INPUTS
+            {
+                kept.push(input.clone());
+            }
+        }
+        kept
+    };
+    let mut actions = std::collections::BTreeMap::new();
+    for one in saved {
+        if actions.len() >= game::input::MOST_ACTIONS
+            || actions.contains_key(&one.name)
+            || !game::bridge::usable_action(&one.name)
+        {
+            continue;
+        }
+        let action = match one.kind {
+            SavedKind::Button => Action::Button(tidy(&one.inputs)),
+            SavedKind::Axis => Action::Axis {
+                left: tidy(&one.left),
+                right: tidy(&one.right),
+                down: tidy(&one.down),
+                up: tidy(&one.up),
+                sticks: tidy(&one.sticks)
+                    .into_iter()
+                    .filter(|s| game::input::STICKS.contains(&s.as_str()))
+                    .collect(),
+            },
+        };
+        actions.insert(one.name.clone(), action);
+    }
+    Actions(actions)
 }
 
 fn format() -> u32 {
@@ -264,6 +383,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             name: name.to_string(),
             main: main(),
             game: Game::default(),
+            actions: None,
         },
     };
     project.save()?;

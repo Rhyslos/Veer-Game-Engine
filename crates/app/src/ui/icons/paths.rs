@@ -97,6 +97,12 @@ icons! {
     Import = "import", Line,
         lines: ["M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 12.5v1h11v-1"];
 
+    /// A cog: Project settings.
+    Gear = "gear", Line,
+        lines: [
+            "M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z",
+            "M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4",
+        ];
     /// An arrow bending back: Undo.
     Undo = "undo", Line,
         lines: ["M5.5 3.5l-3 3 3 3", "M2.5 6.5H10a3.5 3.5 0 010 7H6.5"];

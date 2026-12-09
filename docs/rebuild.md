@@ -114,7 +114,7 @@ The bridge and the Veer language are already in (stage B½); each feature here a
     - ✅ 39b: the Links tab beside Properties, showing what an entity sends, hears (links in code too) and points at, or every link in the level, with broken ones in red and the fix, and an × to remove a link (pull request 145).
     - ✅ 39c: + Link, a short form offering only methods that fit, with a handle to drag onto an entity in the view (pull request 146).
     - ✅ 39d: the watcher: broken links and missing files marked in the Level list, and what a change breaks popping up over the view until it's closed (pull request 147).
-40. ⬜ The game's own input actions: added, named and given keys, buttons and sticks in the project's settings, and read by game code by name as today (`Action.Attack`). Every game gets only Move and Jump until then.
+40. ✅ The game's own input actions: File › Project settings › Input (screen 13, trimmed): a table of the game's actions, the picked one's card (its name, Button or Axis, a list of bindings each set by pressing it, or Left, Right, Down, Up and the sticks for an axis, and Remove), a warning where one input sets off two actions, and a test box showing the picked action as it's pressed. Kept in the project file; game code reads them by name (`Action.Attack`).
 41. ⬜ Pixel settings for high-resolution 2D. Touches nothing above, so it may be built any time.
 42. ⬜ Veer's states and timers on the game's clock: states with `enter`, `exit` and `stateTime`, and `after` and `every`, checked against the game's ticks, pausing and reloading, and written up in game code's docs. Veer does the rest.
 43. ⬜ Tags, and asking for things near, within or by kind.
