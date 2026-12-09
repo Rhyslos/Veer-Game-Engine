@@ -765,3 +765,13 @@ Asked of the project lead: one program started again (not two), Project settings
 1. **One undo history for every file page,** shared by the clips, table and screen pages (`steps.rs`), so they behave alike. A drag or a field being typed in is one step on the Screen page; the clips page still notes each change as it happens, as before.
 2. **The ribbon's Undo and Redo follow the page in front:** greyed by what that file can undo, not the level's history. On Project settings they're greyed.
 3. **Changing an element's picture forgets its piece,** since the new picture's pieces have other names. A piece that's gone shows as an outline and "A missing piece", as a look's does.
+
+## 2D bones, step 1: skeletons (9 December 2026)
+
+1. **A skeleton is in the game's pixels, up as up,** like the screens' sizes, so a skeleton made for 16-pixel art keeps its shape at any pixels-per-unit setting.
+2. **A picture stands as drawn in the skeleton's own pose** and turns only as much as its bone turns from there. A first try turned each picture along its bone, which drew an upright body lying on its side and would have meant drawing every part sideways.
+3. **Where a picture hangs on its bone is one of its own pixels, its pin,** set per bone. That's the "pivot" from the first mock-up, now part of hanging a picture on a bone, as the project lead pointed out.
+4. **Bones are drawn in the file's order, the last in front,** and a skeleton's pictures all sort by their entity's feet, so they keep that order among themselves while the entity sorts against everything else. This needed one addition to drawing: a sprite can be sorted by a height other than its own feet.
+5. **An entity can have a look and a skeleton both;** the skeleton is drawn in front of the look.
+6. **A new bone hangs from its parent's end and points the parent's way;** a first bone points up.
+7. **A skeleton file has an ID,** as entities point at it by file, as with clips.

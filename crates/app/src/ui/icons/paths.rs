@@ -257,6 +257,15 @@ icons! {
             "M3 6h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z",
             "M9 2h5v5M14 2L8.5 7.5",
         ];
+    /// Two bones at a joint, each end a ring: a skeleton.
+    Bones = "bones", Line,
+        lines: [
+            "M1.6 12.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M5.6 4.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M11.6 10.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M3.6 11.3l2.8-5.4",
+            "M8.2 5.7l3.6 4",
+        ];
     /// A rectangle: Tile painting › Rectangle.
     Rectangle = "rectangle", Line,
         lines: ["M3.5 4h9a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z"];

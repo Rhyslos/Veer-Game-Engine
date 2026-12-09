@@ -140,6 +140,9 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                         .as_ref()
                         .map(|s| (s.speed, s.range, s.stops_on_walls, s.stops_on_things))
             }
+            Part::Skeleton => {
+                mine.skeleton.as_ref().map(|s| &s.file) != theirs.skeleton.as_ref().map(|s| &s.file)
+            }
             Part::Code => mine.code != theirs.code,
         })
         .collect()
@@ -155,6 +158,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Parallax => "Parallax",
         Part::Zone => "Zone",
         Part::Projectile => "Projectile",
+        Part::Skeleton => "Skeleton",
         Part::Code => "Code",
     }
 }
@@ -251,6 +255,7 @@ impl Editor {
                     Part::Parallax => mine.parallax = theirs.parallax,
                     Part::Zone => mine.zone.clone_from(&theirs.zone),
                     Part::Projectile => mine.projectile.clone_from(&theirs.projectile),
+                    Part::Skeleton => mine.skeleton.clone_from(&theirs.skeleton),
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }
                 if let Some(link) = mine.link.as_mut() {

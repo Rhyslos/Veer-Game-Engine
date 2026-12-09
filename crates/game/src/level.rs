@@ -38,6 +38,8 @@
 //! A projectile is `[entity.projectile]`: its `speed` and `range` (0 for none), and
 //! `stops_on_walls` and `stops_on_things` (true unless written).
 //!
+//! A skeleton is `[entity.skeleton]`: its file's key, `file`.
+//!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
 //! `[across, up]`, a circle's `radius` and `offset`, or a freeform
 //! outline's `points` (`points = [[-1, 0], [1, 0], [0, 2]]`, each from the
@@ -151,6 +153,8 @@ struct Saved {
     // A projectile was called a shot when it was made.
     #[serde(default, alias = "shot", skip_serializing_if = "Option::is_none")]
     projectile: Option<SavedProjectile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skeleton: Option<SavedSkeleton>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -218,6 +222,13 @@ struct SavedZone {
     offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
+}
+
+/// A skeleton as written: its file's key.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedSkeleton {
+    file: String,
 }
 
 /// A projectile as written.
@@ -518,6 +529,9 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                     stops_on_walls: projectile.stops_on_walls,
                     stops_on_things: projectile.stops_on_things,
                 }),
+            skeleton: entity.skeleton.as_ref().map(|skeleton| SavedSkeleton {
+                file: skeleton.file.clone(),
+            }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
@@ -819,6 +833,17 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             });
         }
     }
+    // Skeletons.
+    for (n, saved) in file.entities.iter().enumerate() {
+        if let Some(skeleton) = &saved.skeleton
+            && let Some(entity) = world.get_mut(ids[n])
+        {
+            entity.skeleton = Some(crate::skeletons::OnEntity {
+                file: skeleton.file.clone(),
+                ..crate::skeletons::OnEntity::default()
+            });
+        }
+    }
     // Components written in code.
     for (n, saved) in file.entities.iter().enumerate() {
         if saved.code.is_empty() {
@@ -994,6 +1019,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Projectile) {
         kept.projectile = None;
+    }
+    if !own(Part::Skeleton) {
+        kept.skeleton = None;
     }
     if !own(Part::Code) {
         kept.code.clear();

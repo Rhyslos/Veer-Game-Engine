@@ -113,6 +113,7 @@ impl Editor {
             },
             |picture| self.renderer.as_ref()?.picture_size(picture),
             |key: &str| self.clips_of(key),
+            |key: &str| self.skeleton_of(key),
         );
         let per_unit = self.pixels.per_unit;
         let markers = self.markers(&view, &found);
@@ -192,11 +193,21 @@ impl Editor {
             Some([w, h])
         };
         let clips_of = |key: &str| clips_files.get(key)?.0.as_ref();
+        let skeleton_files = &self.skeleton_files;
+        let skeleton_of = |key: &str| skeleton_files.get(key)?.0.as_ref();
         self.world.seen_in(
             scene::looked_for(seen),
             self.sights_stamp,
             |_, entity, placed| {
-                scene::area_of(entity, placed, per_unit, size_of, placeholder, clips_of)
+                scene::area_of(
+                    entity,
+                    placed,
+                    per_unit,
+                    size_of,
+                    placeholder,
+                    clips_of,
+                    skeleton_of,
+                )
             },
         )
     }

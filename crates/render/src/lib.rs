@@ -63,6 +63,10 @@ pub struct Sprite {
     /// The part of its picture it shows, in the picture's pixels: left,
     /// top, width, height. The whole picture if none.
     pub part: Option<[u32; 4]>,
+    /// Where it's sorted by, in place of its feet's height: a skeleton's
+    /// pictures all sort by their entity's feet, so they keep their own
+    /// order among themselves.
+    pub sorted_at: Option<f32>,
 }
 
 impl Sprite {
@@ -78,17 +82,20 @@ impl Sprite {
             flip_x: false,
             tint: [1.0; 4],
             part: None,
+            sorted_at: None,
         }
     }
 
     /// Whether this sprite is drawn before `other`: by layer, then depth,
-    /// then by its feet, the higher up drawn first so the lower one is in
-    /// front. Sprites equal in all three keep the order they were given.
+    /// then by its feet (or where it's `sorted_at`), the higher up drawn
+    /// first so the lower one is in front. Sprites equal in all three keep
+    /// the order they were given.
     pub fn order(&self, other: &Self) -> std::cmp::Ordering {
+        let feet = |s: &Self| s.sorted_at.unwrap_or(s.position[1]);
         self.layer
             .cmp(&other.layer)
             .then(self.depth.total_cmp(&other.depth))
-            .then(other.position[1].total_cmp(&self.position[1]))
+            .then(feet(other).total_cmp(&feet(self)))
     }
 }
 

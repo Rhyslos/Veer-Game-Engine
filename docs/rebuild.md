@@ -141,6 +141,15 @@ The bridge and the Veer language are already in (stage B½); each feature here a
 
 Its 2,000 lines of game code move from Lust to Veer.
 
+### 2D bones (slotted in before Firefight, 2026-12-09)
+
+The first Firefight couldn't aim up and down: nothing could turn a part of a character about a joint. Asked for by the project lead, in four steps, each in a few pull requests:
+
+1. 🔨 **Skeletons:** a skeleton file (`.vskeleton`) holds a tree of bones, each with a picture hung on it, and an entity wears one with + Component › Skeleton. Its pictures stand as drawn in the skeleton's own pose and turn as their bones turn from it. Then the Skeleton page, a skeleton on its own tab: its bone tree, the skeleton drawn, bones turned and moved by dragging, and the picked bone's card. Then game code turning bones (`Bone.Soldier.Gun`, aiming one at a point) and reading where the mouse points in the world (`Input.pointer()`).
+2. ⬜ **Reaching (two-bone IK):** a chain of two bones (an upper arm and a forearm) reaching for a grip on another bone, its elbow bending up or down as its reach says, so turning a gun turns the arms holding it.
+3. ⬜ **Bone clips:** poses keyed on a timeline (a walk, a swing) on the Skeleton page, played like clips.
+4. ⬜ **Code and clips together:** game code turning one bone (aiming) while a clip plays the rest.
+
 ### After Firefight
 
 The plan's order continues:

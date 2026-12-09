@@ -227,6 +227,15 @@ pub(crate) struct Editor {
     /// The clips files the level's looks play, read, by ID, with when
     /// their file last changed; none for one that can't be read.
     clips_files: HashMap<String, (Option<game::clips::Clips>, Option<std::time::SystemTime>)>,
+    /// The skeleton files the level's entities use, read once (none for
+    /// one that can't be), by ID, with when each last changed.
+    skeleton_files: HashMap<
+        String,
+        (
+            Option<game::skeletons::Skeleton>,
+            Option<std::time::SystemTime>,
+        ),
+    >,
     /// The open tabs: the documents not in front wait here.
     tabs: documents::Tabs,
     /// Counts each change to how big the level's looks are (a picture
@@ -374,6 +383,7 @@ impl Editor {
             code: crate::code::Checker::default(),
             pictures: HashMap::new(),
             clips_files: HashMap::new(),
+            skeleton_files: HashMap::new(),
             sights_stamp: 0,
             tabs: documents::Tabs::default(),
         };
@@ -1592,6 +1602,51 @@ impl Editor {
         }
     }
 
+    /// Reads the skeleton files the level's entities use that aren't read
+    /// yet, or changed since. One that can't be read isn't drawn; Problems
+    /// says why.
+    fn load_skeletons(&mut self) {
+        let wanted: std::collections::BTreeSet<String> = self
+            .world
+            .iter()
+            .filter_map(|(_, e)| Some(e.skeleton.as_ref()?.file.clone()))
+            .collect();
+        let Some(library) = &self.library else {
+            return;
+        };
+        for key in wanted {
+            if self.skeleton_files.contains_key(&key) {
+                continue;
+            }
+            let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
+            else {
+                continue;
+            };
+            let read =
+                crate::files::read_text(&library.full_path(entry), game::skeletons::MAX_BYTES)
+                    .ok()
+                    .and_then(|text| game::skeletons::read(&text).ok());
+            self.skeleton_files.insert(key, (read, entry.modified));
+            self.sights_stamp += 1;
+        }
+    }
+
+    /// The skeleton file with ID `key`, read, if an entity uses it.
+    fn skeleton_of(&self, key: &str) -> Option<&game::skeletons::Skeleton> {
+        self.skeleton_files.get(key)?.0.as_ref()
+    }
+
+    /// The skeleton files an entity can use, as their ID and the name
+    /// people see.
+    fn skeleton_choices(&self) -> Vec<(String, String)> {
+        self.library
+            .iter()
+            .flat_map(|library| library.entries())
+            .filter(|e| e.kind == crate::library::Kind::Skeleton)
+            .filter_map(|e| Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string())))
+            .collect()
+    }
+
     /// Every clips file in the project that can be read, by ID: their
     /// names are game code's, and the looks playing them are heard. Each
     /// is read once, then again only when it changes.
@@ -1640,6 +1695,7 @@ impl Editor {
     /// status bar.
     fn load_pictures(&mut self, gpu: &egui_wgpu::RenderState) {
         self.load_clips();
+        self.load_skeletons();
         let Some(library) = &self.library else {
             return;
         };
@@ -1659,7 +1715,19 @@ impl Editor {
                             .collect::<Vec<_>>()
                     })
                     .unwrap_or_default();
-                look.into_iter().chain(tiles).chain(clips)
+                let bones = e
+                    .skeleton
+                    .as_ref()
+                    .and_then(|on| self.skeleton_of(&on.file))
+                    .map(|s| {
+                        s.bones
+                            .iter()
+                            .filter(|b| !b.picture.is_empty())
+                            .map(|b| b.picture.clone())
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                look.into_iter().chain(tiles).chain(clips).chain(bones)
             })
             .filter(|key| key != NO_PICTURE && !self.pictures.contains_key(key))
             .collect();

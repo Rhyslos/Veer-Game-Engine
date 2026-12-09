@@ -190,6 +190,7 @@ fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
             |_, _| Some((render_picture(), None)),
             |_| None,
             |_| None,
+            |_| None,
         )
         .into_iter()
         .map(|(_, s)| s.position)
@@ -241,6 +242,7 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
         |_, _| None,
         |_| None,
         |_| None,
+        |_| None,
     );
     let cells: usize = world
         .iter()
@@ -278,6 +280,7 @@ fn a_child_is_drawn_with_its_parent() {
         |_, _| Some((render_picture(), None)),
         |_| None,
         |_| None,
+        |_| None,
     )
     .into_iter()
     .map(|(_, s)| s)
@@ -311,6 +314,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
             (name == "tiles" && piece != Some("lost"))
                 .then(|| (render_picture(), Some([0, 0, 16, 16])))
         },
+        |_| None,
         |_| None,
         |_| None,
     );
@@ -356,6 +360,7 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
             [0.0, 0.0],
             render_picture(),
             |_, _| Some((render_picture(), None)),
+            |_| None,
             |_| None,
             |_| None,
         )
@@ -419,6 +424,7 @@ fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() 
             ("hero", Some("arm")) => Some((hero, Some([0, 0, 8, 8]))),
             _ => None,
         },
+        |_| None,
         |_| None,
         |_| None,
     );
@@ -493,6 +499,7 @@ fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
             },
             |_| None,
             |file| (file == "walker").then_some(&clips),
+            |_| None,
         )
         .into_iter()
         .map(|(_, s)| (s.picture, s.part))
@@ -527,6 +534,7 @@ fn in_view(world: &mut World, view: Seen) -> Vec<EntityId> {
             16.0,
             |_, _| Some([16, 16]),
             [16, 16],
+            |_| None,
             |_| None,
         )
     })
@@ -571,6 +579,7 @@ fn only_the_entities_in_view_are_drawn() {
         |_, _| Some((render_picture(), None)),
         |_| None,
         |_| None,
+        |_| None,
     )
     .into_iter()
     .map(|(id, _)| id)
@@ -591,7 +600,7 @@ fn an_entity_s_box_is_its_look_as_it_stands() {
     entity_world.get_mut(id).unwrap().look = Some(Look::new("picture"));
     let entity = entity_world.get(id).unwrap().clone();
     let area = |entity: &game::world::Entity, placed: Transform| {
-        area_of(entity, &placed, 16.0, size, placeholder, |_| None).unwrap()
+        area_of(entity, &placed, 16.0, size, placeholder, |_| None, |_| None).unwrap()
     };
     let close = |a: Seen, b: Seen| {
         a.iter()
@@ -641,6 +650,7 @@ fn an_entity_s_box_is_its_look_as_it_stands() {
         size,
         placeholder,
         |file| (file == "walker").then_some(&clips),
+        |_| None,
     )
     .unwrap();
     assert!(close(found, [[-1.0, 0.0], [1.0, 4.0]]), "{found:?}");
@@ -653,7 +663,16 @@ fn an_entity_with_nothing_to_see_is_found_by_its_marker_where_it_stands() {
     let entity = world.get(id).unwrap().clone();
     assert!(is_empty(&entity));
     let placed = Transform::at([3.0, 2.0]);
-    let area = area_of(&entity, &placed, 16.0, |_, _| None, [8, 8], |_| None).unwrap();
+    let area = area_of(
+        &entity,
+        &placed,
+        16.0,
+        |_, _| None,
+        [8, 8],
+        |_| None,
+        |_| None,
+    )
+    .unwrap();
     let reach = MARKER_REACH / 16.0;
     assert_eq!(
         area,
@@ -670,7 +689,16 @@ fn a_zone_is_seen_wherever_its_box_is() {
     world.get_mut(id).unwrap().zone = Some(game::zones::Zone::default());
     let entity = world.get(id).unwrap().clone();
     let placed = Transform::at([3.0, 2.0]);
-    let area = area_of(&entity, &placed, 16.0, |_, _| None, [8, 8], |_| None).unwrap();
+    let area = area_of(
+        &entity,
+        &placed,
+        16.0,
+        |_, _| None,
+        [8, 8],
+        |_| None,
+        |_| None,
+    )
+    .unwrap();
     // Its marker's box and its zone's (2 square on its feet), together.
     assert_eq!(area, [[2.0, 2.0 - MARKER_REACH / 16.0], [4.0, 4.0]]);
 }
@@ -769,6 +797,7 @@ fn a_parallax_layer_moves_its_share_of_the_camera_and_repeats_across_what_s_seen
             |_, _| Some((PictureId::nth(0), None)),
             |_| Some([16, 16]),
             |_| None,
+            |_| None,
         )
         .into_iter()
         .map(|(_, s)| s)
@@ -818,4 +847,137 @@ fn the_scene_s_data_table_is_read_and_its_values_reach_game_code() {
         printed.contains("The table mine.vtable is left out"),
         "{printed}"
     );
+}
+
+/// A soldier: a body standing up from its feet with a 4 by 8 picture
+/// pinned by its bottom middle, and a 10 by 2 arm from its top, pointing
+/// right, pinned by its left middle.
+fn soldier() -> game::skeletons::Skeleton {
+    use game::skeletons::Bone;
+    let body = Bone {
+        length: 8.0,
+        picture: "body".into(),
+        pin: [2.0, 8.0],
+        ..Bone::new("Body", None)
+    };
+    let arm = Bone {
+        turn: -90.0,
+        picture: "arm".into(),
+        pin: [0.0, 1.0],
+        ..Bone::new("Arm", Some(&body))
+    };
+    game::skeletons::Skeleton {
+        bones: vec![body, arm],
+    }
+}
+
+fn soldier_sprites(placed: Transform) -> Vec<Sprite> {
+    let pictures = |key: &str, _: Option<&str>| {
+        Some((PictureId::nth(if key == "body" { 0 } else { 1 }), None))
+    };
+    let sizes = |picture: PictureId| {
+        Some(if picture == PictureId::nth(0) {
+            [4, 8]
+        } else {
+            [10, 2]
+        })
+    };
+    skeleton_sprites(
+        &soldier(),
+        &game::skeletons::OnEntity::default(),
+        &placed,
+        1.0,
+        pictures,
+        sizes,
+    )
+}
+
+#[test]
+fn a_skeletons_pictures_hang_on_their_bones() {
+    let shown = soldier_sprites(Transform::at([100.0, 0.0]));
+    assert_eq!(shown.len(), 2);
+    let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3;
+    // The body stands on the entity's feet, its picture as drawn.
+    assert!(
+        near(shown[0].position, [100.0, 0.0]),
+        "{:?}",
+        shown[0].position
+    );
+    assert!(shown[0].rotation.abs() < 1e-5);
+    // The arm's picture: its feet 5 right and 1 down from the shoulder.
+    assert!(
+        near(shown[1].position, [105.0, 7.0]),
+        "{:?}",
+        shown[1].position
+    );
+    assert!(shown[1].rotation.abs() < 1e-5);
+    // They sort as one, by the entity's feet, in the skeleton's order.
+    assert!(shown.iter().all(|s| s.sorted_at == Some(0.0)));
+    assert_eq!(shown[0].order(&shown[1]), std::cmp::Ordering::Equal);
+}
+
+#[test]
+fn turning_a_bone_turns_its_picture_and_whats_below() {
+    let mut on = game::skeletons::OnEntity::default();
+    on.turns.insert("Body".into(), 0.0);
+    let shown = skeleton_sprites(
+        &soldier(),
+        &on,
+        &Transform::default(),
+        1.0,
+        |key: &str, _: Option<&str>| Some((PictureId::nth(usize::from(key != "body")), None)),
+        |picture: PictureId| {
+            Some(if picture == PictureId::nth(0) {
+                [4, 8]
+            } else {
+                [10, 2]
+            })
+        },
+    );
+    // The body now lies to the right: a quarter turn clockwise, and the
+    // arm with it.
+    let quarter = -std::f32::consts::FRAC_PI_2;
+    assert!((shown[0].rotation - quarter).abs() < 1e-5);
+    assert!((shown[1].rotation - quarter).abs() < 1e-5);
+}
+
+#[test]
+fn a_mirrored_skeleton_points_the_other_way() {
+    let placed = Transform {
+        flip_x: true,
+        ..Transform::at([100.0, 0.0])
+    };
+    let shown = soldier_sprites(placed);
+    let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3;
+    assert!(
+        near(shown[1].position, [95.0, 7.0]),
+        "{:?}",
+        shown[1].position
+    );
+    assert!(shown[1].flip_x);
+}
+
+#[test]
+fn an_entity_with_a_skeleton_is_seen_round_its_bones() {
+    let mut world = World::default();
+    let id = world.spawn("Soldier", Transform::default());
+    world.get_mut(id).unwrap().skeleton = Some(game::skeletons::OnEntity {
+        file: "soldier".into(),
+        ..Default::default()
+    });
+    let entity = world.get(id).unwrap();
+    let skeleton = soldier();
+    let seen = area_of(
+        entity,
+        &Transform::default(),
+        1.0,
+        |key, _| Some(if key == "body" { [4, 8] } else { [10, 2] }),
+        [1, 1],
+        |_| None,
+        |_| Some(&skeleton),
+    )
+    .unwrap();
+    assert!(seen[0][0] <= -2.0 && seen[1][0] >= 10.0, "{seen:?}");
+    assert!(seen[1][1] >= 8.0, "{seen:?}");
+    assert!(!is_empty(entity));
 }

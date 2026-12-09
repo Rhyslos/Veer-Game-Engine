@@ -158,6 +158,9 @@ pub struct Entity {
     /// A projectile, if it is one: it flies the way it faces and says what it
     /// hits.
     pub projectile: Option<crate::projectiles::Projectile>,
+    /// Its skeleton, if it has one: bones with pictures hung on them,
+    /// from a skeleton file.
+    pub skeleton: Option<crate::skeletons::OnEntity>,
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
@@ -254,6 +257,7 @@ impl World {
             category: None,
             tags: Vec::new(),
             projectile: None,
+            skeleton: None,
             links: Vec::new(),
             link: None,
             in_copy: false,

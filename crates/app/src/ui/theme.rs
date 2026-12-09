@@ -116,6 +116,7 @@ pub(crate) mod colour {
     /// orange, which Solis's code colour sat too near.
     /// A screen's colour in the Library.
     pub(crate) const KIND_SCREEN: Color32 = Color32::from_rgb(0x8c, 0xb4, 0xf0);
+    pub(crate) const KIND_SKELETON: Color32 = Color32::from_rgb(0xd9, 0xb2, 0x4a);
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xe0, 0x7f, 0xb4);
     /// A warning, as a dot or an icon; an error.
     pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);

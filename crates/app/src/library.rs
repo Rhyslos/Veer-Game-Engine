@@ -101,6 +101,9 @@ pub(crate) enum Kind {
     /// A screen (`.vscreen`): no ID, since game code and levels name a
     /// screen by its name.
     Screen,
+    /// A skeleton (`.vskeleton`): bones with pictures hung on them, put on
+    /// entities by its ID.
+    Skeleton,
     /// The project's own file (`.vge`).
     Project,
     /// Anything else: listed, but without an ID.
@@ -120,6 +123,7 @@ impl Kind {
             e if e == game::tiles::EXTENSION => Self::TileMap,
             e if e == game::tables::EXTENSION => Self::Table,
             e if e == game::screens::EXTENSION => Self::Screen,
+            e if e == game::skeletons::EXTENSION => Self::Skeleton,
             "vr" => Self::Code,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
@@ -132,7 +136,12 @@ impl Kind {
     pub(crate) fn has_id(self) -> bool {
         matches!(
             self,
-            Self::Picture | Self::Level | Self::Entity | Self::Clips | Self::TileMap
+            Self::Picture
+                | Self::Level
+                | Self::Entity
+                | Self::Clips
+                | Self::TileMap
+                | Self::Skeleton
         )
     }
 
@@ -148,6 +157,7 @@ impl Kind {
             Self::Table => "Table",
             Self::Code => "Code",
             Self::Screen => "Screen",
+            Self::Skeleton => "Skeleton",
             Self::Project => "Project",
             Self::Other => "File",
         }

@@ -15,6 +15,8 @@ The engine has it; nothing in the editor sets it, and game code can't either.
 | **The random seed** | Every Play starts game code's random numbers from the same seed, 1, so it plays the same each time. | `scene::SEED`; `Bridge::veer_with_tiles` | A Seed field in the game's settings, perhaps with "a new seed each Play". |
 | **The steepest walkable slope** | 50°: steeper lines of ground are walls to a walker. | `game::moving::STEEPEST` | A setting on the game, or per character once characters are components. |
 
+| **Skeleton files** | Bones with pictures hung on them, drawn on an entity that wears one (+ Component › Skeleton). | `game::skeletons`; `.vskeleton` files, written by hand for now | The Skeleton page, next (2D bones, step 1). |
+
 ## 2. Only game code can do it
 
 There's no button or field for these in the editor. That's often right (they happen while playing), but each is a tool a visual way could use later.
