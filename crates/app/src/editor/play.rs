@@ -13,6 +13,7 @@
 use super::Editor;
 use game::bridge::ScriptError;
 use game::world::World;
+use render::Camera;
 
 /// The level as it was when Play was pressed, while the game runs.
 #[derive(Debug, Default)]
@@ -84,13 +85,22 @@ impl Editor {
         if self.running() {
             return;
         }
-        // The game is seen in the level's view, so its tab comes forward.
+        // The game is seen on its own tab, which comes forward.
         self.front_table = None;
         self.front_clips = false;
+        self.front_game = false;
         self.front_skeleton = false;
         self.front_settings = false;
         self.play.start(&self.world);
         self.review.start(&self.world);
+        // The game is seen on its own tab, through its own camera.
+        self.game_camera = Camera {
+            centre: self.world.looking_at(0).unwrap_or(self.camera.centre),
+            zoom: 1.0,
+            ..self.camera
+        };
+        self.game_tab = true;
+        self.show_game();
         self.looked_before_play = Some(self.camera.centre);
         self.dragging = None;
         self.painting.tool = None;
@@ -368,6 +378,8 @@ impl Editor {
         };
         self.world = before;
         self.game = None;
+        self.game_tab = false;
+        self.front_game = false;
         if let Some(centre) = self.looked_before_play.take() {
             self.camera.centre = centre;
         }
@@ -478,8 +490,29 @@ impl Editor {
             return;
         }
         if let Some(at) = self.world.looking_at(self.clock.ticks()) {
-            self.camera.centre = at;
+            self.game_camera.centre = at;
         }
+    }
+
+    /// Brings the Game tab forward, with the mouse and keys.
+    pub(super) fn show_game(&mut self) {
+        self.front_table = None;
+        self.front_clips = false;
+        self.front_screen = false;
+        self.front_skeleton = false;
+        self.front_settings = false;
+        self.front_game = true;
+    }
+
+    /// Lets go of the mouse and keys (Shift + Esc): the game runs on, and
+    /// the level comes forward to edit while it does.
+    pub(super) fn let_go_of_game(&mut self) {
+        self.front_game = false;
+        self.devices.release_all();
+        self.message = Some(
+            "The game runs on: edit the level while it does, or click the Game tab to play"
+                .to_string(),
+        );
     }
 
     /// What game code printed, into the Console.

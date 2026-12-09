@@ -37,6 +37,7 @@ impl Editor {
         self.settings_open = true;
         self.front_settings = true;
         self.front_clips = false;
+        self.front_game = false;
         self.front_skeleton = false;
         self.front_screen = false;
         self.front_table = None;

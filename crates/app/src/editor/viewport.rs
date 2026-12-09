@@ -59,6 +59,21 @@ impl Editor {
     /// middle or right button moves the camera; the wheel zooms towards
     /// the pointer.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        self.draw_view(ui, gpu, false);
+    }
+
+    /// The Game tab while playing: the game alone, through the game's own
+    /// camera at its own size, with its screens over it, and the mouse and
+    /// keys its own. Nothing is picked or moved here; Shift + Esc lets go.
+    pub(super) fn game_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        std::mem::swap(&mut self.camera, &mut self.game_camera);
+        self.camera.zoom = 1.0;
+        self.draw_view(ui, gpu, true);
+        std::mem::swap(&mut self.camera, &mut self.game_camera);
+    }
+
+    /// The level's view, or the game alone (`game`).
+    fn draw_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState, game: bool) {
         let area = ui.max_rect();
         ui.painter().rect_filled(area, 0.0, colour::APP);
         let per_point = ui.ctx().pixels_per_point();
@@ -128,7 +143,11 @@ impl Editor {
                 .collect(),
         );
         shapes.extend(markers.iter().map(|(id, quad, _)| (*id, *quad)));
-        self.steer(ui, area, &view, &shapes);
+        if game {
+            self.point_for_game(ui, area, &view);
+        } else {
+            self.steer(ui, area, &view, &shapes);
+        }
         self.shapes.clone_from(&shapes);
         let filter = match self.pixels.scaling {
             Scaling::PixelPerfect => wgpu::FilterMode::Nearest,
@@ -151,6 +170,11 @@ impl Editor {
         );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
+        if game {
+            self.hud(ui, &view);
+            self.game_pill(ui, area);
+            return;
+        }
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
@@ -263,12 +287,12 @@ impl Editor {
         }
     }
 
-    /// Hands the game the keys, mouse buttons and gamepad while it plays
-    /// and the window has focus; otherwise lets everything go, so no key
-    /// stays stuck down.
+    /// Hands the game the keys, mouse buttons and gamepad while it plays,
+    /// its tab is in front and the window has focus; otherwise lets
+    /// everything go, so no key stays stuck down.
     fn feed(&mut self, ui: &egui::Ui) {
         let (events, focused) = ui.input(|i| (i.events.clone(), i.focused));
-        if !self.running() || self.clock.paused || !focused {
+        if !self.running() || self.clock.paused || !focused || !self.front_game {
             self.devices.release_all();
             return;
         }
@@ -312,12 +336,6 @@ impl Editor {
         );
         let ctrl = ui.input(|i| i.modifiers.command);
         let pointer = ui.input(|i| i.pointer.latest_pos());
-        // Game code's Input.pointer(): where the mouse is over the game.
-        if self.running()
-            && let Some(at) = pointer.filter(|p| area.contains(*p))
-        {
-            self.devices.set_pointer(view.world_at(at));
-        }
         let painting = self.paint_in_view(ui, &response, view);
         let drawing = !painting
             && (self.draw_zone_in_view(&response, view)
@@ -332,6 +350,23 @@ impl Editor {
             .filter(|at| !busy && response.hovered() && view.picture.contains(*at))
             .and_then(|at| selection::pick(shapes, view.world_at(at)));
         self.pan_and_zoom(ui, &response, view, pointer, painting);
+    }
+
+    /// The mouse over the Game tab's `area`: the game's own, for game
+    /// code's `Input.pointer()`. It takes the clicks, so nothing behind it
+    /// hears them.
+    fn point_for_game(&mut self, ui: &egui::Ui, area: egui::Rect, view: &View) {
+        ui.interact(
+            area,
+            ui.id().with("game view"),
+            egui::Sense::click_and_drag(),
+        );
+        if let Some(at) = ui
+            .input(|i| i.pointer.latest_pos())
+            .filter(|p| area.contains(*p))
+        {
+            self.devices.set_pointer(view.world_at(at));
+        }
     }
 
     /// A left click picks, a left drag moves or draws a box that picks.

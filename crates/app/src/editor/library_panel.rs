@@ -158,6 +158,7 @@ impl Editor {
         self.clips_page = None;
         self.skeleton_page = None;
         self.front_clips = false;
+        self.front_game = false;
         self.front_skeleton = false;
         self.front_settings = false;
         self.tables.clear();

@@ -145,6 +145,7 @@ module Gun {
 }
 ```
 
+- **In the editor, the game hears the mouse and keys only while its Game tab is in front** (Play brings it forward). **Shift + Esc** lets go: the game runs on, and the level comes forward to pick and move things while it does; click the Game tab to play again. Plain Esc is the game's own.
 - **`Input.isPressed(action)`**: `true` on the one tick the action starts (a jump, a single projectile).
 - **`Input.isHeld(action)`**: `true` on every tick it's down (charging, running, full-auto fire).
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
