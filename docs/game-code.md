@@ -549,7 +549,7 @@ module Exit {
 
 - **The level changes once this tick's code has run.** Every module on the level left ends as Veer's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there.
-- **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; Stop comes back to the level you pressed Play in, as it was.
+- **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
 
 ## Screens
 

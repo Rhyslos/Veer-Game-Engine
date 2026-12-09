@@ -100,7 +100,15 @@ impl Editor {
                 "Keep each change in the level, or throw it away. A click on one picks what it changed."
             }
         };
-        widgets::label(&mut top, said, text::row(), colour::TEXT_META);
+        match self.play.elsewhere() {
+            Some(level) => widgets::label(
+                &mut top,
+                &super::play::not_kept_in(level),
+                text::row(),
+                colour::WARNING,
+            ),
+            None => widgets::label(&mut top, said, text::row(), colour::TEXT_META),
+        };
         if !self.review.changes.is_empty() {
             top.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP;

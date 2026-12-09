@@ -747,7 +747,7 @@ Renamed from Shot to Projectile by the project lead (2026-12-09); levels written
 3. **Code for the whole game saves itself with Veer's own `Save`,** which now keeps its saves in the same folder (it was in memory). *Why:* single modules aren't on entities, and Veer doesn't let a host reach them by name.
 4. **A field holding another module is saved as `nothing`,** as Veer's `Save` does.
 5. **While playing in the editor, saves go in the project's `.saves` folder,** hidden from the Library (names starting with a dot are). A built game's folder comes with building games, at the end of the 2D plan.
-6. **Loading a save keeps nothing done in it,** as with going to another level; Stop comes back to the level played from.
+6. **Loading a save keeps nothing done in it,** as with going to another level; Stop comes back to the level played from. The project lead kept this on 9 December, asking that it be said plainly: Changes and the status bar say "Playing in Cave: changes made here aren't kept. Open Cave to change it."
 
 ## The launcher and the editor apart (9 December 2026)
 

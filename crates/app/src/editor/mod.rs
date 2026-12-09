@@ -383,9 +383,10 @@ impl Editor {
     /// Keeps a change to the level called `step`: an undo step, or while
     /// the game runs, a change in the review list.
     fn commit(&mut self, step: &str) {
-        if self.play.elsewhere().is_some() {
+        if let Some(level) = self.play.elsewhere() {
             // Playing in another level: there's nothing of the editor's to
-            // keep it in.
+            // keep it in, so it says so.
+            self.message = Some(play::not_kept_in(level));
         } else if self.running() {
             self.review.record(&self.world, step);
         } else {
