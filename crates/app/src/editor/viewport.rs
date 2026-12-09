@@ -59,6 +59,7 @@ impl Editor {
     /// middle or right button moves the camera; the wheel zooms towards
     /// the pointer.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        self.run(ui);
         self.draw_view(ui, gpu, false);
     }
 
@@ -66,6 +67,9 @@ impl Editor {
     /// camera at its own size, with its screens over it, and the mouse and
     /// keys its own. Nothing is picked or moved here; Shift + Esc lets go.
     pub(super) fn game_view(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        // The game moves on first, its camera following what it follows;
+        // only then is that camera borrowed to draw through.
+        self.run(ui);
         std::mem::swap(&mut self.camera, &mut self.game_camera);
         self.camera.zoom = 1.0;
         self.draw_view(ui, gpu, true);
@@ -92,7 +96,6 @@ impl Editor {
         let [w, h] = self.pixels.resolution;
         let size = [w * detail, h * detail];
         self.camera.pixels_per_unit = self.pixels.per_unit * detail as f32;
-        self.run(ui);
         let view = View {
             picture,
             scale: (fit.scale / detail as f32 / per_point).max(f32::EPSILON),
