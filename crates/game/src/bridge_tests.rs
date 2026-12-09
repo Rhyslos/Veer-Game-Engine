@@ -3248,3 +3248,62 @@ end
         ("medic", "Walk")
     );
 }
+
+#[test]
+fn game_code_shrinks_a_box_collider_and_says_when_it_cant() {
+    let source = r#"
+module Soldier {
+    update {
+        print("{entity.colliderSize} {entity.colliderOffset}");
+        entity.colliderSize: [1, 0.6];
+        entity.colliderOffset: [0, 0.3];
+        print("{entity.colliderSize} {entity.colliderOffset}");
+    }
+}
+
+module Ground {
+    update {
+        entity.colliderSize: [2, 2];
+    }
+}
+
+module Ghost {
+    update {
+        print("{entity.colliderSize}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().collider = Some(crate::colliders::Collider::solid(
+        crate::colliders::Shape::Box {
+            size: [1.0, 1.0],
+            offset: [0.0, 0.5],
+        },
+    ));
+    let ground = world.spawn("Ground", Transform::at([0.0, -5.0]));
+    world.get_mut(ground).unwrap().collider = Some(crate::colliders::Collider::solid(
+        crate::colliders::new_line(),
+    ));
+    let ghost = world.spawn("Ghost", Transform::at([0.0, 9.0]));
+    let mut bridge = Bridge::veer(source, "soldier.vr", 1, &[]).unwrap();
+    bridge.put_on(soldier, "Soldier");
+    bridge.put_on(ground, "Ground");
+    bridge.put_on(ghost, "Ghost");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(printed[0], "[1.0, 1.0] [0.0, 0.5]", "{printed:?}");
+    assert_eq!(printed[1], "[1.0, 0.6] [0.0, 0.3]", "{printed:?}");
+    let shapes = printed[2..].join("\n");
+    assert!(shapes.contains("Ground's is another shape"), "{shapes}");
+    assert!(shapes.contains("Ghost has none"), "{shapes}");
+    let collider = world.get(soldier).unwrap().collider.clone().unwrap();
+    assert_eq!(
+        collider.shape,
+        crate::colliders::Shape::Box {
+            size: [1.0, 0.6],
+            offset: [0.0, 0.3]
+        }
+    );
+}

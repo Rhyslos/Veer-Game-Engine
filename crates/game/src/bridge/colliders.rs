@@ -2,11 +2,12 @@
 //! nothing), moving an entity against them and saying what it touched,
 //! dropping through one-way platforms, a collider's layers (one bit
 //! each), and line traces. In game code, `entity.move`, `isOnGround`,
-//! `hitWall`, `hitCeiling`, `dropDown`, `layers` and `lineTrace`,
+//! `hitWall`, `hitCeiling`, `dropDown`, `layers`, a box's
+//! `colliderSize` and `colliderOffset`, and `lineTrace`,
 //! `Colliders.at` and `Colliders.lineTrace`, and `Collider`,
 //! `TraceOneWay` and `Hit`.
 
-use super::context::{change_entity, context, from_number, on_entity, real, to_number};
+use super::context::{change_entity, context, from_number, on_entity, real, to_number, wide};
 use veer::mlua::{self, Lua};
 
 /// Its states and modules in game code's library.
@@ -42,6 +43,8 @@ pub(super) const ENTITY_EVENTS: &str = "    event Landed();
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        Array(int) layers: [1];
+        Vector2 colliderSize: [1, 1];
+        Vector2 colliderOffset: [0, 0.5];
 ";
 
 /// Its methods in game code's `Entity`, stand-ins for the engine's own.
@@ -98,13 +101,58 @@ end
 -- `entity.layers.has(value: 2)` asks about layer 2. An entity with no collider has no layers:
 -- a plain problem saying how to give it one.
 local layer_bits = E.layer_bits
-local function no_collider(id)
+local function no_collider(id, tool: string?)
 	local name = engine.name(id) or "This entity"
 	V.stop(
-		"entity.layers is for an entity with a collider, and "
+		(tool or "entity.layers")
+			.. " is for an entity with a collider, and "
 			.. name
 			.. " has none: give it one in Properties, with + Component › Collider."
 	)
+end
+
+-- A box collider's size and offset, read and set. Why it can't be, in plain words.
+local function box_problem(id, problem, tool: string)
+	if problem == "none" then
+		no_collider(id, tool)
+	elseif problem == "shape" then
+		local name = engine.name(id) or "This entity"
+		V.stop(
+			tool
+				.. " is for a box collider, and "
+				.. name
+				.. "'s is another shape (a tile map's or a line of ground): pick Box as its Shape in Properties."
+		)
+	end
+end
+
+local function box_part(id, which: string, tool: string)
+	if not engine.exists(id) then
+		return nil
+	end
+	local w, h, x, y, problem = engine.collider_box(id)
+	box_problem(id, problem, tool)
+	return if which == "size" then E.v2(w, h) else E.v2(x, y)
+end
+
+local function set_box_part(id, which: string, value, tool: string)
+	if value == nil then
+		V.stop(tool .. " was given nothing: give it " .. (if which == "size" then "a size across and up, like `[1, 0.6]`." else "a place from the entity's, like `[0, 0.3]`."))
+	end
+	if not engine.exists(id) then
+		return
+	end
+	local w, h, x, y, problem = engine.collider_box(id)
+	box_problem(id, problem, tool)
+	if which == "size" then
+		w, h = value.x, value.y
+		if w < 0 or h < 0 then
+			V.stop(tool .. " can't be smaller than nothing, and was given " .. tostring(value) .. ": give it sizes of 0 or more.")
+		end
+	else
+		x, y = value.x, value.y
+	end
+	engine.set_collider_box(id, w, h, x, y)
 end
 
 local function layers(id)
@@ -156,8 +204,24 @@ local function cast(caster, from, to, layers, oneWay, infinite, tool: string)
 end
 
 return {
-	get = { layers = layers },
-	set = { layers = set_layers },
+	get = {
+		layers = layers,
+		colliderSize = function(id)
+			return box_part(id, "size", "entity.colliderSize")
+		end,
+		colliderOffset = function(id)
+			return box_part(id, "offset", "entity.colliderOffset")
+		end,
+	},
+	set = {
+		layers = set_layers,
+		colliderSize = function(id, value)
+			set_box_part(id, "size", value, "entity.colliderSize")
+		end,
+		colliderOffset = function(id, value)
+			set_box_part(id, "offset", value, "entity.colliderOffset")
+		end,
+	},
 	entity = {
 		move = move,
 		isOnGround = toucher("ground"),
@@ -276,6 +340,44 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
         })?;
         Ok(had)
+    });
+
+    // A box collider's size and offset, or why there's none: "none" for no
+    // collider, "shape" for another shape.
+    call!(lua, engine, "collider_box", |lua, id: f64| {
+        Ok(on_entity(lua, id, |e| match &e.collider {
+            None => (None, None, None, None, Some("none")),
+            Some(collider) => match &collider.shape {
+                crate::colliders::Shape::Box { size, offset } => (
+                    Some(wide(size[0])),
+                    Some(wide(size[1])),
+                    Some(wide(offset[0])),
+                    Some(wide(offset[1])),
+                    None,
+                ),
+                _ => (None, None, None, None, Some("shape")),
+            },
+        })?
+        .unwrap_or((None, None, None, None, None)))
+    });
+    call!(lua, engine, "set_collider_box", |lua,
+                                            (id, w, h, x, y): (
+        f64,
+        f64,
+        f64,
+        f64,
+        f64
+    )| {
+        let [w, h, x, y] = real("set_collider_box", [w, h, x, y])?;
+        let biggest = f64::from(crate::colliders::BIGGEST);
+        change_entity(lua, id, |e| {
+            if let Some(collider) = &mut e.collider
+                && let crate::colliders::Shape::Box { size, offset } = &mut collider.shape
+            {
+                *size = [w, h].map(|n| n.clamp(0.0, biggest) as f32);
+                *offset = [x, y].map(|n| n.clamp(-biggest, biggest) as f32);
+            }
+        })
     });
 
     // The first collider along a line from one point to another: whose,
