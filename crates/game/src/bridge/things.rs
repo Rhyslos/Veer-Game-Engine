@@ -154,14 +154,8 @@ return {
 			return V.list(found, blueprint.__shown)
 		end,
 		remove = function(e)
-			local id = ids[e]
-			local gone = engine.remove(id)
-			for _, n in gone do
-				local on = parts[n]
-				parts[n] = nil
-				for _, m in on or {} do
-					V.destroy(m)
-				end
+			for _, n in engine.remove(ids[e]) do
+				E.forget(n)
 			end
 		end,
 	},
@@ -265,7 +259,7 @@ pub(super) fn make(
 }
 
 /// Every entity under `id` and `id` itself, children after their parent.
-fn family(world: &World, id: EntityId) -> Vec<EntityId> {
+pub(super) fn family(world: &World, id: EntityId) -> Vec<EntityId> {
     let mut all = vec![id];
     let mut at = 0;
     while at < all.len() {

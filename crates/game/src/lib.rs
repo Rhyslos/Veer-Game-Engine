@@ -22,6 +22,7 @@ pub mod moving;
 pub mod parallax;
 pub mod random;
 pub mod rays;
+pub mod shots;
 pub mod tables;
 pub mod tables_text;
 pub mod tiles;

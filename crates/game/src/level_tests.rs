@@ -606,3 +606,30 @@ fn tags_are_kept_each_once_and_blank_ones_left_out() {
     // Nobody else has any: none is written.
     assert_eq!(text.matches("tags =").count(), 1);
 }
+
+#[test]
+fn a_shot_is_kept_and_nonsense_is_refused() {
+    let mut world = sample();
+    let knight = world.iter().next().unwrap().0;
+    world.get_mut(knight).unwrap().shot = Some(crate::shots::Shot {
+        speed: 30.0,
+        range: 0.0,
+        stops_on_walls: false,
+        ..crate::shots::Shot::default()
+    });
+    let text = write(&world);
+    assert!(text.contains("[entity.shot]"), "{text}");
+    let back = read(&text).unwrap();
+    let shot = back.iter().next().unwrap().1.shot.clone().unwrap();
+    assert_eq!(
+        (
+            shot.speed,
+            shot.range,
+            shot.stops_on_walls,
+            shot.stops_on_things
+        ),
+        (30.0, 0.0, false, true)
+    );
+    assert!(read(&text.replace("speed = 30", "speed = -3")).is_err());
+    assert!(read(&text.replace("speed = 30", "speed = 99999999")).is_err());
+}

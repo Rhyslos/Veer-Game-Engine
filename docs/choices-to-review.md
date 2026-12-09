@@ -708,3 +708,13 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 5. **"Still there?" is `is e != nothing?`,** Veer's own way: no extra call.
 6. **`get`, `has` and `all` take any module's name,** and count one built on it with `like`; **`World.having(Health)`** is step 43's "by kind".
 7. **At most 10,000 entities in one make,** so a file nested too deep can't freeze the game.
+
+### Step 45: shots
+
+1. **A shot flies along its turn** (0 to the right, anticlockwise), the other way when mirrored, so firing is making it and setting `turn`. *Alternative:* a direction field on the card. *Why:* a turned bullet picture already points where it flies.
+2. **Walls are tile maps and lines of ground; anything else with a collider is a thing.** Both send `Hit` (on the shot) and `HitBy` (on what it hit); "Stops on" says which stop it. One going through things tells each thing once.
+3. **It ignores what it starts inside,** so a gun inside its own collider doesn't shoot itself.
+4. **Done shots are taken away by the engine** once their events are heard, their modules destroyed. *Alternative:* leave removing to game code.
+5. **It looks along its whole way each tick** (as a line trace), so a fast shot can't skip through a thin wall. It sees every layer.
+6. **A new shot is 12 units a second, 20 units at most, stopped by both.** Speeds up to 10,000 units a second, ranges up to 100,000 units.
+7. **A shot is one of a copy's parts,** reset from its file like the others.

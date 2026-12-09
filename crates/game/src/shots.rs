@@ -1,0 +1,204 @@
+//! Shots (roadmap step 45): an entity that flies straight the way it
+//! faces at its speed, every tick, and says what it hits. A shot faces
+//! along its turn (0 is to the right, counting up anticlockwise), the
+//! other way when mirrored. Each tick it looks along the stretch it moves
+//! for colliders ([`World::ray`]): a wall is a tile map's tile or a line
+//! of ground, anything else is a thing. What it hits is told, once per
+//! thing; it stops there when it's set to stop on that kind, and is taken
+//! away once it has gone as far as it may.
+
+use crate::rays::{OneWay, Ray};
+use crate::world::{EntityId, World};
+
+/// The fastest a shot goes, in units a second, and the furthest it may
+/// be set to go.
+pub const FASTEST: f32 = 10_000.0;
+/// The furthest a shot may be set to go, in units.
+pub const FURTHEST: f32 = 100_000.0;
+/// The most things a shot passing through things meets in one tick.
+const MOST_A_TICK: usize = 16;
+
+/// An entity's shot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shot {
+    /// How fast it flies, in units a second.
+    pub speed: f32,
+    /// How far it goes before it's taken away, in units; 0 for no limit.
+    pub range: f32,
+    /// Whether a wall (a tile map's tile, a line of ground) stops it.
+    pub stops_on_walls: bool,
+    /// Whether another thing it hits stops it; otherwise it goes through.
+    pub stops_on_things: bool,
+    /// How far it has gone, while playing.
+    pub gone: f32,
+    /// The things it has hit, each told once, and those it started inside
+    /// (its maker, say), which it ignores.
+    pub met: Vec<EntityId>,
+    /// Whether it has moved yet: the first tick notes what it starts in.
+    pub started: bool,
+}
+
+impl Default for Shot {
+    /// 12 units a second, 20 units at most, stopped by walls and things.
+    fn default() -> Self {
+        Self {
+            speed: 12.0,
+            range: 20.0,
+            stops_on_walls: true,
+            stops_on_things: true,
+            gone: 0.0,
+            met: Vec::new(),
+            started: false,
+        }
+    }
+}
+
+/// What happened to a shot in a tick.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Flight {
+    /// What it hit this tick, in order.
+    pub hits: Vec<EntityId>,
+    /// Whether it's to be taken away: stopped, or gone as far as it may.
+    pub done: bool,
+}
+
+/// Which way a shot at `id` faces, a unit long.
+fn heading(world: &World, id: EntityId) -> [f32; 2] {
+    let Some(place) = world.world_transform(id) else {
+        return [1.0, 0.0];
+    };
+    let [x, y] = [place.rotation.cos(), place.rotation.sin()];
+    if place.flip_x { [-x, -y] } else { [x, y] }
+}
+
+/// Whether what's at `entity` is a wall for a shot: a tile map, or a line
+/// of ground.
+fn is_wall(world: &World, entity: EntityId) -> bool {
+    world.get(entity).is_some_and(|e| {
+        e.collider.as_ref().is_some_and(|c| {
+            matches!(
+                c.shape,
+                crate::colliders::Shape::Tiles | crate::colliders::Shape::Line { .. }
+            )
+        })
+    })
+}
+
+/// The entities whose colliders hold `at`: what a shot starts inside.
+fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32, me: EntityId) -> Vec<EntityId> {
+    let area = [
+        [at[0] - 0.001, at[1] - 0.001],
+        [at[0] + 0.001, at[1] + 0.001],
+    ];
+    let mut found: Vec<EntityId> = world
+        .blocks_in(area, per_unit)
+        .into_iter()
+        .filter(|b| b.cell.is_none() && b.line.is_none())
+        .map(|b| b.entity)
+        .filter(|e| *e != me)
+        .collect();
+    found.dedup();
+    found
+}
+
+/// Moves every shot in `world` one tick of `seconds`, a tile map's cells
+/// measured at `per_unit` pixels a unit: what each hit, and those done.
+pub fn fly(world: &mut World, seconds: f32, per_unit: f32) -> Vec<(EntityId, Flight)> {
+    let shots: Vec<EntityId> = world
+        .iter()
+        .filter(|(_, e)| e.shot.is_some())
+        .map(|(id, _)| id)
+        .collect();
+    let mut flights = Vec::new();
+    for id in shots {
+        let flight = fly_one(world, id, seconds, per_unit);
+        if flight != Flight::default() {
+            flights.push((id, flight));
+        }
+    }
+    flights
+}
+
+fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flight {
+    let Some(mut shot) = world.get(id).and_then(|e| e.shot.clone()) else {
+        return Flight::default();
+    };
+    let Some(place) = world.world_transform(id) else {
+        return Flight::default();
+    };
+    let from = place.position;
+    if !shot.started {
+        shot.started = true;
+        shot.met = inside_at(world, from, per_unit, id);
+    }
+    let speed = if shot.speed.is_finite() {
+        shot.speed.clamp(0.0, FASTEST)
+    } else {
+        0.0
+    };
+    let mut step = speed * seconds.max(0.0);
+    let limit = shot.range.is_finite() && shot.range > 0.0;
+    if limit {
+        step = step.min((shot.range - shot.gone).max(0.0));
+    }
+    let way = heading(world, id);
+    let to = [from[0] + way[0] * step, from[1] + way[1] * step];
+    let mut flight = Flight::default();
+    let mut start = from;
+    let mut reached = to;
+    for _ in 0..MOST_A_TICK {
+        let ray = Ray {
+            from: start,
+            to,
+            layers: u16::MAX,
+            one_way: OneWay::Always,
+            caster: Some(id),
+            infinite: false,
+        };
+        let Some(hit) = world.ray(ray, per_unit) else {
+            break;
+        };
+        let wall = is_wall(world, hit.entity);
+        let new = !shot.met.contains(&hit.entity);
+        if new {
+            shot.met.push(hit.entity);
+            flight.hits.push(hit.entity);
+        }
+        let stops = if wall {
+            shot.stops_on_walls
+        } else {
+            shot.stops_on_things && new
+        };
+        if stops {
+            reached = hit.point;
+            flight.done = true;
+            break;
+        }
+        // Through it: look on from just past where it was met.
+        start = [hit.point[0] + way[0] * 0.01, hit.point[1] + way[1] * 0.01];
+        if (to[0] - start[0]) * way[0] + (to[1] - start[1]) * way[1] <= 0.0 {
+            break;
+        }
+    }
+    let moved = (reached[0] - from[0]).hypot(reached[1] - from[1]);
+    shot.gone += moved;
+    if limit && shot.gone >= shot.range - 0.0001 {
+        flight.done = true;
+    }
+    let local = match world.get(id).and_then(|e| e.parent()) {
+        Some(parent) => world
+            .world_transform(parent)
+            .map(|p| p.into_local(reached))
+            .unwrap_or(reached),
+        None => reached,
+    };
+    if let Some(entity) = world.get_mut(id) {
+        entity.local.position = local;
+        entity.shot = Some(shot);
+    }
+    flight
+}
+
+#[cfg(test)]
+#[path = "shots_tests.rs"]
+mod tests;

@@ -40,6 +40,7 @@ mod host;
 mod input;
 mod library;
 mod looks;
+mod shots;
 mod tags;
 mod things;
 mod tiles;
@@ -207,6 +208,8 @@ struct Veer {
     tell: Function,
     /// Notes a module put on an entity, for `entity.get` (`host.rs`).
     own: Function,
+    /// Destroys the modules on an entity taken away (`host.rs`).
+    forget: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
@@ -439,7 +442,8 @@ impl Bridge {
         let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
         let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
             .map_err(shown_name)?;
-        let (entity, tell, own) = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        let (entity, tell, own, forget) =
+            bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
         let started = game.start();
@@ -453,6 +457,7 @@ impl Bridge {
             entity,
             tell,
             own,
+            forget,
             waiting: Vec::new(),
             linking: Vec::new(),
             on: HashMap::new(),
@@ -619,6 +624,7 @@ impl Bridge {
             inside: BTreeSet::new(),
             per_unit: PIXELS_PER_UNIT,
             things: BTreeMap::new(),
+            spent: Vec::new(),
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);
@@ -708,6 +714,7 @@ impl Bridge {
             context.changed.clear();
             context.hear();
             context.notice();
+            context.fly();
         }
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {
@@ -779,6 +786,26 @@ impl Bridge {
             });
             self.deadline.set(None);
             told?;
+            // Shots done are taken away once what they hit is heard.
+            let spent: Vec<EntityId> = self
+                .lua
+                .app_data_mut::<Context>()
+                .map(|mut c| std::mem::take(&mut c.spent))
+                .unwrap_or_default();
+            for shot in spent {
+                let gone = self
+                    .lua
+                    .app_data_mut::<Context>()
+                    .map(|mut c| {
+                        let family = things::family(&c.world, shot);
+                        c.world.despawn(shot);
+                        family
+                    })
+                    .unwrap_or_default();
+                for id in gone {
+                    veer.forget.call::<()>(to_number(id))?;
+                }
+            }
         }
         let delta = self
             .lua

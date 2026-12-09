@@ -498,6 +498,32 @@ module Gun {
 - **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
 - **`World.having(Health)`**: every entity with a Health, in the level's order.
 
+## Shots
+
+A shot is an entity with a Shot (+ Component › Shot): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved shot and turning it:
+
+```
+import Entity, EntityFile, World from "game";
+
+module Gun {
+    method fire(float turn) {
+        Entity shot: World.make(EntityFile.Bullet, entity.position);
+        shot.turn: turn;                  -- 0 is to the right, counting up anticlockwise
+    }
+}
+
+module Bullet {
+    link entity.Hit: struck;
+    method struck(Entity what) {
+        what.removeTag(Tag.Alive);
+    }
+}
+```
+
+- **Its card:** Speed (units a second), Goes at most (units; 0 for no limit), and Stops on walls (tile maps and lines of ground) and what it hits. One that doesn't stop on what it hits goes through, telling each thing once.
+- **`Hit(Entity what)`** is sent by the shot; **`HitBy(Entity shot)`** by what it hit, both before the tick's `update`.
+- **A shot that stops, or has gone as far as it may, is taken away** once its events are heard, its modules destroyed. It ignores what it starts inside, such as the gun that made it.
+
 ## States and timers
 
 Veer's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:
