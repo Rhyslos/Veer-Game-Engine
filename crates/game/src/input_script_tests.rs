@@ -67,3 +67,45 @@ fn any_text_is_read_or_refused_without_crashing() {
         let _ = Script::read(text);
     }
 }
+
+#[test]
+fn a_script_points_the_mouse_and_it_stays_where_it_was_pointed() {
+    let script = Script::read("2 point 12, 4.5\n2 press Mouse Left\n4 point -3 0").unwrap();
+    assert_eq!(script.last_tick(), Some(4));
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    let mut seen = Vec::new();
+    for tick in 1..=5 {
+        script.play(tick, &mut devices);
+        seen.push(devices.sample(&actions).pointer);
+    }
+    assert_eq!(
+        seen,
+        [
+            None,
+            Some([12.0, 4.5]),
+            Some([12.0, 4.5]),
+            Some([-3.0, 0.0]),
+            Some([-3.0, 0.0])
+        ]
+    );
+}
+
+#[test]
+fn a_place_it_cant_read_says_how_to_write_one() {
+    for text in [
+        "5 point",
+        "5 point 3",
+        "5 point 3, 4, 5",
+        "5 point three, 4",
+        "5 point 1e9, 0",
+        "5 point NaN, 0",
+    ] {
+        let why = Script::read(text).unwrap_err();
+        assert!(
+            why.contains("after point come two numbers"),
+            "{text}: {why}"
+        );
+        assert!(why.contains("60 point 12, 4.5"), "{why}");
+    }
+}

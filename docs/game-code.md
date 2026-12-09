@@ -165,7 +165,8 @@ module Gun {
 - **`Input.isHeld(action)`**: `true` on every tick it's down (charging, running, full-auto fire).
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
-- **`Input.pointer()`**: where the mouse points in the world, a `Vector2`, through the game's camera: for aiming (`entity.aimBone(Bone.Soldier.Gun, Input.pointer())`). It keeps the last place the mouse was over the game, and is `[0, 0]` until then (and when playing from the command line).
+- **`Input.pointer()`**: where the mouse points in the world, a `Vector2`, through the game's camera: for aiming (`entity.aimBone(Bone.Soldier.Gun, Input.pointer())`). It keeps the last place the mouse was over the game, and is `[0, 0]` until then. Playing from the command line, a script's `point` lines move it (docs/command-line.md).
+- **One key can be in two actions,** such as W in both Move and Jump: pressing it sets off both, the same tick. The Input page notes it under the table, in case it's a slip, but it's never a mistake.
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
 - **An action's name must be one Veer can use:** letters, digits and `_`, starting with a letter, and not one of Veer's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
 
