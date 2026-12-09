@@ -85,7 +85,9 @@ impl Editor {
             size,
         };
         self.load_pictures(gpu);
-        let slime = self.slime;
+        let Some(slime) = self.slime else {
+            return;
+        };
         let seen = view.seen();
         let found = self.seen_in(seen);
         let pictures = &self.pictures;
@@ -109,7 +111,7 @@ impl Editor {
                 };
                 Some((picture, part))
             },
-            |picture| self.renderer.picture_size(picture),
+            |picture| self.renderer.as_ref()?.picture_size(picture),
             |key: &str| self.clips_of(key),
         );
         let per_unit = self.pixels.per_unit;
@@ -118,7 +120,7 @@ impl Editor {
             shown
                 .iter()
                 .filter_map(|(id, sprite)| {
-                    let whole = self.renderer.picture_size(sprite.picture)?;
+                    let whole = self.renderer.as_ref()?.picture_size(sprite.picture)?;
                     let [_, _, w, h] = render::shown_part(sprite.part, whole);
                     Some((*id, *sprite, selection::quad(sprite, [w, h], per_unit)))
                 })
@@ -132,17 +134,17 @@ impl Editor {
             Scaling::Smooth => wgpu::FilterMode::Linear,
         };
         self.prepare(gpu, size, filter);
-        let Some(target) = &self.shown else {
+        let looking = self.seen_through();
+        let (Some(target), Some(renderer)) = (&self.shown, &mut self.renderer) else {
             return;
         };
         let sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
-        self.renderer
-            .set_smooth_pictures(self.pixels.smooth_pictures);
-        self.renderer.draw(
+        renderer.set_smooth_pictures(self.pixels.smooth_pictures);
+        renderer.draw(
             &gpu.device,
             &gpu.queue,
             &target.target,
-            &self.seen_through(),
+            &looking,
             &sprites,
             BACKGROUND,
         );
@@ -170,10 +172,14 @@ impl Editor {
         let (pictures, renderer, library) = (&self.pictures, &self.renderer, &self.library);
         let clips_files = &self.clips_files;
         let per_unit = self.pixels.per_unit;
-        let placeholder = renderer.picture_size(self.slime).unwrap_or([1, 1]);
+        let placeholder = renderer
+            .as_ref()
+            .zip(self.slime)
+            .and_then(|(r, slime)| r.picture_size(slime))
+            .unwrap_or([1, 1]);
         let size_of = |key: &str, piece: Option<&str>| {
             let picture = pictures.get(key)?.0?;
-            let whole = renderer.picture_size(picture)?;
+            let whole = renderer.as_ref()?.picture_size(picture)?;
             let part = match piece {
                 None => None,
                 Some(name) => {
