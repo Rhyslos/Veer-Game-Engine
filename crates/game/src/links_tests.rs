@@ -137,6 +137,9 @@ fn what_a_method_or_event_takes_is_read_from_its_type() {
         takes("async method(Array(int) list, Map(string, int) m)"),
         ["Array(int)", "Map(string, int)"]
     );
-    assert_eq!(takes("method K(Kind(Component) K)"), ["Kind(Component)"]);
+    assert_eq!(
+        takes("method K(Blueprint(Component) K)"),
+        ["Blueprint(Component)"]
+    );
     assert_eq!(takes("nonsense"), Vec::<String>::new());
 }
