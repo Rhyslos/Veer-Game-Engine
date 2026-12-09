@@ -133,3 +133,37 @@ fn an_action_s_inputs_are_every_list_once_and_clashes_are_found() {
     assert!(!valid_input("") && !valid_input("  ") && !valid_input("a\nb"));
     assert!(!valid_input(&"x".repeat(LONGEST_INPUT + 1)));
 }
+
+#[test]
+fn a_key_in_two_actions_sets_off_both() {
+    let mut actions = Actions::default();
+    actions.0.insert(
+        "Move".into(),
+        Action::Axis {
+            left: vec!["A".into()],
+            right: vec!["D".into()],
+            down: vec!["S".into()],
+            up: vec!["W".into()],
+            sticks: Vec::new(),
+        },
+    );
+    actions.0.insert(
+        "Jump".into(),
+        Action::Button(vec!["W".into(), "Space".into()]),
+    );
+    assert_eq!(
+        actions.clashes(),
+        [("W".into(), "Jump".into(), "Move".into())]
+    );
+    let mut devices = Devices::default();
+    devices.set("W", true);
+    let frame = devices.sample(&actions);
+    assert!(frame.get("Jump").pressed);
+    assert_eq!(frame.get("Move").axis, [0.0, 1.0]);
+    // Space alone jumps without moving.
+    devices.set("W", false);
+    devices.set("Space", true);
+    let frame = devices.sample(&actions);
+    assert!(frame.get("Jump").held);
+    assert_eq!(frame.get("Move").axis, [0.0, 0.0]);
+}

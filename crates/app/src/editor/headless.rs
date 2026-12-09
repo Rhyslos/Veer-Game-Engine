@@ -13,7 +13,7 @@ use std::path::Path;
 pub(crate) const MOST_TICKS: u64 = 1_000_000;
 
 /// What to play.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Playing {
     /// The level, by its place in the project (`levels/cave.vlevel`):
     /// none plays the project's first level.
@@ -337,6 +337,25 @@ mod tests {
             ..Playing::default()
         };
         assert_eq!(play(&root, &playing).0.ticks, 7);
+    }
+
+    #[test]
+    fn a_script_points_the_mouse_for_game_code() {
+        let root = project(
+            "",
+            "import Input from \"game\";\n\nexport single module Aim {\n    update {\n        print(\"{Input.pointer()}\");\n    }\n}\nend\n",
+        );
+        let playing = Playing {
+            ticks: Some(3),
+            script: Script::read("2 point 12, 4.5").expect("a script"),
+            ..Playing::default()
+        };
+        let (_, said) = play(&root, &playing);
+        let aims: Vec<&String> = said.iter().filter(|l| l.contains('[')).collect();
+        assert_eq!(aims.len(), 3, "{said:?}");
+        assert!(aims[0].contains("[0.0, 0.0]"), "{said:?}");
+        assert!(aims[1].contains("[12.0, 4.5]"), "{said:?}");
+        assert!(aims[2].contains("[12.0, 4.5]"), "{said:?}");
     }
 
     #[test]

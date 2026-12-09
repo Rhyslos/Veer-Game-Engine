@@ -38,7 +38,7 @@ This plays the project's first level just as **Play** would, with no window, and
 
 - **A level:** name it after the project, by its place in the project: `--play "C:\Games\Meadow" caves/deep.vlevel`.
 - **How long:** `--ticks 600` plays 600 ticks (the game's ticks a second are in Project settings). Without it, a script plays to its last step and a tick more; with no script, ten seconds.
-- **Input:** `--inputs walk.txt` plays a script of input: a line a step, the tick first (the first is 1), then `press` or `release`, then the input as Project settings › Input names it. Lines starting with `#` are notes.
+- **Input:** `--inputs walk.txt` plays a script of input: a line a step, the tick first (the first is 1), then `press` or `release`, then the input as Project settings › Input names it (`Mouse Left` for the mouse's button). Lines starting with `#` are notes.
 
   ```text
   # Walk right for a second, jumping half way.
@@ -46,7 +46,13 @@ This plays the project's first level just as **Play** would, with no window, and
   30 press Space
   32 release Space
   60 release D
+  # Aim up and to the right, and fire.
+  70 point 12, 4.5
+  70 press Mouse Left
+  72 release Mouse Left
   ```
+
+  **`point`** moves the mouse to a place in the world, across and up in units, as game code's `Input.pointer()` reads it. It stays there until the next `point`, as a mouse left alone does, and is `[0, 0]` before the first. A place in the world, not on the screen, so a script aims at the same thing wherever the camera is.
 
 It ends with 1 if the Console said an error (game code stopping is one), 0 if not, and 2 if it couldn't start. Nothing it plays is saved into the project; a game that saves writes into the project's `.saves` folder, as in the editor.
 
