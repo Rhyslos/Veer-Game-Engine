@@ -268,17 +268,9 @@ impl Launcher {
 
 impl Launcher {
     /// The pop-up a project card's Rename… or Delete… opened, while open.
-    /// The project open in the editor can't be renamed or deleted: its
-    /// files are in use.
     fn card_pop_up(&mut self, ctx: &egui::Context) {
         let Some(ask) = self.projects.card.clone() else {
             return;
-        };
-        let open_here = |root: &std::path::Path| {
-            self.editor
-                .as_ref()
-                .and_then(|e| e.project_root())
-                .is_some_and(|open| open == root)
         };
         let mut done: Option<Result<Option<PathBuf>, String>> = None;
         let mut closed = false;
@@ -361,9 +353,6 @@ impl Launcher {
         }
         if done.is_some() {
             let result = match &next {
-                CardAsk::Rename { root, .. } | CardAsk::Delete { root, .. } if open_here(root) => {
-                    Err("it's open in the editor: open another project first".to_string())
-                }
                 CardAsk::Rename { root, name, .. } => project::rename(root, name).map(Some),
                 CardAsk::Delete { root, .. } => project::delete(root).map(|()| None),
             };

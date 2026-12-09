@@ -1,5 +1,5 @@
-//! File › Project settings: the open project's settings, kept in its
-//! project file. General holds the game's picture (its resolution, pixels
+//! File › Project settings: the open project's settings, on a tab of its
+//! own beside the levels, tables and screens, kept in its project file. General holds the game's picture (its resolution, pixels
 //! a unit, how it's scaled to the window and whether pictures stay sharp
 //! or are drawn smooth) and its ticks a second; Input, its actions
 //! (`input_page.rs`); Tags, its tags (`tags.rs`).
@@ -7,7 +7,7 @@
 use super::Editor;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
-use crate::ui::theme::size;
+use crate::ui::theme::{colour, size};
 use crate::ui::widgets;
 use eframe::egui::{self, Ui};
 use render::{PixelSettings, Scaling};
@@ -32,9 +32,30 @@ pub(super) enum SettingsTab {
 }
 
 impl Editor {
+    /// Opens Project settings on its tab and brings it in front.
+    pub(super) fn show_project_settings(&mut self) {
+        self.settings_open = true;
+        self.front_settings = true;
+        self.front_clips = false;
+        self.front_screen = false;
+        self.front_table = None;
+    }
+
+    /// Draws the Project settings tab over `area`, padded like a page.
+    pub(super) fn settings_page(&mut self, ui: &mut Ui, area: egui::Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::APP);
+        let [pad_y, pad_x] = size::PAGE_PAD;
+        let mut page = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(area.shrink2(egui::vec2(pad_x, pad_y)))
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        self.project_settings(&mut page);
+    }
+
     /// Draws File › Project settings: its head, its tabs and the tab in
     /// front.
-    pub(crate) fn project_settings(&mut self, ui: &mut Ui) {
+    fn project_settings(&mut self, ui: &mut Ui) {
         let Some(project) = &self.project else {
             widgets::sentence(
                 ui,

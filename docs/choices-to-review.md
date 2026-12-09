@@ -748,3 +748,14 @@ Renamed from Shot to Projectile by the project lead (2026-12-09); levels written
 4. **A field holding another module is saved as `nothing`,** as Veer's `Save` does.
 5. **While playing in the editor, saves go in the project's `.saves` folder,** hidden from the Library (names starting with a dot are). A built game's folder comes with building games, at the end of the 2D plan.
 6. **Loading a save keeps nothing done in it,** as with going to another level; Stop comes back to the level played from.
+
+## The launcher and the editor apart (9 December 2026)
+
+Asked of the project lead: one program started again (not two), Project settings as a tab, a small window that can be resized, and the launcher closing once a project opens. The builder's smaller choices:
+
+1. **The test scene opens the same way,** in the editor's own window, with the launcher closed.
+2. **A project is checked before the editor starts:** one that can't be opened is said on the launcher's page, as before, and the launcher stays.
+3. **The editor's window starts maximised,** and remembers its size and place apart from the launcher's. *Cost:* the editor's slot sizes, kept from before, start again at the design's once.
+4. **A downloaded update goes with the editor:** it installs when the editor closes, not when the launcher does (which would replace the program while it runs).
+5. **Renaming or deleting a project from the launcher no longer checks whether the editor has it open,** since the launcher can't see the editor's window; the system refuses where files are in use.
+6. **Project settings' tab closes with its ×,** and File › Project settings… opens it again. It shows only while a project is open.

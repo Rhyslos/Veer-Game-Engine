@@ -228,6 +228,7 @@ impl Editor {
                 });
                 self.front_screen = true;
                 self.front_clips = false;
+                self.front_settings = false;
                 self.front_table = None;
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),

@@ -154,6 +154,7 @@ impl Editor {
         self.sights_stamp += 1;
         self.clips_page = None;
         self.front_clips = false;
+        self.front_settings = false;
         self.tables.clear();
         self.front_table = None;
     }

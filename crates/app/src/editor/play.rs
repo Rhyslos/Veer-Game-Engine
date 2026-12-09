@@ -81,6 +81,7 @@ impl Editor {
         // The game is seen in the level's view, so its tab comes forward.
         self.front_table = None;
         self.front_clips = false;
+        self.front_settings = false;
         self.play.start(&self.world);
         self.review.start(&self.world);
         self.looked_before_play = Some(self.camera.centre);

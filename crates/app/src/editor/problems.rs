@@ -713,6 +713,7 @@ impl super::Editor {
             Cause::Entity(id) => {
                 if self.world.get(*id).is_some() {
                     self.front_clips = false;
+                    self.front_settings = false;
                     self.front_table = None;
                     self.selection.only(*id);
                     self.frame_selection();

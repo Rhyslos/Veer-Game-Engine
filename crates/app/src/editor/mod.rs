@@ -79,17 +79,6 @@ const UNSAVED_NAME: &str = "Test scene";
 /// A new entity's name before it's saved.
 const UNSAVED_ENTITY: &str = "New entity";
 
-/// What the editor asks the window to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Asked {
-    /// Nothing.
-    Nothing,
-    /// Go back to the launcher.
-    Launcher,
-    /// Go to the launcher's Project settings.
-    ProjectSettings,
-}
-
 /// The editor: the level being edited, its history, the view onto it,
 /// and the frame round them.
 pub(crate) struct Editor {
@@ -197,6 +186,9 @@ pub(crate) struct Editor {
     /// The screen open on its tab, and whether its tab is in front.
     screen_page: Option<screen_page::OpenScreen>,
     front_screen: bool,
+    /// Whether File › Project settings is open on its tab, and in front.
+    settings_open: bool,
+    front_settings: bool,
     /// The data tables open, each on a tab of its own, and which is in
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
@@ -349,6 +341,8 @@ impl Editor {
             front_clips: false,
             screen_page: None,
             front_screen: false,
+            settings_open: false,
+            front_settings: false,
             tables: Vec::new(),
             front_table: None,
             painting: tile_paint::Painting::default(),
@@ -644,9 +638,9 @@ impl Editor {
         }
     }
 
-    /// Whether a project is open.
-    pub(crate) fn has_project(&self) -> bool {
-        self.project.is_some()
+    /// Says `words` in the status bar.
+    pub(crate) fn say(&mut self, words: String) {
+        self.message = Some(words);
     }
 
     /// Opens the project at `path` (its folder or its project file): the
@@ -682,27 +676,6 @@ impl Editor {
     pub(crate) fn open_alone(&mut self, path: PathBuf) {
         self.close_all_tabs();
         self.open(path, false);
-    }
-
-    /// Opens the test scene, with no project and no Library.
-    pub(crate) fn open_test_scene(&mut self) {
-        self.close_all_tabs();
-        self.show_level(scene::test_level());
-        self.entity_file = false;
-        self.project = None;
-        self.library = None;
-        self.clips_page = None;
-        self.front_clips = false;
-        self.screen_page = None;
-        self.front_screen = false;
-        self.tables.clear();
-        self.front_table = None;
-        self.path = None;
-        self.pixels = PixelSettings::default();
-        self.ticks_per_second = game::TICKS_PER_SECOND;
-        self.actions = Actions::default();
-        self.input_page = input_page::InputPage::default();
-        self.message = Some("Opened the test scene".to_string());
     }
 
     /// Keeps the game's settings (its pixels and ticks a second) in the
@@ -817,11 +790,6 @@ impl Editor {
         }
     }
 
-    /// The folder of the project open, if one is.
-    pub(crate) fn project_root(&self) -> Option<&std::path::Path> {
-        self.project.as_ref().map(|p| p.root.as_path())
-    }
-
     /// The frame's slot sizes, as dragged.
     pub(crate) fn sizes(&self) -> Sizes {
         self.sizes
@@ -837,10 +805,10 @@ impl Editor {
         documents::name_of(self.path.as_deref(), self.entity_file)
     }
 
-    /// Draws the editor; what the person asked the window to do.
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
-        let mut asked = Asked::Nothing;
+    /// Draws the editor.
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
         let typing = ui.ctx().text_edit_focused()
+            || self.front_settings
             || self.front_clips
             || self.front_screen
             || self.front_table.is_some();
@@ -866,15 +834,21 @@ impl Editor {
             DRAWER_SECONDS,
         );
         let places = frame::place_folding(room, &self.sizes, open);
-        self.tab_bar(ui, places.tab_bar, &mut asked, &mut command);
+        self.tab_bar(ui, places.tab_bar, &mut command);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
         self.level_panel(ui, places.left, &mut command);
         self.slots(ui, &places);
         let view = self.document_strip(ui, places.centre);
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(view));
         inside.set_clip_rect(view);
-        if self.front_table.is_some_and(|at| at < self.tables.len()) {
+        if self.front_settings && self.settings_open && self.project.is_some() {
             self.front_clips = false;
+            self.front_screen = false;
+            self.front_table = None;
+            self.settings_page(&mut inside, view);
+        } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
+            self.front_clips = false;
+            self.front_settings = false;
             self.front_screen = false;
             self.table_page(&mut inside, view);
         } else if self.front_clips && self.clips_page.is_some() {
@@ -884,9 +858,11 @@ impl Editor {
         } else if self.front_screen && self.screen_page.is_some() {
             self.front_table = None;
             self.front_clips = false;
+            self.front_settings = false;
             self.screen_page(&mut inside, view);
         } else {
             self.front_clips = false;
+            self.front_settings = false;
             self.front_table = None;
             self.front_screen = false;
             self.viewport(&mut inside, gpu);
@@ -916,19 +892,12 @@ impl Editor {
         if std::mem::take(&mut self.quit_now) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        asked
     }
 
     /// The tab bar: the tabs, and the level's name at the right. No logo:
     /// the window's own title bar shows it just above (the project lead,
     /// 2 December 2026).
-    fn tab_bar(
-        &mut self,
-        ui: &mut egui::Ui,
-        bar: Rect,
-        asked: &mut Asked,
-        command: &mut Option<Command>,
-    ) {
+    fn tab_bar(&mut self, ui: &mut egui::Ui, bar: Rect, command: &mut Option<Command>) {
         let inner = bar.shrink2(vec2(size::TAB_BAR_PAD, 0.0));
         let tabs = Rect::from_min_max(
             pos2(inner.left(), bar.bottom() - size::TAB_H),
@@ -941,7 +910,11 @@ impl Editor {
         );
         strip.spacing_mut().item_spacing.x = 0.0;
         let file = widgets::tab(&mut strip, "File", false);
-        file_menu(&file, asked, command, self.project.is_some());
+        let mut settings = false;
+        file_menu(&file, &mut settings, command, self.project.is_some());
+        if settings {
+            self.show_project_settings();
+        }
         widgets::tab(&mut strip, "Home", true);
         let tabs_end = strip.min_rect().right();
 
@@ -1237,14 +1210,18 @@ impl Editor {
             } else {
                 Icon::LevelFile
             };
-            let front =
-                tab.front && !self.front_clips && !self.front_screen && self.front_table.is_none();
+            let front = tab.front
+                && !self.front_clips
+                && !self.front_screen
+                && !self.front_settings
+                && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
             if closed {
                 close = Some(index);
             } else if response.clicked() {
                 self.switch_to(index);
                 self.front_clips = false;
+                self.front_settings = false;
                 self.front_screen = false;
                 self.front_table = None;
             }
@@ -1256,8 +1233,10 @@ impl Editor {
             if closed {
                 self.clips_page = None;
                 self.front_clips = false;
+                self.front_settings = false;
             } else if tab.clicked() {
                 self.front_clips = true;
+                self.front_settings = false;
                 self.front_screen = false;
                 self.front_table = None;
             }
@@ -1272,6 +1251,7 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_screen = true;
                 self.front_clips = false;
+                self.front_settings = false;
                 self.front_table = None;
             }
         }
@@ -1285,11 +1265,26 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_table = Some(at);
                 self.front_clips = false;
+                self.front_settings = false;
                 self.front_screen = false;
             }
         }
         if let Some(at) = close_table {
             self.close_table(at);
+        }
+        if self.settings_open && self.project.is_some() {
+            let (tab, closed) = frame::closable_doc_tab(
+                &mut tabs,
+                Icon::Gear,
+                "Project settings",
+                self.front_settings,
+            );
+            if closed {
+                self.settings_open = false;
+                self.front_settings = false;
+            } else if tab.clicked() {
+                self.show_project_settings();
+            }
         }
         if frame::new_tab_button(&mut tabs, "New entity").clicked() {
             self.leave(Leaving::NewEntity);
@@ -1816,12 +1811,11 @@ const REDO_SHIFT: egui::KeyboardShortcut = egui::KeyboardShortcut::new(
     egui::Key::Z,
 );
 
-/// The File menu, opened by its tab: opening and saving the level, going
-/// back to the launcher or to Project settings (with a project open), and
-/// quitting.
+/// The File menu, opened by its tab: opening and saving the level, the
+/// project's settings (with a project open), and quitting.
 fn file_menu(
     tab: &egui::Response,
-    asked: &mut Asked,
+    settings: &mut bool,
     command: &mut Option<Command>,
     project: bool,
 ) {
@@ -1840,12 +1834,8 @@ fn file_menu(
             }
         }
         widgets::menu_line(ui);
-        if widgets::menu_row(ui, "Projects…", "").clicked() {
-            *asked = Asked::Launcher;
-            ui.close();
-        }
         if project && widgets::menu_row(ui, "Project settings…", "").clicked() {
-            *asked = Asked::ProjectSettings;
+            *settings = true;
             ui.close();
         }
         if widgets::menu_row(ui, "Quit Veer", "").clicked() {
