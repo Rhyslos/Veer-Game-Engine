@@ -9,6 +9,8 @@
 //! game while it plays (`viewport.rs`).
 
 use super::Editor;
+use super::properties::{chosen_piece, piece_names};
+use super::steps::Steps;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
@@ -29,12 +31,30 @@ pub(crate) struct OpenScreen {
     picked: Option<usize>,
     /// The picked element's name as it's being typed, and why it can't be.
     typed: Option<(String, Option<String>)>,
+    /// Earlier and undone versions, for undo and redo.
+    steps: Steps<Screen>,
 }
 
 impl OpenScreen {
     /// Its name, for its tab.
     pub(super) fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether there's a change to undo (`back`) or redo.
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.steps.can(back)
+    }
+
+    /// Undoes (`back`) or redoes the last change; whether there was one.
+    /// What's picked stays within the screen.
+    pub(super) fn step(&mut self, back: bool) -> bool {
+        if !self.steps.step(back, &mut self.screen) {
+            return false;
+        }
+        self.picked = self.picked.filter(|&at| at < self.screen.elements.len());
+        self.typed = None;
+        true
     }
 }
 
@@ -46,6 +66,10 @@ pub(super) struct Values<'a> {
     pub(super) bars: Option<&'a std::collections::BTreeMap<String, (f64, f64)>>,
 }
 
+/// The pictures screens show, ready to draw: by picture and piece, its
+/// texture and the part of it shown (0 to 1 each way).
+pub(super) type Pictures = HashMap<(String, Option<String>), (egui::TextureId, Rect)>;
+
 /// An egui colour from a screen's.
 fn ink(rgba: [f32; 4]) -> Color32 {
     let [r, g, b, a] = rgba.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
@@ -54,7 +78,7 @@ fn ink(rgba: [f32; 4]) -> Color32 {
 
 /// Draws `screen` (called `name`) over the game's picture at `game`, a
 /// picture `resolution` game pixels across, each `scale` screen pixels.
-/// Pictures come from `pictures` (by key, with their size); texts and bars
+/// Pictures come from `pictures` (by picture and piece); texts and bars
 /// show what `values` says, or as written. The box each element was drawn
 /// in, in order.
 pub(super) fn draw(
@@ -63,7 +87,7 @@ pub(super) fn draw(
     resolution: [u32; 2],
     name: &str,
     screen: &Screen,
-    pictures: &HashMap<String, (egui::TextureId, [u32; 2])>,
+    pictures: &Pictures,
     values: &Values<'_>,
 ) -> Vec<Rect> {
     let scale = game.width() / resolution[0].max(1) as f32;
@@ -95,12 +119,13 @@ pub(super) fn draw(
                 painter.galley(rect.min, galley, ink(*colour));
                 rect
             }
-            Shows::Picture { picture, .. } => {
+            Shows::Picture { picture, piece } => {
                 let (corner, size) = element.placed(resolution, [0.0, 0.0]);
                 let rect = at(corner, size);
-                match pictures.get(picture) {
-                    Some((texture, _)) => {
+                match pictures.get(&(picture.clone(), piece.clone())) {
+                    Some((texture, part)) => {
                         egui::Image::new((*texture, rect.size()))
+                            .uv(*part)
                             .texture_options(egui::TextureOptions::NEAREST)
                             .paint_at(ui, rect);
                     }
@@ -181,26 +206,44 @@ impl Editor {
         }
     }
 
-    /// The pictures `screens` show, ready to draw, by key.
+    /// The pictures `screens` show, ready to draw: each the whole picture
+    /// or the piece named. A missing picture or piece is left out, and
+    /// drawn as an outline.
     pub(super) fn screen_pictures<'a>(
         &mut self,
         ctx: &egui::Context,
         screens: impl Iterator<Item = &'a Screen>,
-    ) -> HashMap<String, (egui::TextureId, [u32; 2])> {
-        let keys: Vec<String> = screens
+    ) -> Pictures {
+        let wanted: Vec<(String, Option<String>)> = screens
             .flat_map(|s| s.elements.iter())
             .filter_map(|e| match &e.shows {
-                Shows::Picture { picture, .. } if !picture.is_empty() => Some(picture.clone()),
+                Shows::Picture { picture, piece } if !picture.is_empty() => {
+                    Some((picture.clone(), piece.clone()))
+                }
                 _ => None,
             })
             .collect();
-        let mut found = HashMap::new();
-        for key in keys {
-            if let Some(id) = AssetId::parse(&key)
-                && let Some(texture) = self.full_texture(ctx, &id)
-            {
-                found.insert(key, texture);
-            }
+        let mut found = Pictures::new();
+        for (picture, piece) in wanted {
+            let Some(id) = AssetId::parse(&picture) else {
+                continue;
+            };
+            let Some((texture, [w, h])) = self.full_texture(ctx, &id) else {
+                continue;
+            };
+            let part = match &piece {
+                None => Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Some(name) => {
+                    let Some(cut) = self.pieces_of(&picture).iter().find(|p| &p.name == name)
+                    else {
+                        continue;
+                    };
+                    let [x, y, pw, ph] = cut.rect().map(|v| v as f32);
+                    let [w, h] = [w.max(1) as f32, h.max(1) as f32];
+                    Rect::from_min_size(pos2(x / w, y / h), vec2(pw / w, ph / h))
+                }
+            };
+            found.insert((picture, piece), (texture, part));
         }
         found
     }
@@ -225,6 +268,7 @@ impl Editor {
                     screen,
                     picked: None,
                     typed: None,
+                    steps: Steps::default(),
                 });
                 self.front_screen = true;
                 self.front_clips = false;
@@ -267,6 +311,20 @@ impl Editor {
         self.open_screen(&path);
     }
 
+    /// Undoes (`back`) or redoes a change to the open screen, saving it;
+    /// what the status bar says.
+    pub(super) fn step_screen(&mut self, back: bool) -> String {
+        let Some(page) = &mut self.screen_page else {
+            return String::new();
+        };
+        let done = page.step(back);
+        let name = page.name.clone();
+        if done {
+            self.save_screen();
+        }
+        super::steps::said(done, back, &name)
+    }
+
     /// Saves the open screen at once.
     fn save_screen(&mut self) {
         let (Some(page), Some(library)) = (&self.screen_page, &self.library) else {
@@ -285,6 +343,21 @@ impl Editor {
         let pictures = self.screen_pictures(ui.ctx(), shown.iter());
         let picture_choices = self.picture_choices();
         let resolution = self.pixels.resolution;
+        // The pieces of the picked element's picture, for its Piece row.
+        let picked_picture = self.screen_page.as_ref().and_then(|page| {
+            match &page.screen.elements.get(page.picked?)?.shows {
+                Shows::Picture { picture, .. } => Some(picture.clone()),
+                _ => None,
+            }
+        });
+        let pieces: Vec<String> = picked_picture
+            .map(|key| {
+                self.pieces_of(&key)
+                    .iter()
+                    .map(|p| p.name.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
         let Some(page) = &mut self.screen_page else {
             return;
         };
@@ -307,8 +380,14 @@ impl Editor {
         egui::ScrollArea::vertical()
             .id_salt("screen settings")
             .auto_shrink([false, false])
-            .show(&mut side, |ui| settings_card(ui, page, &picture_choices));
-        if page.screen != before {
+            .show(&mut side, |ui| {
+                settings_card(ui, page, &picture_choices, &pieces);
+            });
+        // A drag or a field being typed in is one step, noted as it ends.
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let changed = page.screen != before;
+        page.steps.watch(before, &page.screen, settled);
+        if changed {
             self.save_screen();
         }
     }
@@ -401,7 +480,7 @@ fn canvas(
     area: Rect,
     resolution: [u32; 2],
     page: &mut OpenScreen,
-    pictures: &HashMap<String, (egui::TextureId, [u32; 2])>,
+    pictures: &Pictures,
 ) {
     let room = area.shrink(size::CARD_GAP * 2.0);
     let [w, h] = [resolution[0].max(1) as f32, resolution[1].max(1) as f32];
@@ -467,7 +546,12 @@ fn pin_ways(pin: Pin) -> [f32; 2] {
 
 /// The picked element's card: its name, Pinned to, Offset, Size, and what
 /// it shows; its ⋯ menu removes it.
-fn settings_card(ui: &mut Ui, page: &mut OpenScreen, pictures: &[(String, String)]) {
+fn settings_card(
+    ui: &mut Ui,
+    page: &mut OpenScreen,
+    pictures: &[(String, String)],
+    pieces: &[String],
+) {
     let Some(at) = page.picked.filter(|at| *at < page.screen.elements.len()) else {
         widgets::sentence(
             ui,
@@ -594,7 +678,7 @@ fn settings_card(ui: &mut Ui, page: &mut OpenScreen, pictures: &[(String, String
                         fields::colour_box(ui, "Text colour", tint, false);
                     });
                 }
-                Shows::Picture { picture, .. } => {
+                Shows::Picture { picture, piece } => {
                     fields::row(ui, "Picture", |ui| {
                         let mut chosen = pictures
                             .iter()
@@ -610,8 +694,19 @@ fn settings_card(ui: &mut Ui, page: &mut OpenScreen, pictures: &[(String, String
                             } else {
                                 key.clone()
                             };
+                            *piece = None;
                         }
                     });
+                    if !pieces.is_empty() || piece.is_some() {
+                        fields::row(ui, "Piece", |ui| {
+                            let (names, mut chosen) = piece_names(pieces, piece.as_deref());
+                            if fields::dropdown(ui, "Piece", &mut chosen, &names, f32::INFINITY)
+                                && let Some(now) = chosen_piece(pieces, piece.as_deref(), chosen)
+                            {
+                                *piece = now;
+                            }
+                        });
+                    }
                 }
                 Shows::Bar {
                     value,

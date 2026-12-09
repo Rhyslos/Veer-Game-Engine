@@ -734,8 +734,8 @@ Renamed from Shot to Projectile by the project lead (2026-12-09); levels written
 1. **Values are read by code the engine writes into the game's code:** a single module, `ScreenValues`, in the hidden file that loads a project's code, setting each reading text and bar every tick. So Veer checks every name, a misspelt one is a mistake in Problems naming the screen and element, and the words follow Veer's own text rules (`{…}`). *Alternative:* the engine reading a module's fields by name. *Why:* Veer gives hosts no way to reach a single module by its name, and this way the names are checked.
 2. **Code sets elements by `ScreenPart.Hud.Gold`,** a state whose options are grouped by screen, rather than by words, so a misspelt one is a mistake before the game runs. A text that reads the game sets itself every tick, over what code set; code sets the others.
 3. **Elements are pinned to one of nine places** (corners, edges, the middle), their offsets counted inward from an edge and as written from the middle.
-4. **A text sizes itself** from its words and text size; pictures and bars have a size. Pictures show whole (a piece of a picture can come when a game asks).
-5. **The Screen page saves at every change and has no undo yet,** as the clips page. Elements are drawn in the list's order, the last on top; reordering can come later.
+4. **A text sizes itself** from its words and text size; pictures and bars have a size. Pictures show whole or one piece of an atlas (added on 9 December, at the project lead's asking).
+5. **The Screen page saves at every change, and undoes as the clips and table pages do** (added on 9 December, at the project lead's asking): a drag, or a field typed in, is one step. Elements are drawn in the list's order, the last on top; reordering can come later.
 6. **A level lists the screens it shows as it starts** on a Level card in Properties when nothing is picked (chips with + Screen); a level changed to from code shows its own as well.
 7. **Screens draw over the game only while it plays,** in the view's frame of the active camera; the page shows them as laid out, a bar two-thirds full.
 8. **New screens are called Screen (then Screen2…),** a name game code can use; a screen whose name it can't use is left out of `ScreenFile`.
@@ -759,3 +759,9 @@ Asked of the project lead: one program started again (not two), Project settings
 4. **A downloaded update goes with the editor:** it installs when the editor closes, not when the launcher does (which would replace the program while it runs).
 5. **Renaming or deleting a project from the launcher no longer checks whether the editor has it open,** since the launcher can't see the editor's window; the system refuses where files are in use.
 6. **Project settings' tab closes with its ×,** and File › Project settings… opens it again. It shows only while a project is open.
+
+## Screen undo and pieces (9 December 2026)
+
+1. **One undo history for every file page,** shared by the clips, table and screen pages (`steps.rs`), so they behave alike. A drag or a field being typed in is one step on the Screen page; the clips page still notes each change as it happens, as before.
+2. **The ribbon's Undo and Redo follow the page in front:** greyed by what that file can undo, not the level's history. On Project settings they're greyed.
+3. **Changing an element's picture forgets its piece,** since the new picture's pieces have other names. A piece that's gone shows as an outline and "A missing piece", as a look's does.
