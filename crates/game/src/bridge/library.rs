@@ -80,6 +80,8 @@ pub struct Names {
     pub bones: Vec<(String, Vec<String>)>,
     /// The pieces the project's pictures are cut into, by name, each once.
     pub pieces: Vec<String>,
+    /// The project's clips files, each by its name and its file's ID.
+    pub clips_files: Vec<(String, String)>,
     /// Where the game keeps its saves: saved games, and Veer's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
@@ -138,7 +140,7 @@ export module Entity {{
 {}end
 ",
         looks::library(clips),
-        looks::pieces_library(&names.pieces),
+        looks::pieces_library(&names.pieces, &names.clips_files),
         tiles::library(tiles),
         colliders::LIBRARY,
         camera::LIBRARY,
@@ -160,6 +162,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Facing",
     "Tile",
     "Piece",
+    "ClipsFile",
     "Entity",
     "Collider",
     "TraceOneWay",

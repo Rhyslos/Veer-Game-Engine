@@ -2193,6 +2193,7 @@ end
             screens: Vec::new(),
             bones: Vec::new(),
             pieces: Vec::new(),
+            clips_files: Vec::new(),
             saves: None,
         },
         &[],
@@ -2234,6 +2235,7 @@ end
                 screens: Vec::new(),
                 bones: Vec::new(),
                 pieces: Vec::new(),
+                clips_files: Vec::new(),
                 saves: None,
             },
             &[],
@@ -2297,6 +2299,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             screens: Vec::new(),
             bones: Vec::new(),
             pieces: Vec::new(),
+            clips_files: Vec::new(),
             saves: None,
         },
         &[],
@@ -2388,6 +2391,7 @@ end
         screens: Vec::new(),
         bones: Vec::new(),
         pieces: Vec::new(),
+        clips_files: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2451,6 +2455,7 @@ end
         screens: Vec::new(),
         bones: Vec::new(),
         pieces: Vec::new(),
+        clips_files: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2564,6 +2569,7 @@ end
         screens: Vec::new(),
         bones: Vec::new(),
         pieces: Vec::new(),
+        clips_files: Vec::new(),
         saves: None,
     };
     let mut meadow = World::default();
@@ -3174,4 +3180,71 @@ end
     let on = world.get(soldier).unwrap().skeleton.as_ref().unwrap();
     assert_eq!(on.piece(&skeleton.bones[1]), Some("Rifle"));
     assert_eq!(on.piece(&skeleton.bones[0]), None);
+}
+
+#[test]
+fn game_code_changes_an_entitys_clips_file_and_its_clip_carries_on() {
+    let source = r#"
+import ClipsFile from "game";
+
+module Hero {
+    has { int ticks: 0; }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("{entity.clips == ClipsFile.Soldier}");
+            entity.clips: ClipsFile.Medic;
+            print("{entity.clips == ClipsFile.Medic}");
+        }
+    }
+}
+
+module Rock {
+    update {
+        entity.clips: ClipsFile.Medic;
+    }
+}
+end
+"#;
+    let mut clips = walker_clips();
+    let medic = clips["walker"].clone();
+    clips.insert("medic".to_string(), medic);
+    let names = Names {
+        clips_files: vec![
+            ("Medic".to_string(), "medic".to_string()),
+            ("Soldier".to_string(), "walker".to_string()),
+        ],
+        ..Names::default()
+    };
+    let mut bridge =
+        Bridge::veer_with_tables(source, "hero.vr", 1, &[], clips, &[], &names, &[], &[]).unwrap();
+    let (mut world, hero) = walking("Walk");
+    let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
+    world.get_mut(rock).unwrap().look = Some(Look::new("rock"));
+    bridge.put_on(hero, "Hero");
+    bridge.put_on(rock, "Rock");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed: Vec<String> = bridge
+        .take_printed()
+        .into_iter()
+        .filter(|l| !l.contains("left out of game code"))
+        .collect();
+    assert_eq!(&printed[..2], ["true", "true"], "{printed:?}");
+    assert!(
+        printed[2].contains("Rock's doesn't") && printed[2].contains("under Look"),
+        "{printed:?}"
+    );
+    let playing = world
+        .get(hero)
+        .unwrap()
+        .look
+        .as_ref()
+        .unwrap()
+        .clips
+        .clone()
+        .unwrap();
+    assert_eq!(
+        (playing.file.as_str(), playing.clip.as_str()),
+        ("medic", "Walk")
+    );
 }

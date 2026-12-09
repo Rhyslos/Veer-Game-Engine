@@ -26,6 +26,9 @@ pub(super) struct Context {
     pub(super) ticks_per_second: u32,
     /// The project's clips files, by ID.
     pub(super) clips: BTreeMap<String, Clips>,
+    /// The project's clips files' IDs, by the names game code's
+    /// `ClipsFile` has.
+    pub(super) clips_files: BTreeMap<String, String>,
     /// The engine's events sent to game code at the start of this tick,
     /// each with the entity sending it, in the order they're sent: each
     /// entity's frame events and its clip finishing, by the entities'

@@ -101,6 +101,21 @@ pub(super) fn picture_pieces(library: &crate::library::Library) -> Vec<String> {
     names.into_iter().collect()
 }
 
+/// The project's clips files, each by its name (one Veer can use, each
+/// once) and its file's ID: game code's `ClipsFile`.
+pub(super) fn clips_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for entry in library.clips_files() {
+        let (Some(id), name) = (entry.id.as_ref(), entry.stem().to_string()) else {
+            continue;
+        };
+        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _)| *n == name) {
+            found.push((name, id.as_str().to_string()));
+        }
+    }
+    found
+}
+
 impl Editor {
     /// What checking the game's code needs now: the test scene's own code
     /// while it's open (no Library), otherwise the `.vr` files in the
@@ -141,6 +156,7 @@ impl Editor {
                 screens: Vec::new(),
                 bones: Vec::new(),
                 pieces: picture_pieces(library),
+                clips_files: clips_files(library),
                 saves: Some(library.root().join(SAVES)),
             },
             skeleton_files: skeleton_files(library)
