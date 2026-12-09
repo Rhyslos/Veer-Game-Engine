@@ -160,6 +160,8 @@ pub struct ActionState {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Frame {
     actions: BTreeMap<String, ActionState>,
+    /// Where the mouse points in the world, if it's over the game.
+    pub pointer: Option<[f32; 2]>,
 }
 
 impl Frame {
@@ -190,6 +192,9 @@ pub struct Devices {
     sticks: Sticks,
     /// Which actions were held at the last tick, for presses and releases.
     was_held: BTreeSet<String>,
+    /// Where the mouse points in the world, if it's over the game: the
+    /// last place it was, after it leaves.
+    pointer: Option<[f32; 2]>,
 }
 
 impl Devices {
@@ -208,6 +213,13 @@ impl Devices {
     /// connected). Its buttons come through [`Devices::set`].
     pub fn set_sticks(&mut self, sticks: Sticks) {
         self.sticks = sticks;
+    }
+
+    /// The mouse points at `at` in the world.
+    pub fn set_pointer(&mut self, at: [f32; 2]) {
+        if at.iter().all(|n| n.is_finite()) {
+            self.pointer = Some(at);
+        }
     }
 
     /// Lets everything go, as when the window loses focus: no key stays
@@ -231,6 +243,7 @@ impl Devices {
         }
         self.was_held = held_now;
         self.went_down.clear();
+        frame.pointer = self.pointer;
         frame
     }
 

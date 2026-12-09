@@ -20,6 +20,7 @@ export single module Input {{
     method bool isHeld(Action action) {{ return false; }}
     method bool isReleased(Action action) {{ return false; }}
     method Vector2 axis(Action action) {{ return [0, 0]; }}
+    method Vector2 pointer() {{ return [0, 0]; }}
 }}
 ",
         options(actions, NO_ACTIONS)
@@ -49,6 +50,10 @@ return {
 				local x, y = engine.axis(named(action, "Input.axis( … )", LIKE))
 				return E.v2(x, y)
 			end,
+			pointer = function(_)
+				local x, y = engine.pointer()
+				return E.v2(x, y)
+			end,
 		},
 	},
 }
@@ -65,6 +70,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     });
     call!(lua, engine, "released", |lua, action: String| {
         context(lua, |c| c.frame.get(&action).released)
+    });
+    call!(lua, engine, "pointer", |lua, (): ()| {
+        context(lua, |c| {
+            let [x, y] = c.frame.pointer.unwrap_or([0.0, 0.0]);
+            (f64::from(x), f64::from(y))
+        })
     });
     call!(lua, engine, "axis", |lua, action: String| {
         context(lua, |c| {

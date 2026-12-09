@@ -2191,6 +2191,7 @@ end
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
+            bones: Vec::new(),
             saves: None,
         },
         &[],
@@ -2230,6 +2231,7 @@ end
                 things: Vec::new(),
                 levels: Vec::new(),
                 screens: Vec::new(),
+                bones: Vec::new(),
                 saves: None,
             },
             &[],
@@ -2291,6 +2293,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
+            bones: Vec::new(),
             saves: None,
         },
         &[],
@@ -2380,6 +2383,7 @@ end
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
+        bones: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2441,6 +2445,7 @@ end
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
+        bones: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2552,6 +2557,7 @@ end
         things: Vec::new(),
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
+        bones: Vec::new(),
         saves: None,
     };
     let mut meadow = World::default();
@@ -2733,4 +2739,128 @@ end
     assert_eq!(loaded.get(ids[0]).unwrap().local.position, [3.0, 1.0]);
     assert_eq!(bridge.take_load_wanted().as_deref(), Some("Slot 1"));
     let _ = std::fs::remove_dir_all(folder);
+}
+
+/// A soldier's skeleton: a body standing up 16 pixels, and an arm on its
+/// top pointing right, 8 long.
+fn soldier_skeleton() -> crate::skeletons::Skeleton {
+    use crate::skeletons::Bone;
+    let body = Bone::new("Body", None);
+    let arm = Bone {
+        turn: -90.0,
+        length: 8.0,
+        ..Bone::new("Arm", Some(&body))
+    };
+    crate::skeletons::Skeleton {
+        bones: vec![body, arm],
+    }
+}
+
+#[test]
+fn game_code_turns_aims_and_reads_bones() {
+    let source = r#"
+import Bone, Input from "game";
+
+module Soldier {
+    has {
+        int ticks: 0;
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("arm {entity.boneTurn(Bone.Soldier.Arm)}");
+            entity.turnBone(Bone.Soldier.Arm, 0);
+            print("tip {entity.boneEnd(Bone.Soldier.Arm).y}, joint {entity.boneAt(Bone.Soldier.Arm).y}");
+            entity.aimBone(Bone.Soldier.Arm, Input.pointer());
+            print("aimed {entity.boneTurn(Bone.Soldier.Arm)}");
+        }
+        is ticks == 2? then {
+            entity.turnBone(Bone.Guard.Head, 5);
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        bones: vec![
+            ("Soldier".into(), vec!["Body".into(), "Arm".into()]),
+            ("Guard".into(), vec!["Head".into()]),
+        ],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "soldier.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.set_skeletons(BTreeMap::from([(
+        "s1".to_string(),
+        ("Soldier".to_string(), soldier_skeleton()),
+    )]));
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+        file: "s1".to_string(),
+        ..Default::default()
+    });
+    bridge.put_on(soldier, "Soldier");
+    // The mouse two units right of the entity, one up: level with the
+    // arm's joint, on top of the body.
+    let mut frame = Frame::default();
+    frame.pointer = Some([2.0, 1.0]);
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        ["arm -90.0", "tip 1.5, joint 1.0", "aimed -90.0"]
+    );
+    let turns = &world.get(soldier).unwrap().skeleton.as_ref().unwrap().turns;
+    assert_eq!(turns["Arm"], -90.0);
+    // A bone of another skeleton is a mistake that says whose it is.
+    let _ = bridge.tick(&mut world, &frame, 2);
+    let why = bridge.take_printed().join("\n");
+    assert!(why.contains("wears the skeleton Soldier"), "{why}");
+    assert!(why.contains("Bone.Soldier.Body"), "{why}");
+}
+
+#[test]
+fn an_entity_with_no_skeleton_has_no_bones() {
+    let source = r#"
+import Bone from "game";
+
+module Soldier {
+    update {
+        entity.turnBone(Bone.Soldier.Arm, 10);
+    }
+}
+end
+"#;
+    let names = Names {
+        bones: vec![("Soldier".into(), vec!["Arm".into()])],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "s.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let soldier = world.spawn("Private", Transform::default());
+    bridge.put_on(soldier, "Soldier");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let why = bridge.take_printed().join("\n");
+    assert!(why.contains("Private has no skeleton"), "{why}");
 }

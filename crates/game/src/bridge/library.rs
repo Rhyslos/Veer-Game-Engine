@@ -6,7 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    camera, colliders, entity, input, looks, projectiles, screens, tags, things, tiles, zones,
+    bones, camera, colliders, entity, input, looks, projectiles, screens, tags, things, tiles,
+    zones,
 };
 use std::collections::BTreeSet;
 
@@ -75,6 +76,8 @@ pub struct Names {
     pub levels: Vec<String>,
     /// The project's screens: each one's name and its elements' names.
     pub screens: Vec<(String, Vec<String>)>,
+    /// The project's skeletons: each one's name and its bones' names.
+    pub bones: Vec<(String, Vec<String>)>,
     /// Where the game keeps its saves: saved games, and Veer's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
@@ -106,6 +109,7 @@ pub fn library_tagged(
         colliders::ENTITY_METHODS,
         zones::ENTITY_METHODS,
         tags::ENTITY_METHODS,
+        bones::ENTITY_METHODS,
         things::ENTITY_METHODS,
     ]
     .concat();
@@ -125,6 +129,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -133,6 +138,7 @@ export module Entity {{
         camera::LIBRARY,
         input::library(actions),
         tags::library(&names.tags),
+        bones::library(&names.bones),
         things::library(&names.things, &names.levels),
         screens::library(&names.screens),
     )
@@ -141,6 +147,7 @@ export module Entity {{
 /// The names game code's library already has, which no table's rows may
 /// be named (nor its data block).
 const LIBRARY_NAMES: &[&str] = &[
+    "Bone",
     "Clip",
     "Look",
     "FrameEvent",

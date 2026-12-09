@@ -47,6 +47,9 @@ pub(crate) struct Input {
     pub(crate) names: game::bridge::Names,
     /// The screens, each by its name and full path, read when checked.
     pub(crate) screen_files: Vec<(String, PathBuf)>,
+    /// The skeletons, each by its name, its file's ID and full path, read
+    /// when checked: their bones are game code's `Bone`.
+    pub(crate) skeleton_files: Vec<(String, String, PathBuf)>,
     /// The data tables, each by its file's name and full path, read when
     /// checked; the test scene's own comes first.
     pub(crate) tables: Vec<(String, PathBuf)>,
@@ -76,6 +79,8 @@ pub(crate) struct Checked {
     pub(crate) names: game::bridge::Names,
     /// The screens read, each with its name.
     pub(crate) screens: Vec<(String, game::screens::Screen)>,
+    /// The skeletons read, by their files' IDs, each with its name.
+    pub(crate) skeletons: std::collections::BTreeMap<String, (String, game::skeletons::Skeleton)>,
     /// What each module offers as a component.
     pub(crate) modules: Vec<game::code::Module>,
     /// The events every entity sends itself (`Entered`, `Landed`).
@@ -127,7 +132,29 @@ pub(crate) fn check(input: &Input) -> Checked {
             )),
         }
     }
+    let mut skeletons = std::collections::BTreeMap::new();
+    for (name, key, path) in &input.skeleton_files {
+        match crate::files::read_text(path, game::skeletons::MAX_BYTES)
+            .and_then(|text| game::skeletons::read(&text).map_err(|e| e.0))
+        {
+            Ok(skeleton) => {
+                skeletons.insert(key.clone(), (name.clone(), skeleton));
+            }
+            Err(why) => notes.push(format!(
+                "The skeleton {name} is left out of game code: it can't be read ({why})."
+            )),
+        }
+    }
     let mut names = input.names.clone();
+    names.bones = skeletons
+        .values()
+        .map(|(name, skeleton)| {
+            (
+                name.clone(),
+                skeleton.bones.iter().map(|b| b.name.clone()).collect(),
+            )
+        })
+        .collect();
     names.screens = screens
         .iter()
         .map(|(name, screen)| {
@@ -223,6 +250,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         tables,
         names,
         screens,
+        skeletons,
         modules,
         entity_events,
         links,
