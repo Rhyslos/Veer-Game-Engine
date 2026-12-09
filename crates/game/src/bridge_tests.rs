@@ -3121,3 +3121,57 @@ fn the_looks_example_in_docs_game_code_md_runs() {
     let flash = world.get(soldier).unwrap().look.as_ref().unwrap().flash;
     assert_eq!(flash[3], 0.0);
 }
+
+#[test]
+fn game_code_swaps_the_piece_a_bone_shows() {
+    let source = r#"
+import Bone, Piece from "game";
+
+module Soldier {
+    update {
+        print("{entity.bonePiece(Bone.Soldier.Arm) == Piece.Pistol}");
+        entity.setBonePiece(Bone.Soldier.Arm, Piece.Rifle);
+        print("{entity.bonePiece(Bone.Soldier.Arm) == Piece.Rifle}");
+        entity.setBonePiece(Bone.Soldier.Body, nothing);
+        print("{entity.bonePiece(Bone.Soldier.Body) == nothing}");
+    }
+}
+end
+"#;
+    let names = Names {
+        bones: vec![("Soldier".into(), vec!["Body".into(), "Arm".into()])],
+        pieces: vec!["Pistol".into(), "Rifle".into(), "Torso".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "soldier.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut skeleton = soldier_skeleton();
+    skeleton.bones[0].piece = Some("Torso".into());
+    skeleton.bones[1].piece = Some("Pistol".into());
+    bridge.set_skeletons(BTreeMap::from([(
+        "s1".to_string(),
+        ("Soldier".to_string(), skeleton.clone()),
+    )]));
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+        file: "s1".to_string(),
+        ..Default::default()
+    });
+    bridge.put_on(soldier, "Soldier");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["true", "true", "true"]);
+    let on = world.get(soldier).unwrap().skeleton.as_ref().unwrap();
+    assert_eq!(on.piece(&skeleton.bones[1]), Some("Rifle"));
+    assert_eq!(on.piece(&skeleton.bones[0]), None);
+}

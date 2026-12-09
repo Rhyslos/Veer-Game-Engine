@@ -1,7 +1,8 @@
 //! Bones in game code (2D bones, step 1): the state `Bone` (each
 //! skeleton's bones, `Bone.Soldier.Gun`), and an entity's skeleton turned
 //! and read: `entity.turnBone`, `boneTurn`, `aimBone`, `boneAt` and
-//! `boneEnd`. A bone's turn is from its parent's way, as on the Skeleton
+//! `boneEnd`, and the piece of its picture a bone shows, `setBonePiece`
+//! and `bonePiece` (a gun swapped on an aiming arm). A bone's turn is from its parent's way, as on the Skeleton
 //! page; places are in the world, its entity's move, turn, size and
 //! mirroring included, so aiming works however the entity stands.
 
@@ -20,6 +21,8 @@ pub(super) const ENTITY_METHODS: &str = "    method turnBone(Bone bone, float de
     method aimBone(Bone bone, Vector2 point) { }
     method Vector2 boneAt(Bone bone) { return [0, 0]; }
     method Vector2 boneEnd(Bone bone) { return [0, 0]; }
+    method setBonePiece(Bone bone, Piece piece) { }
+    method Piece bonePiece(Bone bone) { return nothing; }
 ";
 
 /// Its state in game code's library: `skeletons` are each skeleton's name
@@ -53,7 +56,7 @@ export state Bone = [{bones}];
 /// Its side of game code's library in Luau.
 pub(super) const LUAU: &str = r#"
 local V, E = ...
-local ids, named = E.ids, E.named
+local ids, named, option = E.ids, E.named, E.option
 local LIKE = "a skeleton's bones, like `Bone.Soldier.Gun`"
 
 local function check(problem)
@@ -84,6 +87,16 @@ return {
 			local _, _, x, y, problem = engine.bone_place(ids[e], named(bone, "entity.boneEnd( … )", LIKE))
 			check(problem)
 			return E.v2(x, y)
+		end,
+		-- `nothing` shows the bone's whole picture.
+		setBonePiece = function(e, bone, piece)
+			local path = named(bone, "entity.setBonePiece( … )", LIKE)
+			check(engine.set_bone_piece(ids[e], path, if piece == nil then nil else V.option_path(piece)))
+		end,
+		bonePiece = function(e, bone)
+			local piece, problem = engine.bone_piece(ids[e], named(bone, "entity.bonePiece( … )", LIKE))
+			check(problem)
+			return option("Piece", piece)
 		end,
 	},
 }
@@ -170,6 +183,50 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             None
         })
     });
+    call!(lua, engine, "set_bone_piece", |lua,
+                                          (id, path, piece): (
+        f64,
+        String,
+        Option<String>
+    )| {
+        context(lua, |c| {
+            let Some(id) = from_number(&c.world, id) else {
+                return Some("That entity isn't there any more.".to_string());
+            };
+            let name = match found(c, id, &path) {
+                Ok((skeleton, at)) => skeleton.bones[at].name.clone(),
+                Err(why) => return Some(why),
+            };
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+                on.pieces.insert(name, piece);
+            }
+            c.changed.insert(id);
+            None
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "bone_piece",
+        |lua, (id, path): (f64, String)| {
+            context(lua, |c| {
+                let Some(id) = from_number(&c.world, id) else {
+                    return (None, Some("That entity isn't there any more.".to_string()));
+                };
+                match found(c, id, &path) {
+                    Ok((skeleton, at)) => {
+                        let bone = &skeleton.bones[at];
+                        let piece = c
+                            .world
+                            .get(id)
+                            .and_then(|e| e.skeleton.as_ref()?.piece(bone).map(str::to_string));
+                        (piece, None)
+                    }
+                    Err(why) => (None, Some(why)),
+                }
+            })
+        }
+    );
     call!(
         lua,
         engine,
