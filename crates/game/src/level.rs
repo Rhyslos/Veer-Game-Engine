@@ -35,7 +35,7 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
-//! A shot is `[entity.shot]`: its `speed` and `range` (0 for none), and
+//! A projectile is `[entity.projectile]`: its `speed` and `range` (0 for none), and
 //! `stops_on_walls` and `stops_on_things` (true unless written).
 //!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
@@ -148,8 +148,9 @@ struct Saved {
     parallax: Option<SavedParallax>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     zone: Option<SavedZone>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    shot: Option<SavedShot>,
+    // A projectile was called a shot when it was made.
+    #[serde(default, alias = "shot", skip_serializing_if = "Option::is_none")]
+    projectile: Option<SavedProjectile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -219,10 +220,10 @@ struct SavedZone {
     layers: Option<Vec<i64>>,
 }
 
-/// A shot as written.
+/// A projectile as written.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SavedShot {
+struct SavedProjectile {
     speed: f64,
     range: f64,
     #[serde(default = "yes")]
@@ -508,12 +509,15 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 }
                 saved
             }),
-            shot: entity.shot.as_ref().map(|shot| SavedShot {
-                speed: written(shot.speed),
-                range: written(shot.range),
-                stops_on_walls: shot.stops_on_walls,
-                stops_on_things: shot.stops_on_things,
-            }),
+            projectile: entity
+                .projectile
+                .as_ref()
+                .map(|projectile| SavedProjectile {
+                    speed: written(projectile.speed),
+                    range: written(projectile.range),
+                    stops_on_walls: projectile.stops_on_walls,
+                    stops_on_things: projectile.stops_on_things,
+                }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
@@ -791,27 +795,27 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.zone = Some(crate::zones::Zone { shape, layers });
         }
     }
-    // Shots.
+    // Projectiles.
     for (n, saved) in file.entities.iter().enumerate() {
-        let Some(shot) = &saved.shot else {
+        let Some(projectile) = &saved.projectile else {
             continue;
         };
-        let speed = read_number(shot.speed, "shot speed", n)?;
-        let range = read_number(shot.range, "shot range", n)?;
-        if !(0.0..=crate::shots::FASTEST).contains(&speed)
-            || !(0.0..=crate::shots::FURTHEST).contains(&range)
+        let speed = read_number(projectile.speed, "projectile speed", n)?;
+        let range = read_number(projectile.range, "projectile range", n)?;
+        if !(0.0..=crate::projectiles::FASTEST).contains(&speed)
+            || !(0.0..=crate::projectiles::FURTHEST).contains(&range)
         {
             return Err(LevelError(format!(
-                "entity {n}'s shot goes too fast or too far"
+                "entity {n}'s projectile goes too fast or too far"
             )));
         }
         if let Some(entity) = world.get_mut(ids[n]) {
-            entity.shot = Some(crate::shots::Shot {
+            entity.projectile = Some(crate::projectiles::Projectile {
                 speed,
                 range,
-                stops_on_walls: shot.stops_on_walls,
-                stops_on_things: shot.stops_on_things,
-                ..crate::shots::Shot::default()
+                stops_on_walls: projectile.stops_on_walls,
+                stops_on_things: projectile.stops_on_things,
+                ..crate::projectiles::Projectile::default()
             });
         }
     }
@@ -988,8 +992,8 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     if !own(Part::Zone) {
         kept.zone = None;
     }
-    if !own(Part::Shot) {
-        kept.shot = None;
+    if !own(Part::Projectile) {
+        kept.projectile = None;
     }
     if !own(Part::Code) {
         kept.code.clear();

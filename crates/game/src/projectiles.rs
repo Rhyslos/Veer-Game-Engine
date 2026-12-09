@@ -1,5 +1,5 @@
-//! Shots (roadmap step 45): an entity that flies straight the way it
-//! faces at its speed, every tick, and says what it hits. A shot faces
+//! Projectiles (roadmap step 45): an entity that flies straight the way it
+//! faces at its speed, every tick, and says what it hits. A projectile faces
 //! along its turn (0 is to the right, counting up anticlockwise), the
 //! other way when mirrored. Each tick it looks along the stretch it moves
 //! for colliders ([`World::ray`]): a wall is a tile map's tile or a line
@@ -10,17 +10,17 @@
 use crate::rays::{OneWay, Ray};
 use crate::world::{EntityId, World};
 
-/// The fastest a shot goes, in units a second, and the furthest it may
+/// The fastest a projectile goes, in units a second, and the furthest it may
 /// be set to go.
 pub const FASTEST: f32 = 10_000.0;
-/// The furthest a shot may be set to go, in units.
+/// The furthest a projectile may be set to go, in units.
 pub const FURTHEST: f32 = 100_000.0;
-/// The most things a shot passing through things meets in one tick.
+/// The most things a projectile passing through things meets in one tick.
 const MOST_A_TICK: usize = 16;
 
-/// An entity's shot.
+/// An entity's projectile.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Shot {
+pub struct Projectile {
     /// How fast it flies, in units a second.
     pub speed: f32,
     /// How far it goes before it's taken away, in units; 0 for no limit.
@@ -38,7 +38,7 @@ pub struct Shot {
     pub started: bool,
 }
 
-impl Default for Shot {
+impl Default for Projectile {
     /// 12 units a second, 20 units at most, stopped by walls and things.
     fn default() -> Self {
         Self {
@@ -53,7 +53,7 @@ impl Default for Shot {
     }
 }
 
-/// What happened to a shot in a tick.
+/// What happened to a projectile in a tick.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Flight {
     /// What it hit this tick, in order.
@@ -62,7 +62,7 @@ pub struct Flight {
     pub done: bool,
 }
 
-/// Which way a shot at `id` faces, a unit long.
+/// Which way a projectile at `id` faces, a unit long.
 fn heading(world: &World, id: EntityId) -> [f32; 2] {
     let Some(place) = world.world_transform(id) else {
         return [1.0, 0.0];
@@ -71,7 +71,7 @@ fn heading(world: &World, id: EntityId) -> [f32; 2] {
     if place.flip_x { [-x, -y] } else { [x, y] }
 }
 
-/// Whether what's at `entity` is a wall for a shot: a tile map, or a line
+/// Whether what's at `entity` is a wall for a projectile: a tile map, or a line
 /// of ground.
 fn is_wall(world: &World, entity: EntityId) -> bool {
     world.get(entity).is_some_and(|e| {
@@ -84,7 +84,7 @@ fn is_wall(world: &World, entity: EntityId) -> bool {
     })
 }
 
-/// The entities whose colliders hold `at`: what a shot starts inside.
+/// The entities whose colliders hold `at`: what a projectile starts inside.
 fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32, me: EntityId) -> Vec<EntityId> {
     let area = [
         [at[0] - 0.001, at[1] - 0.001],
@@ -101,16 +101,16 @@ fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32, me: EntityId) -> Ve
     found
 }
 
-/// Moves every shot in `world` one tick of `seconds`, a tile map's cells
+/// Moves every projectile in `world` one tick of `seconds`, a tile map's cells
 /// measured at `per_unit` pixels a unit: what each hit, and those done.
 pub fn fly(world: &mut World, seconds: f32, per_unit: f32) -> Vec<(EntityId, Flight)> {
-    let shots: Vec<EntityId> = world
+    let projectiles: Vec<EntityId> = world
         .iter()
-        .filter(|(_, e)| e.shot.is_some())
+        .filter(|(_, e)| e.projectile.is_some())
         .map(|(id, _)| id)
         .collect();
     let mut flights = Vec::new();
-    for id in shots {
+    for id in projectiles {
         let flight = fly_one(world, id, seconds, per_unit);
         if flight != Flight::default() {
             flights.push((id, flight));
@@ -120,26 +120,26 @@ pub fn fly(world: &mut World, seconds: f32, per_unit: f32) -> Vec<(EntityId, Fli
 }
 
 fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flight {
-    let Some(mut shot) = world.get(id).and_then(|e| e.shot.clone()) else {
+    let Some(mut projectile) = world.get(id).and_then(|e| e.projectile.clone()) else {
         return Flight::default();
     };
     let Some(place) = world.world_transform(id) else {
         return Flight::default();
     };
     let from = place.position;
-    if !shot.started {
-        shot.started = true;
-        shot.met = inside_at(world, from, per_unit, id);
+    if !projectile.started {
+        projectile.started = true;
+        projectile.met = inside_at(world, from, per_unit, id);
     }
-    let speed = if shot.speed.is_finite() {
-        shot.speed.clamp(0.0, FASTEST)
+    let speed = if projectile.speed.is_finite() {
+        projectile.speed.clamp(0.0, FASTEST)
     } else {
         0.0
     };
     let mut step = speed * seconds.max(0.0);
-    let limit = shot.range.is_finite() && shot.range > 0.0;
+    let limit = projectile.range.is_finite() && projectile.range > 0.0;
     if limit {
-        step = step.min((shot.range - shot.gone).max(0.0));
+        step = step.min((projectile.range - projectile.gone).max(0.0));
     }
     let way = heading(world, id);
     let to = [from[0] + way[0] * step, from[1] + way[1] * step];
@@ -159,15 +159,15 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
             break;
         };
         let wall = is_wall(world, hit.entity);
-        let new = !shot.met.contains(&hit.entity);
+        let new = !projectile.met.contains(&hit.entity);
         if new {
-            shot.met.push(hit.entity);
+            projectile.met.push(hit.entity);
             flight.hits.push(hit.entity);
         }
         let stops = if wall {
-            shot.stops_on_walls
+            projectile.stops_on_walls
         } else {
-            shot.stops_on_things && new
+            projectile.stops_on_things && new
         };
         if stops {
             reached = hit.point;
@@ -181,8 +181,8 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
         }
     }
     let moved = (reached[0] - from[0]).hypot(reached[1] - from[1]);
-    shot.gone += moved;
-    if limit && shot.gone >= shot.range - 0.0001 {
+    projectile.gone += moved;
+    if limit && projectile.gone >= projectile.range - 0.0001 {
         flight.done = true;
     }
     let local = match world.get(id).and_then(|e| e.parent()) {
@@ -194,11 +194,11 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
     };
     if let Some(entity) = world.get_mut(id) {
         entity.local.position = local;
-        entity.shot = Some(shot);
+        entity.projectile = Some(projectile);
     }
     flight
 }
 
 #[cfg(test)]
-#[path = "shots_tests.rs"]
+#[path = "projectiles_tests.rs"]
 mod tests;

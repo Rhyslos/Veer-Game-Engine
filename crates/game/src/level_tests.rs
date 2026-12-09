@@ -608,28 +608,42 @@ fn tags_are_kept_each_once_and_blank_ones_left_out() {
 }
 
 #[test]
-fn a_shot_is_kept_and_nonsense_is_refused() {
+fn a_projectile_is_kept_and_nonsense_is_refused() {
     let mut world = sample();
     let knight = world.iter().next().unwrap().0;
-    world.get_mut(knight).unwrap().shot = Some(crate::shots::Shot {
+    world.get_mut(knight).unwrap().projectile = Some(crate::projectiles::Projectile {
         speed: 30.0,
         range: 0.0,
         stops_on_walls: false,
-        ..crate::shots::Shot::default()
+        ..crate::projectiles::Projectile::default()
     });
     let text = write(&world);
-    assert!(text.contains("[entity.shot]"), "{text}");
+    assert!(text.contains("[entity.projectile]"), "{text}");
     let back = read(&text).unwrap();
-    let shot = back.iter().next().unwrap().1.shot.clone().unwrap();
+    let projectile = back.iter().next().unwrap().1.projectile.clone().unwrap();
     assert_eq!(
         (
-            shot.speed,
-            shot.range,
-            shot.stops_on_walls,
-            shot.stops_on_things
+            projectile.speed,
+            projectile.range,
+            projectile.stops_on_walls,
+            projectile.stops_on_things
         ),
         (30.0, 0.0, false, true)
     );
     assert!(read(&text.replace("speed = 30", "speed = -3")).is_err());
     assert!(read(&text.replace("speed = 30", "speed = 99999999")).is_err());
+}
+
+#[test]
+fn a_level_from_before_the_rename_still_reads_its_shots_as_projectiles() {
+    let mut world = sample();
+    let knight = world.iter().next().unwrap().0;
+    world.get_mut(knight).unwrap().projectile = Some(crate::projectiles::Projectile::default());
+    let old = write(&world).replace("[entity.projectile]", "[entity.shot]");
+    let back = read(&old).unwrap();
+    assert!(back.iter().next().unwrap().1.projectile.is_some());
+    assert_eq!(
+        crate::copies::Part::named("shot"),
+        Some(crate::copies::Part::Projectile)
+    );
 }

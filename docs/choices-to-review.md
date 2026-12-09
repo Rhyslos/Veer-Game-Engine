@@ -674,7 +674,7 @@ The project lead asked for a right-click menu in the Level list to add a categor
 
 ## Stage D, built in one go (9 December 2026)
 
-The project lead asked for steps 41 to 48 to be built in one go and answered the interface questions first: Project settings gets a General tab that takes "The game" card; tags work as Solis's (a list in Project settings › Tags, chips under an entity's name); a shot is a component with a card; screens get an editor now, as files opening as pages, their values read from single modules' fields by name and set by code too, elements pinned to a corner or edge, shown by a level's list and by code. Everything below was the builder's choice, and stands unless the project lead says otherwise.
+The project lead asked for steps 41 to 48 to be built in one go and answered the interface questions first: Project settings gets a General tab that takes "The game" card; tags work as Solis's (a list in Project settings › Tags, chips under an entity's name); a projectile is a component with a card; screens get an editor now, as files opening as pages, their values read from single modules' fields by name and set by code too, elements pinned to a corner or edge, shown by a level's list and by code. Everything below was the builder's choice, and stands unless the project lead says otherwise.
 
 ### Step 41: pixel settings for high-resolution 2D
 
@@ -702,22 +702,25 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 ### Step 44: other entities
 
 1. **Things are made from saved entity files,** named in game code by the state `EntityFile` (`EntityFile.Bullet` for `Bullet.entity`). *Alternatives:* `Thing`, which clashed with a data table named Thing; making blank entities from code (can come when a game asks). Files whose names Veer can't use are left out.
-2. **A made thing's components are put on at once,** during the call, with the values chosen in the editor, so `shot.get(Bullet)` works on the next line. *Alternative:* at the start of the next tick, as the level's are. *Why:* code that makes a thing almost always sets it up next.
+2. **A made thing's components are put on at once,** during the call, with the values chosen in the editor, so `projectile.get(Bullet)` works on the next line. *Alternative:* at the start of the next tick, as the level's are. *Why:* code that makes a thing almost always sets it up next.
 3. **A made thing is the game's own,** not a copy linked to its file: its children are ordinary entities, and changes made while playing show in the review list as usual.
 4. **Removing takes the children too,** and destroys the modules on them with Veer's `destroy`, so `exit` runs and anything holding them holds `nothing`. Veer had no promised way for a host to do this, so Veer 0.25.1 promises `V.destroy` to hosts (decision 181 there, a hosts-only fix).
 5. **"Still there?" is `is e != nothing?`,** Veer's own way: no extra call.
 6. **`get`, `has` and `all` take any module's name,** and count one built on it with `like`; **`World.having(Health)`** is step 43's "by kind".
 7. **At most 10,000 entities in one make,** so a file nested too deep can't freeze the game.
 
-### Step 45: shots
+### Step 45: projectiles
 
-1. **A shot flies along its turn** (0 to the right, anticlockwise), the other way when mirrored, so firing is making it and setting `turn`. *Alternative:* a direction field on the card. *Why:* a turned bullet picture already points where it flies.
-2. **Walls are tile maps and lines of ground; anything else with a collider is a thing.** Both send `Hit` (on the shot) and `HitBy` (on what it hit); "Stops on" says which stop it. One going through things tells each thing once.
+Renamed from Shot to Projectile by the project lead (2026-12-09); levels written with `[entity.shot]` still read.
+
+
+1. **A projectile flies along its turn** (0 to the right, anticlockwise), the other way when mirrored, so firing is making it and setting `turn`. *Alternative:* a direction field on the card. *Why:* a turned bullet picture already points where it flies.
+2. **Walls are tile maps and lines of ground; anything else with a collider is a thing.** Both send `Hit` (on the projectile) and `HitBy` (on what it hit); "Stops on" says which stop it. One going through things tells each thing once.
 3. **It ignores what it starts inside,** so a gun inside its own collider doesn't shoot itself.
-4. **Done shots are taken away by the engine** once their events are heard, their modules destroyed. *Alternative:* leave removing to game code.
-5. **It looks along its whole way each tick** (as a line trace), so a fast shot can't skip through a thin wall. It sees every layer.
-6. **A new shot is 12 units a second, 20 units at most, stopped by both.** Speeds up to 10,000 units a second, ranges up to 100,000 units.
-7. **A shot is one of a copy's parts,** reset from its file like the others.
+4. **Done projectiles are taken away by the engine** once their events are heard, their modules destroyed. *Alternative:* leave removing to game code.
+5. **It looks along its whole way each tick** (as a line trace), so a fast projectile can't skip through a thin wall. It sees every layer.
+6. **A new projectile is 12 units a second, 20 units at most, stopped by both.** Speeds up to 10,000 units a second, ranges up to 100,000 units.
+7. **A projectile is one of a copy's parts,** reset from its file like the others.
 
 ### Step 46: changing levels
 

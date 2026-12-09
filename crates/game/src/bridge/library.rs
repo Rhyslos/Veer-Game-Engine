@@ -5,7 +5,9 @@
 //! game's data tables, and the names Veer can use.
 
 use super::looks::ClipNames;
-use super::{camera, colliders, entity, input, looks, screens, shots, tags, things, tiles, zones};
+use super::{
+    camera, colliders, entity, input, looks, projectiles, screens, tags, things, tiles, zones,
+};
 use std::collections::BTreeSet;
 
 /// The name of game code's library from the engine, as Veer code imports it:
@@ -96,7 +98,7 @@ pub fn library_tagged(
         looks::ENTITY_EVENTS,
         colliders::ENTITY_EVENTS,
         zones::ENTITY_EVENTS,
-        shots::ENTITY_EVENTS,
+        projectiles::ENTITY_EVENTS,
     ]
     .concat();
     let methods = [
