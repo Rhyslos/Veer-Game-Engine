@@ -2,7 +2,7 @@
 //! project file. General holds the game's picture (its resolution, pixels
 //! a unit, how it's scaled to the window and whether pictures stay sharp
 //! or are drawn smooth) and its ticks a second; Input, its actions
-//! (`input_page.rs`).
+//! (`input_page.rs`); Tags, its tags (`tags.rs`).
 
 use super::Editor;
 use crate::ui::fields::{self, Axis, Number};
@@ -28,6 +28,7 @@ pub(super) enum SettingsTab {
     #[default]
     General,
     Input,
+    Tags,
 }
 
 impl Editor {
@@ -49,6 +50,7 @@ impl Editor {
             for (tab, name) in [
                 (SettingsTab::General, "General"),
                 (SettingsTab::Input, "Input"),
+                (SettingsTab::Tags, "Tags"),
             ] {
                 if widgets::tab(ui, name, self.settings_tab == tab).clicked() {
                     self.settings_tab = tab;
@@ -59,6 +61,7 @@ impl Editor {
         match self.settings_tab {
             SettingsTab::General => self.general_tab(ui),
             SettingsTab::Input => self.input_tab(ui),
+            SettingsTab::Tags => self.tags_tab(ui),
         }
     }
 

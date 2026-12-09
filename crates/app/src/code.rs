@@ -43,6 +43,8 @@ pub(crate) struct Input {
     pub(crate) actions: Vec<String>,
     pub(crate) clips: ClipNames,
     pub(crate) tiles: Vec<String>,
+    /// The project's tags, by name.
+    pub(crate) tags: Vec<String>,
     /// The data tables, each by its file's name and full path, read when
     /// checked; the test scene's own comes first.
     pub(crate) tables: Vec<(String, PathBuf)>,
@@ -68,6 +70,8 @@ pub(crate) struct Checked {
     pub(crate) others: Vec<(String, String)>,
     /// The data tables, read, each with its file's name.
     pub(crate) tables: Vec<(String, game::tables::Table)>,
+    /// The project's tags it was checked with.
+    pub(crate) tags: Vec<String>,
     /// What each module offers as a component.
     pub(crate) modules: Vec<game::code::Module>,
     /// The events every entity sends itself (`Entered`, `Landed`).
@@ -135,8 +139,13 @@ pub(crate) fn check(input: &Input) -> Checked {
             )
         }
     };
-    let (library, table_notes) =
-        game::bridge::library_with_tables(&input.actions, &input.clips, &input.tiles, &tables);
+    let (library, table_notes) = game::bridge::library_with_tables(
+        &input.actions,
+        &input.clips,
+        &input.tiles,
+        &input.tags,
+        &tables,
+    );
     notes.extend(table_notes);
     let (text, shown) = &main;
     let game::code::Found {
@@ -167,6 +176,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         main,
         others,
         tables,
+        tags: input.tags.clone(),
         modules,
         entity_events,
         links,
@@ -277,6 +287,7 @@ pub(crate) fn ready(
         actions,
         clips,
         tiles,
+        &checked.tags,
         &checked.tables,
         &checked.others,
     )?;

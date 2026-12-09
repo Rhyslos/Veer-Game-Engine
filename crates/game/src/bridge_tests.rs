@@ -1574,6 +1574,7 @@ end
         BTreeMap::new(),
         &[],
         &[],
+        &[],
         &others,
     )
     .unwrap();
@@ -2146,4 +2147,140 @@ end
     }
     // Still Fighting (no enter again), and the timer started before kept going.
     assert_eq!(bridge.take_printed(), ["a second on"]);
+}
+
+#[test]
+fn game_code_asks_for_entities_by_tag_and_near_a_place() {
+    let source = r#"
+import Entity, Tag, World from "game";
+
+module Seeker {
+    update {
+        Entity close: World.nearest(entity.position, Tag.Enemy);
+        print("nearest at {close.position.x}");
+        Array(Entity) near: World.within(entity.position, 5, Tag.Enemy);
+        print("within {near.count()}");
+        print("tagged {World.tagged(Tag.Enemy).count()}");
+        print("seeker is an enemy: {entity.hasTag(Tag.Enemy)}");
+        Entity far: World.nearest(entity.position, Tag.Flying);
+        is far == nothing? then {
+            print("nothing flies");
+        }
+        close.removeTag(Tag.Enemy);
+        entity.addTag(Tag.Flying);
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let seeker = world.spawn("Seeker", Transform::at([0.0, 0.0]));
+    for (name, x) in [("Far", 10.0), ("Near", 3.0), ("Close", -2.0)] {
+        let id = world.spawn(name, Transform::at([x, 0.0]));
+        world.get_mut(id).unwrap().tags.push("Enemy".into());
+    }
+    let tags = ["Enemy".to_string(), "Flying".to_string()];
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "seeker.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &tags,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(seeker, "Seeker");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        [
+            "nearest at -2.0",
+            "within 2",
+            "tagged 3",
+            "seeker is an enemy: false",
+            "nothing flies"
+        ]
+    );
+    let close = world.iter().find(|(_, e)| e.name == "Close").unwrap().0;
+    assert!(world.get(close).unwrap().tags.is_empty());
+    assert_eq!(world.get(seeker).unwrap().tags, ["Flying"]);
+    // A tag misspelt is a mistake before the game runs.
+    let misspelt = source.replace(
+        "Tag.Enemy);\n        print(\"nearest",
+        "Tag.Enemmy);\n        print(\"nearest",
+    );
+    assert!(
+        Bridge::veer_with_tables(
+            &misspelt,
+            "seeker.vr",
+            1,
+            &[],
+            BTreeMap::new(),
+            &[],
+            &tags,
+            &[],
+            &[]
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn within_and_nearest_go_by_places_in_the_world_nearest_first() {
+    let mut world = World::default();
+    let parent = world.spawn("Parent", Transform::at([100.0, 0.0]));
+    let child = world.spawn("Child", Transform::at([1.0, 0.0]));
+    world.set_parent(child, Some(parent)).unwrap();
+    let here = world.spawn("Here", Transform::at([2.0, 0.0]));
+    for id in [child, here] {
+        world.get_mut(id).unwrap().tags.push("Enemy".into());
+    }
+    assert_eq!(
+        crate::bridge::within(&world, "Enemy", [0.0, 0.0], 50.0),
+        [here]
+    );
+    assert_eq!(
+        crate::bridge::within(&world, "Enemy", [100.0, 0.0], 200.0),
+        [child, here]
+    );
+    assert_eq!(
+        crate::bridge::nearest(&world, "Enemy", [99.0, 0.0]),
+        Some(child)
+    );
+    assert_eq!(crate::bridge::nearest(&world, "Nope", [0.0, 0.0]), None);
+}
+
+#[test]
+fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
+    let docs = include_str!("../../../docs/game-code.md");
+    let start = docs
+        .find("import Entity, Tag, World from \"game\";")
+        .unwrap();
+    let end = start + docs[start..].find("```").unwrap();
+    let source = format!("{}end\n", &docs[start..end]);
+    let mut world = World::default();
+    let turret = world.spawn("Turret", Transform::at([0.0, 0.0]));
+    let goblin = world.spawn("Goblin", Transform::at([4.0, 0.0]));
+    let coin = world.spawn("Coin", Transform::at([1.0, 0.0]));
+    world.get_mut(goblin).unwrap().tags.push("Enemy".into());
+    world.get_mut(coin).unwrap().tags.push("Pickup".into());
+    let tags = ["Enemy".to_string(), "Pickup".to_string()];
+    let mut bridge = Bridge::veer_with_tables(
+        &source,
+        "turret.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &tags,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(turret, "Turret");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed().len(), 1);
+    assert!(world.get(coin).unwrap().tags.is_empty());
 }

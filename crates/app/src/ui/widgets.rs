@@ -654,3 +654,47 @@ fn dashed_outline(ui: &Ui, rect: Rect, ink: Color32) {
         size::DASH,
     ));
 }
+
+/// A tag's chip: its name on a quiet rounded fill, with a × that takes
+/// it off when `removable`. The chip's response, and whether the × was
+/// clicked.
+pub(crate) fn tag_chip(ui: &mut Ui, name: &str, removable: bool) -> (Response, bool) {
+    let font = text::small();
+    let cross_w = if removable { size::KEYCAP_CROSS } else { 0.0 };
+    let width = width_of(ui, name, font.clone()) + 2.0 * size::KEYCAP_PAD + cross_w;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size::KEYCAP), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), name));
+    if !ui.is_rect_visible(rect) {
+        return (response, false);
+    }
+    let round = CornerRadius::same(size::radius::CONTROL);
+    ui.painter().rect_filled(rect, round, colour::PRESSED);
+    let words_room = Rect::from_min_max(rect.min, pos2(rect.right() - cross_w, rect.bottom()));
+    words(
+        ui,
+        words_room,
+        Align2::CENTER_CENTER,
+        name,
+        font,
+        colour::TEXT_PRIMARY,
+    );
+    let mut removed = false;
+    if removable {
+        let cross = Rect::from_min_max(pos2(rect.right() - cross_w, rect.top()), rect.max);
+        let over = response
+            .hover_pos()
+            .is_some_and(|at| cross.expand(1.0).contains(at));
+        let spot = Rect::from_center_size(
+            cross.center() - vec2(size::LINE, 0.0),
+            vec2(size::KEYCAP_CROSS_ICON, size::KEYCAP_CROSS_ICON),
+        );
+        let ink = if over {
+            colour::TEXT_EMPHASIS
+        } else {
+            colour::TEXT_META
+        };
+        icons::icon(ui.painter(), spot, Icon::Close, ink);
+        removed = response.clicked() && over;
+    }
+    (response, removed)
+}

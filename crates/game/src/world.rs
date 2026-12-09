@@ -162,6 +162,9 @@ pub struct Entity {
     /// for an entity with no parent (a child goes with its parent). No part
     /// in the game.
     pub category: Option<String>,
+    /// Its tags, by name: labels game code asks about (`hasTag`,
+    /// `World.tagged`), from the project's list, each once.
+    pub tags: Vec<String>,
     /// The links made in the editor from its events, each to a method of
     /// a component on an entity (step 39), in the order they were made.
     pub links: Vec<crate::links::Link>,
@@ -185,6 +188,9 @@ impl Entity {
         &self.children
     }
 }
+
+/// The most tags an entity has.
+pub const MOST_TAGS: usize = 32;
 
 /// Why a parent can't be set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,6 +247,7 @@ impl World {
             zone: None,
             code: Vec::new(),
             category: None,
+            tags: Vec::new(),
             links: Vec::new(),
             link: None,
             in_copy: false,

@@ -447,6 +447,36 @@ end
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings (File › Project settings › General) say otherwise,** for a particular feel. `delta` is always one tick's length.
 
+## Tags
+
+Tags are labels on entities, such as Enemy or Pickup, made in File › Project settings › Tags and put on an entity under its name in Properties. Game code brings them in as the state `Tag`, so a misspelt one is a mistake before the game runs:
+
+```
+import Entity, Tag, World from "game";
+
+module Turret {
+    method aimAt(Vector2 at) {
+        print("aiming at {at}");
+    }
+
+    update {
+        Entity target: World.nearest(entity.position, Tag.Enemy);
+        is target != nothing? then {
+            aimAt(target.position);
+        }
+        loop (Entity e in World.within(entity.position, 3, Tag.Pickup)) {
+            e.removeTag(Tag.Pickup);
+        }
+    }
+}
+```
+
+- **`entity.hasTag(tag)`**, **`addTag(tag)`** and **`removeTag(tag)`**: tags change while playing too, and a change made while playing shows in the review list as any other.
+- **`World.tagged(tag)`**: every entity with the tag, in the level's order.
+- **`World.within(at, distance, tag)`**: those with the tag within `distance` world units of the place `at`, nearest first.
+- **`World.nearest(at, tag)`**: the nearest with the tag, or `nothing` when none has it.
+- Places are where entities are in the world, their parents' moves included. A tag the project's list lacks, still on an entity, is a warning in Problems.
+
 ## States and timers
 
 Veer's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:

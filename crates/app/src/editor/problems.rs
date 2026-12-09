@@ -583,6 +583,9 @@ impl super::Editor {
         if let Some(checked) = &self.code.last {
             found.extend(code_problems(checked, &self.world));
         }
+        if self.project.is_some() {
+            found.extend(super::tags::tag_problems(&self.world, &self.project_tags()));
+        }
         found.sort_by_key(|p| p.weight);
         self.problems = found;
         self.watch_links();

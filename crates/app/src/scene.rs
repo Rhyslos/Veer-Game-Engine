@@ -277,6 +277,7 @@ pub(crate) fn code_input(
         actions: actions.to_vec(),
         clips,
         tiles: tiles.to_vec(),
+        tags: Vec::new(),
         tables: vec![(WALKERS_FILE.to_string(), std::path::PathBuf::new())],
     }
 }

@@ -161,7 +161,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), actions });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], actions });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -249,6 +249,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         name: "Meadow".into(),
         main: "main.vlevel".into(),
         game: Game::default(),
+        tags: Vec::new(),
         actions: Some(saved_actions(&actions)),
     };
     let text = write(&file);

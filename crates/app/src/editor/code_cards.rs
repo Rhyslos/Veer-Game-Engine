@@ -40,6 +40,11 @@ impl Editor {
             actions,
             clips,
             tiles,
+            tags: self
+                .project
+                .as_ref()
+                .map(|p| p.file.tags.clone())
+                .unwrap_or_default(),
             tables: library
                 .table_files()
                 .map(|e| (e.name().to_string(), library.full_path(e)))

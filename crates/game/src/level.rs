@@ -63,7 +63,7 @@
 //! The level's categories, names grouping entities in the editor's Level
 //! list, are `categories = ["Enemies", "Props"]` at the top, in order, and
 //! an entity with no parent in one has `category = "Enemies"`. They play no
-//! part in the game.
+//! part in the game. Its tags are `tags = ["Enemy", "Flying"]`, each once.
 //!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted) is left out.
@@ -119,6 +119,8 @@ struct Saved {
     name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     category: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parent: Option<usize>,
     position: [f64; 2],
@@ -373,6 +375,7 @@ pub fn write(world: &World) -> String {
                 .category
                 .clone()
                 .filter(|c| entity.parent().is_none() && world.categories.contains(c)),
+            tags: entity.tags.clone(),
             parent: entity.parent().and_then(|p| number.get(&p).copied()),
             position: entity.local.position.map(written),
             rotation: written(entity.local.rotation),
@@ -559,6 +562,17 @@ pub fn read(text: &str) -> Result<World, LevelError> {
         let id = world.spawn(&saved.name, local);
         if let (Some(category), Some(entity)) = (&saved.category, world.get_mut(id)) {
             entity.category = Some(category.clone());
+        }
+        if let Some(entity) = world.get_mut(id) {
+            for tag in &saved.tags {
+                let usable = !tag.trim().is_empty() && tag.chars().count() <= 100;
+                if usable
+                    && !entity.tags.contains(tag)
+                    && entity.tags.len() < crate::world::MOST_TAGS
+                {
+                    entity.tags.push(tag.clone());
+                }
+            }
         }
         if let (Some(look), Some(entity)) = (&saved.look, world.get_mut(id)) {
             let mut tint = [0.0; 4];

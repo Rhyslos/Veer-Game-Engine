@@ -587,3 +587,22 @@ fn categories_are_saved_in_order_with_each_top_entity_s() {
         assert!(error.contains("empty name or one twice"), "{bad}: {error}");
     }
 }
+
+#[test]
+fn tags_are_kept_each_once_and_blank_ones_left_out() {
+    let mut world = sample();
+    let knight = world.iter().next().unwrap().0;
+    world.get_mut(knight).unwrap().tags = vec!["Enemy".into(), "Flying".into()];
+    let text = write(&world);
+    assert!(text.contains("tags = [\"Enemy\", \"Flying\"]"), "{text}");
+    let back = read(&text).unwrap();
+    assert_eq!(back.iter().next().unwrap().1.tags, ["Enemy", "Flying"]);
+    let messy = text.replace(
+        "tags = [\"Enemy\", \"Flying\"]",
+        "tags = [\"Enemy\", \"\", \"Enemy\", \"  \"]",
+    );
+    let back = read(&messy).unwrap();
+    assert_eq!(back.iter().next().unwrap().1.tags, ["Enemy"]);
+    // Nobody else has any: none is written.
+    assert_eq!(text.matches("tags =").count(), 1);
+}
