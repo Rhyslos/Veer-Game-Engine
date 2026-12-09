@@ -61,11 +61,16 @@ pub const ROOT: &str = "(the project's code)";
 /// The most `.vr` files a project's code is loaded from.
 pub const MAX_FILES: usize = 1_000;
 
+/// The folder a game keeps Veer libraries in, each a folder of its own.
+pub const LIBRARIES: &str = "libraries/";
+
 /// The text of the hidden first file for a project's `.vr` files, each
-/// named as Veer names it (`player`, `enemies/goblin`).
+/// named as Veer names it (`player`, `enemies/goblin`). Files in the
+/// `libraries` folder are left out: a game's files use a library by its
+/// name (`import Button from "veer-kit";`), never by its files' paths.
 pub fn root(files: &[String]) -> String {
     let mut text = String::new();
-    for file in files {
+    for file in files.iter().filter(|f| !f.starts_with(LIBRARIES)) {
         text.push_str(&format!("import all from \"{file}\";\n"));
     }
     text.push_str("end\n");

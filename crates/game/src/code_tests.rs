@@ -385,3 +385,33 @@ fn a_module_s_methods_and_events_and_an_entity_s_own_events_come_from_veer_info(
         assert!(names.contains(&event), "{names:?}");
     }
 }
+
+#[test]
+fn a_game_uses_a_library_from_its_libraries_folder_by_name() {
+    let names = vec![
+        "hero".to_string(),
+        "libraries/kit/main".to_string(),
+        "libraries/kit/bits".to_string(),
+    ];
+    let first = root(&names);
+    assert!(!first.contains("libraries/"), "{first}");
+    let others = vec![
+        (
+            "hero".to_string(),
+            "import Coins from \"kit\";\nexport module Hero {\n    has { int gold: Coins.start; }\n}\nend\n".to_string(),
+        ),
+        (
+            "libraries/kit/main".to_string(),
+            "import Start from \"bits\";\nexport single module Coins {\n    has { int start: Start.gold; }\n}\nend\n".to_string(),
+        ),
+        (
+            "libraries/kit/bits".to_string(),
+            "export single module Start {\n    has { int gold: 5; }\n}\nend\n".to_string(),
+        ),
+    ];
+    let Found {
+        mistakes, modules, ..
+    } = check(&first, ROOT, &others, &lib());
+    assert_eq!(mistakes, vec![]);
+    assert!(modules.iter().any(|m| m.name == "Hero"), "{modules:?}");
+}
