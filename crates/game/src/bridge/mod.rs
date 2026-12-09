@@ -455,6 +455,7 @@ impl Bridge {
                 if !printed.is_empty() && !printed.ends_with('\n') {
                     printed.push('\n');
                 }
+                printed.push(PROBLEM);
                 printed.push_str(&stopped(&stop, &files, &main));
                 printed.push('\n');
             })),
@@ -880,15 +881,29 @@ impl Bridge {
         }
     }
 
-    /// The lines game code finished printing since this was last asked; a
-    /// line not yet finished waits for its end.
+    /// The lines game code finished printing since this was last asked,
+    /// its problems among them; a line not yet finished waits for its end.
     pub fn take_printed(&mut self) -> Vec<String> {
+        self.take_said().into_iter().map(|(_, line)| line).collect()
+    }
+
+    /// The lines game code finished printing since this was last asked,
+    /// each with whether it's a problem game code carried on past (a
+    /// module's code stopped by a mistake while running) rather than
+    /// printed.
+    pub fn take_said(&mut self) -> Vec<(bool, String)> {
         let mut printed = self.printed.borrow_mut();
         let Some(end) = printed.rfind('\n') else {
             return Vec::new();
         };
         let finished: String = printed.drain(..=end).collect();
-        finished.lines().map(str::to_string).collect()
+        finished
+            .lines()
+            .map(|line| match line.strip_prefix(PROBLEM) {
+                Some(problem) => (true, problem.to_string()),
+                None => (false, line.to_string()),
+            })
+            .collect()
     }
 
     /// Runs one tick of game code on `world`, with the input's `frame`,
@@ -1039,6 +1054,9 @@ impl Bridge {
         Ok(result?)
     }
 }
+
+/// Marks a problem's line among what's printed, so it's told apart.
+const PROBLEM: char = '\u{1}';
 
 /// A problem in game code as the engine shows it: `player.vr:12: what
 /// happened`, its file named as shown (`main` when it has no name of its

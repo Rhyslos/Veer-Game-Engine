@@ -782,3 +782,12 @@ Asked of the project lead: one program started again (not two), Project settings
 12. **Five calls on an entity:** `turnBone`, `boneTurn`, `aimBone` (point a bone at a place in the world), `boneAt` and `boneEnd` (where a bullet leaves a gun). Turns are in the skeleton's own way, so a mirrored soldier aims with the same code.
 13. **`Input.pointer()` keeps the mouse's last place over the game,** and is `[0, 0]` before that and when playing from the command line.
 14. **Bone turns from code aren't kept in saved games yet,** nor shown on the Skeleton page while playing.
+
+## Play: mistakes while running, and the view (9 December 2026)
+
+The project lead couldn't move in a game being made and couldn't move the view. Two causes were found and fixed:
+
+1. **A module stopped by a mistake while running was shown as a plain grey line.** Veer stops that module's code and the game goes on, so the player stood still with nothing red anywhere, and `--play` and `--smoke` passed. Such a mistake is now an error in the Console and is said in the status bar; `--play` and `--smoke` fail on it.
+2. **The view was pinned to the game's camera every frame while playing,** even paused or held by a mistake. It now follows the game's camera only on frames the game ticks: paused or held, it pans and zooms freely, and it follows again as the game goes on (the project lead's choice).
+
+Still to decide: what clicks and keys do in the view while the game runs. The project lead suggested a game page that captures input, Esc letting go so things can be moved; a mock-up comes next.
