@@ -63,6 +63,12 @@ impl PlayState {
     }
 }
 
+/// What's said of a change made while the game plays in `level`, another
+/// level than the one open: it isn't kept, and where to make it instead.
+pub(super) fn not_kept_in(level: &str) -> String {
+    format!("Playing in {level}: changes made here aren't kept. Open {level} to change it.")
+}
+
 /// What saving says while the game runs.
 pub(super) const STOP_FIRST: &str =
     "Stop the game to save: changes made while playing wait in Changes";
