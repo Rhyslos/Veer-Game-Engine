@@ -226,6 +226,8 @@ pub struct World {
     /// The level's categories, in order: names grouping entities in the
     /// editor's Level list, with no part in the game ([`Entity::category`]).
     pub categories: Vec<String>,
+    /// The screens shown as the level starts, by name, in order.
+    pub screens: Vec<String>,
 }
 
 /// One place for an entity: the entity in it now, if any, and how many

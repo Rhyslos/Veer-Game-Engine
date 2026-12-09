@@ -65,6 +65,7 @@
 //!
 //! The level's categories, names grouping entities in the editor's Level
 //! list, are `categories = ["Enemies", "Props"]` at the top, in order, and
+//! the screens shown as it starts `screens = ["Hud"]`; and
 //! an entity with no parent in one has `category = "Enemies"`. They play no
 //! part in the game. Its tags are `tags = ["Enemy", "Flying"]`, each once.
 //!
@@ -112,6 +113,8 @@ struct File {
     format: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     categories: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    screens: Vec<String>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -536,6 +539,7 @@ pub fn write(world: &World) -> String {
     toml::to_string(&File {
         format: FORMAT,
         categories: world.categories.clone(),
+        screens: world.screens.clone(),
         entities,
     })
     .unwrap_or_default()
@@ -574,6 +578,11 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             )));
         }
         world.categories.push(category.clone());
+    }
+    for screen in file.screens.iter().take(crate::screens::MOST_ELEMENTS) {
+        if crate::bridge::usable_action(screen) && !world.screens.contains(screen) {
+            world.screens.push(screen.clone());
+        }
     }
     let mut ids = Vec::with_capacity(file.entities.len());
     for (n, saved) in file.entities.iter().enumerate() {

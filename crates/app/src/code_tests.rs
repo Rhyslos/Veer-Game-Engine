@@ -29,7 +29,9 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             tags: vec!["Enemy".to_string()],
             things: Vec::new(),
             levels: Vec::new(),
+            screens: Vec::new(),
         },
+        screen_files: Vec::new(),
         tables: Vec::new(),
     };
     (folder, input)
@@ -247,5 +249,74 @@ fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
     assert!(bridge.runs(&checked.main.0, &checked.others));
     bridge.tick(&mut world, &frame, 3).unwrap();
     assert_eq!(bridge.take_printed(), vec!["102"]);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes() {
+    let code = "export single module Score {\n    has {\n        int coins: 3;\n        float hp: 5;\n    }\n}\nend\n";
+    let (folder, mut input) = project("screens", &[("score.vr", code)]);
+    let mut hud = game::screens::Screen::default();
+    let mut gold = game::screens::Element::text("Gold");
+    if let game::screens::Shows::Text { words, .. } = &mut gold.shows {
+        *words = "Gold {Score.coins}".to_string();
+    }
+    let mut health = game::screens::Element::bar("Health");
+    if let game::screens::Shows::Bar { value, most, .. } = &mut health.shows {
+        *value = "Score.hp".to_string();
+        *most = "10".to_string();
+    }
+    hud.elements = vec![gold, health];
+    let path = folder.join("Hud.vscreen");
+    std::fs::write(&path, game::screens::write(&hud)).unwrap();
+    input.screen_files = vec![("Hud".to_string(), path.clone())];
+    let checked = check(&input);
+    assert_eq!(checked.mistakes, vec![], "{:?}", checked.main.0);
+    assert_eq!(
+        checked.names.screens,
+        [(
+            "Hud".to_string(),
+            vec!["Gold".to_string(), "Health".to_string()]
+        )]
+    );
+    // Running it, the screen's values come from the game.
+    let world = game::world::World::default();
+    let mut bridge = ready(
+        &checked,
+        &world,
+        &input.actions,
+        Default::default(),
+        &[],
+        Default::default(),
+    )
+    .unwrap();
+    bridge.show_screens(&["Hud".to_string()]);
+    let mut world = world;
+    bridge
+        .tick(&mut world, &game::input::Frame::default(), 1)
+        .unwrap();
+    let state = bridge.screen_state();
+    assert!(state.shown.contains("Hud"));
+    assert_eq!(
+        state.texts.get("Hud.Gold").map(String::as_str),
+        Some("Gold 3")
+    );
+    assert_eq!(state.bars.get("Hud.Health"), Some(&(5.0, 10.0)));
+    // A misspelt name is a mistake of the screen's, naming the element.
+    hud.elements[1].shows = game::screens::Shows::Bar {
+        value: "Score.hpp".to_string(),
+        most: "10".to_string(),
+        fill: [1.0; 4],
+        back: [0.0, 0.0, 0.0, 1.0],
+    };
+    std::fs::write(&path, game::screens::write(&hud)).unwrap();
+    let checked = check(&input);
+    assert_eq!(checked.mistakes.len(), 1, "{:?}", checked.mistakes);
+    assert_eq!(checked.mistakes[0].file, "Hud.vscreen");
+    assert!(
+        checked.mistakes[0].words.starts_with("Health: "),
+        "{}",
+        checked.mistakes[0].words
+    );
     let _ = std::fs::remove_dir_all(folder);
 }

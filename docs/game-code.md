@@ -551,6 +551,31 @@ module Exit {
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; Stop comes back to the level you pressed Play in, as it was.
 
+## Screens
+
+A screen is text, pictures and bars drawn over the game: a HUD, a pause screen. Make one with the Library's New screen, and lay it out on its page: each element is pinned to a corner, an edge or the middle of the game's picture, so it keeps its place at any resolution. A level shows the screens listed on its Level card (Properties, with nothing picked) as it starts.
+
+A text's words are Veer text, and a bar's value and most are Veer numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
+
+Game code shows, hides and sets them, by the states `ScreenFile` and `ScreenPart`:
+
+```
+import Screens, ScreenFile, ScreenPart from "game";
+
+single module Pause {
+    method open() {
+        Screens.show(ScreenFile.Paused);
+        Screens.setText(ScreenPart.Paused.Title, "Paused");
+    }
+    method close() {
+        Screens.hide(ScreenFile.Paused);
+    }
+}
+```
+
+- **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
+- **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
+
 ## States and timers
 
 Veer's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:

@@ -294,6 +294,7 @@ impl Editor {
         let mut new_folder = false;
         let mut new_entity = false;
         let mut new_table = false;
+        let mut new_screen = false;
         let mut new_code = false;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
@@ -337,6 +338,10 @@ impl Editor {
                 new_table = true;
                 ui.close();
             }
+            if widgets::menu_row(ui, "New screen", "").clicked() {
+                new_screen = true;
+                ui.close();
+            }
             if widgets::menu_row(ui, "New code", "").clicked() {
                 new_code = true;
                 ui.close();
@@ -375,6 +380,9 @@ impl Editor {
         }
         if new_entity {
             self.new_entity_file();
+        }
+        if new_screen {
+            self.new_screen_file();
         }
         if new_table {
             self.new_table_file();
@@ -458,6 +466,7 @@ impl Editor {
             Kind::Picture => self.start_cutting(ctx, entry),
             Kind::Clips => self.open_clips(&entry.path),
             Kind::Table => self.open_table(&entry.path),
+            Kind::Screen => self.open_screen(&entry.path),
             Kind::Code => self.open_code(&entry.path),
             Kind::TileMap | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
@@ -520,6 +529,7 @@ impl Editor {
                     Kind::Clips => Icon::Clips,
                     Kind::TileMap => Icon::TileMap,
                     Kind::Table => Icon::Table,
+                    Kind::Screen => Icon::Rectangle,
                     Kind::Code => Icon::CodeFile,
                     Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
@@ -637,6 +647,7 @@ impl Editor {
                 Kind::Picture => Some("Atlas…"),
                 Kind::Clips => Some("Open the clips"),
                 Kind::Table => Some("Open the table"),
+                Kind::Screen => Some("Open the screen"),
                 Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Project | Kind::Other => None,
@@ -830,6 +841,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Clips => colour::KIND_CLIPS,
         Kind::TileMap => colour::KIND_TILE_MAP,
         Kind::Table => colour::KIND_TABLE,
+        Kind::Screen => colour::KIND_SCREEN,
         Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,

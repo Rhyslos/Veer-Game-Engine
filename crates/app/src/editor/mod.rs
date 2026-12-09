@@ -25,6 +25,7 @@ mod play;
 mod problems;
 mod properties;
 mod review;
+mod screen_page;
 mod search;
 mod selection;
 mod snapping;
@@ -193,6 +194,9 @@ pub(crate) struct Editor {
     /// the level's.
     clips_page: Option<clips_page::OpenClips>,
     front_clips: bool,
+    /// The screen open on its tab, and whether its tab is in front.
+    screen_page: Option<screen_page::OpenScreen>,
+    front_screen: bool,
     /// The data tables open, each on a tab of its own, and which is in
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
@@ -343,6 +347,8 @@ impl Editor {
             cutting: None,
             clips_page: None,
             front_clips: false,
+            screen_page: None,
+            front_screen: false,
             tables: Vec::new(),
             front_table: None,
             painting: tile_paint::Painting::default(),
@@ -687,6 +693,8 @@ impl Editor {
         self.library = None;
         self.clips_page = None;
         self.front_clips = false;
+        self.screen_page = None;
+        self.front_screen = false;
         self.tables.clear();
         self.front_table = None;
         self.path = None;
@@ -832,7 +840,10 @@ impl Editor {
     /// Draws the editor; what the person asked the window to do.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) -> Asked {
         let mut asked = Asked::Nothing;
-        let typing = ui.ctx().text_edit_focused() || self.front_clips || self.front_table.is_some();
+        let typing = ui.ctx().text_edit_focused()
+            || self.front_clips
+            || self.front_screen
+            || self.front_table.is_some();
         let painted = !typing
             && ui.input(|input| {
                 self.shape_keys(input)
@@ -864,13 +875,20 @@ impl Editor {
         inside.set_clip_rect(view);
         if self.front_table.is_some_and(|at| at < self.tables.len()) {
             self.front_clips = false;
+            self.front_screen = false;
             self.table_page(&mut inside, view);
         } else if self.front_clips && self.clips_page.is_some() {
             self.front_table = None;
+            self.front_screen = false;
             self.clips_page(&mut inside, view);
+        } else if self.front_screen && self.screen_page.is_some() {
+            self.front_table = None;
+            self.front_clips = false;
+            self.screen_page(&mut inside, view);
         } else {
             self.front_clips = false;
             self.front_table = None;
+            self.front_screen = false;
             self.viewport(&mut inside, gpu);
         }
         self.note_said();
@@ -1219,13 +1237,15 @@ impl Editor {
             } else {
                 Icon::LevelFile
             };
-            let front = tab.front && !self.front_clips && self.front_table.is_none();
+            let front =
+                tab.front && !self.front_clips && !self.front_screen && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
             if closed {
                 close = Some(index);
             } else if response.clicked() {
                 self.switch_to(index);
                 self.front_clips = false;
+                self.front_screen = false;
                 self.front_table = None;
             }
         }
@@ -1238,6 +1258,20 @@ impl Editor {
                 self.front_clips = false;
             } else if tab.clicked() {
                 self.front_clips = true;
+                self.front_screen = false;
+                self.front_table = None;
+            }
+        }
+        if let Some(page) = &self.screen_page {
+            let name = page.name().to_string();
+            let (tab, closed) =
+                frame::closable_doc_tab(&mut tabs, Icon::Rectangle, &name, self.front_screen);
+            if closed {
+                self.screen_page = None;
+                self.front_screen = false;
+            } else if tab.clicked() {
+                self.front_screen = true;
+                self.front_clips = false;
                 self.front_table = None;
             }
         }
@@ -1251,6 +1285,7 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_table = Some(at);
                 self.front_clips = false;
+                self.front_screen = false;
             }
         }
         if let Some(at) = close_table {
