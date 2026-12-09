@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 pub(crate) enum Asked {
     /// A window: the launcher, or the editor on something.
     Window(Started),
-    /// Check the project at this folder or file, and exit.
-    CheckProject(PathBuf),
+    /// Check the project at this folder or file, and exit; with a number
+    /// of ticks, play its first level that long too (`--smoke`).
+    CheckProject(PathBuf, Option<u64>),
     /// Play the project at this folder or file with no window, and exit.
     Play(Play),
     /// Say how to use the program, and exit.
@@ -89,10 +90,20 @@ pub(crate) fn read(args: impl IntoIterator<Item = OsString>) -> Asked {
     match args.first().and_then(|a| a.to_str()) {
         Some("--help" | "-h") => Asked::Help,
         Some("--check-project") => match &args[1..] {
-            [folder] => Asked::CheckProject(PathBuf::from(folder)),
+            [folder] => Asked::CheckProject(PathBuf::from(folder), None),
+            [folder, smoke, ticks] if smoke == "--smoke" => match ticks
+                .to_str()
+                .and_then(|t| t.parse::<u64>().ok())
+                .filter(|t| (1..=MOST_TICKS).contains(t))
+            {
+                Some(ticks) => Asked::CheckProject(PathBuf::from(folder), Some(ticks)),
+                None => Asked::Wrong(format!(
+                    "--smoke needs a number of ticks from 1 to {MOST_TICKS}."
+                )),
+            },
             [] => Asked::Wrong("--check-project needs a project's folder after it.".to_string()),
             [_, extra, ..] => Asked::Wrong(format!(
-                "--check-project takes one folder, not {}.",
+                "--check-project takes one folder, then --smoke <ticks> if you like, not {}.",
                 extra.to_string_lossy()
             )),
         },
@@ -112,7 +123,7 @@ pub(crate) fn usage() -> String {
     let program = crate::branding::APP_ID;
     format!(
         "Usage: {program} [<project folder or file> | <level file> | --test-scene]\n       \
-         {program} --check-project <project folder or file>\n       \
+         {program} --check-project <project folder or file> [--smoke <ticks>]\n       \
          {program} --play <project folder or file> [<level>] [--ticks <n>] [--inputs <script>]\n\n\
          With nothing, opens the launcher; with a project or a level, the editor on it.\n\n  \
          --check-project <folder>\n      \
@@ -120,6 +131,10 @@ pub(crate) fn usage() -> String {
          level, entity file, clips file and screen, the game's code and its tags.\n      \
          The report is printed and kept in the project as {REPORT}.\n      \
          Exits 1 if there's an error (warnings don't fail it).\n  \
+         --smoke <ticks>\n      \
+         With --check-project: also plays the project's first level for that many\n      \
+         ticks with nothing pressed, as Play would, and fails on any error or\n      \
+         warning the Console says, with its tick.\n  \
          --play <folder> [<level>]\n      \
          Plays a level (the project's first when none is named) with no window, as\n      \
          Play would, printing what the Console says with its tick. --ticks <n> plays\n      \
@@ -167,10 +182,11 @@ pub(crate) fn play_project(asked: &Play) -> i32 {
 /// Library, as it starts with a dot.
 pub(crate) const REPORT: &str = ".reports/check-project.txt";
 
-/// Checks the project at `path`, printing the report and keeping it in
-/// the project; the program's exit code: 0 if it checks out, 1 if not, 2
-/// if it can't be opened.
-pub(crate) fn check_project(path: &Path) -> i32 {
+/// Checks the project at `path`, and with `smoke` plays its first level
+/// that many ticks with nothing pressed, printing the report and keeping
+/// it in the project; the program's exit code: 0 if it checks out, 1 if
+/// not, 2 if it can't be opened.
+pub(crate) fn check_project(path: &Path, smoke: Option<u64>) -> i32 {
     let report = match Editor::check_project(path) {
         Ok(report) => report,
         Err(why) => {
@@ -178,7 +194,19 @@ pub(crate) fn check_project(path: &Path) -> i32 {
             return 2;
         }
     };
-    let text = report.text();
+    let mut text = report.text();
+    let mut failed = report.errors() > 0;
+    if let Some(ticks) = smoke {
+        let playing = crate::editor::Playing {
+            ticks: Some(ticks),
+            ..crate::editor::Playing::default()
+        };
+        text.push_str(&match Editor::play_project(path, &playing, &mut |_| {}) {
+            Ok(played) => smoke_text(&played, ticks),
+            Err(why) => format!("FAIL  The game couldn't be played: {why}.\n"),
+        });
+        failed |= !text.ends_with("plays without a word of trouble.\n");
+    }
     print!("{text}");
     if let Ok(project) = crate::project::open(path) {
         let kept = project.root.join(REPORT);
@@ -190,11 +218,47 @@ pub(crate) fn check_project(path: &Path) -> i32 {
             eprintln!("The report couldn't be kept in {}: {why}.", kept.display());
         }
     }
-    i32::from(report.errors() > 0)
+    i32::from(failed)
+}
+
+/// What a smoke check says of `played`, asked to play `ticks`: each error
+/// and warning with its tick, and a last line.
+fn smoke_text(played: &crate::editor::Played, ticks: u64) -> String {
+    let mut text = format!("Playing the first level for {ticks} ticks, nothing pressed:\n");
+    for line in &played.troubles {
+        text.push_str(&format!("FAIL  {line}\n"));
+    }
+    if played.stopped {
+        text.push_str(&format!(
+            "FAIL  Game code stopped after {} of {ticks} ticks.\n",
+            played.ticks
+        ));
+    } else if played.troubles.is_empty() {
+        text.push_str("The game plays without a word of trouble.\n");
+    } else {
+        text.push_str("The game plays, but the Console said what's above.\n");
+    }
+    text
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn smoke_fails_on_trouble_and_on_stopping() {
+        let mut played = crate::editor::Played {
+            ticks: 10,
+            ..crate::editor::Played::default()
+        };
+        assert!(super::smoke_text(&played, 10).ends_with("without a word of trouble.\n"));
+        played
+            .troubles
+            .push("tick 4  WARN  A screen is missing".to_string());
+        let text = super::smoke_text(&played, 10);
+        assert!(text.contains("FAIL  tick 4  WARN  A screen is missing"));
+        played.stopped = true;
+        assert!(super::smoke_text(&played, 10).contains("stopped after 10 of 10 ticks"));
+    }
+
     use super::*;
 
     fn read_words(words: &[&str]) -> Asked {
@@ -211,8 +275,20 @@ mod tests {
     fn check_project_takes_one_folder() {
         assert_eq!(
             read_words(&["--check-project", "Farm"]),
-            Asked::CheckProject(PathBuf::from("Farm"))
+            Asked::CheckProject(PathBuf::from("Farm"), None)
         );
+        assert_eq!(
+            read_words(&["--check-project", "Farm", "--smoke", "120"]),
+            Asked::CheckProject(PathBuf::from("Farm"), Some(120))
+        );
+        for wrong in [
+            &["--check-project", "Farm", "--smoke"][..],
+            &["--check-project", "Farm", "--smoke", "0"],
+            &["--check-project", "Farm", "--smoke", "lots"],
+            &["--check-project", "Farm", "--fly", "3"],
+        ] {
+            assert!(matches!(read_words(wrong), Asked::Wrong(_)), "{wrong:?}");
+        }
         assert!(matches!(read_words(&["--check-project"]), Asked::Wrong(_)));
         assert!(matches!(
             read_words(&["--check-project", "a", "b"]),
@@ -270,9 +346,16 @@ mod tests {
         let root = crate::project::create(&folder, "Farm")
             .expect("a project")
             .root;
-        assert_eq!(check_project(&root), 0);
+        assert_eq!(check_project(&root, None), 0);
         let kept = std::fs::read_to_string(root.join(REPORT)).expect("the report");
         assert!(kept.starts_with("Checking Farm"));
-        assert_eq!(check_project(&folder.join("nothing here")), 2);
+        assert_eq!(check_project(&folder.join("nothing here"), None), 2);
+        // Smoke: it plays, and a game that says nothing passes.
+        assert_eq!(check_project(&root, Some(30)), 0);
+        let kept = std::fs::read_to_string(root.join(REPORT)).expect("the report");
+        assert!(
+            kept.ends_with("The game plays without a word of trouble.\n"),
+            "{kept}"
+        );
     }
 }

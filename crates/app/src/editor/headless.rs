@@ -26,7 +26,7 @@ pub(crate) struct Playing {
 }
 
 /// How playing went.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Played {
     /// Ticks played.
     pub(crate) ticks: u64,
@@ -35,6 +35,8 @@ pub(crate) struct Played {
     pub(crate) warnings: usize,
     /// Whether game code stopped before the end.
     pub(crate) stopped: bool,
+    /// The errors' and warnings' lines, with their ticks.
+    pub(crate) troubles: Vec<String>,
 }
 
 /// What checking a project found.
@@ -166,12 +168,16 @@ impl Editor {
         let mut played = Played::default();
         let mut pass_on = |editor: &mut Self, tick: u64, played: &mut Played| {
             for (level, words) in editor.console.take_heard() {
+                let line = format!("tick {tick}  {}  {words}", level.word());
                 match level {
                     Level::Error => played.errors += 1,
                     Level::Warning => played.warnings += 1,
                     Level::Info => {}
                 }
-                say(format!("tick {tick}  {}  {words}", level.word()));
+                if level != Level::Info {
+                    played.troubles.push(line.clone());
+                }
+                say(line);
             }
         };
         editor.play();

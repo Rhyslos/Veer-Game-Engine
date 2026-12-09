@@ -28,8 +28,8 @@ use eframe::egui;
 fn main() -> eframe::Result {
     let started = match command_line::read(std::env::args_os().skip(1)) {
         command_line::Asked::Window(started) => started,
-        command_line::Asked::CheckProject(path) => {
-            std::process::exit(command_line::check_project(&path))
+        command_line::Asked::CheckProject(path, smoke) => {
+            std::process::exit(command_line::check_project(&path, smoke))
         }
         command_line::Asked::Play(asked) => std::process::exit(command_line::play_project(&asked)),
         command_line::Asked::Help => {
