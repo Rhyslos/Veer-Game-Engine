@@ -40,11 +40,13 @@ mod host;
 mod input;
 mod library;
 mod looks;
+mod tags;
 mod tiles;
 mod zones;
 
-pub use library::{LIBRARY, host, library, library_with_tables, usable_action};
+pub use library::{LIBRARY, host, library, library_tagged, library_with_tables, usable_action};
 pub use looks::ClipNames;
+pub use tags::{nearest, within};
 
 use crate::TICKS_PER_SECOND;
 use crate::clips::Clips;
@@ -111,6 +113,14 @@ pub const CALLS: &[&str] = &[
     "set_layers",
     // Trigger zones: what's inside one.
     "inside",
+    // Tags: on an entity, added and taken off; the entities with one, near
+    // a place and nearest it.
+    "has_tag",
+    "add_tag",
+    "remove_tag",
+    "tagged",
+    "within",
+    "nearest",
     // Input actions.
     "held",
     "pressed",
@@ -295,10 +305,11 @@ impl Bridge {
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
     ) -> Result<Self, ScriptError> {
-        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[], &[])
+        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[], &[], &[])
     }
 
-    /// As [`Bridge::veer_with_tiles`], for a game with these data `tables`
+    /// As [`Bridge::veer_with_tiles`], for a game with these `tags` (as
+    /// `Tag` in game code) and these data `tables`
     /// (each with its file's name), read in game code through the states
     /// and data blocks they give the library ([`library_with_tables`]);
     /// what's left out of them is said before the program runs. `others`
@@ -313,12 +324,13 @@ impl Bridge {
         actions: &[String],
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
+        tags: &[String],
         tables: &[(String, crate::tables::Table)],
         others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
-        let (library, table_notes) = library_with_tables(actions, &names, tiles, tables);
+        let (library, table_notes) = library_with_tables(actions, &names, tiles, tags, tables);
         let library_text = library.clone();
         files.files.insert(LIBRARY.to_string(), library);
         for (file, text) in others {

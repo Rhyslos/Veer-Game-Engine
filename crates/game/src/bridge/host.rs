@@ -5,7 +5,7 @@
 //! section 18): the engine gives it a library, `game.vr` (`library.rs`),
 //! whose stand-in methods are replaced here by the engine's own.
 
-use super::{camera, clock, colliders, entity, input, looks, tiles, zones};
+use super::{camera, clock, colliders, entity, input, looks, tags, tiles, zones};
 use veer::mlua::{self, Function, Lua};
 
 /// Each area's Luau part, in the order they're put together.
@@ -15,6 +15,7 @@ const PARTS: &[&str] = &[
     tiles::LUAU,
     colliders::LUAU,
     zones::LUAU,
+    tags::LUAU,
     camera::LUAU,
     input::LUAU,
 ];
@@ -27,6 +28,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     tiles::calls(lua, &engine)?;
     colliders::calls(lua, &engine)?;
     zones::calls(lua, &engine)?;
+    tags::calls(lua, &engine)?;
     camera::calls(lua, &engine)?;
     input::calls(lua, &engine)?;
     clock::calls(lua, &engine)?;

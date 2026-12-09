@@ -687,3 +687,14 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 
 1. **Nothing new was built: Veer already runs states and timers on the host's ticks.** The step is tests (states, `stateTime`, `after`, `every` at 20, 30, 60 and 120 ticks a second, a pause, new code put in while running) and a section in game code's docs.
 2. **`stateTime` in a tick's `update` is the time before that tick** (0 in the first tick in an option), as Veer counts it. Written up rather than changed, since it's Veer's rule and `after` agrees with it (`after 0.5` runs on the 30th tick at 60).
+
+### Step 43: tags
+
+1. **The project's tags are kept in the project file** (`tags = [...]`), an entity's in its level (`tags = [...]` on the entity, as categories are). A copy's tags are its own, not taken from its file.
+2. **Project settings › Tags is a list:** each tag with how many entities in the open level have it, a click on its name renames it in place, its bin deletes it, and + Add tag makes "Tag" (then "Tag2") at the top and starts renaming it. *Alternatives:* counts across every level (needs reading them all); a card per tag.
+3. **Renaming or deleting a tag changes the open level's entities, as one undo step;** other levels keep the old name until opened, and Problems warns of a tag the project doesn't have, saying how to fix it. *Alternatives:* rewrite every level file at once. *Why:* the editor changes only the level it has open everywhere else too.
+4. **Tag names are names game code can use** (letters, digits and `_`, starting with a letter, not one of Veer's words), as `Tag.Enemy`; the status bar says why when one can't be used.
+5. **Chips go under the picked thing's name,** each with ×, then + Tag, a menu of the project's other tags (or where to add some). With several picked, the first's tags show and a change goes to them all.
+6. **In game code:** the state `Tag`; `entity.hasTag`, `addTag`, `removeTag`; and a single module `World` with `tagged(tag)`, `within(at, distance, tag)` (nearest first) and `nearest(at, tag)` (`nothing` for none). Every one takes a tag: asking for any entity near a place can come when a game wants it.
+7. **"By kind" moved to step 44,** where reading components by blueprint lives: asking which entities have a Health needs the same knowledge of what's on each entity.
+8. **Looking is a pass over the level's entities each call,** with no grid yet: fine for hundreds of entities; a grid comes if the scale check finds it slow.

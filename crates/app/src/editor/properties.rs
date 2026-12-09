@@ -127,6 +127,11 @@ impl Editor {
                             } else {
                                 Vec::new()
                             },
+                            tags: self
+                                .project
+                                .as_ref()
+                                .filter(|_| !self.world.get(id).is_some_and(|e| e.in_copy))
+                                .map(|p| p.file.tags.clone()),
                             ..Adding::default()
                         };
                         let kept = entity_cards(
@@ -192,6 +197,9 @@ impl Editor {
                             }
                             if let Some(module) = adding.code.take() {
                                 self.add_component(id, &module);
+                            }
+                            if let Some((tag, on)) = adding.tag_change.take() {
+                                self.change_tag(&ids, &tag, on);
                             }
                             self.code_cards(ui, id);
                         }
@@ -412,6 +420,10 @@ pub(super) fn entity_cards(
             widgets::shortened(ui, &quiet, text::row(), colour::TEXT_META);
         });
     });
+    // Its tags, under its name, when the project has a list of them.
+    if let Some(tags) = &adding.tags {
+        adding.tag_change = super::tags::chip_row(ui, &first.tags, tags);
+    }
     fields::card(ui, "Transform", |ui| {
         fields::row(ui, "Position", |ui| {
             let width = fields::share_of(ui, 2);
@@ -701,6 +713,10 @@ pub(super) struct Adding {
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
     pub(super) code: Option<String>,
+    /// The project's tags, given when there's a project; a tag put on
+    /// (true) or taken off what's picked, if one was.
+    pub(super) tags: Option<Vec<String>>,
+    pub(super) tag_change: Option<(String, bool)>,
 }
 
 /// The Camera card of the entity `id`, picked alone: Active (the camera

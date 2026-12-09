@@ -29,6 +29,7 @@ mod search;
 mod selection;
 mod snapping;
 mod table_page;
+mod tags;
 mod tile_files;
 mod tile_paint;
 mod transform_tools;
@@ -121,6 +122,7 @@ pub(crate) struct Editor {
     actions: Actions,
     /// File › Project settings › Input's own state, and the tab in front.
     input_page: input_page::InputPage,
+    tags_page: tags::TagsPage,
     settings_tab: SettingsTab,
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
@@ -303,6 +305,7 @@ impl Editor {
             gamepads: Gamepads::default(),
             actions: Actions::default(),
             input_page: input_page::InputPage::default(),
+            tags_page: tags::TagsPage::default(),
             settings_tab: SettingsTab::default(),
             game: None,
             camera: Camera::default(),

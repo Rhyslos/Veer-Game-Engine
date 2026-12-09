@@ -5,7 +5,7 @@
 //! game's data tables, and the names Veer can use.
 
 use super::looks::ClipNames;
-use super::{camera, colliders, entity, input, looks, tiles, zones};
+use super::{camera, colliders, entity, input, looks, tags, tiles, zones};
 use std::collections::BTreeSet;
 
 /// The name of game code's library from the engine, as Veer code imports it:
@@ -58,6 +58,17 @@ pub(super) fn options<'a>(names: &'a [String], none: &'a str) -> String {
 /// can't use ([`usable_action`]) are left out; every state and `Input` are
 /// there even when none is left.
 pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> String {
+    library_tagged(actions, clips, tiles, &[])
+}
+
+/// As [`library`], with the game's `tags` as `Tag`, and `World` asking
+/// for entities by tag and place.
+pub fn library_tagged(
+    actions: &[String],
+    clips: &ClipNames,
+    tiles: &[String],
+    tags: &[String],
+) -> String {
     let fields = [
         entity::ENTITY_FIELDS,
         looks::ENTITY_FIELDS,
@@ -74,6 +85,7 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
         tiles::ENTITY_METHODS,
         colliders::ENTITY_METHODS,
         zones::ENTITY_METHODS,
+        tags::ENTITY_METHODS,
     ]
     .concat();
     format!(
@@ -89,6 +101,7 @@ export module Entity {{
 
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -96,6 +109,7 @@ export module Entity {{
         colliders::LIBRARY,
         camera::LIBRARY,
         input::library(actions),
+        tags::library(tags),
     )
 }
 
@@ -115,6 +129,8 @@ const LIBRARY_NAMES: &[&str] = &[
     "Colliders",
     "Action",
     "Input",
+    "Tag",
+    "World",
 ];
 
 /// Game code's library ([`library`]) with the game's data `tables` (each
@@ -127,9 +143,10 @@ pub fn library_with_tables(
     actions: &[String],
     clips: &ClipNames,
     tiles: &[String],
+    tags: &[String],
     tables: &[(String, crate::tables::Table)],
 ) -> (String, Vec<String>) {
-    let mut text = library(actions, clips, tiles);
+    let mut text = library_tagged(actions, clips, tiles, tags);
     let mut notes = Vec::new();
     if tables.is_empty() {
         return (text, notes);

@@ -33,6 +33,10 @@ pub(crate) struct ProjectFile {
     pub(crate) main: String,
     #[serde(default)]
     pub(crate) game: Game,
+    /// The game's tags, in order: labels entities can have, which game
+    /// code asks about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) tags: Vec<String>,
     /// The game's input actions; none written means the ready-made Move
     /// and Jump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -389,6 +393,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             name: name.to_string(),
             main: main(),
             game: Game::default(),
+            tags: Vec::new(),
             actions: None,
         },
     };

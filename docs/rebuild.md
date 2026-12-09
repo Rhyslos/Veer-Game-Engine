@@ -117,8 +117,8 @@ The bridge and the Veer language are already in (stage B½); each feature here a
 40. ✅ The game's own input actions: File › Project settings › Input (screen 13, trimmed): a table of the game's actions, the picked one's card (its name, Button or Axis, a list of bindings each set by pressing it, or Left, Right, Down, Up and the sticks for an axis, and Remove), a warning where one input sets off two actions, and a test box showing the picked action as it's pressed. Kept in the project file; game code reads them by name (`Action.Attack`).
 41. ✅ Pixel settings for high-resolution 2D: File › Project settings › General (the game's resolution, pixels a unit up to 1024, scaling, ticks a second, moved there from Properties) and Pictures: Sharp pixels or Smooth, which blends between a picture's pixels for high-resolution art.
 42. ✅ Veer's states and timers on the game's clock: `enter`, `exit` and `stateTime`, `after` and `every` checked against the game's ticks at several ticks a second, pausing, and new code put in while running; written up in game code's docs (States and timers).
-43. ⬜ Tags, and asking for things near, within or by kind.
-44. ⬜ Other entities: making things with `new`, with values; checking a thing still exists; removing it; and reading its components by kind (`other.get(Health)`, through Veer's blueprints).
+43. ✅ Tags, and asking for things near or within: File › Project settings › Tags, chips under an entity's name in Properties, `entity.hasTag`, `addTag`, `removeTag`, and `World.tagged`, `within` and `nearest`. Asking by kind (which entities have a Health) moved to step 44, with reading components.
+44. ⬜ Other entities: making things with `new`, with values; checking a thing still exists; removing it; reading its components by kind (`other.get(Health)`, through Veer's blueprints); and the entities with a kind of component.
 45. ⬜ Shots: projectiles fired, with what they hit.
 46. ⬜ Changing levels from game code, with `single module`s (code for the whole game, such as a match or a director) kept from one level to the next.
 47. ⬜ Screens: text, pictures and bars drawn over the game (a HUD), reading game state and data tables.

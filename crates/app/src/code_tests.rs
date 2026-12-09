@@ -25,6 +25,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
         actions: vec!["Move".to_string(), "Jump".to_string()],
         clips: game::bridge::ClipNames::default(),
         tiles: Vec::new(),
+        tags: vec!["Enemy".to_string()],
         tables: Vec::new(),
     };
     (folder, input)
