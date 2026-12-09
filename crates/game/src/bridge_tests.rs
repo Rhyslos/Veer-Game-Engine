@@ -2879,3 +2879,70 @@ fn a_problem_game_code_carries_on_past_is_told_from_what_it_prints() {
     assert!(said[1].0, "{said:?}");
     assert!(said[1].1.starts_with("asker.vr:"), "{said:?}");
 }
+
+#[test]
+fn an_entity_made_mid_game_plays_its_clip_from_the_start_and_hears_it_end() {
+    let source = r#"
+import Clip, EntityFile, World from "game";
+
+module Puff {
+    link entity.ClipEnded: ended;
+    method ended(Clip clip) {
+        print("puff ended");
+        entity.remove();
+    }
+}
+
+single module Maker {
+    has {
+        int ticks: 0;
+    }
+    update {
+        ticks +: 1;
+        is ticks == 30? then {
+            World.make(EntityFile.Puff, [0, 0]);
+            print("made on {ticks}");
+        }
+    }
+}
+end
+"#;
+    let mut clips = walker_clips();
+    let file = clips.get_mut("walker").unwrap();
+    let mut puff = crate::clips::Clip::new("Puff", vec!["p1".to_string(), "p2".to_string()]);
+    puff.fps = 10.0;
+    puff.looping = false;
+    file.clips.push(puff);
+    // The entity file: a puff playing its clip once, as placed at 0.
+    let (mut thing_world, top) = walking("Puff");
+    thing_world.get_mut(top).unwrap().name = "Puff".into();
+    let names = Names {
+        things: vec!["Puff".into()],
+        ..Names::default()
+    };
+    let mut bridge =
+        Bridge::veer_with_tables(source, "puff.vr", 1, &[], clips, &[], &names, &[], &[]).unwrap();
+    let mut things = crate::bridge::Things::new();
+    things.insert(
+        "Puff".into(),
+        crate::bridge::Thing {
+            world: thing_world,
+            top: Some(top),
+            parts: vec![(top, "Puff".into(), Vec::new())],
+        },
+    );
+    bridge.set_things(things);
+    let mut world = World::default();
+    for tick in 1..=60 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    // Made on tick 30, its two frames at ten a second end 0.2 s later,
+    // 12 ticks on: heard, and it takes itself away.
+    let printed: Vec<String> = bridge
+        .take_printed()
+        .into_iter()
+        .filter(|l| !l.contains("left out"))
+        .collect();
+    assert_eq!(printed, ["made on 30", "puff ended"]);
+    assert!(!world.iter().any(|(_, e)| e.name == "Puff"));
+}
