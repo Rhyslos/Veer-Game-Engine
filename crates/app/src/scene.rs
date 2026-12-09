@@ -15,6 +15,7 @@
 use game::clips::Clips;
 use game::code::Component;
 use game::colliders::{Collider, NEW_BOX, Shape};
+use game::skeletons::Skeleton;
 use game::tiles::TileMap;
 use game::world::{Entity, EntityId, Look, NO_PICTURE, Transform, World};
 use render::{PictureId, Sprite};
@@ -342,7 +343,8 @@ pub(crate) fn looked_for(seen: Seen) -> Seen {
 /// is its picture's, or its piece's (`size_of` gives them in pixels), or
 /// for a look playing clips the biggest frame of its clip facing its way,
 /// from the clips file `clips_of` gives; the `placeholder`'s for anything
-/// missing, as it's drawn.
+/// missing, as it's drawn. A skeleton's box (from `skeleton_of`) goes
+/// round its bones and their pictures.
 pub(crate) fn area_of<'a>(
     entity: &Entity,
     placed: &Transform,
@@ -350,6 +352,7 @@ pub(crate) fn area_of<'a>(
     size_of: impl Fn(&str, Option<&str>) -> Option<[u32; 2]>,
     placeholder: [u32; 2],
     clips_of: impl Fn(&str) -> Option<&'a Clips>,
+    skeleton_of: impl Fn(&str) -> Option<&'a Skeleton>,
 ) -> Option<Seen> {
     let per_unit = per_unit.max(f32::EPSILON);
     let look = entity.look.as_ref().map(|look| {
@@ -385,6 +388,20 @@ pub(crate) fn area_of<'a>(
             ],
         ))
     });
+    let bones = entity.skeleton.as_ref().and_then(|on| {
+        let skeleton = skeleton_of(&on.file)?;
+        skeleton_area(skeleton, on, placed, per_unit, |bone| {
+            if bone.picture.is_empty() {
+                return None;
+            }
+            let [w, h] = size_of(&bone.picture, bone.piece.as_deref())?;
+            Some([w as f32, h as f32])
+        })
+    });
+    let look = match (look, bones) {
+        (Some(a), Some(b)) => Some(joined(a, b)),
+        (a, b) => a.or(b),
+    };
     let seen = match (look, tiles) {
         (Some(a), Some(b)) => Some(joined(a, b)),
         // An entity with nothing to see: the editor's marker for it, so
@@ -402,6 +419,124 @@ pub(crate) fn area_of<'a>(
     }
 }
 
+/// Where the entity at the top of `id`'s family stands, up: what its
+/// family sorts by.
+fn ground_of(world: &World, id: EntityId) -> f32 {
+    let mut top = id;
+    for _ in 0..=world.len() {
+        match world.get(top).and_then(|e| e.parent()) {
+            Some(parent) => top = parent,
+            None => break,
+        }
+    }
+    world.get(top).map_or(0.0, |e| e.local.position[1])
+}
+
+/// How many parents `id` has above it.
+fn family_depth(world: &World, id: EntityId) -> usize {
+    let mut depth = 0;
+    let mut at = id;
+    while let Some(parent) = world.get(at).and_then(|e| e.parent()) {
+        if depth > world.len() {
+            break;
+        }
+        at = parent;
+        depth += 1;
+    }
+    depth
+}
+
+/// A skeleton's pictures on an entity `placed` so in the world: each
+/// bone's picture pinned to its joint by its pin, standing as drawn in the
+/// skeleton's own pose and turned by as much as its bone turns from it, the
+/// bones' turns game code set (`on.turns`) in place of the file's, in the
+/// skeleton's order. They all sort by the entity's feet, so they keep that
+/// order. A bone whose picture or piece is missing isn't drawn (Problems
+/// says so).
+pub(crate) fn skeleton_sprites(
+    skeleton: &Skeleton,
+    on: &game::skeletons::OnEntity,
+    placed: &Transform,
+    per_unit: f32,
+    picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
+    size_of: impl Fn(PictureId) -> Option<[u32; 2]>,
+) -> Vec<Sprite> {
+    let per_unit = per_unit.max(f32::EPSILON);
+    let posed = skeleton.pose(&on.turns);
+    let rest = skeleton.rest();
+    let mut sprites = Vec::new();
+    for ((bone, at), still) in skeleton.bones.iter().zip(&posed).zip(&rest) {
+        if bone.picture.is_empty() {
+            continue;
+        }
+        let Some((picture, part)) = picture_of(&bone.picture, bone.piece.as_deref()) else {
+            continue;
+        };
+        let Some(whole) = size_of(picture) else {
+            continue;
+        };
+        let [_, _, w, h] = render::shown_part(part, whole);
+        let turned = at.angle - still.angle;
+        let feet = game::skeletons::picture_feet(at, bone.pin, [w as f32, h as f32], turned);
+        let local = Transform::at([feet[0] / per_unit, feet[1] / per_unit]);
+        let turn = turned.to_radians();
+        sprites.push(Sprite {
+            rotation: placed.rotation + if placed.flip_x { -turn } else { turn },
+            scale: placed.scale,
+            flip_x: placed.flip_x,
+            part,
+            sorted_at: Some(placed.position[1]),
+            ..Sprite::new(picture, placed.then(&local).position)
+        });
+    }
+    sprites
+}
+
+/// The box a skeleton takes on an entity `placed` so: round every bone
+/// and every picture on one, `size_of` giving a bone's picture's size in
+/// pixels.
+pub(crate) fn skeleton_area(
+    skeleton: &Skeleton,
+    on: &game::skeletons::OnEntity,
+    placed: &Transform,
+    per_unit: f32,
+    size_of: impl Fn(&game::skeletons::Bone) -> Option<[f32; 2]>,
+) -> Option<Seen> {
+    let per_unit = per_unit.max(f32::EPSILON);
+    let posed = skeleton.pose(&on.turns);
+    let rest = skeleton.rest();
+    let mut points = Vec::new();
+    for ((bone, at), still) in skeleton.bones.iter().zip(&posed).zip(&rest) {
+        points.extend([at.start, at.end]);
+        if let Some([w, h]) = size_of(bone) {
+            // The picture's corners, from its pin, turned as its bone
+            // turned from the skeleton's own pose.
+            for corner in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]] {
+                let off = game::skeletons::turned(
+                    [corner[0] - bone.pin[0], bone.pin[1] - corner[1]],
+                    at.angle - still.angle,
+                );
+                points.push([at.start[0] + off[0], at.start[1] + off[1]]);
+            }
+        }
+    }
+    let least = points
+        .iter()
+        .copied()
+        .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1])])?;
+    let most = points
+        .iter()
+        .copied()
+        .reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1])])?;
+    Some(game::grid::around(
+        placed,
+        [
+            [least[0] / per_unit, least[1] / per_unit],
+            [most[0] / per_unit, most[1] / per_unit],
+        ],
+    ))
+}
+
 /// The box round two boxes.
 fn joined(a: Seen, b: Seen) -> Seen {
     [
@@ -414,10 +549,10 @@ fn joined(a: Seen, b: Seen) -> Seen {
 /// pixels, for finding it in the grid.
 pub(crate) const MARKER_REACH: f32 = 8.0;
 
-/// Whether `entity` has nothing to see: no look and no tile map. The
+/// Whether `entity` has nothing to see: no look, tile map or skeleton. The
 /// editor draws a marker where it stands.
 pub(crate) fn is_empty(entity: &Entity) -> bool {
-    entity.look.is_none() && entity.tiles.is_none()
+    entity.look.is_none() && entity.tiles.is_none() && entity.skeleton.is_none()
 }
 
 /// The sprites showing the entities with a look, each with its entity, at
@@ -432,6 +567,8 @@ pub(crate) fn is_empty(entity: &Entity) -> bool {
 /// but the player hops, its children with it (the test scene's crowd;
 /// drawn only, not part of the level). Each is sorted by where the entity
 /// at the top of its family stands, a child just in front of its parent.
+/// A skeleton (its file from `skeleton_of`) is drawn bone by bone, in
+/// front of its entity's look.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sprites<'a>(
     world: &World,
@@ -443,6 +580,7 @@ pub(crate) fn sprites<'a>(
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
     size_of: impl Fn(PictureId) -> Option<[u32; 2]>,
     clips_of: impl Fn(&str) -> Option<&'a Clips>,
+    skeleton_of: impl Fn(&str) -> Option<&'a Skeleton>,
 ) -> Vec<(EntityId, Sprite)> {
     let every: Vec<EntityId>;
     let ids = match view {
@@ -468,6 +606,17 @@ pub(crate) fn sprites<'a>(
                 placeholder,
                 &picture_of,
             ));
+        }
+        if let Some(on) = &entity.skeleton
+            && let Some(skeleton) = skeleton_of(&on.file)
+            && let Some(placed) = world.world_transform(id)
+        {
+            let depth = -ground_of(world, id) + family_depth(world, id) as f32 * 0.001;
+            sprites.extend(
+                skeleton_sprites(skeleton, on, &placed, per_unit, &picture_of, &size_of)
+                    .into_iter()
+                    .map(|sprite| (id, Sprite { depth, ..sprite })),
+            );
         }
         let Some(look) = &entity.look else {
             continue;

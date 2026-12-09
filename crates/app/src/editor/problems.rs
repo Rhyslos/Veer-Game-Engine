@@ -300,6 +300,19 @@ pub(crate) fn file_problems(
                     );
                 }
             }
+            Kind::Skeleton => match read(entry)
+                .and_then(|text| game::skeletons::read(&text).map_err(|e| e.to_string()))
+            {
+                Err(why) => problem(
+                    Weight::Error,
+                    format!("{} can't be read: {why}", entry.name()),
+                ),
+                Ok(skeleton) => {
+                    for words in skeleton_problems(&skeleton, library) {
+                        problem(Weight::Error, words);
+                    }
+                }
+            },
             // Game code's mistakes are found with the whole program
             // (`code_cards.rs`), not file by file.
             Kind::Code
@@ -369,6 +382,28 @@ fn clip_names(
 }
 
 /// The mistakes inside one clips file.
+/// A skeleton's bones whose pictures, or pieces, aren't in the Library.
+fn skeleton_problems(skeleton: &game::skeletons::Skeleton, library: &Library) -> Vec<String> {
+    let mut found = Vec::new();
+    for bone in skeleton.bones.iter().filter(|b| !b.picture.is_empty()) {
+        match picture_in(Some(library), &bone.picture) {
+            None => found.push(format!("The bone {}'s picture is missing", bone.name)),
+            Some(picture) => {
+                if let Some(piece) = &bone.piece
+                    && !picture.pieces.iter().any(|p| &p.name == piece)
+                {
+                    found.push(format!(
+                        "The bone {} shows the piece {piece}, which isn't in {}",
+                        bone.name,
+                        picture.name()
+                    ));
+                }
+            }
+        }
+    }
+    found
+}
+
 fn clip_problems(clips: &Clips, library: &Library) -> Vec<(Weight, String)> {
     let mut found = Vec::new();
     let Some(picture) = picture_in(Some(library), &clips.picture) else {

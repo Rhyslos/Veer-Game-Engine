@@ -184,6 +184,19 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let skeletons = self.skeleton_choices();
+                            let kept = skeleton_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                &skeletons,
+                                adding.skeleton,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept = parallax_card(
                                 ui,
                                 &mut self.world,
@@ -385,6 +398,7 @@ pub(super) fn entity_cards(
     let has_parallax = first.parallax.is_some();
     let has_zone = first.zone.is_some();
     let has_projectile = first.projectile.is_some();
+    let has_skeleton = first.skeleton.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -399,6 +413,8 @@ pub(super) fn entity_cards(
             Icon::TileMap
         } else if first.look.is_some() {
             Icon::Sprite
+        } else if has_skeleton {
+            Icon::Bones
         } else {
             Icon::Empty
         };
@@ -412,6 +428,8 @@ pub(super) fn entity_cards(
             "Tile map"
         } else if first.look.is_some() {
             "Sprite"
+        } else if has_skeleton {
+            "Skeleton"
         } else if has_zone {
             "Zone"
         } else {
@@ -427,12 +445,14 @@ pub(super) fn entity_cards(
             let can_layer = !many && has_look && !has_parallax;
             let can_zone = !many && !has_zone;
             let can_shoot = !many && !has_projectile;
+            let can_bone = !many && !has_skeleton;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
                     || can_collide
                     || can_zone
                     || can_shoot
+                    || can_bone
                     || can_film
                     || can_layer
                     || can_code,
@@ -460,6 +480,10 @@ pub(super) fn entity_cards(
                 }
                 if can_shoot && widgets::menu_row(ui, "Projectile", "").clicked() {
                     adding.projectile = true;
+                    ui.close();
+                }
+                if can_bone && widgets::menu_row(ui, "Skeleton", "").clicked() {
+                    adding.skeleton = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -770,6 +794,7 @@ pub(super) struct Adding {
     pub(super) parallax: bool,
     pub(super) zone: bool,
     pub(super) projectile: bool,
+    pub(super) skeleton: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
@@ -1734,6 +1759,88 @@ fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {
 /// projectile: 12 units a second, 20 units at most, stopped by both. Gives back
 /// an undo step's name when a change is to be kept, as [`zone_card`]
 /// does.
+/// The Skeleton card of the entity `id`, if it has a skeleton (or one is
+/// being added): which skeleton file, from `files` (their IDs and names).
+/// A new one takes the first file there is. Gives back the step's name
+/// when something changed.
+pub(super) fn skeleton_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    files: &[(String, String)],
+    add: bool,
+) -> Option<String> {
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.skeleton.clone();
+    let mut skeleton = before.clone();
+    let mut remove = false;
+    match &mut skeleton {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Skeleton",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the skeleton", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    fields::row(ui, "File", |ui| {
+                        let mut names: Vec<&str> = vec!["None"];
+                        names.extend(files.iter().map(|(_, n)| n.as_str()));
+                        let at = files
+                            .iter()
+                            .position(|(key, _)| *key == shown.file)
+                            .map_or(0, |at| at + 1);
+                        let mut chosen = at;
+                        if fields::dropdown(ui, "Skeleton file", &mut chosen, &names, f32::INFINITY)
+                            && chosen != at
+                        {
+                            shown.file = chosen
+                                .checked_sub(1)
+                                .and_then(|at| files.get(at))
+                                .map(|(key, _)| key.clone())
+                                .unwrap_or_default();
+                            pending.step = Some(format!("Change {name}'s skeleton"));
+                        }
+                    });
+                    widgets::sentence(
+                        ui,
+                        "Its bones' pictures are drawn on it, turned as the skeleton file says. Library › New skeleton makes one.",
+                    );
+                },
+            );
+            if remove_asked.get() {
+                remove = true;
+                pending.step = Some(format!("Remove {name}'s skeleton"));
+            }
+        }
+        None => {
+            if add {
+                skeleton = Some(game::skeletons::OnEntity {
+                    file: files
+                        .first()
+                        .map(|(key, _)| key.clone())
+                        .unwrap_or_default(),
+                    ..game::skeletons::OnEntity::default()
+                });
+                pending.step = Some(format!("Give {name} a skeleton"));
+            }
+        }
+    }
+    if remove {
+        skeleton = None;
+    }
+    if skeleton != before {
+        world.get_mut(id)?.skeleton = skeleton;
+    }
+    pending.step.take()
+}
+
 pub(super) fn projectile_card(
     ui: &mut egui::Ui,
     world: &mut World,

@@ -70,6 +70,7 @@ fn frame(world: &mut World, seen: Option<scene::Seen>) -> usize {
         |_, _| Some((PictureId::nth(0), None)),
         |_| None,
         |_| None,
+        |_| None,
     )
     .into_iter()
     .map(|(_, s)| s)
@@ -88,6 +89,7 @@ fn in_view(world: &mut World, view: scene::Seen) -> Vec<game::world::EntityId> {
             16.0,
             |_, _| Some([16, 16]),
             [16, 16],
+            |_| None,
             |_| None,
         )
     })

@@ -647,3 +647,18 @@ fn a_level_from_before_the_rename_still_reads_its_shots_as_projectiles() {
         Some(crate::copies::Part::Projectile)
     );
 }
+
+#[test]
+fn a_skeleton_is_kept_by_its_files_key() {
+    let mut world = World::default();
+    let id = world.spawn("Soldier", Transform::default());
+    world.get_mut(id).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+        file: "a1b2c3".to_string(),
+        ..Default::default()
+    });
+    let text = write(&world);
+    assert!(text.contains("[entity.skeleton]"), "{text}");
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(entity.skeleton.as_ref().unwrap().file, "a1b2c3");
+}

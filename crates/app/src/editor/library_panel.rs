@@ -115,12 +115,14 @@ impl Editor {
         for id in &changes.changed {
             self.pictures.remove(id.as_str());
             self.clips_files.remove(id.as_str());
+            self.skeleton_files.remove(id.as_str());
             self.library_panel.thumbnails.remove(id);
             self.library_panel.whole.remove(id);
         }
         // A clips file gone or back: read them again as they're needed.
         if !changes.removed.is_empty() || !changes.added.is_empty() {
             self.clips_files.clear();
+            self.skeleton_files.clear();
         }
         for (from, to) in &changes.moved {
             if self.library_panel.folder == *from {
@@ -151,6 +153,7 @@ impl Editor {
         self.library_panel.looked = Some(Instant::now());
         self.pictures.clear();
         self.clips_files.clear();
+        self.skeleton_files.clear();
         self.sights_stamp += 1;
         self.clips_page = None;
         self.front_clips = false;
@@ -469,7 +472,7 @@ impl Editor {
             Kind::Table => self.open_table(&entry.path),
             Kind::Screen => self.open_screen(&entry.path),
             Kind::Code => self.open_code(&entry.path),
-            Kind::TileMap | Kind::Project | Kind::Other => {
+            Kind::TileMap | Kind::Skeleton | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -531,6 +534,7 @@ impl Editor {
                     Kind::TileMap => Icon::TileMap,
                     Kind::Table => Icon::Table,
                     Kind::Screen => Icon::Rectangle,
+                    Kind::Skeleton => Icon::Bones,
                     Kind::Code => Icon::CodeFile,
                     Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
@@ -651,6 +655,7 @@ impl Editor {
                 Kind::Screen => Some("Open the screen"),
                 Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
+                Kind::Skeleton => None,
                 Kind::Project | Kind::Other => None,
             };
             if let Some(open) = open
@@ -843,6 +848,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::TileMap => colour::KIND_TILE_MAP,
         Kind::Table => colour::KIND_TABLE,
         Kind::Screen => colour::KIND_SCREEN,
+        Kind::Skeleton => colour::KIND_SKELETON,
         Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,

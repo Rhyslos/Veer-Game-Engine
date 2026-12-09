@@ -26,6 +26,7 @@ pub mod random;
 pub mod rays;
 pub mod saves;
 pub mod screens;
+pub mod skeletons;
 pub mod tables;
 pub mod tables_text;
 pub mod tiles;
@@ -45,6 +46,10 @@ mod input_tests;
 #[cfg(test)]
 #[path = "input_script_tests.rs"]
 mod input_script_tests;
+
+#[cfg(test)]
+#[path = "skeletons_tests.rs"]
+mod skeletons_tests;
 
 #[cfg(test)]
 #[path = "world_tests.rs"]
