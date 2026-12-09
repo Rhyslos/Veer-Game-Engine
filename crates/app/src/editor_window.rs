@@ -39,6 +39,11 @@ pub(crate) struct Started {
 const TEST_SCENE: &str = "--test-scene";
 const UPDATE: &str = "--update";
 
+/// Whether `word` is one of the flags the launcher passes.
+pub(crate) fn is_flag(word: &str) -> bool {
+    word == TEST_SCENE || word == UPDATE
+}
+
 /// Reads the program's arguments (after its own name): a level's file, a
 /// project's file or folder, or `--test-scene` opens the editor; anything
 /// else, or nothing, the launcher.

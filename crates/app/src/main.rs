@@ -8,6 +8,7 @@
 
 mod branding;
 mod code;
+mod command_line;
 mod editor;
 mod editor_window;
 mod files;
@@ -25,7 +26,20 @@ mod updates;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    let started = editor_window::started(std::env::args_os().skip(1));
+    let started = match command_line::read(std::env::args_os().skip(1)) {
+        command_line::Asked::Window(started) => started,
+        command_line::Asked::CheckProject(path) => {
+            std::process::exit(command_line::check_project(&path))
+        }
+        command_line::Asked::Help => {
+            print!("{}", command_line::usage());
+            return Ok(());
+        }
+        command_line::Asked::Wrong(why) => {
+            eprintln!("{why} Try --help.");
+            std::process::exit(2)
+        }
+    };
     let pending = match started.update {
         Some(installer) => updates::handed_on(installer),
         None => updates::PendingSlot::default(),

@@ -18,6 +18,7 @@ mod documents;
 mod input_page;
 mod project_settings;
 use project_settings::SettingsTab;
+mod headless;
 mod level_panel;
 mod library_panel;
 mod links_tab;
@@ -83,9 +84,11 @@ const UNSAVED_ENTITY: &str = "New entity";
 /// The editor: the level being edited, its history, the view onto it,
 /// and the frame round them.
 pub(crate) struct Editor {
-    renderer: Renderer,
-    /// The test sprite's picture: the only one there is yet.
-    slime: PictureId,
+    /// What draws the level, and the test sprite's picture, the one shown
+    /// for a picture that's missing: none when the editor runs with no
+    /// window (`headless`), checking or playing from the command line.
+    renderer: Option<Renderer>,
+    slime: Option<PictureId>,
     /// The level being edited.
     world: World,
     /// Its undo and redo.
@@ -289,9 +292,19 @@ impl Editor {
     pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
         let mut renderer = Renderer::new(&gpu.device);
         let slime = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
+        let mut editor = Self::headless();
+        editor.renderer = Some(renderer);
+        editor.slime = Some(slime);
+        Ok(editor)
+    }
+
+    /// The editor with nothing to draw with, on the test scene: for
+    /// checking and playing a project from the command line, as the editor
+    /// would.
+    pub(crate) fn headless() -> Self {
         let mut editor = Self {
-            renderer,
-            slime,
+            renderer: None,
+            slime: None,
             world: World::default(),
             history: History::new(&World::default()),
             path: None,
@@ -364,7 +377,7 @@ impl Editor {
             tabs: documents::Tabs::default(),
         };
         editor.show_level(scene::test_level());
-        Ok(editor)
+        editor
     }
 
     /// Makes `world` the level being edited. A running game stops first.
@@ -1656,12 +1669,14 @@ impl Editor {
             };
             let full = library.full_path(entry);
             let uploaded = match library_panel::read_picture(&full) {
-                Ok(picture) => self.renderer.add_picture(
-                    &gpu.device,
-                    &gpu.queue,
-                    [picture.width(), picture.height()],
-                    picture.as_raw(),
-                ),
+                Ok(picture) => self.renderer.as_mut().and_then(|r| {
+                    r.add_picture(
+                        &gpu.device,
+                        &gpu.queue,
+                        [picture.width(), picture.height()],
+                        picture.as_raw(),
+                    )
+                }),
                 Err(why) => {
                     self.message = Some(format!("Couldn't show {}: {why}", entry.name()));
                     None

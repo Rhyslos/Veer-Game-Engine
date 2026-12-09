@@ -289,6 +289,14 @@ impl Checker {
         }
     }
 
+    /// Checks the code as `input` says now, on this thread, and keeps the
+    /// result as if `want` had asked for it: for the command line, which
+    /// can't wait on a thread.
+    pub(crate) fn check_now(&mut self, input: Input, revision: u64) {
+        self.last = Some(check(&input));
+        self.asked = Some((input, revision));
+    }
+
     /// Takes in a finished check, if there is one; gives whether the last
     /// result changed.
     pub(crate) fn take(&mut self) -> bool {

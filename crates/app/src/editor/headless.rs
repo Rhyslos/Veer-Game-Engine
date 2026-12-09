@@ -1,0 +1,166 @@
+//! The editor with no window, for the command line: a project checked
+//! as Problems would check it, the game's code checked at once rather
+//! than on a thread of its own.
+
+use super::Editor;
+use super::problems::Weight;
+use std::path::Path;
+
+/// What checking a project found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Report {
+    /// The project's name.
+    pub(crate) project: String,
+    /// What opening it said, if anything (a first level that's missing).
+    pub(crate) opened: Option<String>,
+    /// Each problem: whether it's an error, its words and where.
+    pub(crate) problems: Vec<(bool, String)>,
+}
+
+impl Report {
+    /// How many errors there are.
+    pub(crate) fn errors(&self) -> usize {
+        self.problems.iter().filter(|(error, _)| *error).count()
+    }
+
+    /// The report as lines of text: each problem, then a last line saying
+    /// whether the project checks out.
+    pub(crate) fn text(&self) -> String {
+        let mut text = format!("Checking {}\n", self.project);
+        if let Some(said) = &self.opened {
+            text.push_str(&format!("note     {said}\n"));
+        }
+        for (error, words) in &self.problems {
+            let weight = if *error { "error  " } else { "warning" };
+            text.push_str(&format!("{weight}  {words}\n"));
+        }
+        let (errors, warnings) = (self.errors(), self.problems.len() - self.errors());
+        text.push_str(&match (errors, warnings) {
+            (0, 0) => "The project checks out: no problems.\n".to_string(),
+            (0, w) => format!(
+                "The project checks out, with {} to look at.\n",
+                count(w, "warning")
+            ),
+            (e, w) => format!(
+                "The project doesn't check out: {} and {}.\n",
+                count(e, "error"),
+                count(w, "warning")
+            ),
+        });
+        text
+    }
+}
+
+/// `n` things, in words: "1 error", "3 errors".
+fn count(n: usize, thing: &str) -> String {
+    if n == 1 {
+        format!("1 {thing}")
+    } else {
+        format!("{n} {thing}s")
+    }
+}
+
+impl Editor {
+    /// Opens the project at `path` with no window and finds its problems
+    /// as Problems would: every level's, entity file's, clips file's and
+    /// screen's, the game's code and its tags.
+    pub(crate) fn check_project(path: &Path) -> Result<Report, String> {
+        let mut editor = Self::headless();
+        let project = editor.open_project(path)?;
+        // Only a first level that's missing is worth saying.
+        let missing = editor
+            .project
+            .as_ref()
+            .is_some_and(|p| !p.main_level().is_file());
+        let opened = editor.message.take().filter(|_| missing);
+        let input = editor.code_input();
+        let revision = editor.library.as_ref().map_or(0, |l| l.revision());
+        editor.code.check_now(input, revision);
+        editor.find_problems();
+        let problems = editor
+            .problems
+            .iter()
+            .map(|p| {
+                let words = if p.place.is_empty() {
+                    p.words.clone()
+                } else {
+                    format!("{}: {}", p.place, p.words)
+                };
+                (p.weight == Weight::Error, words)
+            })
+            .collect();
+        Ok(Report {
+            project,
+            opened,
+            problems,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project(level: &str, code: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!(
+            "veer-check-{}-{}",
+            std::process::id(),
+            level.len() + code.len()
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let root = crate::project::create(&folder, "Farm")
+            .expect("a project")
+            .root;
+        if !level.is_empty() {
+            std::fs::write(root.join("main.vlevel"), level).expect("a level");
+        }
+        if !code.is_empty() {
+            std::fs::write(root.join("crops.vr"), code).expect("code");
+        }
+        root
+    }
+
+    #[test]
+    fn a_new_project_checks_out() {
+        let root = project("", "");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(report.project, "Farm");
+        assert_eq!(report.errors(), 0, "{}", report.text());
+        assert!(
+            report
+                .text()
+                .ends_with("The project checks out: no problems.\n")
+        );
+    }
+
+    #[test]
+    fn a_mistake_in_code_fails_the_check() {
+        let root = project("", "module Crops\n    nothing here is Veer\n");
+        let report = Editor::check_project(&root).expect("it opens");
+        assert!(report.errors() > 0, "{}", report.text());
+        assert!(report.text().contains("crops.vr"), "{}", report.text());
+        assert!(report.text().contains("doesn't check out"));
+    }
+
+    #[test]
+    fn a_folder_with_no_project_says_why() {
+        let empty = std::env::temp_dir().join(format!("veer-check-none-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).expect("a folder");
+        assert!(Editor::check_project(&empty).is_err());
+    }
+
+    #[test]
+    fn the_last_line_counts_what_was_found() {
+        let report = Report {
+            project: "Farm".to_string(),
+            opened: None,
+            problems: vec![(true, "a".into()), (false, "b".into()), (false, "c".into())],
+        };
+        assert!(
+            report
+                .text()
+                .ends_with("doesn't check out: 1 error and 2 warnings.\n")
+        );
+    }
+}
