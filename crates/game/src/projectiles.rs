@@ -5,7 +5,10 @@
 //! for colliders ([`World::ray`]): a wall is a tile map's tile or a line
 //! of ground, anything else is a thing. What it hits is told, once per
 //! thing; it stops there when it's set to stop on that kind, and is taken
-//! away once it has gone as far as it may.
+//! away once it has gone as far as it may. It meets only colliders on the
+//! layers it hits (so a side's bullets can pass through their own side),
+//! and one-way platforms as its `one_way` says: as solid (the first way),
+//! only coming down onto them, or never.
 
 use crate::rays::{OneWay, Ray};
 use crate::world::{EntityId, World};
@@ -29,6 +32,10 @@ pub struct Projectile {
     pub stops_on_walls: bool,
     /// Whether another thing it hits stops it; otherwise it goes through.
     pub stops_on_things: bool,
+    /// The collision layers it hits, one bit each: every layer as made.
+    pub layers: u16,
+    /// How it meets one-way platforms: as solid as made.
+    pub one_way: OneWay,
     /// How far it has gone, while playing.
     pub gone: f32,
     /// The things it has hit, each told once, and those it started inside
@@ -46,6 +53,8 @@ impl Default for Projectile {
             range: 20.0,
             stops_on_walls: true,
             stops_on_things: true,
+            layers: u16::MAX,
+            one_way: OneWay::Always,
             gone: 0.0,
             met: Vec::new(),
             started: false,
@@ -150,8 +159,8 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
         let ray = Ray {
             from: start,
             to,
-            layers: u16::MAX,
-            one_way: OneWay::Always,
+            layers: projectile.layers,
+            one_way: projectile.one_way,
             caster: Some(id),
             infinite: false,
         };

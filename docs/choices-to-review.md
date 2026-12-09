@@ -718,7 +718,7 @@ Renamed from Shot to Projectile by the project lead (2026-12-09); levels written
 2. **Walls are tile maps and lines of ground; anything else with a collider is a thing.** Both send `Hit` (on the projectile) and `HitBy` (on what it hit); "Stops on" says which stop it. One going through things tells each thing once.
 3. **It ignores what it starts inside,** so a gun inside its own collider doesn't shoot itself.
 4. **Done projectiles are taken away by the engine** once their events are heard, their modules destroyed. *Alternative:* leave removing to game code.
-5. **It looks along its whole way each tick** (as a line trace), so a fast projectile can't skip through a thin wall. It sees every layer.
+5. **It looks along its whole way each tick** (as a line trace), so a fast projectile can't skip through a thin wall. It sees every layer unless its Hits layers say otherwise, and meets one-way platforms as solid unless its One-way says otherwise (added for Firefight, 2026-12-09: bullets passed through their own team, and shots up stopped under girders).
 6. **A new projectile is 12 units a second, 20 units at most, stopped by both.** Speeds up to 10,000 units a second, ranges up to 100,000 units.
 7. **A projectile is one of a copy's parts,** reset from its file like the others.
 

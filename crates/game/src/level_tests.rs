@@ -662,3 +662,33 @@ fn a_skeleton_is_kept_by_its_files_key() {
     let (_, entity) = back.iter().next().unwrap();
     assert_eq!(entity.skeleton.as_ref().unwrap().file, "a1b2c3");
 }
+
+#[test]
+fn a_projectiles_layers_and_one_way_are_kept() {
+    let mut world = World::default();
+    let id = world.spawn("Bullet", Transform::default());
+    world.get_mut(id).unwrap().projectile = Some(crate::projectiles::Projectile {
+        layers: 0b110,
+        one_way: crate::rays::OneWay::Never,
+        ..Default::default()
+    });
+    let text = write(&world);
+    assert!(text.contains("hits_layers = [2, 3]"), "{text}");
+    assert!(text.contains("one_way = \"never\""), "{text}");
+    let back = read(&text).unwrap();
+    let projectile = back.iter().next().unwrap().1.projectile.clone().unwrap();
+    assert_eq!(
+        (projectile.layers, projectile.one_way),
+        (0b110, crate::rays::OneWay::Never)
+    );
+    // Made as it was: every layer, as solid, nothing written.
+    let mut plain = World::default();
+    let id = plain.spawn("Bullet", Transform::default());
+    plain.get_mut(id).unwrap().projectile = Some(Default::default());
+    let text = write(&plain);
+    assert!(
+        !text.contains("hits_layers") && !text.contains("one_way"),
+        "{text}"
+    );
+    assert!(read(&text.replace("speed", "one_way = \"sideways\"\nspeed")).is_err());
+}
