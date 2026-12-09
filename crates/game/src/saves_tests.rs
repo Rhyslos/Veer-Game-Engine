@@ -1,0 +1,75 @@
+use super::*;
+
+fn sample() -> GameSave {
+    GameSave {
+        format: FORMAT,
+        level: "Cave".to_string(),
+        world: "format = 1\n".to_string(),
+        modules: vec![SavedEntity {
+            entity: 2,
+            modules: vec![SavedModule {
+                module: "Goblin".to_string(),
+                state: Some(Saved::Option {
+                    state: "Mood".to_string(),
+                    option: "Awake.Wary".to_string(),
+                }),
+                fields: vec![
+                    ("hp".to_string(), Saved::Int(7)),
+                    ("speed".to_string(), Saved::Float(1.5)),
+                    ("name".to_string(), Saved::Text("Grub".to_string())),
+                    ("home".to_string(), Saved::Vector2([1.0, -2.0])),
+                    (
+                        "loot".to_string(),
+                        Saved::Array(vec![(Saved::Text("gold".to_string()), Saved::Int(3))]),
+                    ),
+                    ("friend".to_string(), Saved::Nothing),
+                ],
+                parts: vec![(
+                    "bag".to_string(),
+                    SavedModule {
+                        module: "Bag".to_string(),
+                        state: None,
+                        fields: vec![("size".to_string(), Saved::Int(4))],
+                        parts: Vec::new(),
+                    },
+                )],
+            }],
+        }],
+    }
+}
+
+#[test]
+fn a_saved_game_reads_back_as_it_was_written() {
+    let save = sample();
+    let text = write(&save);
+    assert_eq!(read(&text).unwrap(), save);
+}
+
+#[test]
+fn values_go_to_veer_s_and_back_and_modules_held_are_nothing() {
+    let module = &sample().modules[0].modules[0];
+    let snapshot = module.snapshot();
+    assert_eq!(snapshot.fields[0].1, Value::Int(7));
+    assert_eq!(SavedModule::of(&snapshot), *module);
+}
+
+#[test]
+fn bad_saves_and_names_are_refused() {
+    assert!(
+        read("format = 9\nlevel = \"A\"\nworld = \"\"\n")
+            .unwrap_err()
+            .0
+            .contains("newer")
+    );
+    assert!(read("nonsense").is_err());
+    assert!(usable_name("Slot 1") && usable_name("quick_save"));
+    assert!(!usable_name("") && !usable_name("../up") && !usable_name("a/b"));
+    assert!(!usable_name(&"x".repeat(LONGEST_NAME + 1)));
+}
+
+proptest::proptest! {
+    #[test]
+    fn any_text_reads_as_a_save_or_says_why(text in ".{0,300}") {
+        let _ = read(&text);
+    }
+}

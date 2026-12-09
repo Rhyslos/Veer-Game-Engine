@@ -52,6 +52,10 @@ pub(super) fn level_files(library: &crate::library::Library) -> Vec<(String, Str
     found
 }
 
+/// The folder in a project the game keeps its saves in while playing in
+/// the editor: hidden from the Library, as names starting with a dot are.
+pub(super) const SAVES: &str = ".saves";
+
 /// The project's screens, each by its name (as `ScreenFile` names it, so
 /// one Veer can use, each once) and its path in the project.
 pub(super) fn screen_files(library: &crate::library::Library) -> Vec<(String, String)> {
@@ -106,6 +110,7 @@ impl Editor {
                     .map(|(name, _)| name)
                     .collect(),
                 screens: Vec::new(),
+                saves: Some(library.root().join(SAVES)),
             },
             screen_files: screen_files(library)
                 .into_iter()

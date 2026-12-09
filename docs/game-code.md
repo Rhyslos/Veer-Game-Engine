@@ -576,6 +576,30 @@ single module Pause {
 - **`Screens.show(screen)`**, **`hide(screen)`** and **`isShown(screen)`**.
 - **`Screens.setText(part, words)`** sets a text's words; **`setBar(part, value, most)`** a bar's. A text or bar that reads the game sets itself every tick, so set the others.
 
+## Saving and loading
+
+```
+import World from "game";
+
+single module Menu {
+    method save() {
+        World.saveGame("Slot 1");
+        Save.write("score", Score);       -- code for the whole game saves itself
+    }
+    method load() {
+        is World.hasSave("Slot 1")? then {
+            World.loadGame("Slot 1");
+        }
+    }
+}
+```
+
+- **`World.saveGame(name)`** keeps the level as it is: its entities, where they are, their parts, and every module on them with its fields and state. It's written once the tick's code has run.
+- **`World.loadGame(name)`** puts it all back once the tick's code has run, as going to another level does: the modules now on entities end, and the saved ones are put on again, `init` run, then their saved values put back.
+- **`World.hasSave(name)`** says whether there's one. A name is letters, digits, spaces, `_` and `-`.
+- **Single modules aren't on entities,** so they save themselves with Veer's own `Save.write` and `Save.read`, kept in the same folder. A field holding another module is saved as `nothing`, as Veer's `Save` does.
+- **While playing in the editor,** saves go in the project's `.saves` folder, hidden from the Library; loading one keeps nothing done in it, as with going to another level.
+
 ## States and timers
 
 Veer's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:

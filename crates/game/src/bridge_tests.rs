@@ -2191,6 +2191,7 @@ end
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
+            saves: None,
         },
         &[],
         &[],
@@ -2229,6 +2230,7 @@ end
                 things: Vec::new(),
                 levels: Vec::new(),
                 screens: Vec::new(),
+                saves: None,
             },
             &[],
             &[]
@@ -2289,6 +2291,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
+            saves: None,
         },
         &[],
         &[],
@@ -2377,6 +2380,7 @@ end
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
+        saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2437,6 +2441,7 @@ end
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
+        saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2547,6 +2552,7 @@ end
         things: Vec::new(),
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
+        saves: None,
     };
     let mut meadow = World::default();
     let door = meadow.spawn("Door", Transform::default());
@@ -2624,4 +2630,107 @@ end
     assert_eq!(state.shown.iter().collect::<Vec<_>>(), ["Pause"]);
     assert_eq!(state.texts["Pause.Title"], "Paused");
     assert_eq!(state.bars["Hud.Health"], (3.0, 4.0));
+}
+
+#[test]
+fn a_saved_game_keeps_the_level_and_the_modules_on_it() {
+    let source = r#"
+import World from "game";
+
+state Mood = [Calm, Angry];
+
+module Goblin {
+    has {
+        int hp: 10;
+        state: Mood.Calm;
+    }
+    update {
+        print("hp {hp}, {state}");
+    }
+    method hurt() {
+        hp -: 3;
+        state: Mood.Angry;
+    }
+}
+
+single module Saver {
+    has {
+        int ticks: 0;
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("has a save: {World.hasSave("Slot 1")}");
+            World.saveGame("Slot 1");
+        }
+        is ticks == 2? then {
+            World.loadGame("Slot 1");
+        }
+    }
+}
+end
+"#;
+    let folder = std::env::temp_dir().join(format!("veer-saves-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let names = Names {
+        saves: Some(folder.clone()),
+        ..Names::default()
+    };
+    let mut world = World::default();
+    let goblin = world.spawn("Goblin", Transform::at([3.0, 1.0]));
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "main.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(goblin, "Goblin");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["has a save: false", "hp 10, Calm"]);
+    assert_eq!(bridge.take_save_wanted().as_deref(), Some("Slot 1"));
+    // Hurt it, then keep the game as the editor does.
+    let modules = bridge.modules_on(&world).unwrap();
+    assert_eq!(modules.len(), 1);
+    assert_eq!(modules[0].1[0].module, "Goblin");
+    let (text, order) = crate::level::write_numbered(&world);
+    let saved: Vec<(usize, Vec<crate::saves::SavedModule>)> = modules
+        .iter()
+        .map(|(id, on)| {
+            (
+                order.iter().position(|o| o == id).unwrap(),
+                on.iter()
+                    .map(|s| {
+                        let mut kept = crate::saves::SavedModule::of(s);
+                        kept.fields[0].1 = crate::saves::Saved::Int(4);
+                        kept
+                    })
+                    .collect(),
+            )
+        })
+        .collect();
+    world.get_mut(goblin).unwrap().local.position = [9.0, 9.0];
+    // Load it back: the level as saved, the goblin with its saved values.
+    let (mut loaded, ids) = crate::level::read_numbered(&text).unwrap();
+    let back: Vec<(EntityId, Vec<crate::saves::Snapshot>)> = saved
+        .iter()
+        .map(|(n, on)| {
+            (
+                ids[*n],
+                on.iter().map(crate::saves::SavedModule::snapshot).collect(),
+            )
+        })
+        .collect();
+    bridge.load_game(&world, &back).unwrap();
+    bridge.tick(&mut loaded, &Frame::default(), 2).unwrap();
+    let printed = bridge.take_printed();
+    assert_eq!(printed, ["hp 4, Calm"]);
+    assert_eq!(loaded.get(ids[0]).unwrap().local.position, [3.0, 1.0]);
+    assert_eq!(bridge.take_load_wanted().as_deref(), Some("Slot 1"));
+    let _ = std::fs::remove_dir_all(folder);
 }

@@ -39,6 +39,15 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     Ok(engine)
 }
 
+/// The Luau the engine calls: see [`load`].
+pub(super) struct Calls {
+    pub(super) entity: Function,
+    pub(super) tell: Function,
+    pub(super) own: Function,
+    pub(super) forget: Function,
+    pub(super) owned: Function,
+}
+
 /// Loads the engine's side of game code's library into `lua`, given Veer's
 /// helpers (`V`), once Veer's runtime is loaded and before the program
 /// runs. Gives back `entity(id)`, the entity Veer code sees for an
@@ -46,19 +55,24 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 /// `tell(id, event, state, name, other)`, which sends the engine's events
 /// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity),
 /// and `own(id, module)`, which notes a module put on an entity, for
-/// `entity.get` and its kin to find, and `forget(id)`, which destroys the
-/// modules on an entity taken away.
-pub(super) fn load(
-    lua: &Lua,
-    helpers: mlua::Table,
-) -> mlua::Result<(Function, Function, Function, Function)> {
+/// `entity.get` and its kin to find, `forget(id)`, which destroys the
+/// modules on an entity taken away, and `owned(id)`, the modules on an
+/// entity, in order.
+pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<Calls> {
     let parts = lua.create_table()?;
     for part in PARTS {
         parts.push(lua.load(*part).set_name("=engine").into_function()?)?;
     }
     lua.load(HOST)
         .set_name("=engine")
-        .call::<(Function, Function, Function, Function)>((helpers, parts))
+        .call::<(Function, Function, Function, Function, Function)>((helpers, parts))
+        .map(|(entity, tell, own, forget, owned)| Calls {
+            entity,
+            tell,
+            own,
+            forget,
+            owned,
+        })
 }
 
 /// The core, in Luau. Run given Veer's helpers (`V`) and each area's part,
@@ -218,5 +232,10 @@ end
 -- The entity Veer code sees for the engine's entity numbered `id`, for the engine to put
 -- modules on it with `entity` filled in; `tell`, sending the engine's events; and `own`,
 -- noting a module the engine put on an entity.
-return entity, tell, own, forget
+-- The modules on an entity, in the order they were put on, for saving.
+local function owned_of(id: number)
+	return owned[id] or {}
+end
+
+return entity, tell, own, forget, owned_of
 "#;

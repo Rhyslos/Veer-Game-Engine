@@ -22,6 +22,7 @@ pub mod moving;
 pub mod parallax;
 pub mod random;
 pub mod rays;
+pub mod saves;
 pub mod screens;
 pub mod shots;
 pub mod tables;
