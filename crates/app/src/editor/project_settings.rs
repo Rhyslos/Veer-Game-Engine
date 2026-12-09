@@ -1,0 +1,158 @@
+//! File › Project settings: the open project's settings, kept in its
+//! project file. General holds the game's picture (its resolution, pixels
+//! a unit, how it's scaled to the window and whether pictures stay sharp
+//! or are drawn smooth) and its ticks a second; Input, its actions
+//! (`input_page.rs`).
+
+use super::Editor;
+use crate::ui::fields::{self, Axis, Number};
+use crate::ui::icons::Icon;
+use crate::ui::theme::size;
+use crate::ui::widgets;
+use eframe::egui::{self, Ui};
+use render::{PixelSettings, Scaling};
+
+/// The game's least and most resolution, each way, and pixels a unit.
+const RESOLUTION: (f64, f64) = (16.0, 3840.0);
+const PER_UNIT: (f64, f64) = (1.0, 1024.0);
+
+/// The scaling's choices, in the dropdown's order.
+const SCALINGS: [(Scaling, &str); 2] = [
+    (Scaling::PixelPerfect, "Pixel-perfect"),
+    (Scaling::Smooth, "Smooth"),
+];
+
+/// Project settings' tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum SettingsTab {
+    #[default]
+    General,
+    Input,
+}
+
+impl Editor {
+    /// Draws File › Project settings: its head, its tabs and the tab in
+    /// front.
+    pub(crate) fn project_settings(&mut self, ui: &mut Ui) {
+        let Some(project) = &self.project else {
+            widgets::sentence(
+                ui,
+                "Project settings belong to a project: open or make one first.",
+            );
+            return;
+        };
+        let subtitle = format!("Kept in the project file, {}.", project.file_name);
+        widgets::page_head(ui, "Project settings", &subtitle, |_| {});
+        ui.add_space(size::PAGE_BLOCK_GAP);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (tab, name) in [
+                (SettingsTab::General, "General"),
+                (SettingsTab::Input, "Input"),
+            ] {
+                if widgets::tab(ui, name, self.settings_tab == tab).clicked() {
+                    self.settings_tab = tab;
+                }
+            }
+        });
+        ui.add_space(size::PAGE_BLOCK_GAP);
+        match self.settings_tab {
+            SettingsTab::General => self.general_tab(ui),
+            SettingsTab::Input => self.input_tab(ui),
+        }
+    }
+
+    /// Project settings › General: the game's picture and clock, with a
+    /// button that puts them back. Changes are kept in the project file
+    /// at once.
+    fn general_tab(&mut self, ui: &mut Ui) {
+        let room = egui::vec2(
+            size::SETTINGS_W.min(ui.available_width()),
+            ui.available_height(),
+        );
+        ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::Min), |ui| {
+            self.general_settings(ui);
+        });
+        self.keep_project_settings();
+    }
+
+    /// General's words, its card and its tip.
+    fn general_settings(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            widgets::sentence(
+                ui,
+                "How big the game's picture is, how it fills the window, and how often the game moves.",
+            );
+            if fields::icon_button(ui, Icon::Reset, "Put the game's settings back").clicked() {
+                self.pixels = PixelSettings::default();
+                self.ticks_per_second = game::TICKS_PER_SECOND;
+            }
+        });
+        ui.add_space(size::CARD_GAP);
+        self.game_card(ui);
+        fields::tip_line(
+            ui,
+            "Sharp pixels keep pixel art crisp; Smooth blends between a picture's pixels, for \
+             high-resolution art drawn bigger or turned.",
+        );
+    }
+
+    /// The game's picture and clock, as a card.
+    fn game_card(&mut self, ui: &mut Ui) {
+        let pixels = &mut self.pixels;
+        let ticks = &mut self.ticks_per_second;
+        fields::card(ui, "The game", |ui| {
+            fields::row(ui, "Resolution", |ui| {
+                let width = fields::share_of(ui, 2);
+                let whole = Number::whole(RESOLUTION.0, RESOLUTION.1).unit(" px");
+                fields::number_box(
+                    ui,
+                    "Width",
+                    &mut pixels.resolution[0],
+                    &whole.clone().on(Axis::W),
+                    width,
+                );
+                fields::number_box(
+                    ui,
+                    "Height",
+                    &mut pixels.resolution[1],
+                    &whole.on(Axis::H),
+                    width,
+                );
+            });
+            fields::row(ui, "Pixels a unit", |ui| {
+                let number = Number::whole(PER_UNIT.0, PER_UNIT.1).unit(" px");
+                fields::number_box(
+                    ui,
+                    "Pixels a unit",
+                    &mut pixels.per_unit,
+                    &number,
+                    f32::INFINITY,
+                );
+            });
+            fields::row(ui, "Scaling", |ui| {
+                let mut chosen = SCALINGS
+                    .iter()
+                    .position(|(s, _)| *s == pixels.scaling)
+                    .unwrap_or(0);
+                let names = SCALINGS.map(|(_, name)| name);
+                if fields::dropdown(ui, "Scaling", &mut chosen, &names, f32::INFINITY)
+                    && let Some((scaling, _)) = SCALINGS.get(chosen)
+                {
+                    pixels.scaling = *scaling;
+                }
+            });
+            fields::row(ui, "Pictures", |ui| {
+                let choices = [(false, "Sharp pixels"), (true, "Smooth")];
+                widgets::segmented(ui, "Pictures", &mut pixels.smooth_pictures, &choices);
+            });
+            // How often the game moves: `update`, timers and waiting code run once a
+            // tick. 60 unless the game wants another feel; it counts from the next Play.
+            fields::row(ui, "Ticks a second", |ui| {
+                let (least, most) = game::TICKS_A_SECOND_RANGE;
+                let number = Number::whole(f64::from(least), f64::from(most));
+                fields::number_box(ui, "Ticks a second", ticks, &number, f32::INFINITY);
+            });
+        });
+    }
+}

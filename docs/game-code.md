@@ -445,7 +445,7 @@ end
 
 ## Ticks
 
-The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings say otherwise,** for a particular feel. `delta` is always one tick's length.
+The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings (File › Project settings › General) say otherwise,** for a particular feel. `delta` is always one tick's length.
 
 ## Random numbers
 

@@ -16,6 +16,8 @@ mod copies;
 mod cut_picture;
 mod documents;
 mod input_page;
+mod project_settings;
+use project_settings::SettingsTab;
 mod level_panel;
 mod library_panel;
 mod links_tab;
@@ -117,8 +119,9 @@ pub(crate) struct Editor {
     gamepads: Gamepads,
     /// The game's input actions: the project's, or the ready-made ones.
     actions: Actions,
-    /// File › Project settings › Input's own state.
+    /// File › Project settings › Input's own state, and the tab in front.
     input_page: input_page::InputPage,
+    settings_tab: SettingsTab,
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
     camera: Camera,
@@ -300,6 +303,7 @@ impl Editor {
             gamepads: Gamepads::default(),
             actions: Actions::default(),
             input_page: input_page::InputPage::default(),
+            settings_tab: SettingsTab::default(),
             game: None,
             camera: Camera::default(),
             looked_before_play: None,
@@ -689,7 +693,7 @@ impl Editor {
 
     /// Keeps the game's settings (its pixels and ticks a second) in the
     /// project's file when they change.
-    fn keep_project_settings(&mut self) {
+    pub(super) fn keep_project_settings(&mut self) {
         let Some(project) = &mut self.project else {
             return;
         };

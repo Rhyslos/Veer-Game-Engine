@@ -1,4 +1,4 @@
-//! File › Project settings › Input (the design's screen 13, trimmed to
+//! Project settings › Input (the design's screen 13, trimmed to
 //! what games use now): the game's actions as a table, a row each with
 //! its keys and gamepad buttons, the picked one's card beside it (its
 //! name, Button or Axis, its bindings, Remove), and a test box showing it
@@ -67,23 +67,9 @@ pub(crate) struct InputPage {
 }
 
 impl Editor {
-    /// Draws File › Project settings, Input being its only tab so far.
-    pub(crate) fn project_settings(&mut self, ui: &mut Ui) {
-        let Some(project) = &self.project else {
-            widgets::sentence(
-                ui,
-                "Project settings belong to a project: open or make one first.",
-            );
-            return;
-        };
-        let subtitle = format!("Kept in the project file, {}.", project.file_name);
-        widgets::page_head(ui, "Project settings", &subtitle, |_| {});
-        ui.add_space(size::PAGE_BLOCK_GAP);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            widgets::tab(ui, "Input", true);
-        });
-        ui.add_space(size::PAGE_BLOCK_GAP);
+    /// Draws Project settings › Input: the tools, the table, the picked
+    /// action's card and the test box.
+    pub(super) fn input_tab(&mut self, ui: &mut Ui) {
         let pad = self.gamepads.read().unwrap_or_default();
         let pad_down: Vec<String> = pad.buttons.iter().map(|b| format!("Pad {b}")).collect();
         let mut page = std::mem::take(&mut self.input_page);
@@ -114,7 +100,7 @@ impl Editor {
         if changed {
             self.set_actions(actions);
         }
-        // The test box and the gamepad are watched while the page shows.
+        // The test box and the gamepad are watched while the tab shows.
         ui.ctx().request_repaint();
     }
 
