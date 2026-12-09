@@ -7,7 +7,9 @@
 //! `Look` and `FrameEvent`, with the ways to face as `Facing` and the
 //! pieces of the game's pictures as `Piece`.
 
-use super::context::{Carried, Context, Told, change_entity, context, on_entity, real};
+use super::context::{
+    Carried, Context, Told, change_entity, context, from_number, on_entity, real,
+};
 use super::library::options;
 use crate::clips::{Clips, Facing, Ways};
 use std::collections::BTreeSet;
@@ -75,15 +77,20 @@ const NO_CLIPS: &str = "NoClipsYet";
 const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";
 const NO_PIECES: &str = "NoPiecesYet";
+const NO_CLIPS_FILES: &str = "NoClipsFilesYet";
 
-/// Its state of the pieces the game's pictures are cut into, by name, each
-/// once whatever picture it's in.
-pub(super) fn pieces_library(pieces: &[String]) -> String {
+/// Its states of the pieces the game's pictures are cut into, by name, each
+/// once whatever picture it's in, and of the game's clips files, by name.
+pub(super) fn pieces_library(pieces: &[String], clips_files: &[(String, String)]) -> String {
+    let files: Vec<String> = clips_files.iter().map(|(name, _)| name.clone()).collect();
     format!(
         "-- The pieces the game's pictures are cut into, by name.
 export state Piece = [{}];
+-- The game's clips files, by name.
+export state ClipsFile = [{}];
 ",
-        options(pieces, NO_PIECES)
+        options(pieces, NO_PIECES),
+        options(&files, NO_CLIPS_FILES)
     )
 }
 
@@ -116,6 +123,7 @@ export state Facing = [{}];
 
 /// Its fields in game code's `Entity`.
 pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
+        ClipsFile clips: nothing;
         Look look: nothing;
         Facing facing: Facing.Right;
         Colour tint: [1, 1, 1];
@@ -146,6 +154,9 @@ return {
 		look = function(id)
 			return option("Look", engine.clip_look(id))
 		end,
+		clips = function(id)
+			return option("ClipsFile", engine.clips_file(id))
+		end,
 		facing = function(id)
 			return option("Facing", engine.facing(id))
 		end,
@@ -170,6 +181,15 @@ return {
 			-- `nothing` changes nothing: the clip playing carries on.
 			if value ~= nil then
 				engine.set_clip(id, V.option_path(value))
+			end
+		end,
+		clips = function(id, value)
+			if value == nil then
+				V.stop("entity.clips was given nothing: give it one of the game's clips files, like `ClipsFile.Medic`.")
+			end
+			local problem = engine.set_clips_file(id, V.option_path(value))
+			if problem ~= nil then
+				V.stop(problem)
 			end
 		end,
 		look = function(id, value)
@@ -303,6 +323,42 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 p.clip = clip;
                 p.started = now;
             }
+        })
+    });
+    // A look's clips file, by the name game code's `ClipsFile` has.
+    call!(lua, engine, "clips_file", |lua, id: f64| {
+        context(lua, |c| {
+            let key = playing(c.world.get(from_number(&c.world, id)?)?)?
+                .file
+                .clone();
+            c.clips_files
+                .iter()
+                .find(|(_, k)| **k == key)
+                .map(|(name, _)| name.clone())
+        })
+    });
+    // Another clips file for a look playing clips: its clip, look and way
+    // carry on, as the new file has them. Why it can't, in plain words.
+    call!(lua, engine, "set_clips_file", |lua,
+                                          (id, name): (
+        f64,
+        String
+    )| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let key = c.clips_files.get(&name)?.clone();
+            let entity = c.world.get_mut(id)?;
+            let who = entity.name.clone();
+            let Some(playing) = playing_mut(entity) else {
+                return Some(format!(
+                    "entity.clips is for an entity whose look plays clips, and {who}'s doesn't: choose its clips in Properties, under Look, and code can change them from there."
+                ));
+            };
+            if playing.file != key {
+                playing.file = key;
+                c.changed.insert(id);
+            }
+            None
         })
     });
     call!(lua, engine, "clip_look", |lua, id: f64| {

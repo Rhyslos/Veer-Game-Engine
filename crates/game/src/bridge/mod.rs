@@ -103,6 +103,8 @@ pub const CALLS: &[&str] = &[
     // Clips a look plays.
     "clip",
     "set_clip",
+    "clips_file",
+    "set_clips_file",
     "clip_look",
     "set_clip_look",
     "facing",
@@ -449,6 +451,7 @@ impl Bridge {
         }
         if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
             context.clips = clips;
+            context.clips_files = game_names.clips_files.iter().cloned().collect();
             context.saves.clone_from(&game_names.saves);
         }
         // Veer's runtime, loaded by Veer's own host tools into the engine's
@@ -808,6 +811,7 @@ impl Bridge {
             changed: BTreeSet::new(),
             ticks_per_second: TICKS_PER_SECOND,
             clips: BTreeMap::new(),
+            clips_files: BTreeMap::new(),
             told: Vec::new(),
             inside: BTreeSet::new(),
             per_unit: PIXELS_PER_UNIT,
