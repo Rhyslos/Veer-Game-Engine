@@ -195,6 +195,9 @@ impl Editor {
         }
         crate::code::put_components(bridge, checked, &world);
         bridge.show_screens(&world.screens);
+        // Its clips start now, not at the game's start.
+        let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
+        game::clips::start_clips_now(&mut world, ids, self.clock.time());
         self.world = world;
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(name.to_string());
@@ -322,6 +325,8 @@ impl Editor {
             return;
         }
         bridge.show_screens(&world.screens);
+        let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
+        game::clips::start_clips_now(&mut world, ids, self.clock.time());
         self.world = world;
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(save.level.clone());

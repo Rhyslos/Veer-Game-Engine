@@ -250,6 +250,7 @@ pub(super) fn make(
     world: &mut World,
     thing: &Thing,
     at: [f32; 2],
+    now: f64,
 ) -> Option<(EntityId, Vec<Part>)> {
     let top = thing.top?;
     let first = thing.world.get(top)?;
@@ -274,6 +275,9 @@ pub(super) fn make(
         }
     }
     copies.insert(top, made);
+    // Made now: its clips start now, so one played once is seen and heard
+    // to its end.
+    crate::clips::start_clips_now(world, copies.values().copied(), now);
     let parts = thing
         .parts
         .iter()
@@ -368,7 +372,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let [x, y] = real("World.make", [x, y])?;
             let made = context(lua, |c| {
                 let thing = c.things.get(&name)?;
-                let (top, parts) = make(&mut c.world, thing, [x as f32, y as f32])?;
+                let now = c.time();
+                let (top, parts) = make(&mut c.world, thing, [x as f32, y as f32], now)?;
                 let parts: Vec<(f64, String, Values)> = parts
                     .into_iter()
                     .map(|(id, module, values)| (to_number(id), module, values))

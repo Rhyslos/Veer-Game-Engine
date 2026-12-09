@@ -315,6 +315,26 @@ pub struct Playing {
     pub started: f64,
 }
 
+/// Starts the clips of the entities `ids` in `world` at the game's time
+/// `now`: they arrive mid-game (made by game code, in a level gone to,
+/// from a saved game), so a clip played once plays from its first frame
+/// and its end is heard, instead of counting from the game's start.
+pub fn start_clips_now(
+    world: &mut crate::world::World,
+    ids: impl IntoIterator<Item = crate::world::EntityId>,
+    now: f64,
+) {
+    for id in ids {
+        if let Some(playing) = world
+            .get_mut(id)
+            .and_then(|e| e.look.as_mut())
+            .and_then(|l| l.clips.as_mut())
+        {
+            playing.started = now;
+        }
+    }
+}
+
 impl Playing {
     /// Clip `clip` of the clips file `file`, in its own picture, facing
     /// right, from the game's start.
