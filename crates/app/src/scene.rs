@@ -395,7 +395,7 @@ pub(crate) fn area_of<'a>(
             if bone.picture.is_empty() {
                 return None;
             }
-            let [w, h] = size_of(&bone.picture, bone.piece.as_deref())?;
+            let [w, h] = size_of(&bone.picture, on.piece(bone))?;
             Some([w as f32, h as f32])
         })
     });
@@ -470,7 +470,7 @@ pub(crate) fn skeleton_sprites(
         if bone.picture.is_empty() {
             continue;
         }
-        let Some((picture, part)) = picture_of(&bone.picture, bone.piece.as_deref()) else {
+        let Some((picture, part)) = picture_of(&bone.picture, on.piece(bone)) else {
             continue;
         };
         let Some(whole) = size_of(picture) else {

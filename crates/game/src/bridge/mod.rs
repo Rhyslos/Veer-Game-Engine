@@ -156,6 +156,8 @@ pub const CALLS: &[&str] = &[
     "bone_turn",
     "aim_bone",
     "bone_place",
+    "set_bone_piece",
+    "bone_piece",
     // Input actions, and where the mouse points in the world.
     "held",
     "pressed",

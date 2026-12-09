@@ -1016,3 +1016,31 @@ fn a_hidden_entity_and_its_children_arent_drawn_and_a_flash_is_passed_on() {
     world.get_mut(gun).unwrap().hidden = true;
     assert_eq!(drawn(&world).len(), 1);
 }
+
+#[test]
+fn a_bone_shows_the_piece_game_code_gave_it() {
+    let mut on = game::skeletons::OnEntity::default();
+    on.pieces.insert("Arm".into(), Some("Rifle".into()));
+    let asked = std::cell::RefCell::new(Vec::new());
+    let shown = skeleton_sprites(
+        &soldier(),
+        &on,
+        &Transform::default(),
+        1.0,
+        |key: &str, piece: Option<&str>| {
+            asked
+                .borrow_mut()
+                .push((key.to_string(), piece.map(str::to_string)));
+            Some((PictureId::nth(usize::from(key != "body")), None))
+        },
+        |_| Some([4, 4]),
+    );
+    assert_eq!(shown.len(), 2);
+    assert_eq!(
+        asked.into_inner(),
+        [
+            ("body".to_string(), None),
+            ("arm".to_string(), Some("Rifle".to_string()))
+        ]
+    );
+}

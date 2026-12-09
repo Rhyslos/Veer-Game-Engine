@@ -633,8 +633,9 @@ module Soldier {
 - **`entity.turnBone(bone, degrees)`** turns a bone, from its parent's way; **`entity.boneTurn(bone)`** reads its turn (the skeleton file's until code turns it).
 - **`entity.aimBone(bone, point)`** turns a bone to point at a place in the world, however the entity stands, turned or mirrored.
 - **`entity.boneAt(bone)`** and **`entity.boneEnd(bone)`**: where a bone starts (its joint) and ends, in the world: where a bullet leaves a gun.
+- **`entity.setBonePiece(bone, piece)`** changes the piece of its picture a bone shows, from the state `Piece` (every piece the project's pictures are cut into): cut the guns into one picture, hang it on the gun bone, and swap guns with `entity.setBonePiece(Bone.Soldier.Gun, Piece.Rifle);`. `nothing` shows the whole picture. **`entity.bonePiece(bone)`** reads it (the Skeleton page's piece until code sets one). A piece the bone's picture doesn't have isn't drawn, as on the Skeleton page.
 - **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Veer can't use is left out of `Bone`, as is a bone's.
-- Turns set by code last until the game stops; they aren't kept in saved games yet.
+- Turns and pieces set by code last until the game stops; they aren't kept in saved games yet.
 
 ## Screens
 

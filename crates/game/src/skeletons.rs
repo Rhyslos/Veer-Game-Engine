@@ -302,12 +302,26 @@ pub fn read(text: &str) -> Result<Skeleton, SkeletonError> {
     Ok(skeleton)
 }
 
-/// A skeleton on an entity: which file, and the turns game code gave its
-/// bones, by name, in place of the file's.
+/// A skeleton on an entity: which file, and the turns and pieces game
+/// code gave its bones, by name, in place of the file's.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OnEntity {
     /// The skeleton file's key.
     pub file: String,
     /// Bones turned by game code.
     pub turns: HashMap<String, f32>,
+    /// The pieces of their pictures bones show, set by game code: none
+    /// for the whole picture.
+    pub pieces: HashMap<String, Option<String>>,
+}
+
+impl OnEntity {
+    /// The piece of its picture `bone` shows on this entity: game code's,
+    /// or the file's.
+    pub fn piece<'a>(&'a self, bone: &'a Bone) -> Option<&'a str> {
+        match self.pieces.get(&bone.name) {
+            Some(set) => set.as_deref(),
+            None => bone.piece.as_deref(),
+        }
+    }
 }
