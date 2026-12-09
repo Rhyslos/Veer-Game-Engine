@@ -3080,7 +3080,8 @@ end
 
 #[test]
 fn the_looks_example_in_docs_game_code_md_runs() {
-    let page = include_str!("../../../docs/game-code.md");
+    // Windows checks the docs out with \r\n line ends.
+    let page = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
     let start = page.find("## Looks: tint").unwrap();
     let code = &page[start..];
     let code = &code[code.find("```\n").unwrap() + 4..];
