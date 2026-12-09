@@ -1,6 +1,6 @@
 //! Never losing work by surprise. Closing a tab with changes not saved,
-//! or leaving every tab (opening a project or the test scene, or quitting
-//! by the menu or the window's close button), first asks: **Save**,
+//! or leaving every tab (quitting by the menu or the window's close
+//! button), first asks: **Save**,
 //! **Don't save** or **Cancel**, a tab at a time, each brought to the
 //! front as it's asked about. Save saves (asking where, for a document
 //! never saved) and then goes on; Don't save goes on, losing the changes
@@ -22,10 +22,6 @@ pub(crate) enum Leaving {
     Level(PathBuf),
     /// Close the tab in front.
     CloseTab,
-    /// Open the project at this folder or file.
-    Project(PathBuf),
-    /// Open the test scene.
-    TestScene,
     /// Start a new entity file, on its own tab.
     NewEntity,
     /// Close Veer.
@@ -42,9 +38,6 @@ pub(super) struct Unsaved {
     after_saving: Option<Leaving>,
     /// Whether closing has been agreed to, so the window may close.
     pub(super) quit_agreed: bool,
-    /// How opening a project went, for the launcher: its folder, or why
-    /// it couldn't be opened.
-    pub(super) project_opened: Option<Result<PathBuf, String>>,
 }
 
 /// The pop-up's choices.
@@ -66,11 +59,6 @@ impl Editor {
         self.unsaved.quit_agreed
     }
 
-    /// How opening a project went, once, for the launcher.
-    pub(crate) fn take_project_opened(&mut self) -> Option<Result<PathBuf, String>> {
-        self.unsaved.project_opened.take()
-    }
-
     /// Leaves for `then`: a level or a new entity opens on its own tab at
     /// once; closing the tab in front asks first if it has changes not
     /// saved; leaving every tab asks about each tab with changes in turn.
@@ -79,15 +67,13 @@ impl Editor {
             Leaving::Level(_) | Leaving::NewEntity => self.go(then),
             Leaving::CloseTab if self.has_unsaved() => self.unsaved.asking = Some(then),
             Leaving::CloseTab => self.go(then),
-            Leaving::Project(_) | Leaving::TestScene | Leaving::Quit => {
-                match self.first_unsaved() {
-                    Some(tab) => {
-                        self.switch_to(tab);
-                        self.unsaved.asking = Some(then);
-                    }
-                    None => self.go(then),
+            Leaving::Quit => match self.first_unsaved() {
+                Some(tab) => {
+                    self.switch_to(tab);
+                    self.unsaved.asking = Some(then);
                 }
-            }
+                None => self.go(then),
+            },
         }
     }
 
@@ -100,13 +86,6 @@ impl Editor {
                 self.close_front_tab();
                 self.message = Some(format!("Closed {name}"));
             }
-            Leaving::Project(path) => {
-                let opened = self
-                    .open_project(&path)
-                    .map(|_| self.project.as_ref().map_or(path, |p| p.root.clone()));
-                self.unsaved.project_opened = Some(opened);
-            }
-            Leaving::TestScene => self.open_test_scene(),
             Leaving::NewEntity => {
                 self.add_tab();
                 self.new_entity();
@@ -179,7 +158,7 @@ impl Editor {
             Answer::DontSave => match then {
                 // Leaving every tab: this one closes, and the next with
                 // changes is asked about.
-                Leaving::Project(_) | Leaving::TestScene | Leaving::Quit => {
+                Leaving::Quit => {
                     self.close_front_tab();
                     self.leave(then);
                 }

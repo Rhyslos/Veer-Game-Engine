@@ -157,6 +157,11 @@ pub(crate) mod size {
     pub(crate) const PAGE_BUTTON_PAD: f32 = 14.0;
     /// Between a page's heading and what's under it.
     pub(crate) const PAGE_BLOCK_GAP: f32 = 22.0;
+    /// The editor's window the first time it opens (it starts maximised).
+    pub(crate) const EDITOR_WINDOW: [f32; 2] = [1440.0, 900.0];
+    /// A page's padding (the launcher's pages, Project settings' tab): top
+    /// and bottom, then left and right.
+    pub(crate) const PAGE_PAD: [f32; 2] = [24.0, 28.0];
     /// A menu row: its height, its room on the left, the gap from icon to
     /// word, and the gap between rows.
     pub(crate) const MENU_ITEM_H: f32 = 36.0;
@@ -361,8 +366,9 @@ pub(crate) mod size {
 
     /// The launcher's own sizes.
     pub(crate) mod launcher {
-        /// The window the first time it opens, and the smallest it gets.
-        pub(crate) const WINDOW: [f32; 2] = [1100.0, 700.0];
+        /// The launcher's window the first time it opens, and the smallest
+        /// it gets.
+        pub(crate) const WINDOW: [f32; 2] = [1000.0, 640.0];
         pub(crate) const MIN_WINDOW: [f32; 2] = [760.0, 520.0];
         /// The column down the left: its width, and its padding (top and
         /// bottom, then left and right).
@@ -377,8 +383,6 @@ pub(crate) mod size {
         pub(crate) const PROJECT_CARD_W: f32 = 260.0;
         pub(crate) const PROJECT_CARD_H: f32 = 96.0;
         pub(crate) const CARD_GAP: f32 = 16.0;
-        /// The page's padding: top and bottom, then left and right.
-        pub(crate) const PAGE_PAD: [f32; 2] = [24.0, 28.0];
     }
 }
 

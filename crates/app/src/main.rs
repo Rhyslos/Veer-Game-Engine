@@ -1,6 +1,7 @@
-//! Veer: opens the launcher (or, given a level's file or a project, the
-//! editor on it), and installs a downloaded update once the window has
-//! closed.
+//! Veer: opens the launcher, a small window of its own; or, started with
+//! a level's file, a project or `--test-scene` (as the launcher starts a
+//! copy of it), the editor on it. A downloaded update installs once the
+//! window has closed.
 
 // Windows shows no console behind the window in a finished build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -8,6 +9,7 @@
 mod branding;
 mod code;
 mod editor;
+mod editor_window;
 mod files;
 mod gamepad;
 mod launcher;
@@ -23,42 +25,57 @@ mod updates;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    let pending = updates::PendingSlot::default();
-    // `veer-game-engine <level.vlevel>` opens the editor straight on that level, and
-    // `veer-game-engine <game.vge>` (or its folder) on that project.
-    let opening = std::env::args_os()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .and_then(|path| {
-            let level = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case(level_file::EXTENSION));
-            if level {
-                Some(launcher::Opening::Level(path))
-            } else if path.is_dir() || project::is_project_file(&path) {
-                Some(launcher::Opening::Project(path))
-            } else {
-                None
-            }
-        });
-    let slot = pending.clone();
+    let started = editor_window::started(std::env::args_os().skip(1));
+    let pending = match started.update {
+        Some(installer) => updates::handed_on(installer),
+        None => updates::PendingSlot::default(),
+    };
+    let result = match started.opening {
+        Some(opening) => editor(opening),
+        None => launcher(pending.clone()),
+    };
+    // The window is gone: a downloaded update installs now.
+    updates::install_pending(&pending);
+    result
+}
+
+/// The launcher's small window, in the middle of the screen.
+fn launcher(pending: updates::PendingSlot) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(branding::NAME)
             .with_inner_size(ui::theme::size::launcher::WINDOW)
             .with_min_inner_size(ui::theme::size::launcher::MIN_WINDOW)
             .with_icon(window_icon()),
+        centered: true,
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
-    let result = eframe::run_native(
+    eframe::run_native(
         branding::APP_ID,
         options,
-        Box::new(move |cc| Ok(Box::new(launcher::Launcher::new(cc, slot, opening)))),
-    );
-    // The window is gone: a downloaded update installs now.
-    updates::install_pending(&pending);
-    result
+        Box::new(move |cc| Ok(Box::new(launcher::Launcher::new(cc, pending)))),
+    )
+}
+
+/// The editor's window on `opening`, its size and place kept apart from
+/// the launcher's.
+fn editor(opening: editor_window::Opening) -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(branding::NAME)
+            .with_inner_size(ui::theme::size::EDITOR_WINDOW)
+            .with_min_inner_size(ui::theme::size::launcher::MIN_WINDOW)
+            .with_maximized(true)
+            .with_icon(window_icon()),
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    eframe::run_native(
+        branding::EDITOR_APP_ID,
+        options,
+        Box::new(move |cc| Ok(Box::new(editor_window::EditorWindow::new(cc, opening)))),
+    )
 }
 
 /// The logo, for the window's corner and the taskbar (the system's own

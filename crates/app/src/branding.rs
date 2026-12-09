@@ -8,6 +8,10 @@ pub(crate) const NAME: &str = "Veer Game Engine";
 /// its settings folder and the start of its installer's name.
 pub(crate) const APP_ID: &str = "veer-game-engine";
 
+/// The editor's settings folder, apart from the launcher's so each window
+/// keeps its own size and place.
+pub(crate) const EDITOR_APP_ID: &str = "veer-game-engine-editor";
+
 /// The logo, for the window's corner and the taskbar.
 pub(crate) const LOGO_PNG: &[u8] = include_bytes!("../../../branding/logo-256.png");
 
@@ -25,6 +29,7 @@ mod tests {
     fn the_names_agree() {
         assert_eq!(APP_ID, NAME.to_lowercase().replace(' ', "-"));
         assert_eq!(INSTALLER_NAME, format!("{APP_ID}-setup.exe"));
+        assert_eq!(EDITOR_APP_ID, format!("{APP_ID}-editor"));
         assert_eq!(UPDATE_REPO.matches('/').count(), 1);
     }
 

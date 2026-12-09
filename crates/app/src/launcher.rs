@@ -1,12 +1,12 @@
-//! The launcher: the window Veer opens on, laid out as the earlier engine's
-//! launcher (the design's File page). A column down the left with the logo
-//! and the pages (Project settings while a project is open), and the page
-//! in front beside it. The editor opens in the
-//! same window; its File tab comes back here.
+//! The launcher: the small window Veer opens on, laid out as the earlier
+//! engine's launcher (the design's File page). A column down the left with
+//! the logo and the pages, and the page in front beside it. Opening,
+//! making or picking a project starts the editor as a copy of this program
+//! of its own, and the launcher closes: it shows again only when Veer is
+//! started again.
 
 use crate::branding;
-use crate::editor::{Asked, Editor, Leaving};
-use crate::ui::frame::Sizes;
+use crate::editor_window::{self, Opening};
 use crate::ui::icons::Icon;
 use crate::ui::theme::{self, colour, size, text};
 use crate::ui::widgets;
@@ -18,51 +18,30 @@ mod projects;
 
 /// The settings key the skipped build is kept under.
 const SKIPPED_BUILD_KEY: &str = "skipped_build";
-/// Where the editor's slot sizes are kept between runs.
-const SIZES_KEY: &str = "frame_sizes";
-
-/// What to open in the editor.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Opening {
-    /// The editor as it was, or on the test scene the first time.
-    TestScene,
-    /// A level's file.
-    Level(std::path::PathBuf),
-    /// A project, by its folder or its project file.
-    Project(std::path::PathBuf),
-}
+/// Set once the launcher has had its own small window: until then, the
+/// window kept is the editor's, from when they shared one.
+const OWN_WINDOW_KEY: &str = "launcher_window";
 
 /// The launcher's pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Projects,
     Updates,
-    /// The open project's settings.
-    Settings,
 }
 
-/// The launcher window, and the editor it opens in the same window.
+/// The launcher window.
 pub(crate) struct Launcher {
     updates: Updates,
     page: Page,
     /// The logo, for the column's top. Kept here:
     /// the picture is freed when this goes.
     logo: Option<egui::TextureHandle>,
-    /// The editor, once opened: kept while the launcher shows, so going
-    /// back to it is instant.
-    editor: Option<Editor>,
-    /// Whether the editor fills the window now.
-    in_editor: bool,
-    /// Why the editor couldn't open, if it couldn't.
+    /// Why the project or the editor couldn't open, if it couldn't.
     problem: Option<String>,
-    /// What was named when Veer was started, opened in the editor on the
-    /// first frame.
-    to_open: Option<Opening>,
     /// The Projects page: recent projects and making new ones.
     projects: projects::ProjectsPage,
-    /// The editor's slot sizes as last kept, to keep them again when
-    /// they change.
-    saved_sizes: Option<Sizes>,
+    /// Whether the window has been given its own size yet.
+    own_window: bool,
 }
 
 impl Launcher {
@@ -70,7 +49,6 @@ impl Launcher {
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         pending: crate::updates::PendingSlot,
-        to_open: Option<Opening>,
     ) -> Self {
         theme::apply(&cc.egui_ctx);
         let skipped = cc
@@ -84,18 +62,19 @@ impl Launcher {
         let folder = cc
             .storage
             .and_then(|s| eframe::get_value::<std::path::PathBuf>(s, projects::FOLDER_KEY));
+        let own_window = cc
+            .storage
+            .and_then(|s| eframe::get_value::<bool>(s, OWN_WINDOW_KEY))
+            .unwrap_or(false);
         let mut updates = Updates::new(crate::updates::this_copy(), skipped, pending);
         updates.check(&cc.egui_ctx, false);
         Self {
             updates,
             page: Page::Projects,
             logo: load_logo(&cc.egui_ctx),
-            editor: None,
-            in_editor: false,
             problem: None,
-            to_open,
             projects: projects::ProjectsPage::new(recent, folder),
-            saved_sizes: None,
+            own_window,
         }
     }
 }
@@ -111,26 +90,56 @@ fn load_logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
 impl eframe::App for Launcher {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.updates.frame();
+        // A few frames in: the window must be showing to be resized.
+        if !self.own_window && ui.ctx().cumulative_frame_nr() > 2 {
+            self.take_own_window(ui.ctx(), frame);
+        }
         if let Some(skipped) = self.updates.take_unsaved_skip()
             && let Some(storage) = frame.storage_mut()
         {
             eframe::set_value(storage, SKIPPED_BUILD_KEY, &skipped);
             storage.flush();
         }
-        if let Some(opening) = self.to_open.take() {
-            self.open(opening, frame);
+        self.keep_projects(frame);
+        self.side(ui);
+        let [pad_y, pad_x] = size::PAGE_PAD;
+        let mut opening = None;
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(colour::APP)
+                    .inner_margin(egui::Margin::symmetric(pad_x as i8, pad_y as i8)),
+            )
+            .show(ui, |ui| match self.page {
+                Page::Projects => opening = self.projects_page(ui),
+                Page::Updates => self.updates_page(ui),
+            });
+        if let Some(opening) = opening {
+            self.open(opening, ui.ctx(), frame);
         }
-        // Closing the window with changes not saved asks first.
-        if ui.ctx().input(|i| i.viewport().close_requested())
-            && let Some(editor) = &mut self.editor
-            && editor.any_unsaved()
-            && !editor.quit_agreed()
-        {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.in_editor = true;
-            editor.leave(Leaving::Quit);
+    }
+}
+
+impl Launcher {
+    /// Gives the window its own small size, in the middle of the screen,
+    /// the first time: before, it kept the editor's.
+    fn take_own_window(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let [w, h] = size::launcher::WINDOW;
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(w, h)));
+        if let Some(screen) = ctx.input(|i| i.viewport().monitor_size) {
+            let corner = ((screen - vec2(w, h)) / 2.0).max(egui::Vec2::ZERO);
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(corner.to_pos2()));
         }
+        self.own_window = true;
+        if let Some(storage) = frame.storage_mut() {
+            eframe::set_value(storage, OWN_WINDOW_KEY, &true);
+            storage.flush();
+        }
+    }
+
+    /// Keeps the recent projects and the folder for new ones when they
+    /// change.
+    fn keep_projects(&mut self, frame: &mut eframe::Frame) {
         if self.projects.changed
             && let Some(storage) = frame.storage_mut()
         {
@@ -139,61 +148,10 @@ impl eframe::App for Launcher {
             storage.flush();
             self.projects.changed = false;
         }
-        // The slots' sizes are kept once a drag of an edge has let go.
-        if let Some(editor) = &self.editor
-            && Some(editor.sizes()) != self.saved_sizes
-            && !ui.ctx().input(|i| i.pointer.any_down())
-            && let Some(storage) = frame.storage_mut()
-        {
-            eframe::set_value(storage, SIZES_KEY, &editor.sizes());
-            storage.flush();
-            self.saved_sizes = Some(editor.sizes());
-        }
-        if self.in_editor
-            && let (Some(editor), Some(gpu)) = (&mut self.editor, frame.wgpu_render_state())
-        {
-            match editor.ui(ui, gpu) {
-                Asked::Nothing => {}
-                Asked::Launcher => self.in_editor = false,
-                Asked::ProjectSettings => {
-                    self.in_editor = false;
-                    self.page = Page::Settings;
-                }
-            }
-            self.project_outcome();
-            return;
-        }
-        let mut open = false;
-        self.side(ui, &mut open);
-        let [pad_y, pad_x] = size::launcher::PAGE_PAD;
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(colour::APP)
-                    .inner_margin(egui::Margin::symmetric(pad_x as i8, pad_y as i8)),
-            )
-            .show(ui, |ui| match self.page {
-                Page::Projects => {
-                    if let Some(opening) = self.projects_page(ui) {
-                        self.to_open = Some(opening);
-                    }
-                }
-                Page::Updates => self.updates_page(ui),
-                Page::Settings => match &mut self.editor {
-                    Some(editor) if editor.has_project() => editor.project_settings(ui),
-                    _ => self.page = Page::Projects,
-                },
-            });
-        if open {
-            self.open_editor(frame);
-        }
     }
-}
 
-impl Launcher {
-    /// The column down the left: the logo and name, Back to the editor
-    /// while it's open, and the pages.
-    fn side(&mut self, ui: &mut Ui, open: &mut bool) {
+    /// The column down the left: the logo and name, and the pages.
+    fn side(&mut self, ui: &mut Ui) {
         let [pad_y, pad_x] = size::launcher::SIDE_PAD;
         egui::Panel::left("launcher side")
             .exact_size(size::launcher::SIDE_W)
@@ -214,22 +172,11 @@ impl Launcher {
                 self.brand(ui);
                 ui.add_space(size::launcher::BRAND_GAP);
                 ui.spacing_mut().item_spacing = vec2(0.0, size::MENU_GAP);
-                if self.editor.is_some()
-                    && widgets::menu_item(ui, Icon::ChevronLeft, "Back to the editor", false)
-                        .clicked()
-                {
-                    *open = true;
-                }
-                let project = self.editor.as_ref().is_some_and(Editor::has_project);
                 let pages = [
                     (Icon::FourSquares, "Projects", Page::Projects),
-                    (Icon::Gear, "Project settings", Page::Settings),
                     (Icon::Import, "Updates", Page::Updates),
                 ];
                 for (icon, label, page) in pages {
-                    if page == Page::Settings && !project {
-                        continue;
-                    }
                     if widgets::menu_item(ui, icon, label, self.page == page).clicked() {
                         self.page = page;
                     }
@@ -275,73 +222,37 @@ impl Launcher {
         );
     }
 
-    /// Opens `opening` in the editor; a project opened is remembered first
-    /// among the recent ones, one that can't be is said on the page.
-    fn open(&mut self, opening: Opening, frame: &eframe::Frame) {
-        let fresh = self.editor.is_none();
-        self.open_editor(frame);
-        let Some(editor) = &mut self.editor else {
-            return;
-        };
-        match opening {
-            Opening::TestScene if fresh => {}
-            Opening::TestScene => editor.leave(Leaving::TestScene),
-            // Started on a level: it's the only tab, not one beside the
-            // test scene.
-            Opening::Level(level) if fresh => editor.open_alone(level),
-            Opening::Level(level) => editor.leave(Leaving::Level(level)),
-            Opening::Project(path) => editor.leave(Leaving::Project(path)),
-        }
-        self.project_outcome();
-    }
-
-    /// How opening a project went (now, or once the question about unsaved
-    /// changes is answered): one opened is remembered first among the
-    /// recent ones, one that can't be is said on the page.
-    fn project_outcome(&mut self) {
-        let Some(editor) = &mut self.editor else {
-            return;
-        };
-        match editor.take_project_opened() {
-            Some(Ok(root)) => {
-                self.projects.recent.opened(&root);
-                self.projects.changed = true;
-            }
-            Some(Err(why)) => {
-                self.problem = Some(format!("That project can't be opened: {why}."));
-                self.in_editor = false;
-            }
-            None => {}
-        }
-    }
-
-    /// Opens the editor in this window, the first time making it on the
-    /// window's GPU.
-    fn open_editor(&mut self, frame: &eframe::Frame) {
-        if self.editor.is_none() {
-            let made = match frame.wgpu_render_state() {
-                Some(gpu) => Editor::new(gpu),
-                None => Err("the window has no GPU to draw with".to_string()),
-            };
-            match made {
-                Ok(mut editor) => {
-                    if let Some(sizes) = frame
-                        .storage()
-                        .and_then(|s| eframe::get_value::<Sizes>(s, SIZES_KEY))
-                    {
-                        editor.set_sizes(sizes);
-                    }
-                    self.saved_sizes = Some(editor.sizes());
-                    self.editor = Some(editor);
+    /// Starts the editor on `opening` as a copy of its own and closes the
+    /// launcher. A project is checked first: one that can't be opened is
+    /// said on the page, and one that can is remembered first among the
+    /// recent ones. A downloaded build goes along, to install once the
+    /// editor closes.
+    fn open(&mut self, opening: Opening, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let opening = match opening {
+            Opening::Project(path) => match crate::project::open(&path) {
+                Ok(project) => {
+                    self.projects.recent.opened(&project.root);
+                    self.projects.changed = true;
+                    self.keep_projects(frame);
+                    Opening::Project(project.root)
                 }
                 Err(why) => {
-                    self.problem = Some(format!("The editor couldn't open: {why}."));
+                    self.problem = Some(format!("That project can't be opened: {why}."));
                     return;
                 }
+            },
+            other => other,
+        };
+        let update = self.updates.hand_on();
+        match editor_window::start(&opening, update.as_ref()) {
+            Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Err(why) => {
+                if let Some(installer) = update {
+                    self.updates.put_back(installer);
+                }
+                self.problem = Some(format!("The editor couldn't start: {why}."));
             }
         }
-        self.problem = None;
-        self.in_editor = true;
     }
 
     /// Updates: a newer build's offer, this copy and the newest build.

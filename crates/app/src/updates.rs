@@ -170,6 +170,18 @@ impl Updates {
         }
     }
 
+    /// Takes the downloaded build waiting to install when Veer closes, to
+    /// hand on to the editor's copy as the launcher closes.
+    pub(crate) fn hand_on(&self) -> Option<PathBuf> {
+        let mut pending = self.pending.lock().ok()?;
+        pending.take().map(|p| p.installer)
+    }
+
+    /// Puts back a build taken by `hand_on` when the editor didn't start.
+    pub(crate) fn put_back(&self, installer: PathBuf) {
+        self.set_pending(&installer, false);
+    }
+
     fn set_pending(&self, installer: &std::path::Path, relaunch: bool) {
         if let Ok(mut pending) = self.pending.lock() {
             *pending = Some(Pending {
@@ -202,6 +214,15 @@ pub(crate) fn this_copy() -> updater::Copy {
 /// The page listing every build.
 pub(crate) fn releases_page() -> String {
     format!("https://github.com/{}/releases", branding::UPDATE_REPO)
+}
+
+/// A slot holding `installer`, handed on by the launcher: it installs
+/// when the editor's copy closes.
+pub(crate) fn handed_on(installer: PathBuf) -> PendingSlot {
+    Arc::new(Mutex::new(Some(Pending {
+        installer,
+        relaunch: false,
+    })))
 }
 
 /// Starts the pending installer, if any: called once the window is gone.
