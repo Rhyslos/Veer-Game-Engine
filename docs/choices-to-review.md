@@ -778,3 +778,7 @@ Asked of the project lead: one program started again (not two), Project settings
 8. **On the Skeleton page, pictures stand as drawn and bones are laid over them.** Turning a bone there sets which way it points over its art, not the art's angle, since the skeleton's own pose is where every picture stands as drawn. Game code (and bone clips, later) turn pictures with their bones. A setting for a picture's own turn can come if a game needs art drawn at an angle.
 9. **Dragging a bone's end turns it in whole degrees; dragging its joint moves it in whole pixels.** Length is set on its card. The drawing zooms with the wheel; it doesn't pan yet.
 10. **Removing a bone hangs its children on its parent,** their joints unchanged.
+11. **Bones in game code are named by skeleton, `Bone.Soldier.Gun`,** grouped by the skeleton file's name as screens' elements are, so a misspelt bone is a mistake before the game runs. Using a bone of another skeleton stops the module with words naming the skeleton the entity wears.
+12. **Five calls on an entity:** `turnBone`, `boneTurn`, `aimBone` (point a bone at a place in the world), `boneAt` and `boneEnd` (where a bullet leaves a gun). Turns are in the skeleton's own way, so a mirrored soldier aims with the same code.
+13. **`Input.pointer()` keeps the mouse's last place over the game,** and is `[0, 0]` before that and when playing from the command line.
+14. **Bone turns from code aren't kept in saved games yet,** nor shown on the Skeleton page while playing.

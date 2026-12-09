@@ -1,0 +1,269 @@
+//! Bones in game code (2D bones, step 1): the state `Bone` (each
+//! skeleton's bones, `Bone.Soldier.Gun`), and an entity's skeleton turned
+//! and read: `entity.turnBone`, `boneTurn`, `aimBone`, `boneAt` and
+//! `boneEnd`. A bone's turn is from its parent's way, as on the Skeleton
+//! page; places are in the world, its entity's move, turn, size and
+//! mirroring included, so aiming works however the entity stands.
+
+use super::context::{Context, context, from_number, real};
+use crate::skeletons::{Placed, Skeleton};
+use crate::world::{EntityId, Transform};
+use veer::mlua::{self, Lua};
+
+/// An option standing in when the game has no skeletons with bones, so
+/// `Bone` is always there to import.
+const NO_BONES: &str = "NoBonesYet";
+
+/// Its methods in game code's `Entity`.
+pub(super) const ENTITY_METHODS: &str = "    method turnBone(Bone bone, float degrees) { }
+    method float boneTurn(Bone bone) { return 0; }
+    method aimBone(Bone bone, Vector2 point) { }
+    method Vector2 boneAt(Bone bone) { return [0, 0]; }
+    method Vector2 boneEnd(Bone bone) { return [0, 0]; }
+";
+
+/// Its state in game code's library: `skeletons` are each skeleton's name
+/// and its bones' names.
+pub(super) fn library(skeletons: &[(String, Vec<String>)]) -> String {
+    let usable = |n: &String| super::usable_action(n);
+    let groups: Vec<String> = skeletons
+        .iter()
+        .filter(|(n, _)| usable(n))
+        .filter_map(|(name, bones)| {
+            let bones: Vec<&str> = bones
+                .iter()
+                .filter(|b| usable(b))
+                .map(String::as_str)
+                .collect();
+            (!bones.is_empty()).then(|| format!("{name} [{}]", bones.join(", ")))
+        })
+        .collect();
+    let bones = if groups.is_empty() {
+        NO_BONES.to_string()
+    } else {
+        groups.join(", ")
+    };
+    format!(
+        "-- The bones of the game's skeletons, by skeleton, as made on the Skeleton page.
+export state Bone = [{bones}];
+"
+    )
+}
+
+/// Its side of game code's library in Luau.
+pub(super) const LUAU: &str = r#"
+local V, E = ...
+local ids, named = E.ids, E.named
+local LIKE = "a skeleton's bones, like `Bone.Soldier.Gun`"
+
+local function check(problem)
+	if problem ~= nil then
+		V.stop(problem)
+	end
+end
+
+return {
+	entity = {
+		turnBone = function(e, bone, degrees)
+			check(engine.turn_bone(ids[e], named(bone, "entity.turnBone( … )", LIKE), degrees))
+		end,
+		boneTurn = function(e, bone)
+			local turn, problem = engine.bone_turn(ids[e], named(bone, "entity.boneTurn( … )", LIKE))
+			check(problem)
+			return turn
+		end,
+		aimBone = function(e, bone, point)
+			check(engine.aim_bone(ids[e], named(bone, "entity.aimBone( … )", LIKE), point.x, point.y))
+		end,
+		boneAt = function(e, bone)
+			local x, y, _, _, problem = engine.bone_place(ids[e], named(bone, "entity.boneAt( … )", LIKE))
+			check(problem)
+			return E.v2(x, y)
+		end,
+		boneEnd = function(e, bone)
+			local _, _, x, y, problem = engine.bone_place(ids[e], named(bone, "entity.boneEnd( … )", LIKE))
+			check(problem)
+			return E.v2(x, y)
+		end,
+	},
+}
+"#;
+
+/// The skeleton an entity wears and the place of the bone `path`
+/// (`Soldier.Gun`) in it, or why game code can't use it, in plain words.
+fn found<'a>(c: &'a Context, id: EntityId, path: &str) -> Result<(&'a Skeleton, usize), String> {
+    let entity = c
+        .world
+        .get(id)
+        .ok_or_else(|| "That entity isn't there any more.".to_string())?;
+    let name = &entity.name;
+    let (group, bone) = path.split_once('.').unwrap_or(("", path));
+    let Some(on) = &entity.skeleton else {
+        return Err(format!(
+            "{name} has no skeleton, so it has no bone {bone}: give it one with + Component › Skeleton."
+        ));
+    };
+    let Some((worn, skeleton)) = c.skeletons.get(&on.file) else {
+        return Err(format!(
+            "{name}'s skeleton file can't be read, so its bones can't be moved: see Problems."
+        ));
+    };
+    if worn != group {
+        let example = skeleton
+            .bones
+            .first()
+            .map(|b| format!(", such as `Bone.{worn}.{}`", b.name))
+            .unwrap_or_default();
+        return Err(format!(
+            "{name} wears the skeleton {worn}, and `Bone.{path}` is one of {group}'s bones. Use one of {worn}'s{example}."
+        ));
+    }
+    let at = skeleton
+        .find(bone)
+        .ok_or_else(|| format!("{worn} has no bone {bone} any more: it was renamed or removed."))?;
+    Ok((skeleton, at))
+}
+
+/// Every bone of the skeleton `id` wears placed with its turns from game
+/// code, and where the entity stands.
+fn posed(c: &Context, id: EntityId, skeleton: &Skeleton) -> Option<(Vec<Placed>, Transform)> {
+    let on = c.world.get(id)?.skeleton.as_ref()?;
+    Some((skeleton.pose(&on.turns), c.world.world_transform(id)?))
+}
+
+/// A point of a skeleton (in its pixels) in the world.
+fn in_world(placed: &Transform, per_unit: f32, point: [f32; 2]) -> [f32; 2] {
+    let per_unit = per_unit.max(f32::EPSILON);
+    placed
+        .then(&Transform::at([point[0] / per_unit, point[1] / per_unit]))
+        .position
+}
+
+/// A point in the world in a skeleton's pixels, its entity standing at
+/// `placed`.
+fn in_skeleton(placed: &Transform, per_unit: f32, point: [f32; 2]) -> [f32; 2] {
+    let [x, y] = placed.into_local(point);
+    [x * per_unit, y * per_unit]
+}
+
+/// Adds this area's calls to the `engine` table.
+pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    call!(lua, engine, "turn_bone", |lua,
+                                     (id, path, degrees): (
+        f64,
+        String,
+        f64
+    )| {
+        let [degrees] = real("entity.turnBone", [degrees])?;
+        context(lua, |c| {
+            let Some(id) = from_number(&c.world, id) else {
+                return Some("That entity isn't there any more.".to_string());
+            };
+            let name = match found(c, id, &path) {
+                Ok((skeleton, at)) => skeleton.bones[at].name.clone(),
+                Err(why) => return Some(why),
+            };
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+                on.turns.insert(name, degrees as f32);
+            }
+            c.changed.insert(id);
+            None
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "bone_turn",
+        |lua, (id, path): (f64, String)| {
+            context(lua, |c| {
+                let Some(id) = from_number(&c.world, id) else {
+                    return (None, Some("That entity isn't there any more.".to_string()));
+                };
+                match found(c, id, &path) {
+                    Ok((skeleton, at)) => {
+                        let bone = &skeleton.bones[at];
+                        let turn = c
+                            .world
+                            .get(id)
+                            .and_then(|e| e.skeleton.as_ref()?.turns.get(&bone.name).copied())
+                            .unwrap_or(bone.turn);
+                        (Some(f64::from(turn)), None)
+                    }
+                    Err(why) => (None, Some(why)),
+                }
+            })
+        }
+    );
+    call!(lua, engine, "aim_bone", |lua,
+                                    (id, path, x, y): (
+        f64,
+        String,
+        f64,
+        f64
+    )| {
+        let [x, y] = real("entity.aimBone", [x, y])?;
+        context(lua, |c| {
+            let Some(id) = from_number(&c.world, id) else {
+                return Some("That entity isn't there any more.".to_string());
+            };
+            let (skeleton, at) = match found(c, id, &path) {
+                Ok(found) => found,
+                Err(why) => return Some(why),
+            };
+            let (placed, stands) = posed(c, id, skeleton)?;
+            let point = in_skeleton(&stands, c.per_unit, [x as f32, y as f32]);
+            let bone = &skeleton.bones[at];
+            let start = placed[at].start;
+            let parent_way = placed[at].angle
+                - c.world
+                    .get(id)
+                    .and_then(|e| e.skeleton.as_ref()?.turns.get(&bone.name).copied())
+                    .unwrap_or(bone.turn);
+            let way = (point[1] - start[1])
+                .atan2(point[0] - start[0])
+                .to_degrees();
+            let turn = (way - parent_way + 180.0).rem_euclid(360.0) - 180.0;
+            let name = bone.name.clone();
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+                on.turns.insert(name, turn);
+            }
+            c.changed.insert(id);
+            None
+        })
+    });
+    call!(
+        lua,
+        engine,
+        "bone_place",
+        |lua, (id, path): (f64, String)| {
+            context(lua, |c| {
+                let Some(id) = from_number(&c.world, id) else {
+                    return (
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some("That entity isn't there any more.".to_string()),
+                    );
+                };
+                let (skeleton, at) = match found(c, id, &path) {
+                    Ok(found) => found,
+                    Err(why) => return (None, None, None, None, Some(why)),
+                };
+                let Some((placed, stands)) = posed(c, id, skeleton) else {
+                    return (None, None, None, None, None);
+                };
+                let [sx, sy] = in_world(&stands, c.per_unit, placed[at].start);
+                let [ex, ey] = in_world(&stands, c.per_unit, placed[at].end);
+                (
+                    Some(f64::from(sx)),
+                    Some(f64::from(sy)),
+                    Some(f64::from(ex)),
+                    Some(f64::from(ey)),
+                    None,
+                )
+            })
+        }
+    );
+    Ok(())
+}

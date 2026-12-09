@@ -312,6 +312,12 @@ impl Editor {
         );
         let ctrl = ui.input(|i| i.modifiers.command);
         let pointer = ui.input(|i| i.pointer.latest_pos());
+        // Game code's Input.pointer(): where the mouse is over the game.
+        if self.running()
+            && let Some(at) = pointer.filter(|p| area.contains(*p))
+        {
+            self.devices.set_pointer(view.world_at(at));
+        }
         let painting = self.paint_in_view(ui, &response, view);
         let drawing = !painting
             && (self.draw_zone_in_view(&response, view)

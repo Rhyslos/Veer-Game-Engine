@@ -148,6 +148,7 @@ module Gun {
 - **`Input.isHeld(action)`**: `true` on every tick it's down (charging, running, full-auto fire).
 - **`Input.isReleased(action)`**: `true` on the one tick it's let go (letting a charged jump go).
 - **`Input.axis(action)`**: a `Vector2`, each part from -1 to 1 (a stick, or keys for moving).
+- **`Input.pointer()`**: where the mouse points in the world, a `Vector2`, through the game's camera: for aiming (`entity.aimBone(Bone.Soldier.Gun, Input.pointer())`). It keeps the last place the mouse was over the game, and is `[0, 0]` until then (and when playing from the command line).
 - A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
 - **An action's name must be one Veer can use:** letters, digits and `_`, starting with a letter, and not one of Veer's own words (`end`, `is`, `wait` and the rest). One that isn't is left out of `Action`, with a note saying so; the others still work.
 
@@ -550,6 +551,29 @@ module Exit {
 - **The level changes once this tick's code has run.** Every module on the level left ends as Veer's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
+
+## Bones
+
+An entity wearing a skeleton (+ Component › Skeleton) has bones game code can turn, by the state `Bone`: each skeleton's bones, by the skeleton's file's name, `Bone.Soldier.Gun`. A bone's turn is in degrees from its parent's way, as on the Skeleton page; turning a bone turns everything hanging from it, pictures and all. Turns are in the skeleton's own way, so a mirrored entity mirrors them with no change to the code.
+
+```
+import Bone, Input from "game";
+
+module Soldier {
+    update {
+        entity.aimBone(Bone.Soldier.Gun, Input.pointer());   -- the gun follows the mouse
+        is Input.isPressed(Action.Fire)? then {
+            World.make(EntityFile.Bullet, entity.boneEnd(Bone.Soldier.Gun));
+        }
+    }
+}
+```
+
+- **`entity.turnBone(bone, degrees)`** turns a bone, from its parent's way; **`entity.boneTurn(bone)`** reads its turn (the skeleton file's until code turns it).
+- **`entity.aimBone(bone, point)`** turns a bone to point at a place in the world, however the entity stands, turned or mirrored.
+- **`entity.boneAt(bone)`** and **`entity.boneEnd(bone)`**: where a bone starts (its joint) and ends, in the world: where a bullet leaves a gun.
+- **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Veer can't use is left out of `Bone`, as is a bone's.
+- Turns set by code last until the game stops; they aren't kept in saved games yet.
 
 ## Screens
 

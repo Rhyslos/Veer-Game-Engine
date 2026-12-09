@@ -45,6 +45,8 @@ pub(super) struct Context {
     pub(super) level_wanted: Option<String>,
     /// The screens shown, and what game code set on them.
     pub(super) screens: super::screens::ScreenState,
+    /// The project's skeletons, by their files' IDs, each with its name.
+    pub(super) skeletons: BTreeMap<String, (String, crate::skeletons::Skeleton)>,
     /// The game's saves folder, if it has one.
     pub(super) saves: Option<std::path::PathBuf>,
     /// The saved game game code asked to save, and to load, this tick.

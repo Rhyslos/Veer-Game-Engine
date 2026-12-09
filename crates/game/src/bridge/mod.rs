@@ -30,6 +30,7 @@ macro_rules! call {
     };
 }
 
+mod bones;
 mod camera;
 mod clock;
 mod colliders;
@@ -142,11 +143,17 @@ pub const CALLS: &[&str] = &[
     "screen_shown",
     "set_text",
     "set_bar",
-    // Input actions.
+    // Bones: an entity's skeleton's bones turned, aimed and placed.
+    "turn_bone",
+    "bone_turn",
+    "aim_bone",
+    "bone_place",
+    // Input actions, and where the mouse points in the world.
     "held",
     "pressed",
     "released",
     "axis",
+    "pointer",
     // The game's clock.
     "time",
     "delta",
@@ -797,6 +804,7 @@ impl Bridge {
             spent: Vec::new(),
             level_wanted: None,
             screens: ScreenState::default(),
+            skeletons: BTreeMap::new(),
             saves: None,
             save_wanted: None,
             load_wanted: None,
@@ -845,6 +853,17 @@ impl Bridge {
     pub fn set_ticks_per_second(&mut self, ticks_per_second: u32) {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.ticks_per_second = crate::ticks_a_second(ticks_per_second);
+        }
+    }
+
+    /// The project's skeletons, by their files' IDs, each with its name:
+    /// what entities wear, for game code's bones.
+    pub fn set_skeletons(
+        &mut self,
+        skeletons: BTreeMap<String, (String, crate::skeletons::Skeleton)>,
+    ) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.skeletons = skeletons;
         }
     }
 

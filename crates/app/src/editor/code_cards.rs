@@ -72,6 +72,25 @@ pub(super) fn screen_files(library: &crate::library::Library) -> Vec<(String, St
     found
 }
 
+/// The project's skeletons, each by its name (as `Bone` groups them, so
+/// one Veer can use, each once), its file's ID and its path in the
+/// project.
+pub(super) fn skeleton_files(library: &crate::library::Library) -> Vec<(String, String, String)> {
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    for entry in library.entries() {
+        if entry.kind != crate::library::Kind::Skeleton {
+            continue;
+        }
+        let (name, Some(id)) = (entry.stem().to_string(), &entry.id) else {
+            continue;
+        };
+        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _, _)| *n == name) {
+            found.push((name, id.as_str().to_string(), entry.path.clone()));
+        }
+    }
+    found
+}
+
 impl Editor {
     /// What checking the game's code needs now: the test scene's own code
     /// while it's open (no Library), otherwise the `.vr` files in the
@@ -110,8 +129,13 @@ impl Editor {
                     .map(|(name, _)| name)
                     .collect(),
                 screens: Vec::new(),
+                bones: Vec::new(),
                 saves: Some(library.root().join(SAVES)),
             },
+            skeleton_files: skeleton_files(library)
+                .into_iter()
+                .map(|(name, key, path)| (name, key, library.root().join(path)))
+                .collect(),
             screen_files: screen_files(library)
                 .into_iter()
                 .map(|(name, path)| (name, library.root().join(path)))

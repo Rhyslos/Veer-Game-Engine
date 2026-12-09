@@ -133,6 +133,7 @@ impl Editor {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
+                bridge.set_skeletons(checked.skeletons.clone());
                 bridge.show_screens(&self.world.screens);
                 self.game = Some(bridge);
             }
