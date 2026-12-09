@@ -31,6 +31,7 @@ fn main() -> eframe::Result {
         command_line::Asked::CheckProject(path) => {
             std::process::exit(command_line::check_project(&path))
         }
+        command_line::Asked::Play(asked) => std::process::exit(command_line::play_project(&asked)),
         command_line::Asked::Help => {
             print!("{}", command_line::usage());
             return Ok(());

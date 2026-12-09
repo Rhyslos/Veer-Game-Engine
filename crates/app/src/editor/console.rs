@@ -97,6 +97,9 @@ pub(crate) struct Console {
     pub(crate) last_said: Option<String>,
     /// What's being typed on the command line.
     pub(crate) typed: String,
+    /// Lines said since last taken, kept only when asked for (`echo`):
+    /// the command line prints them.
+    heard: Option<Vec<(Level, String)>>,
 }
 
 impl Default for Console {
@@ -108,6 +111,7 @@ impl Default for Console {
             search: String::new(),
             last_said: None,
             typed: String::new(),
+            heard: None,
         }
     }
 }
@@ -127,12 +131,25 @@ impl Console {
                 self.counts[gone.level.slot()] -= 1;
             }
             self.counts[level.slot()] += 1;
+            if let Some(heard) = &mut self.heard {
+                heard.push((level, part.to_string()));
+            }
             self.lines.push_back(Line {
                 when: when.to_string(),
                 level,
                 words: part.to_string(),
             });
         }
+    }
+
+    /// Keeps each line said from now on, to be taken (`take_heard`).
+    pub(crate) fn echo(&mut self) {
+        self.heard.get_or_insert_with(Vec::new);
+    }
+
+    /// The lines said since last taken, when echoing.
+    pub(crate) fn take_heard(&mut self) -> Vec<(Level, String)> {
+        self.heard.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
     /// How many lines of `level` are kept.
