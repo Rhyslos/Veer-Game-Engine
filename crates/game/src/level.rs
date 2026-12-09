@@ -148,8 +148,9 @@ struct Saved {
     parallax: Option<SavedParallax>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     zone: Option<SavedZone>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    projectile: Option<SavedShot>,
+    // A projectile was called a shot when it was made.
+    #[serde(default, alias = "shot", skip_serializing_if = "Option::is_none")]
+    projectile: Option<SavedProjectile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -222,7 +223,7 @@ struct SavedZone {
 /// A projectile as written.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SavedShot {
+struct SavedProjectile {
     speed: f64,
     range: f64,
     #[serde(default = "yes")]
@@ -508,12 +509,15 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 }
                 saved
             }),
-            projectile: entity.projectile.as_ref().map(|projectile| SavedShot {
-                speed: written(projectile.speed),
-                range: written(projectile.range),
-                stops_on_walls: projectile.stops_on_walls,
-                stops_on_things: projectile.stops_on_things,
-            }),
+            projectile: entity
+                .projectile
+                .as_ref()
+                .map(|projectile| SavedProjectile {
+                    speed: written(projectile.speed),
+                    range: written(projectile.range),
+                    stops_on_walls: projectile.stops_on_walls,
+                    stops_on_things: projectile.stops_on_things,
+                }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
