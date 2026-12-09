@@ -2864,3 +2864,18 @@ end
     let why = bridge.take_printed().join("\n");
     assert!(why.contains("Private has no skeleton"), "{why}");
 }
+
+#[test]
+fn a_problem_game_code_carries_on_past_is_told_from_what_it_prints() {
+    let source = "import Input, Action from \"game\";\n\nmodule Asker {\n    update {\n        \
+                  print(\"before\");\n        print(entity.cellAt([0, 0]));\n    }\n}\nend\n";
+    let mut world = world_with(&["Slime"]);
+    let slime = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(source, "asker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(slime, "Asker");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let said = bridge.take_said();
+    assert_eq!(said[0], (false, "before".to_string()));
+    assert!(said[1].0, "{said:?}");
+    assert!(said[1].1.starts_with("asker.vr:"), "{said:?}");
+}

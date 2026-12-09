@@ -300,6 +300,25 @@ mod tests {
     }
 
     #[test]
+    fn a_module_stopped_by_a_mistake_while_running_is_an_error() {
+        let root = project(
+            "",
+            "export single module Crops {\n    update {\n        print(Maths.sqrt(nothing));\n    }\n}\nend\n",
+        );
+        let playing = Playing {
+            ticks: Some(3),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert!(played.errors > 0, "{said:?}");
+        assert!(
+            said.iter()
+                .any(|l| l.contains("ERROR") && l.contains("crops.vr")),
+            "{said:?}"
+        );
+    }
+
+    #[test]
     fn a_level_not_in_the_project_is_said() {
         let root = project("", "");
         let playing = Playing {

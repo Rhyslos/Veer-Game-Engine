@@ -401,7 +401,12 @@ impl Editor {
             }
         }
         self.take_printed();
-        self.look_through_game_camera();
+        // The view follows the game's camera only as the game moves on:
+        // paused, or held by a mistake, it's free to pan and zoom, and
+        // follows again on the next tick.
+        if ticks > 0 && self.game.is_some() {
+            self.look_through_game_camera();
+        }
     }
 
     /// Runs tick number `tick` of the game on the input as it is now;
@@ -478,9 +483,21 @@ impl Editor {
     }
 
     /// What game code printed, into the Console.
+    ///
+    /// Its problems (a module's code stopped by a mistake while running,
+    /// the game going on) are errors, said in the status bar too, so a
+    /// player that stops moving says why.
     pub(super) fn take_printed(&mut self) {
-        if let Some(bridge) = &mut self.game {
-            for line in bridge.take_printed() {
+        let Some(bridge) = &mut self.game else {
+            return;
+        };
+        for (problem, line) in bridge.take_said() {
+            if problem {
+                let words = format!("Game code stopped: {line}");
+                self.console.add(super::console::Level::Error, &words);
+                self.console.last_said = Some(words.clone());
+                self.message = Some(words);
+            } else {
                 self.console.add(super::console::Level::Info, &line);
             }
         }
