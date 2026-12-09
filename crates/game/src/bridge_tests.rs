@@ -2946,3 +2946,37 @@ end
     assert_eq!(printed, ["made on 30", "puff ended"]);
     assert!(!world.iter().any(|(_, e)| e.name == "Puff"));
 }
+
+#[test]
+fn game_code_reads_and_sets_the_layers_a_projectile_hits() {
+    let source = r#"
+module Shot {
+    update {
+        print("{entity.hitsLayers.count()}");
+        entity.hitsLayers: [3, 4];
+        print("{entity.hitsLayers}");
+    }
+}
+
+module Rock {
+    update {
+        entity.hitsLayers: [2];
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let shot = world.spawn("Shot", Transform::default());
+    world.get_mut(shot).unwrap().projectile = Some(Default::default());
+    let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
+    let mut bridge = Bridge::veer(source, "shot.vr", 1, &[]).unwrap();
+    bridge.put_on(shot, "Shot");
+    bridge.put_on(rock, "Rock");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(printed[0], "16");
+    assert_eq!(printed[1], "[3, 4]");
+    assert!(printed[2].contains("Rock isn't one"), "{printed:?}");
+    let layers = world.get(shot).unwrap().projectile.as_ref().unwrap().layers;
+    assert_eq!(layers, 0b1100);
+}

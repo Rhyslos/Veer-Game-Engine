@@ -525,7 +525,15 @@ module Bullet {
 }
 ```
 
-- **Its card:** Speed (units a second), Goes at most (units; 0 for no limit), and Stops on walls (tile maps and lines of ground) and what it hits. One that doesn't stop on what it hits goes through, telling each thing once.
+- **Its card:** Speed (units a second), Goes at most (units; 0 for no limit), and Stops on walls (tile maps and lines of ground) and what it hits. One that doesn't stop on what it hits goes through, telling each thing once. **Hits layers** says which collision layers it meets (every layer as made), so a side's bullets can pass through their own side; **One-way** says how it meets one-way platforms: it stops it (as made), stops it only coming down, or lets it through, so a shot up passes a girder.
+- **`entity.hitsLayers`** (`Array(int)`) reads and sets the layers a projectile hits, as numbers from 1 to 16. Set it straight after making one, for a team:
+
+```
+Entity projectile: World.make(EntityFile.Bullet, entity.position);
+projectile.hitsLayers: [3];                 -- the other team's layer alone
+```
+
+  On an entity that isn't a projectile, it stops the code saying so.
 - **`Hit(Entity what)`** is sent by the projectile; **`HitBy(Entity projectile)`** by what it hit, both before the tick's `update`.
 - **A projectile that stops, or has gone as far as it may, is taken away** once its events are heard, its modules destroyed. It ignores what it starts inside, such as the gun that made it.
 

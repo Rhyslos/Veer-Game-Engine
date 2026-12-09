@@ -97,7 +97,7 @@ end
 -- `entity.layers`: its collider's layers, as a plain list of their numbers, from 1 to 16, so
 -- `entity.layers.has(value: 2)` asks about layer 2. An entity with no collider has no layers:
 -- a plain problem saying how to give it one.
-local LAYERS = 16
+local layer_bits = E.layer_bits
 local function no_collider(id)
 	local name = engine.name(id) or "This entity"
 	V.stop(
@@ -115,26 +115,7 @@ local function layers(id)
 		end
 		return nil
 	end
-	local numbers = {}
-	for n = 1, LAYERS do
-		if bit32.btest(bits, bit32.lshift(1, n - 1)) then
-			table.insert(numbers, n)
-		end
-	end
-	return V.list(numbers, "int")
-end
-
--- A list of layer numbers as one bit each, or a plain problem naming `tool` for a number
--- that isn't a layer.
-local function layer_bits(list, tool: string)
-	local bits = 0
-	for _, n in V.each(list) do
-		if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > LAYERS then
-			V.stop(tool .. " takes layer numbers from 1 to 16, and was given " .. tostring(n) .. ".")
-		end
-		bits = bit32.bor(bits, bit32.lshift(1, n - 1))
-	end
-	return bits
+	return E.layer_list(bits)
 end
 
 local function set_layers(id, list)

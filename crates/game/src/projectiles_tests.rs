@@ -146,3 +146,80 @@ fn nonsense_speeds_move_nothing() {
         assert!(at[0].is_finite() && at[0] <= 0.0 + 1e-6, "{speed}: {at:?}");
     }
 }
+
+#[test]
+fn a_projectile_passes_what_isnt_on_the_layers_it_hits() {
+    let (mut world, projectile, thing, wall) = range();
+    // The crate is on layer 2, a teammate; the bullet hits layer 3 alone.
+    world
+        .get_mut(thing)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 0b10;
+    world
+        .get_mut(wall)
+        .unwrap()
+        .collider
+        .as_mut()
+        .unwrap()
+        .layers = 0b100;
+    world
+        .get_mut(projectile)
+        .unwrap()
+        .projectile
+        .as_mut()
+        .unwrap()
+        .layers = 0b100;
+    let mut hits = Vec::new();
+    for _ in 0..10 {
+        for (_, flight) in fly(&mut world, TICK, 16.0) {
+            hits.extend(flight.hits);
+        }
+    }
+    assert_eq!(hits, [wall], "the crate is passed, the wall met");
+}
+
+#[test]
+fn a_projectile_can_pass_up_through_one_way_platforms() {
+    let mut world = World::default();
+    let shot = world.spawn("Shot", Transform::at([0.0, 0.0]));
+    world.get_mut(shot).unwrap().local.rotation = std::f32::consts::FRAC_PI_2;
+    world.get_mut(shot).unwrap().projectile = Some(Projectile {
+        speed: 60.0,
+        range: 0.0,
+        one_way: OneWay::FromAbove,
+        ..Projectile::default()
+    });
+    let girder = world.spawn("Girder", Transform::at([0.0, 3.0]));
+    let mut collider = Collider::solid(Shape::Box {
+        size: [4.0, 0.5],
+        offset: [0.0, 0.0],
+    });
+    collider.one_way = true;
+    world.get_mut(girder).unwrap().collider = Some(collider);
+    for _ in 0..10 {
+        let flights = fly(&mut world, TICK, 16.0);
+        assert!(
+            flights.iter().all(|(_, f)| f.hits.is_empty()),
+            "{flights:?}"
+        );
+    }
+    assert!(world.get(shot).unwrap().local.position[1] > 5.0);
+    // Met as solid, as made, the same girder stops it.
+    let entity = world.get_mut(shot).unwrap();
+    entity.local.position = [0.0, 0.0];
+    entity.projectile = Some(Projectile {
+        speed: 60.0,
+        range: 0.0,
+        ..Projectile::default()
+    });
+    let mut hits = Vec::new();
+    for _ in 0..10 {
+        for (_, flight) in fly(&mut world, TICK, 16.0) {
+            hits.extend(flight.hits);
+        }
+    }
+    assert_eq!(hits, [girder]);
+}

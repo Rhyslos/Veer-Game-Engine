@@ -1921,9 +1921,32 @@ pub(super) fn projectile_card(
                             }
                         });
                     });
+                    fields::row(ui, "Hits layers", |ui| {
+                        if fields::layers(ui, &mut shown.layers) {
+                            pending.step = Some(whose("projectile's layers"));
+                        }
+                    });
+                    fields::row(ui, "One-way", |ui| {
+                        use game::rays::OneWay;
+                        let ways = [OneWay::Always, OneWay::FromAbove, OneWay::Never];
+                        let names = ["Stop it", "Only from above", "Let it through"];
+                        let now = ways.iter().position(|w| *w == shown.one_way).unwrap_or(0);
+                        let mut chosen = now;
+                        if fields::dropdown(
+                            ui,
+                            "One-way platforms",
+                            &mut chosen,
+                            &names,
+                            f32::INFINITY,
+                        ) && chosen != now
+                        {
+                            shown.one_way = ways[chosen];
+                            pending.step = Some(whose("projectile's one-way platforms"));
+                        }
+                    });
                     widgets::sentence(
                         ui,
-                        "Flies the way it faces (its turn, mirrored for the other way). Its code hears Hit with what it hit, and that hears HitBy. 0 goes on for ever; walls are tile maps and lines of ground.",
+                        "Flies the way it faces (its turn, mirrored for the other way). Its code hears Hit with what it hit, and that hears HitBy. 0 goes on for ever; walls are tile maps and lines of ground. It meets only what's on the layers it hits, so a side's bullets can pass through their own side (game code sets entity.hitsLayers); one-way platforms stop it, stop it only coming down, or let it through.",
                     );
                 },
             );

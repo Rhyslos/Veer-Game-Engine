@@ -6,7 +6,8 @@
 //! whose stand-in methods are replaced here by the engine's own.
 
 use super::{
-    bones, camera, clock, colliders, entity, input, looks, screens, tags, things, tiles, zones,
+    bones, camera, clock, colliders, entity, input, looks, projectiles, screens, tags, things,
+    tiles, zones,
 };
 use veer::mlua::{self, Function, Lua};
 
@@ -19,6 +20,7 @@ const PARTS: &[&str] = &[
     zones::LUAU,
     tags::LUAU,
     bones::LUAU,
+    projectiles::LUAU,
     things::LUAU,
     screens::LUAU,
     camera::LUAU,
@@ -35,6 +37,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     zones::calls(lua, &engine)?;
     tags::calls(lua, &engine)?;
     bones::calls(lua, &engine)?;
+    projectiles::calls(lua, &engine)?;
     things::calls(lua, &engine)?;
     screens::calls(lua, &engine)?;
     camera::calls(lua, &engine)?;
@@ -161,8 +164,36 @@ local function forget(id: number)
 	end
 end
 
+-- Layers, as game code writes them: a plain list of their numbers, from 1 to 16, lowest
+-- first; the engine keeps them as one bit each.
+local LAYERS = 16
+local function layer_list(bits: number)
+	local numbers = {}
+	for n = 1, LAYERS do
+		if bit32.btest(bits, bit32.lshift(1, n - 1)) then
+			table.insert(numbers, n)
+		end
+	end
+	return V.list(numbers, "int")
+end
+
+-- A list of layer numbers as one bit each, or a plain problem naming `tool` for a number
+-- that isn't a layer.
+local function layer_bits(list, tool: string)
+	local bits = 0
+	for _, n in V.each(list) do
+		if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > LAYERS then
+			V.stop(tool .. " takes layer numbers from 1 to 16, and was given " .. tostring(n) .. ".")
+		end
+		bits = bit32.bor(bits, bit32.lshift(1, n - 1))
+	end
+	return bits
+end
+
 local E = {
 	ids = ids,
+	layer_list = layer_list,
+	layer_bits = layer_bits,
 	entity = entity,
 	v2 = v2,
 	option = option,

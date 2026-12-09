@@ -35,8 +35,10 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
-//! A projectile is `[entity.projectile]`: its `speed` and `range` (0 for none), and
-//! `stops_on_walls` and `stops_on_things` (true unless written).
+//! A projectile is `[entity.projectile]`: its `speed` and `range` (0 for none),
+//! `stops_on_walls` and `stops_on_things` (true unless written), the `hits_layers` it
+//! meets (left out for every layer), and `one_way`, how it meets one-way platforms:
+//! `"from_above"` or `"never"` (left out for as if solid).
 //!
 //! A skeleton is `[entity.skeleton]`: its file's key, `file`.
 //!
@@ -241,6 +243,20 @@ struct SavedProjectile {
     stops_on_walls: bool,
     #[serde(default = "yes")]
     stops_on_things: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hits_layers: Option<Vec<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    one_way: Option<String>,
+}
+
+/// How a projectile meets one-way platforms, as written: left out for as
+/// if solid.
+fn saved_one_way(one_way: crate::rays::OneWay) -> Option<String> {
+    match one_way {
+        crate::rays::OneWay::Always => None,
+        crate::rays::OneWay::FromAbove => Some("from_above".to_string()),
+        crate::rays::OneWay::Never => Some("never".to_string()),
+    }
 }
 
 fn yes() -> bool {
@@ -528,6 +544,9 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                     range: written(projectile.range),
                     stops_on_walls: projectile.stops_on_walls,
                     stops_on_things: projectile.stops_on_things,
+                    hits_layers: (projectile.layers != u16::MAX)
+                        .then(|| saved_layers(projectile.layers).unwrap_or_else(|| vec![1])),
+                    one_way: saved_one_way(projectile.one_way),
                 }),
             skeleton: entity.skeleton.as_ref().map(|skeleton| SavedSkeleton {
                 file: skeleton.file.clone(),
@@ -823,12 +842,28 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 "entity {n}'s projectile goes too fast or too far"
             )));
         }
+        let layers = match &projectile.hits_layers {
+            None => u16::MAX,
+            Some(numbers) => read_layers(Some(numbers), "projectile", n)?,
+        };
+        let one_way = match projectile.one_way.as_deref() {
+            None | Some("always") => crate::rays::OneWay::Always,
+            Some("from_above") => crate::rays::OneWay::FromAbove,
+            Some("never") => crate::rays::OneWay::Never,
+            Some(other) => {
+                return Err(LevelError(format!(
+                    "entity {n}'s projectile meets one-way platforms `{other}`: write \"from_above\" or \"never\", or leave it out"
+                )));
+            }
+        };
         if let Some(entity) = world.get_mut(ids[n]) {
             entity.projectile = Some(crate::projectiles::Projectile {
                 speed,
                 range,
                 stops_on_walls: projectile.stops_on_walls,
                 stops_on_things: projectile.stops_on_things,
+                layers,
+                one_way,
                 ..crate::projectiles::Projectile::default()
             });
         }

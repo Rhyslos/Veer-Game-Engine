@@ -95,6 +95,7 @@ pub fn library_tagged(
         entity::ENTITY_FIELDS,
         looks::ENTITY_FIELDS,
         colliders::ENTITY_FIELDS,
+        projectiles::ENTITY_FIELDS,
     ]
     .concat();
     let events = [
