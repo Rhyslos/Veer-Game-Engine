@@ -2980,3 +2980,45 @@ end
     let layers = world.get(shot).unwrap().projectile.as_ref().unwrap().layers;
     assert_eq!(layers, 0b1100);
 }
+
+#[test]
+fn game_code_finds_an_entitys_family_and_moves_it_to_another_parent() {
+    let source = r#"
+import Entity from "game";
+
+module Soldier {
+    update {
+        loop (Entity child in entity.children()) {
+            print("{child.position.x}");
+        }
+        print("{entity.parent == nothing}");
+        Entity gun: entity.children()[0];
+        print("{gun.parent == entity}");
+        gun.parent: nothing;
+        print("{entity.children().count()}");
+        gun.parent: entity;
+        print("{entity.children().count()}");
+        entity.parent: gun;
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    let gun = world.spawn("Gun", Transform::at([1.0, 0.0]));
+    let bar = world.spawn("Bar", Transform::at([0.0, 2.0]));
+    world.set_parent(gun, Some(soldier)).unwrap();
+    world.set_parent(bar, Some(soldier)).unwrap();
+    let mut bridge = Bridge::veer(source, "family.vr", 1, &[]).unwrap();
+    bridge.put_on(soldier, "Soldier");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(
+        &printed[..6],
+        ["1.0", "0.0", "true", "true", "1", "2"],
+        "{printed:?}"
+    );
+    assert!(printed[6].contains("would hold itself"), "{printed:?}");
+    assert_eq!(world.get(soldier).unwrap().parent(), None);
+    assert_eq!(world.get(soldier).unwrap().children(), [bar, gun]);
+}
