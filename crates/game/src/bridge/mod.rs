@@ -81,6 +81,7 @@ pub const CALLS: &[&str] = &[
     "name",
     "parent",
     "children",
+    "set_parent",
     // Transforms, relative to the parent for a child.
     "position",
     "set_position",

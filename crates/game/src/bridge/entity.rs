@@ -2,7 +2,8 @@
 //! name, whether one exists, names, parents, children), and each one's
 //! place, turn, size and mirroring, read and set, relative to its parent
 //! for a child. In game code, `entity.position`, `turn`, `size` and
-//! `mirrored`.
+//! `mirrored`, and the entity's family: `entity.parent`, read and set,
+//! and `entity.children()`.
 
 use super::context::{change_entity, context, from_number, on_entity, real, to_number};
 use veer::mlua::{self, Lua};
@@ -12,16 +13,34 @@ pub(super) const ENTITY_FIELDS: &str = "        Vector2 position: [0, 0];
         float turn: 0;
         float size: 1;
         bool mirrored: false;
+        Entity parent: nothing;
+";
+
+/// Its methods in game code's `Entity`.
+pub(super) const ENTITY_METHODS: &str = "    method Array(Entity) children() { return []; }
 ";
 
 /// Its side of game code's library in Luau (see `host.rs`): an entity's
 /// parts read from and written to the engine as they're used. Turns are
 /// degrees in Veer and radians in the engine.
 pub(super) const LUAU: &str = r#"
-local _, E = ...
+local V, E = ...
 
 return {
+	entity = {
+		children = function(e)
+			local found = {}
+			for _, n in engine.children(E.ids[e]) do
+				table.insert(found, E.entity(n))
+			end
+			return V.list(found, "Entity")
+		end,
+	},
 	get = {
+		parent = function(id)
+			local parent = engine.parent(id)
+			return if parent == nil then nil else E.entity(parent)
+		end,
 		position = function(id)
 			local x, y = engine.position(id)
 			if x == nil then
@@ -52,6 +71,22 @@ return {
 		end,
 		mirrored = function(id, value)
 			engine.set_flipped(id, value)
+		end,
+		parent = function(id, value)
+			local parent = if value == nil then nil else E.ids[value]
+			local wrong = engine.set_parent(id, parent)
+			if wrong == "loop" then
+				local name = engine.name(id) or "This entity"
+				V.stop(
+					"entity.parent can't be "
+						.. (engine.name(parent) or "that entity")
+						.. ": it's "
+						.. name
+						.. " or one of its children, and "
+						.. name
+						.. " would hold itself. Give it an entity outside its own family, or `nothing`."
+				)
+			end
 		end,
 	},
 }
@@ -95,6 +130,31 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 .collect::<Vec<_>>()
         })?
         .unwrap_or_default())
+    });
+
+    // A parent set from game code: `"loop"` when the parent is the child or
+    // one of its own, nothing otherwise (gone entities change nothing). The
+    // child keeps its place relative to its parent.
+    call!(lua, engine, "set_parent", |lua,
+                                      (id, parent): (
+        f64,
+        Option<f64>
+    )| {
+        context(lua, |c| {
+            let child = from_number(&c.world, id)?;
+            let parent = match parent {
+                None => None,
+                Some(n) => Some(from_number(&c.world, n)?),
+            };
+            match c.world.set_parent(child, parent) {
+                Err(crate::world::ParentError::Loop) => Some("loop"),
+                Err(crate::world::ParentError::Missing) => None,
+                Ok(()) => {
+                    c.changed.insert(child);
+                    None
+                }
+            }
+        })
     });
 
     // Transforms.

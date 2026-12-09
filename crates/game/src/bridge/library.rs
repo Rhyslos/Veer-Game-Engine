@@ -106,6 +106,7 @@ pub fn library_tagged(
     ]
     .concat();
     let methods = [
+        entity::ENTITY_METHODS,
         tiles::ENTITY_METHODS,
         colliders::ENTITY_METHODS,
         zones::ENTITY_METHODS,
