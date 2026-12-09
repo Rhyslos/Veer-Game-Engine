@@ -2189,6 +2189,7 @@ end
         &Names {
             tags: tags.to_vec(),
             things: Vec::new(),
+            levels: Vec::new(),
         },
         &[],
         &[],
@@ -2224,7 +2225,8 @@ end
             &[],
             &Names {
                 tags: tags.to_vec(),
-                things: Vec::new()
+                things: Vec::new(),
+                levels: Vec::new(),
             },
             &[],
             &[]
@@ -2283,6 +2285,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
         &Names {
             tags: tags.to_vec(),
             things: Vec::new(),
+            levels: Vec::new(),
         },
         &[],
         &[],
@@ -2369,6 +2372,7 @@ end
     let names = Names {
         tags: vec!["Shot".into()],
         things: vec!["Bullet".into()],
+        levels: Vec::new(),
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2427,6 +2431,7 @@ end
     let names = Names {
         tags: Vec::new(),
         things: vec!["Bullet".into()],
+        levels: Vec::new(),
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2497,4 +2502,69 @@ end
     );
     assert!(world.get(bullet).is_none());
     assert!(world.get(target).is_some());
+}
+
+#[test]
+fn going_to_another_level_keeps_code_for_the_whole_game_and_ends_the_rest() {
+    let source = r#"
+import Entity, LevelFile, World from "game";
+
+single module Score {
+    has {
+        int points: 0;
+    }
+}
+
+state Life = [Alive];
+
+module Door {
+    has {
+        state: Life.Alive;
+    }
+    update {
+        Score.points +: 1;
+        World.changeLevel(LevelFile.Cave);
+    }
+    exit Alive {
+        print("door gone with {Score.points} points");
+    }
+}
+
+module Bat {
+    update {
+        print("bat in the cave, {Score.points} points");
+    }
+}
+end
+"#;
+    let names = Names {
+        tags: Vec::new(),
+        things: Vec::new(),
+        levels: vec!["Meadow".into(), "Cave".into()],
+    };
+    let mut meadow = World::default();
+    let door = meadow.spawn("Door", Transform::default());
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "main.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(door, "Door");
+    bridge.tick(&mut meadow, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_level_wanted().as_deref(), Some("Cave"));
+    assert_eq!(bridge.take_level_wanted(), None);
+    bridge.leave_level(&meadow).unwrap();
+    assert_eq!(bridge.take_printed(), ["door gone with 1 points"]);
+    let mut cave = World::default();
+    let bat = cave.spawn("Bat", Transform::default());
+    bridge.put_on(bat, "Bat");
+    bridge.tick(&mut cave, &Frame::default(), 2).unwrap();
+    assert_eq!(bridge.take_printed(), ["bat in the cave, 1 points"]);
 }

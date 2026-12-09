@@ -2,8 +2,8 @@
 //! entity files, removing them, and reading the components on them. In
 //! game code, the state `EntityFile` (the project's saved entity files),
 //! `World.make(file, at)`, `entity.remove()`, `entity.get(Health)`,
-//! `has` and `all`, and `World.having(Health)`; and `World`'s questions by
-//! tag (`tags.rs`'s calls).
+//! `has` and `all`, `World.having(Health)` and `World.changeLevel`; and
+//! `World`'s questions by tag (`tags.rs`'s calls).
 //!
 //! A made entity is a copy of its file, its children too, at the place
 //! given, its components put on at once with the values chosen in the
@@ -21,6 +21,10 @@ use veer::mlua::{self, Lua};
 /// An option standing in for the game's entity files when it has none
 /// Veer can use, so `EntityFile` is always there to import.
 const NO_THINGS: &str = "NoEntityFilesYet";
+
+/// An option standing in for the game's levels when it has none Veer can
+/// use, so `LevelFile` is always there to import.
+const NO_LEVELS: &str = "NoLevelFilesYet";
 
 /// The most entities one `World.make` makes, children included.
 pub const MOST_MADE: usize = 10_000;
@@ -56,21 +60,26 @@ pub(super) const ENTITY_METHODS: &str = "    method K get(Blueprint K) { return 
 ";
 
 /// Its state and module in game code's library.
-pub(super) fn library(things: &[String]) -> String {
+pub(super) fn library(things: &[String], levels: &[String]) -> String {
     format!(
         "-- The game's saved entities, as named in the Library.
 export state EntityFile = [{}];
 
+-- The game's levels, as named in the Library.
+export state LevelFile = [{}];
+
 -- The game's entities: made, found by tag and place, and by what's on them.
 export single module World {{
     method Entity make(EntityFile file, Vector2 at) {{ return nothing; }}
+    method changeLevel(LevelFile level) {{ }}
     method Array(Entity) having(Blueprint K) {{ return []; }}
     method Array(Entity) tagged(Tag tag) {{ return []; }}
     method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
     method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
 }}
 ",
-        options(things, NO_THINGS)
+        options(things, NO_THINGS),
+        options(levels, NO_LEVELS)
     )
 }
 
@@ -80,6 +89,7 @@ local V, E = ...
 local ids, named, parts = E.ids, E.named, E.parts
 local TAGS = "tags, like `Tag.Enemy`"
 local THINGS = "the game's saved entity files, like `EntityFile.Bullet`"
+local LEVELS = "the game's levels, like `LevelFile.Forest`"
 
 local function entities(numbers)
 	local found = {}
@@ -176,6 +186,9 @@ return {
 					E.own(part.id, m)
 				end
 				return E.entity(made.top)
+			end,
+			changeLevel = function(_, level)
+				engine.change_level(named(level, "World.changeLevel( … )", LEVELS))
 			end,
 			having = function(_, blueprint)
 				kind(blueprint, "World.having( … )")
@@ -364,6 +377,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             Ok(Some(made))
         }
     );
+    // The level the game goes to once this tick's code has run.
+    call!(lua, engine, "change_level", |lua, name: String| {
+        context(lua, |c| c.level_wanted = Some(name))
+    });
     call!(lua, engine, "remove", |lua, id: f64| {
         context(lua, |c| {
             let Some(entity) = from_number(&c.world, id) else {

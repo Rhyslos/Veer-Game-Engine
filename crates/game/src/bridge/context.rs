@@ -41,6 +41,8 @@ pub(super) struct Context {
     pub(super) things: super::things::Things,
     /// Shots done this tick, taken away once their events are heard.
     pub(super) spent: Vec<EntityId>,
+    /// The level game code asked to go to this tick, by name, if any.
+    pub(super) level_wanted: Option<String>,
 }
 
 impl Context {

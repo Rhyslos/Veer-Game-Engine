@@ -69,6 +69,8 @@ pub struct Names {
     pub tags: Vec<String>,
     /// The project's saved entity files' names.
     pub things: Vec<String>,
+    /// The project's levels' names.
+    pub levels: Vec<String>,
 }
 
 /// As [`library`], with the game's tags and things (`names`), and
@@ -123,7 +125,7 @@ export module Entity {{
         camera::LIBRARY,
         input::library(actions),
         tags::library(&names.tags),
-        things::library(&names.things),
+        things::library(&names.things, &names.levels),
     )
 }
 
@@ -145,6 +147,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Input",
     "Tag",
     "EntityFile",
+    "LevelFile",
     "World",
 ];
 

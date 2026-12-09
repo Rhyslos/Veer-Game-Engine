@@ -294,23 +294,7 @@ pub(crate) fn ready(
         &checked.others,
     )?;
     bridge.set_things(things);
-    for (id, entity) in world.iter() {
-        for component in &entity.code {
-            let Some(module) = checked.module(&component.module) else {
-                continue;
-            };
-            let values = game::code::values_for(component, module)
-                .into_iter()
-                .map(|(field, saved)| (field.name.clone(), field.ty.clone(), saved))
-                .collect();
-            bridge.put_on_with(id, &component.module, values);
-        }
-    }
-    for (id, entity) in world.iter() {
-        for link in &entity.links {
-            bridge.link_from(id, link.clone());
-        }
-    }
+    put_components(&mut bridge, checked, world);
     Ok(bridge)
 }
 
@@ -393,6 +377,33 @@ pub(crate) fn open_outside(path: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 #[path = "code_tests.rs"]
 mod tests;
+
+/// Gives every entity of `world` its components, with the values chosen
+/// for their fields (one whose module isn't in `checked` is passed over),
+/// then the links made in the editor: all made at the next tick.
+pub(crate) fn put_components(
+    bridge: &mut game::bridge::Bridge,
+    checked: &Checked,
+    world: &game::world::World,
+) {
+    for (id, entity) in world.iter() {
+        for component in &entity.code {
+            let Some(module) = checked.module(&component.module) else {
+                continue;
+            };
+            let values = game::code::values_for(component, module)
+                .into_iter()
+                .map(|(field, saved)| (field.name.clone(), field.ty.clone(), saved))
+                .collect();
+            bridge.put_on_with(id, &component.module, values);
+        }
+    }
+    for (id, entity) in world.iter() {
+        for link in &entity.links {
+            bridge.link_from(id, link.clone());
+        }
+    }
+}
 
 /// A saved entity file's world ready to be made by game code: its top,
 /// and each of its entities' components with the values chosen for their

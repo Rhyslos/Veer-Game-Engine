@@ -6,7 +6,9 @@
 //! tick while it's held, and Stop puts the copy back, so nothing the game
 //! did is kept, and the clock goes back to nothing. The level can be
 //! changed while the game runs: each change is kept in the review list
-//! (`review.rs`), to keep or throw away once stopped.
+//! (`review.rs`), to keep or throw away once stopped. Game code may go to
+//! another level (`World.changeLevel`): the game goes on there, code for
+//! the whole game kept, and nothing done there is kept.
 
 use super::Editor;
 use game::bridge::ScriptError;
@@ -16,6 +18,12 @@ use game::world::World;
 #[derive(Debug, Default)]
 pub(super) struct PlayState {
     before: Option<World>,
+    /// The game's code as it was checked when Play was pressed, for the
+    /// next level's components.
+    checked: Option<crate::code::Checked>,
+    /// The level the game has gone to, by name, when game code changed
+    /// level: changes made there aren't kept.
+    elsewhere: Option<String>,
 }
 
 impl PlayState {
@@ -37,7 +45,14 @@ impl PlayState {
     /// Stops running: the level as it was when it started, if it was
     /// running.
     pub(super) fn stop(&mut self) -> Option<World> {
+        self.checked = None;
+        self.elsewhere = None;
         self.before.take()
+    }
+
+    /// The level the game has gone to, if game code changed level.
+    pub(super) fn elsewhere(&self) -> Option<&str> {
+        self.elsewhere.as_deref()
     }
 }
 
@@ -91,6 +106,7 @@ impl Editor {
         }
         let clips = self.project_clips();
         let things = self.things(&checked);
+        self.play.checked = Some(checked.clone());
         match crate::code::ready(
             &checked,
             &self.world,
@@ -106,6 +122,57 @@ impl Editor {
             }
             Err(error) => self.game_code_failed(&error),
         }
+    }
+
+    /// Game code asked to go to the level `name`: its file is read (copies
+    /// and tile maps filled in), every module on the level left is
+    /// destroyed (code for the whole game stays), and the new level's
+    /// entities get their components and links at the next tick. Changes
+    /// made there, by the game or by hand, aren't kept; Stop comes back to
+    /// the level Play was pressed in, as it was.
+    fn go_to_level(&mut self, name: &str) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some((_, path)) = super::code_cards::level_files(library)
+            .into_iter()
+            .find(|(n, _)| n == name)
+        else {
+            self.console.add(
+                super::console::Level::Warning,
+                &format!("LevelFile.{name} isn't in the project: the game stays where it is."),
+            );
+            return;
+        };
+        let full = library.root().join(&path);
+        let mut world = match crate::level_file::read(&full) {
+            Ok(world) => world,
+            Err(why) => {
+                self.console.add(
+                    super::console::Level::Warning,
+                    &format!("LevelFile.{name} can't be read ({why}): the game stays where it is."),
+                );
+                return;
+            }
+        };
+        super::tile_files::fill(&mut world, library);
+        for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
+            self.console.add(super::console::Level::Warning, &why);
+        }
+        let (Some(bridge), Some(checked)) = (&mut self.game, &self.play.checked) else {
+            return;
+        };
+        if let Err(error) = bridge.leave_level(&self.world) {
+            self.game_code_failed(&error);
+            return;
+        }
+        crate::code::put_components(bridge, checked, &world);
+        self.world = world;
+        self.selection.keep_in(&self.world);
+        self.play.elsewhere = Some(name.to_string());
+        self.message = Some(format!(
+            "Playing {name}: changes made here aren't kept; Stop comes back to the level you played from"
+        ));
     }
 
     /// The project's saved entities game code can make, read from their
@@ -193,10 +260,17 @@ impl Editor {
                     let [w, h] = self.pixels.resolution;
                     let view = [w as f32 / per_unit, h as f32 / per_unit];
                     changed.extend(self.world.follow_cameras(seconds, view, per_unit));
-                    for id in changed {
-                        if let Some(entity) = self.world.get(id) {
-                            self.review.game_changed(id, entity);
+                    // In another level, nothing is kept: there's no
+                    // level of the editor's to keep it in.
+                    if self.play.elsewhere.is_none() {
+                        for id in changed {
+                            if let Some(entity) = self.world.get(id) {
+                                self.review.game_changed(id, entity);
+                            }
                         }
+                    }
+                    if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {
+                        self.go_to_level(&level);
                     }
                 }
                 Err(error) => {
