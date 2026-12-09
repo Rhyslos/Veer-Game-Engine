@@ -272,6 +272,7 @@ impl Editor {
                 });
                 self.front_screen = true;
                 self.front_clips = false;
+                self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
             }

@@ -775,3 +775,6 @@ Asked of the project lead: one program started again (not two), Project settings
 5. **An entity can have a look and a skeleton both;** the skeleton is drawn in front of the look.
 6. **A new bone hangs from its parent's end and points the parent's way;** a first bone points up.
 7. **A skeleton file has an ID,** as entities point at it by file, as with clips.
+8. **On the Skeleton page, pictures stand as drawn and bones are laid over them.** Turning a bone there sets which way it points over its art, not the art's angle, since the skeleton's own pose is where every picture stands as drawn. Game code (and bone clips, later) turn pictures with their bones. A setting for a picture's own turn can come if a game needs art drawn at an angle.
+9. **Dragging a bone's end turns it in whole degrees; dragging its joint moves it in whole pixels.** Length is set on its card. The drawing zooms with the wheel; it doesn't pan yet.
+10. **Removing a bone hangs its children on its parent,** their joints unchanged.

@@ -164,6 +164,7 @@ impl Editor {
         self.tabs.docs[front] = Some(doc);
         self.tabs.front = index;
         self.front_clips = false;
+        self.front_skeleton = false;
         self.front_settings = false;
         self.front_table = None;
         self.message = None;
