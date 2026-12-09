@@ -39,7 +39,7 @@ mod transform_tools;
 mod unsaved;
 mod view_pills;
 
-pub(crate) use headless::{MOST_TICKS, Playing};
+pub(crate) use headless::{MOST_TICKS, Played, Playing};
 #[cfg(test)]
 pub(crate) use problems::code_problems;
 pub(crate) use unsaved::Leaving;

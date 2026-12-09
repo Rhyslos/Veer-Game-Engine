@@ -16,6 +16,14 @@ This opens the project as the editor would and looks for every problem the edito
 
 The report is printed, and kept in the project as `.reports/check-project.txt` (hidden from the Library). On Windows the finished program has no console to print to, so open that file. The check ends with 1 if there's an error, 0 if not (warnings don't fail it), and 2 if the project can't be opened, so a script can tell.
 
+### Playing it for a moment too
+
+```text
+veer-game-engine --check-project "C:\Games\Meadow" --smoke 120
+```
+
+`--smoke` and a number of ticks also plays the project's first level for that long with nothing pressed, just as **Play** would. Any error or warning the Console says fails the check, each with the tick it was said on (`FAIL  tick 4  WARN  …`), and so does game code stopping. It's the quickest way to know the game *starts*: code can be free of mistakes and still stop on its first tick.
+
 Pictures are checked as being there, not drawn: a damaged picture file is only found when the editor shows it.
 
 Opening a project this way does what opening it in the editor does, such as giving new files their IDs; it never changes levels, code or settings.

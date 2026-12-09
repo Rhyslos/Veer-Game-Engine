@@ -128,7 +128,7 @@ The bridge and the Veer language are already in (stage B½); each feature here a
 
 49. ✅ `--check-project`: checks a project from the command line, as the editor's Problems would, with no window; the report is printed and kept in the project (`.reports/check-project.txt`). See docs/command-line.md.
 50. ✅ `--play`, with scripted input and printing what's happening: a level played with no window as Play would, a script of input (`60 press Space`) put in before each tick, each Console line printed with its tick.
-51. ⬜ `--smoke`: plays the game for a while and fails on errors.
+51. ✅ `--smoke`: `--check-project <folder> --smoke <ticks>` also plays the project's first level for that long with nothing pressed, failing on any error or warning the Console says, with its tick.
 52. ⬜ A game made playable outside the editor: one folder to share, with the game's code translated plainly (without the 4 to 5% that reloading costs). Added after the health review (2026-12-04): a game isn't finished until someone else can play it.
 
 **Firefight can be made here, after about 52 features.** Everything its review used is in place:
