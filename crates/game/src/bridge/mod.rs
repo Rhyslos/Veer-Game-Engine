@@ -129,6 +129,8 @@ pub const CALLS: &[&str] = &[
     // Other entities: made from a saved entity file, and removed.
     "make",
     "remove",
+    // Going to another level once the tick's code has run.
+    "change_level",
     // Input actions.
     "held",
     "pressed",
@@ -465,6 +467,39 @@ impl Bridge {
         Ok(bridge)
     }
 
+    /// The level game code asked to go to, by name, once its tick has run:
+    /// the caller reads it and calls [`Bridge::leave_level`].
+    pub fn take_level_wanted(&mut self) -> Option<String> {
+        self.lua
+            .app_data_mut::<Context>()
+            .and_then(|mut c| c.level_wanted.take())
+    }
+
+    /// Leaves the level `world` was: every module on its entities is
+    /// destroyed (their `exit` runs), as Veer's `destroy` does. Single
+    /// modules, code for the whole game, are kept. The caller then gives
+    /// the next level's entities their components ([`Bridge::put_on_with`])
+    /// and links, made at the next tick.
+    pub fn leave_level(&mut self, world: &World) -> Result<(), ScriptError> {
+        let Some(veer) = &mut self.veer else {
+            return Ok(());
+        };
+        veer.waiting.clear();
+        veer.linking.clear();
+        veer.on.clear();
+        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let forgot = world
+            .iter()
+            .try_for_each(|(id, _)| veer.forget.call::<()>(to_number(id)));
+        self.deadline.set(None);
+        forgot?;
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.inside.clear();
+            context.told.clear();
+        }
+        Ok(())
+    }
+
     /// The project's saved entities game code can make with
     /// `World.make`, by name (as `EntityFile` names them).
     pub fn set_things(&mut self, things: Things) {
@@ -625,6 +660,7 @@ impl Bridge {
             per_unit: PIXELS_PER_UNIT,
             things: BTreeMap::new(),
             spent: Vec::new(),
+            level_wanted: None,
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);

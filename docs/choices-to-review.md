@@ -718,3 +718,10 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 5. **It looks along its whole way each tick** (as a line trace), so a fast shot can't skip through a thin wall. It sees every layer.
 6. **A new shot is 12 units a second, 20 units at most, stopped by both.** Speeds up to 10,000 units a second, ranges up to 100,000 units.
 7. **A shot is one of a copy's parts,** reset from its file like the others.
+
+### Step 46: changing levels
+
+1. **`World.changeLevel(LevelFile.Cave)`,** with the project's levels as the state `LevelFile` (as `EntityFile`, so a table called Level doesn't clash). It happens once the tick's code has run, never in the middle of it.
+2. **What's kept is Veer's `single module`s:** code for the whole game, on no entity. Every module on an entity of the level left ends with Veer's `destroy` (`exit` runs). *Alternative:* entities marked to come along to the next level. *Why:* the roadmap's step said so, and it's the smallest; a "keep between levels" switch can come when a game wants one.
+3. **In the editor, playing in another level keeps nothing:** the review list doesn't take changes made there, by the game or by hand, and Stop comes back to the level Play was pressed in, as it was. The status bar says so. *Alternative:* open the other level as a tab. *Why:* the editor's levels stay as they were saved.
+4. **A level the project lacks, or one that can't be read,** is said in the Console and the game stays where it is.

@@ -512,6 +512,8 @@ module Gun {
     }
 }
 
+import Tag from "game";
+
 module Bullet {
     link entity.Hit: struck;
     method struck(Entity what) {
@@ -523,6 +525,31 @@ module Bullet {
 - **Its card:** Speed (units a second), Goes at most (units; 0 for no limit), and Stops on walls (tile maps and lines of ground) and what it hits. One that doesn't stop on what it hits goes through, telling each thing once.
 - **`Hit(Entity what)`** is sent by the shot; **`HitBy(Entity shot)`** by what it hit, both before the tick's `update`.
 - **A shot that stops, or has gone as far as it may, is taken away** once its events are heard, its modules destroyed. It ignores what it starts inside, such as the gun that made it.
+
+## Changing levels
+
+Game code goes to another of the project's levels, brought in as the state `LevelFile`:
+
+```
+import Entity, LevelFile, World from "game";
+
+single module Score {
+    has {
+        int coins: 0;                     -- kept from one level to the next
+    }
+}
+
+module Exit {
+    link entity.Entered: leave;
+    method leave(Entity who) {
+        World.changeLevel(LevelFile.Cave);
+    }
+}
+```
+
+- **The level changes once this tick's code has run.** Every module on the level left ends as Veer's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
+- **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there.
+- **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; Stop comes back to the level you pressed Play in, as it was.
 
 ## States and timers
 
