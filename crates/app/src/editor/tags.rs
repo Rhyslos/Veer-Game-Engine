@@ -237,6 +237,26 @@ impl Editor {
 /// An entity's tags `shown` as chips, each with ×, and + Tag offering the
 /// project's others (`tags`). A tag put on (true) or taken off, if one was.
 pub(super) fn chip_row(ui: &mut Ui, shown: &[String], tags: &[String]) -> Option<(String, bool)> {
+    names_row(
+        ui,
+        shown,
+        tags,
+        "+ Tag",
+        "Add tags in File › Project settings › Tags",
+    )
+}
+
+/// Names `shown` as chips, each with × to take it away, then `add`, a menu
+/// of the others in `all` (or `none_left` when there are none). A name
+/// added (true) or taken away, if one was.
+pub(super) fn names_row(
+    ui: &mut Ui,
+    shown: &[String],
+    all: &[String],
+    add: &str,
+    none_left: &str,
+) -> Option<(String, bool)> {
+    let tags = all;
     let mut change = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(size::ROW_GAP, size::ROW_GAP);
@@ -245,18 +265,13 @@ pub(super) fn chip_row(ui: &mut Ui, shown: &[String], tags: &[String]) -> Option
                 change = Some((tag.clone(), false));
             }
         }
-        let add = widgets::dashed_button(ui, "+ Tag");
+        let add = widgets::dashed_button(ui, add);
         egui::Popup::menu(&add).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.set_width(size::FILE_MENU_W);
             let offered: Vec<&String> = tags.iter().filter(|t| !shown.contains(t)).collect();
             if offered.is_empty() {
-                widgets::label(
-                    ui,
-                    "Add tags in File › Project settings › Tags",
-                    text::small(),
-                    colour::TEXT_META,
-                );
+                widgets::label(ui, none_left, text::small(), colour::TEXT_META);
             }
             for tag in offered {
                 if widgets::menu_row(ui, tag, "").clicked() {

@@ -40,6 +40,7 @@ mod host;
 mod input;
 mod library;
 mod looks;
+mod screens;
 mod shots;
 mod tags;
 mod things;
@@ -50,6 +51,7 @@ pub use library::{
     LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
 };
 pub use looks::ClipNames;
+pub use screens::ScreenState;
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
 
@@ -131,6 +133,11 @@ pub const CALLS: &[&str] = &[
     "remove",
     // Going to another level once the tick's code has run.
     "change_level",
+    // Screens: shown and hidden, and their texts and bars set.
+    "show_screen",
+    "screen_shown",
+    "set_text",
+    "set_bar",
     // Input actions.
     "held",
     "pressed",
@@ -467,6 +474,22 @@ impl Bridge {
         Ok(bridge)
     }
 
+    /// Shows the screens `names` (as a level starts with them), as
+    /// `Screens.show` does.
+    pub fn show_screens(&mut self, names: &[String]) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.screens.shown.extend(names.iter().cloned());
+        }
+    }
+
+    /// The screens shown, and what game code set on them, to draw.
+    pub fn screen_state(&self) -> ScreenState {
+        self.lua
+            .app_data_ref::<Context>()
+            .map(|c| c.screens.clone())
+            .unwrap_or_default()
+    }
+
     /// The level game code asked to go to, by name, once its tick has run:
     /// the caller reads it and calls [`Bridge::leave_level`].
     pub fn take_level_wanted(&mut self) -> Option<String> {
@@ -661,6 +684,7 @@ impl Bridge {
             things: BTreeMap::new(),
             spent: Vec::new(),
             level_wanted: None,
+            screens: ScreenState::default(),
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);

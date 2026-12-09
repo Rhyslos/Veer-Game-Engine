@@ -5,7 +5,7 @@
 //! game's data tables, and the names Veer can use.
 
 use super::looks::ClipNames;
-use super::{camera, colliders, entity, input, looks, shots, tags, things, tiles, zones};
+use super::{camera, colliders, entity, input, looks, screens, shots, tags, things, tiles, zones};
 use std::collections::BTreeSet;
 
 /// The name of game code's library from the engine, as Veer code imports it:
@@ -71,6 +71,8 @@ pub struct Names {
     pub things: Vec<String>,
     /// The project's levels' names.
     pub levels: Vec<String>,
+    /// The project's screens: each one's name and its elements' names.
+    pub screens: Vec<(String, Vec<String>)>,
 }
 
 /// As [`library`], with the game's tags and things (`names`), and
@@ -117,6 +119,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -126,6 +129,7 @@ export module Entity {{
         input::library(actions),
         tags::library(&names.tags),
         things::library(&names.things, &names.levels),
+        screens::library(&names.screens),
     )
 }
 
@@ -148,6 +152,9 @@ const LIBRARY_NAMES: &[&str] = &[
     "Tag",
     "EntityFile",
     "LevelFile",
+    "ScreenFile",
+    "ScreenPart",
+    "Screens",
     "World",
 ];
 

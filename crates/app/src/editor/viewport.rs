@@ -151,6 +151,7 @@ impl Editor {
         self.draw_grid(ui, &view);
         draw_markers(ui, &markers);
         self.camera_frames(ui, &view);
+        self.hud(ui, &view);
         self.zone_outlines(ui, &view, &found);
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);

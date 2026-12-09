@@ -98,6 +98,9 @@ pub(crate) enum Kind {
     /// Game code (`.vr`): no ID, since game code names a module by its
     /// name, never its file.
     Code,
+    /// A screen (`.vscreen`): no ID, since game code and levels name a
+    /// screen by its name.
+    Screen,
     /// The project's own file (`.vge`).
     Project,
     /// Anything else: listed, but without an ID.
@@ -116,6 +119,7 @@ impl Kind {
             e if e == game::clips::EXTENSION => Self::Clips,
             e if e == game::tiles::EXTENSION => Self::TileMap,
             e if e == game::tables::EXTENSION => Self::Table,
+            e if e == game::screens::EXTENSION => Self::Screen,
             "vr" => Self::Code,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
@@ -143,6 +147,7 @@ impl Kind {
             Self::TileMap => "Tile map",
             Self::Table => "Table",
             Self::Code => "Code",
+            Self::Screen => "Screen",
             Self::Project => "Project",
             Self::Other => "File",
         }

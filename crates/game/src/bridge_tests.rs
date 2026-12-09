@@ -2190,6 +2190,7 @@ end
             tags: tags.to_vec(),
             things: Vec::new(),
             levels: Vec::new(),
+            screens: Vec::new(),
         },
         &[],
         &[],
@@ -2227,6 +2228,7 @@ end
                 tags: tags.to_vec(),
                 things: Vec::new(),
                 levels: Vec::new(),
+                screens: Vec::new(),
             },
             &[],
             &[]
@@ -2286,6 +2288,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             tags: tags.to_vec(),
             things: Vec::new(),
             levels: Vec::new(),
+            screens: Vec::new(),
         },
         &[],
         &[],
@@ -2373,6 +2376,7 @@ end
         tags: vec!["Shot".into()],
         things: vec!["Bullet".into()],
         levels: Vec::new(),
+        screens: Vec::new(),
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2432,6 +2436,7 @@ end
         tags: Vec::new(),
         things: vec!["Bullet".into()],
         levels: Vec::new(),
+        screens: Vec::new(),
     };
     let mut bridge = Bridge::veer_with_tables(
         source,
@@ -2541,6 +2546,7 @@ end
         tags: Vec::new(),
         things: Vec::new(),
         levels: vec!["Meadow".into(), "Cave".into()],
+        screens: Vec::new(),
     };
     let mut meadow = World::default();
     let door = meadow.spawn("Door", Transform::default());
@@ -2567,4 +2573,55 @@ end
     bridge.put_on(bat, "Bat");
     bridge.tick(&mut cave, &Frame::default(), 2).unwrap();
     assert_eq!(bridge.take_printed(), ["bat in the cave, 1 points"]);
+}
+
+#[test]
+fn game_code_shows_and_hides_screens_and_sets_what_they_say() {
+    let source = r#"
+import Screens, ScreenFile, ScreenPart from "game";
+
+single module Hud {
+    has {
+        int ticks: 0;
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("shown {Screens.isShown(ScreenFile.Hud)}");
+            Screens.hide(ScreenFile.Hud);
+            Screens.show(ScreenFile.Pause);
+            Screens.setText(ScreenPart.Pause.Title, "Paused");
+            Screens.setBar(ScreenPart.Hud.Health, 3, 4);
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        screens: vec![
+            ("Hud".into(), vec!["Health".into()]),
+            ("Pause".into(), vec!["Title".into()]),
+        ],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "hud.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.show_screens(&["Hud".to_string()]);
+    let mut world = World::default();
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["shown true"]);
+    let state = bridge.screen_state();
+    assert_eq!(state.shown.iter().collect::<Vec<_>>(), ["Pause"]);
+    assert_eq!(state.texts["Pause.Title"], "Paused");
+    assert_eq!(state.bars["Hud.Health"], (3.0, 4.0));
 }

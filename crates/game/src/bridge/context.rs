@@ -43,6 +43,8 @@ pub(super) struct Context {
     pub(super) spent: Vec<EntityId>,
     /// The level game code asked to go to this tick, by name, if any.
     pub(super) level_wanted: Option<String>,
+    /// The screens shown, and what game code set on them.
+    pub(super) screens: super::screens::ScreenState,
 }
 
 impl Context {

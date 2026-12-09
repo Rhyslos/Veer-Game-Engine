@@ -27,6 +27,13 @@ pub(super) struct PlayState {
 }
 
 impl PlayState {
+    /// The project's screens, as read when Play was pressed, by name.
+    pub(super) fn screens(&self) -> &[(String, game::screens::Screen)] {
+        self.checked.as_ref().map_or(&[], |c| c.screens.as_slice())
+    }
+}
+
+impl PlayState {
     /// The level as it was when Play was pressed, while the game runs.
     pub(super) fn level_before(&self) -> Option<&World> {
         self.before.as_ref()
@@ -118,6 +125,7 @@ impl Editor {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
+                bridge.show_screens(&self.world.screens);
                 self.game = Some(bridge);
             }
             Err(error) => self.game_code_failed(&error),
@@ -167,6 +175,7 @@ impl Editor {
             return;
         }
         crate::code::put_components(bridge, checked, &world);
+        bridge.show_screens(&world.screens);
         self.world = world;
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(name.to_string());

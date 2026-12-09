@@ -114,6 +114,8 @@ pub(crate) mod colour {
     pub(crate) const KIND_TABLE: Color32 = Color32::from_rgb(0xd9, 0xb8, 0x6c);
     /// Game code (`.vr` files): a soft pink, apart from saved entities'
     /// orange, which Solis's code colour sat too near.
+    /// A screen's colour in the Library.
+    pub(crate) const KIND_SCREEN: Color32 = Color32::from_rgb(0x8c, 0xb4, 0xf0);
     pub(crate) const KIND_CODE: Color32 = Color32::from_rgb(0xe0, 0x7f, 0xb4);
     /// A warning, as a dot or an icon; an error.
     pub(crate) const WARNING: Color32 = Color32::from_rgb(0xe8, 0xb0, 0x4a);

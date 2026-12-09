@@ -45,6 +45,8 @@ pub(crate) struct Input {
     pub(crate) tiles: Vec<String>,
     /// The project's tags and saved entities, by name.
     pub(crate) names: game::bridge::Names,
+    /// The screens, each by its name and full path, read when checked.
+    pub(crate) screen_files: Vec<(String, PathBuf)>,
     /// The data tables, each by its file's name and full path, read when
     /// checked; the test scene's own comes first.
     pub(crate) tables: Vec<(String, PathBuf)>,
@@ -72,6 +74,8 @@ pub(crate) struct Checked {
     pub(crate) tables: Vec<(String, game::tables::Table)>,
     /// The project's tags and saved entities it was checked with.
     pub(crate) names: game::bridge::Names,
+    /// The screens read, each with its name.
+    pub(crate) screens: Vec<(String, game::screens::Screen)>,
     /// What each module offers as a component.
     pub(crate) modules: Vec<game::code::Module>,
     /// The events every entity sends itself (`Entered`, `Landed`).
@@ -112,6 +116,30 @@ pub(crate) fn check(input: &Input) -> Checked {
             )),
         }
     }
+    let mut screens = Vec::new();
+    for (name, path) in &input.screen_files {
+        match crate::files::read_text(path, game::screens::MAX_BYTES)
+            .and_then(|text| game::screens::read(&text).map_err(|e| e.0))
+        {
+            Ok(screen) => screens.push((name.clone(), screen)),
+            Err(why) => notes.push(format!(
+                "The screen {name} is left out of the game: it can't be read ({why})."
+            )),
+        }
+    }
+    let mut names = input.names.clone();
+    names.screens = screens
+        .iter()
+        .map(|(name, screen)| {
+            (
+                name.clone(),
+                screen.elements.iter().map(|e| e.name.clone()).collect(),
+            )
+        })
+        .collect();
+    // The screens' values are read by code in the hidden first file,
+    // which sees every file's names: which element each line is for.
+    let mut screen_lines = Vec::new();
     let (main, others) = match &input.whose {
         Whose::Scene => ((SCENE.to_string(), SCENE_FILE.to_string()), Vec::new()),
         Whose::Project(files) => {
@@ -132,18 +160,26 @@ pub(crate) fn check(input: &Input) -> Checked {
                     }
                 }
             }
-            let names: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
-            (
-                (game::code::root(&names), game::code::ROOT.to_string()),
-                others,
-            )
+            let files: Vec<String> = others.iter().map(|(n, _)| n.clone()).collect();
+            let mut root = game::code::root(&files);
+            if !screens.is_empty() {
+                let before = root.trim_end().trim_end_matches("end").to_string();
+                let skip = before.lines().count();
+                let (code, lines) = game::screens::code(&screens);
+                screen_lines = lines
+                    .into_iter()
+                    .map(|(line, screen, element)| (line + skip, screen, element))
+                    .collect();
+                root = format!("{before}{code}end\n");
+            }
+            ((root, game::code::ROOT.to_string()), others)
         }
     };
     let (library, table_notes) = game::bridge::library_with_tables(
         &input.actions,
         &input.clips,
         &input.tiles,
-        &input.names,
+        &names,
         &tables,
     );
     notes.extend(table_notes);
@@ -157,7 +193,16 @@ pub(crate) fn check(input: &Input) -> Checked {
     let mistakes = found
         .into_iter()
         .map(|m| {
-            if m.file == game::code::ROOT {
+            let element = screen_lines.iter().find(|(line, _, _)| *line == m.line);
+            if m.file == game::code::ROOT
+                && let Some((_, screen, element)) = element
+            {
+                Mistake {
+                    file: format!("{screen}.{}", game::screens::EXTENSION),
+                    line: 0,
+                    words: format!("{element}: {}", m.words),
+                }
+            } else if m.file == game::code::ROOT {
                 Mistake {
                     file: String::new(),
                     line: 0,
@@ -176,7 +221,8 @@ pub(crate) fn check(input: &Input) -> Checked {
         main,
         others,
         tables,
-        names: input.names.clone(),
+        names,
+        screens,
         modules,
         entity_events,
         links,

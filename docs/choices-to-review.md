@@ -725,3 +725,14 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 2. **What's kept is Veer's `single module`s:** code for the whole game, on no entity. Every module on an entity of the level left ends with Veer's `destroy` (`exit` runs). *Alternative:* entities marked to come along to the next level. *Why:* the roadmap's step said so, and it's the smallest; a "keep between levels" switch can come when a game wants one.
 3. **In the editor, playing in another level keeps nothing:** the review list doesn't take changes made there, by the game or by hand, and Stop comes back to the level Play was pressed in, as it was. The status bar says so. *Alternative:* open the other level as a tab. *Why:* the editor's levels stay as they were saved.
 4. **A level the project lacks, or one that can't be read,** is said in the Console and the game stays where it is.
+
+### Step 47: screens
+
+1. **Values are read by code the engine writes into the game's code:** a single module, `ScreenValues`, in the hidden file that loads a project's code, setting each reading text and bar every tick. So Veer checks every name, a misspelt one is a mistake in Problems naming the screen and element, and the words follow Veer's own text rules (`{…}`). *Alternative:* the engine reading a module's fields by name. *Why:* Veer gives hosts no way to reach a single module by its name, and this way the names are checked.
+2. **Code sets elements by `ScreenPart.Hud.Gold`,** a state whose options are grouped by screen, rather than by words, so a misspelt one is a mistake before the game runs. A text that reads the game sets itself every tick, over what code set; code sets the others.
+3. **Elements are pinned to one of nine places** (corners, edges, the middle), their offsets counted inward from an edge and as written from the middle.
+4. **A text sizes itself** from its words and text size; pictures and bars have a size. Pictures show whole (a piece of a picture can come when a game asks).
+5. **The Screen page saves at every change and has no undo yet,** as the clips page. Elements are drawn in the list's order, the last on top; reordering can come later.
+6. **A level lists the screens it shows as it starts** on a Level card in Properties when nothing is picked (chips with + Screen); a level changed to from code shows its own as well.
+7. **Screens draw over the game only while it plays,** in the view's frame of the active camera; the page shows them as laid out, a bar two-thirds full.
+8. **New screens are called Screen (then Screen2…),** a name game code can use; a screen whose name it can't use is left out of `ScreenFile`.

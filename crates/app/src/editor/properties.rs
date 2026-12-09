@@ -214,6 +214,43 @@ impl Editor {
                     });
             }
             _ => {
+                if let Some(library) = &self.library {
+                    let screens: Vec<String> = super::code_cards::screen_files(library)
+                        .into_iter()
+                        .map(|(name, _)| name)
+                        .collect();
+                    let shown = self.world.screens.clone();
+                    let mut change = None;
+                    fields::card(&mut inside, "Level", |ui| {
+                        widgets::label(
+                            ui,
+                            "Screens shown as it starts",
+                            text::row(),
+                            colour::TEXT_LABEL,
+                        );
+                        change = super::tags::names_row(
+                            ui,
+                            &shown,
+                            &screens,
+                            "+ Screen",
+                            "Make one with the Library's New screen",
+                        );
+                    });
+                    if let Some((screen, on)) = change {
+                        if on {
+                            self.world.screens.push(screen.clone());
+                        } else {
+                            self.world.screens.retain(|s| *s != screen);
+                        }
+                        let step = if on {
+                            format!("Show {screen} as the level starts")
+                        } else {
+                            format!("Don't show {screen} as the level starts")
+                        };
+                        self.commit(&step);
+                        self.message = Some(step);
+                    }
+                }
                 self.hints_card(
                     &mut inside,
                     &[
