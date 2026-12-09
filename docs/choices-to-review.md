@@ -682,3 +682,8 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 2. **Pixels a unit now goes up to 1024** (it stopped at 256), so art drawn at 100 or 512 pixels a unit fits; the resolution already went to 3840.
 3. **Properties no longer shows "The game" when nothing is picked:** its Hints say the settings are in File › Project settings, and the head says "Nothing picked". *Why:* settings that belong to the project live in one place.
 4. **The put-back button sits beside General's first line,** as it sat on Properties' head, and puts the picture's settings and ticks back (not the input actions).
+
+### Step 42: states and timers on the game's clock
+
+1. **Nothing new was built: Veer already runs states and timers on the host's ticks.** The step is tests (states, `stateTime`, `after`, `every` at 20, 30, 60 and 120 ticks a second, a pause, new code put in while running) and a section in game code's docs.
+2. **`stateTime` in a tick's `update` is the time before that tick** (0 in the first tick in an option), as Veer counts it. Written up rather than changed, since it's Veer's rule and `after` agrees with it (`after 0.5` runs on the 30th tick at 60).

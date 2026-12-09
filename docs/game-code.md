@@ -447,6 +447,35 @@ end
 
 The game moves in ticks: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **60 ticks a second unless the game's settings (File › Project settings › General) say otherwise,** for a particular feel. `delta` is always one tick's length.
 
+## States and timers
+
+Veer's own states and timers run on the game's ticks, so they behave the same at any frame rate and at any ticks a second:
+
+```
+state Phase = [Patrol, Chase];
+
+module Guard {
+    has {
+        state: Phase.Patrol;
+    }
+    update Patrol {
+        is stateTime > 2? then {
+            state: Phase.Chase;            -- exit Patrol runs, then enter Chase
+        }
+    }
+    enter Chase {
+        after 0.5 {
+            print("Halt!");
+        }
+    }
+}
+```
+
+- **`stateTime`** counts the game's time in the current option. In a tick's `update` it's the time before that tick, so it's 0 in the first one and passes 0.5 in the 31st at 60 ticks a second.
+- **`after` and `every`** count ticks too: `after 1` runs on the 60th tick at 60 ticks a second and on the 30th at 30; `every 0.25` four times a second either way.
+- **Paused, nothing counts:** the game gets no ticks, so timers and `stateTime` wait, and Step moves them on by one tick.
+- **New code put in while the game runs keeps them:** a module stays in its option (no `enter` again) and its running timers keep counting.
+
 ## Random numbers
 
 `Random` uses the engine's seeded numbers, so a game plays the same every run.

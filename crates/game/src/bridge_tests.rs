@@ -1995,3 +1995,155 @@ end
         "{printed:?}"
     );
 }
+
+/// Runs Veer `source` at `per_second` ticks a second for `ticks` ticks,
+/// giving what it printed.
+fn run_veer_at(source: &str, per_second: u32, ticks: u64) -> Vec<String> {
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    bridge.set_ticks_per_second(per_second);
+    let mut world = World::default();
+    for tick in 1..=ticks {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    bridge.take_printed()
+}
+
+#[test]
+fn states_change_on_the_game_s_ticks_with_exit_then_enter() {
+    let source = r#"
+state Phase = [Calm, Fighting];
+
+single module Guard {
+    has {
+        state: Phase.Calm;
+        int ticks: 0;
+    }
+    update {
+        ticks +: 1;
+    }
+    update Calm {
+        ticks +: 1;
+        is stateTime >= 0.5? then {
+            state: Phase.Fighting;
+        }
+    }
+    exit Calm {
+        print("exit Calm at {ticks}");
+    }
+    enter Fighting {
+        print("enter Fighting at {ticks}");
+    }
+    update Fighting {
+        ticks +: 1;
+        is stateTime >= 0.25? then {
+            print("a quarter of a second in at {ticks}");
+            state: Phase.Calm;
+        }
+    }
+}
+end
+"#;
+    // At 30 ticks a second, half a second is 15 ticks. `stateTime` in a
+    // tick's `update` is the time before that tick (0 in the first), so
+    // it reaches 0.5 in the 16th.
+    let printed = run_veer_at(source, 30, 40);
+    assert_eq!(printed[0], "exit Calm at 16", "{printed:?}");
+    assert_eq!(printed[1], "enter Fighting at 16", "{printed:?}");
+    assert_eq!(printed[2], "a quarter of a second in at 24", "{printed:?}");
+    // The same game at 60 ticks a second waits twice as many ticks.
+    let printed = run_veer_at(source, 60, 40);
+    assert_eq!(printed[0], "exit Calm at 31", "{printed:?}");
+}
+
+#[test]
+fn every_and_after_count_the_game_s_ticks_whatever_ticks_a_second_are() {
+    let source = r#"
+every 0.25 {
+    print("every");
+}
+after 1 {
+    print("after");
+}
+end
+"#;
+    for per_second in [20, 60, 120] {
+        let a_second = u64::from(per_second);
+        let printed = run_veer_at(source, per_second, a_second);
+        let everies = printed.iter().filter(|p| *p == "every").count();
+        assert_eq!(everies, 4, "{per_second} a second: {printed:?}");
+        assert_eq!(
+            printed.last().map(String::as_str),
+            Some("after"),
+            "{per_second}"
+        );
+        assert!(!run_veer_at(source, per_second, a_second - 1).contains(&"after".to_string()));
+    }
+}
+
+#[test]
+fn a_paused_game_s_timers_and_state_time_wait_with_it() {
+    // Paused, the editor gives the game no ticks: nothing counts on.
+    let source = r#"
+after 0.5 {
+    print("half a second");
+}
+end
+"#;
+    let mut bridge = Bridge::veer(source, "test.vr", 1, &[]).unwrap();
+    let mut world = World::default();
+    for tick in 1..=20 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    // A long pause in the window's time: still ten ticks to go.
+    for tick in 21..=29 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert!(bridge.take_printed().is_empty());
+    bridge.tick(&mut world, &Frame::default(), 30).unwrap();
+    assert_eq!(bridge.take_printed(), ["half a second"]);
+}
+
+#[test]
+fn new_code_keeps_a_module_s_state_and_its_timers_running() {
+    let before = r#"
+state Phase = [Calm, Fighting];
+
+module Guard {
+    has {
+        state: Phase.Calm;
+    }
+    init {
+        after 1 {
+            print("a second on");
+        }
+    }
+    update Calm {
+        is stateTime >= 0.25? then {
+            state: Phase.Fighting;
+        }
+    }
+    enter Fighting {
+        print("fighting");
+    }
+}
+end
+"#;
+    let mut world = world_with(&["Guard"]);
+    let guard = world.iter().next().unwrap().0;
+    let mut bridge = Bridge::veer(before, "guard.vr", 1, &[]).unwrap();
+    bridge.put_on(guard, "Guard");
+    for tick in 1..=30 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.take_printed(), ["fighting"]);
+    let after = before.replace("print(\"fighting\");", "print(\"fighting!\");");
+    assert!(matches!(
+        bridge.reload(&after, "guard.vr", &[]).unwrap(),
+        Reloaded::In { .. }
+    ));
+    for tick in 31..=60 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    // Still Fighting (no enter again), and the timer started before kept going.
+    assert_eq!(bridge.take_printed(), ["a second on"]);
+}
