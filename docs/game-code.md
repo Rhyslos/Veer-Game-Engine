@@ -611,6 +611,7 @@ module Exit {
 }
 ```
 
+- **File names start with a capital in game code,** whatever the file is called: `cave.vlevel` is `LevelFile.Cave`, as `bullet.entity` is `EntityFile.Bullet` and `medic.vclips` is `ClipsFile.Medic`. Two files of a kind that come out the same (`arena.vlevel` and `Arena.vlevel` in another folder) are a warning in Problems: code reaches only the first, so rename one. A file whose name Veer can't use (`2nd level.vlevel`) is left out.
 - **The level changes once this tick's code has run.** Every module on the level left ends as Veer's `destroy` ends it (`exit` runs); the new level's entities get their components, `init` and links, as at Play.
 - **A `single module` is code for the whole game:** it isn't on an entity, so it's kept, with its values, from one level to the next. Keep the score, the player's health between levels and the like there.
 - **In the editor,** the game goes on in the other level, and nothing done there is kept, by the game or by hand; the Changes tab and the status bar say so. Stop comes back to the level you pressed Play in, as it was. To change the other level, open it.
@@ -642,6 +643,12 @@ module Soldier {
 ## Screens
 
 A screen is text, pictures and bars drawn over the game: a HUD, a pause screen. Make one with the Library's New screen, and lay it out on its page: each element is pinned to a corner, an edge or the middle of the game's picture, so it keeps its place at any resolution. A level shows the screens listed on its Level card (Properties, with nothing picked) as it starts.
+
+**Where an element goes:** its pin picks one of nine places on the game's picture (a corner, the middle of an edge, or the middle), and its offset moves it from there, in the game's pixels:
+
+- **From an edge, an offset counts inward.** An element pinned bottom-right with an offset of 16, 8 sits 16 pixels in from the right edge and 8 up from the bottom. A negative offset pushes it out past the edge, off the picture.
+- **The element's own corner lines up with its pin.** Pinned bottom-right, its bottom-right corner is what's placed, so the element grows up and to the left from there and never hangs off the edge. Pinned to the top-left, its top-left corner is placed.
+- **From the middle, an offset is as written:** across to the right, and down (the picture counts down from its top). A middle element is centred on its place.
 
 A text's words are Veer text, and a bar's value and most are Veer numbers, read from the game every tick, with their names checked like the rest of the game's code: `Gold {Score.coins}`, a bar of `Player.hp` out of `Player.maxHp`, where `Score` and `Player` are single modules. A misspelt name is a mistake in Problems, naming the screen and the element.
 

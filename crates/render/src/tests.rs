@@ -272,15 +272,18 @@ fn smooth_fills_as_much_as_it_can_keeping_its_shape() {
 }
 
 #[test]
-fn pixel_perfect_never_goes_below_one() {
-    let fit = PixelSettings::default().fit([200.0, 100.0]);
-    assert_eq!(fit.scale, 1.0);
-    assert_eq!(fit.size, [320.0, 180.0]);
-    assert_eq!(
-        fit.offset,
-        [-60.0, -40.0],
-        "cut at the edges, never blurred"
-    );
+fn pixel_perfect_shrinks_to_fit_a_space_too_small_for_it() {
+    // 960 by 540 in a Game tab 800 by 500: shrunk by the width, whole.
+    let settings = PixelSettings {
+        resolution: [960, 540],
+        ..PixelSettings::default()
+    };
+    let fit = settings.fit([800.0, 500.0]);
+    assert_eq!(fit.scale, 800.0 / 960.0);
+    assert_eq!(fit.size, [800.0, 450.0]);
+    assert_eq!(fit.offset, [0.0, 25.0], "all of it shows, centred");
+    // With room for it, it's never shrunk.
+    assert_eq!(settings.fit([1000.0, 600.0]).scale, 1.0);
 }
 
 #[test]

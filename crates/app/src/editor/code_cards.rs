@@ -17,39 +17,86 @@ use eframe::egui;
 use game::code::{Component, Field, Module, Saved, Trouble, Type};
 use game::world::{EntityId, World};
 
-/// The project's saved entity files game code can make, each by its name
-/// (as `EntityFile` names it, so one Veer can use, each once) and its ID.
-pub(super) fn thing_files(library: &crate::library::Library) -> Vec<(String, String)> {
+/// A file's name as game code has it: its name with a capital first
+/// letter, so `arena.vlevel` is `LevelFile.Arena` as `Bullet.entity` is
+/// `EntityFile.Bullet`; none for a name Veer can't use.
+pub(crate) fn game_name(stem: &str) -> Option<String> {
+    let mut letters = stem.chars();
+    let first = letters.next()?;
+    let name: String = first.to_uppercase().chain(letters).collect();
+    game::bridge::usable_action(&name).then_some(name)
+}
+
+/// The files of `kind`, each by its name in game code ([`game_name`],
+/// each once: the first in the Library keeps it) and what `value` gives
+/// for it; files with no value are left out.
+fn named_files(
+    library: &crate::library::Library,
+    kind: crate::library::Kind,
+    value: impl Fn(&crate::library::Entry) -> Option<String>,
+) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
-    for entry in library.entries() {
-        if entry.kind != crate::library::Kind::Entity {
-            continue;
-        }
-        let (Some(id), name) = (entry.id.as_ref(), entry.stem().to_string()) else {
+    for entry in library.entries().iter().filter(|e| e.kind == kind) {
+        let (Some(name), Some(value)) = (game_name(entry.stem()), value(entry)) else {
             continue;
         };
-        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _)| *n == name) {
-            found.push((name, id.as_str().to_string()));
+        if !found.iter().any(|(n, _)| *n == name) {
+            found.push((name, value));
         }
     }
     found
 }
 
-/// The project's levels game code can go to, each by its name (as
-/// `LevelFile` names it, so one Veer can use, each once) and its path in
-/// the project.
-pub(super) fn level_files(library: &crate::library::Library) -> Vec<(String, String)> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    for entry in library.entries() {
-        if entry.kind != crate::library::Kind::Level {
-            continue;
-        }
-        let name = entry.stem().to_string();
-        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _)| *n == name) {
-            found.push((name, entry.path.clone()));
+/// The states naming the project's files in game code, by the kind of file
+/// each names.
+const FILE_STATES: [(crate::library::Kind, &str, &str); 3] = [
+    (crate::library::Kind::Entity, "EntityFile", "saved entities"),
+    (crate::library::Kind::Level, "LevelFile", "levels"),
+    (crate::library::Kind::Clips, "ClipsFile", "clips files"),
+];
+
+/// Files whose names in game code clash with another's of their kind (`arena`
+/// and `Arena` are both `LevelFile.Arena`): each one after the first is a
+/// warning, as game code can't reach it.
+pub(super) fn name_clashes(library: &crate::library::Library) -> Vec<super::problems::Problem> {
+    let mut found = Vec::new();
+    for (kind, state, what) in FILE_STATES {
+        let mut first: Vec<(String, String)> = Vec::new();
+        for entry in library.entries().iter().filter(|e| e.kind == kind) {
+            let Some(name) = game_name(entry.stem()) else {
+                continue;
+            };
+            match first.iter().find(|(n, _)| *n == name) {
+                None => first.push((name, entry.name().to_string())),
+                Some((_, other)) => found.push(super::problems::Problem {
+                    weight: super::problems::Weight::Warning,
+                    words: format!(
+                        "{} and {other} are both `{state}.{name}` in game code, as {what} are named with a capital first letter, so code can only reach {other}. Rename one, such as to {name}2.",
+                        entry.name()
+                    ),
+                    place: entry.name().to_string(),
+                    cause: super::problems::Cause::File(entry.path.clone()),
+                }),
+            }
         }
     }
     found
+}
+
+/// The project's saved entity files game code can make, each by its name
+/// (as `EntityFile` names it) and its ID.
+pub(super) fn thing_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    named_files(library, crate::library::Kind::Entity, |e| {
+        Some(e.id.as_ref()?.as_str().to_string())
+    })
+}
+
+/// The project's levels game code can go to, each by its name (as
+/// `LevelFile` names it) and its path in the project.
+pub(super) fn level_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    named_files(library, crate::library::Kind::Level, |e| {
+        Some(e.path.clone())
+    })
 }
 
 /// The folder in a project the game keeps its saves in while playing in
@@ -101,19 +148,12 @@ pub(super) fn picture_pieces(library: &crate::library::Library) -> Vec<String> {
     names.into_iter().collect()
 }
 
-/// The project's clips files, each by its name (one Veer can use, each
-/// once) and its file's ID: game code's `ClipsFile`.
+/// The project's clips files, each by its name (as `ClipsFile` names it)
+/// and its file's ID.
 pub(super) fn clips_files(library: &crate::library::Library) -> Vec<(String, String)> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    for entry in library.clips_files() {
-        let (Some(id), name) = (entry.id.as_ref(), entry.stem().to_string()) else {
-            continue;
-        };
-        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _)| *n == name) {
-            found.push((name, id.as_str().to_string()));
-        }
-    }
-    found
+    named_files(library, crate::library::Kind::Clips, |e| {
+        Some(e.id.as_ref()?.as_str().to_string())
+    })
 }
 
 impl Editor {
