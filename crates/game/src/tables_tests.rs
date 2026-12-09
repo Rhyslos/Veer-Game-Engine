@@ -3,7 +3,7 @@
 //! with quotes, commas and line breaks, copy and paste, and game code
 //! reading a table by name through Veer's `attach`.
 
-use crate::bridge::{Bridge, ClipNames, library_with_tables};
+use crate::bridge::{Bridge, ClipNames, Names, library_with_tables};
 use crate::clips::{Clip, Clips};
 use crate::input::Frame;
 use crate::tables::{self, Cell, Column, Kind, Row, Table};
@@ -58,9 +58,18 @@ fn clips() -> BTreeMap<String, Clips> {
 /// Runs `source` one tick with `tables` in its library, and what it
 /// printed.
 fn run(source: &str, tables: &[(String, Table)]) -> Vec<String> {
-    let mut bridge =
-        Bridge::veer_with_tables(source, "shop.vr", 1, &[], clips(), &[], &[], tables, &[])
-            .unwrap();
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "shop.vr",
+        1,
+        &[],
+        clips(),
+        &[],
+        &Names::default(),
+        tables,
+        &[],
+    )
+    .unwrap();
     bridge
         .tick(&mut World::default(), &Frame::default(), 1)
         .unwrap();
@@ -353,9 +362,18 @@ fn a_misspelt_row_or_column_is_a_mistake_before_the_game_runs() {
         ("Item.Apple.price: 3;", "attached"),
     ] {
         let source = format!("import Item from \"game\";\n{line}\nend\n");
-        let error =
-            Bridge::veer_with_tables(&source, "shop.vr", 1, &[], clips(), &[], &[], &tables, &[])
-                .unwrap_err();
+        let error = Bridge::veer_with_tables(
+            &source,
+            "shop.vr",
+            1,
+            &[],
+            clips(),
+            &[],
+            &Names::default(),
+            &tables,
+            &[],
+        )
+        .unwrap_err();
         assert!(error.0.contains(why), "{line}: {error}");
     }
 }
@@ -388,7 +406,7 @@ fn tables_named_as_another_or_as_the_engine_s_are_left_out_saying_so() {
         &[],
         &ClipNames::of(clips().values()),
         &[],
-        &[],
+        &Names::default(),
         &[
             ("items.vtable".into(), items()),
             ("more.vtable".into(), items()),

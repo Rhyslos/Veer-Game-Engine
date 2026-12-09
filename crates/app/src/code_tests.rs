@@ -25,7 +25,10 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
         actions: vec!["Move".to_string(), "Jump".to_string()],
         clips: game::bridge::ClipNames::default(),
         tiles: Vec::new(),
-        tags: vec!["Enemy".to_string()],
+        names: game::bridge::Names {
+            tags: vec!["Enemy".to_string()],
+            things: Vec::new(),
+        },
         tables: Vec::new(),
     };
     (folder, input)
@@ -107,7 +110,15 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
     let text = "module Walker {\n    has {\n        float speed: 2;\n    }\n    init {\n        print(speed);\n    }\n}\nend\n";
     std::fs::write(folder.join("player.vr"), text).unwrap();
     let checked = check(&input);
-    let mut bridge = ready(&checked, &world, &input.actions, Default::default(), &[]).unwrap();
+    let mut bridge = ready(
+        &checked,
+        &world,
+        &input.actions,
+        Default::default(),
+        &[],
+        Default::default(),
+    )
+    .unwrap();
     bridge
         .tick(&mut world, &game::input::Frame::default(), 1)
         .unwrap();
@@ -200,7 +211,15 @@ fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
     let id = world.spawn("Hero", game::world::Transform::default());
     world.get_mut(id).unwrap().code = vec![game::code::Component::new("Counter")];
     let checked = check(&input);
-    let mut bridge = ready(&checked, &world, &input.actions, Default::default(), &[]).unwrap();
+    let mut bridge = ready(
+        &checked,
+        &world,
+        &input.actions,
+        Default::default(),
+        &[],
+        Default::default(),
+    )
+    .unwrap();
     let frame = game::input::Frame::default();
     bridge.tick(&mut world, &frame, 1).unwrap();
     bridge.tick(&mut world, &frame, 2).unwrap();

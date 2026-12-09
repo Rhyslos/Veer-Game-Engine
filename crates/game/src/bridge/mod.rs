@@ -41,12 +41,16 @@ mod input;
 mod library;
 mod looks;
 mod tags;
+mod things;
 mod tiles;
 mod zones;
 
-pub use library::{LIBRARY, host, library, library_tagged, library_with_tables, usable_action};
+pub use library::{
+    LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
+};
 pub use looks::ClipNames;
 pub use tags::{nearest, within};
+pub use things::{MOST_MADE, Part, Thing, Things, Values};
 
 use crate::TICKS_PER_SECOND;
 use crate::clips::Clips;
@@ -121,6 +125,9 @@ pub const CALLS: &[&str] = &[
     "tagged",
     "within",
     "nearest",
+    // Other entities: made from a saved entity file, and removed.
+    "make",
+    "remove",
     // Input actions.
     "held",
     "pressed",
@@ -198,6 +205,8 @@ struct Veer {
     entity: Function,
     /// Sends the engine's events on an entity (`host.rs`).
     tell: Function,
+    /// Notes a module put on an entity, for `entity.get` (`host.rs`).
+    own: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
@@ -305,11 +314,22 @@ impl Bridge {
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
     ) -> Result<Self, ScriptError> {
-        Self::veer_with_tables(source, name, seed, actions, clips, tiles, &[], &[], &[])
+        Self::veer_with_tables(
+            source,
+            name,
+            seed,
+            actions,
+            clips,
+            tiles,
+            &Names::default(),
+            &[],
+            &[],
+        )
     }
 
-    /// As [`Bridge::veer_with_tiles`], for a game with these `tags` (as
-    /// `Tag` in game code) and these data `tables`
+    /// As [`Bridge::veer_with_tiles`], for a game with these tags and
+    /// saved entities (`game_names`: `Tag` and `EntityFile` in game code) and
+    /// these data `tables`
     /// (each with its file's name), read in game code through the states
     /// and data blocks they give the library ([`library_with_tables`]);
     /// what's left out of them is said before the program runs. `others`
@@ -324,13 +344,14 @@ impl Bridge {
         actions: &[String],
         clips: BTreeMap<String, Clips>,
         tiles: &[String],
-        tags: &[String],
+        game_names: &Names,
         tables: &[(String, crate::tables::Table)],
         others: &[(String, String)],
     ) -> Result<Self, ScriptError> {
         let names = ClipNames::of(clips.values());
         let mut files = veer::project::InMemory::default();
-        let (library, table_notes) = library_with_tables(actions, &names, tiles, tags, tables);
+        let (library, table_notes) =
+            library_with_tables(actions, &names, tiles, game_names, tables);
         let library_text = library.clone();
         files.files.insert(LIBRARY.to_string(), library);
         for (file, text) in others {
@@ -418,7 +439,7 @@ impl Bridge {
         let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
         let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
             .map_err(shown_name)?;
-        let (entity, tell) = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        let (entity, tell, own) = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
         let started = game.start();
@@ -431,11 +452,20 @@ impl Bridge {
             running: (source.to_string(), others.to_vec()),
             entity,
             tell,
+            own,
             waiting: Vec::new(),
             linking: Vec::new(),
             on: HashMap::new(),
         });
         Ok(bridge)
+    }
+
+    /// The project's saved entities game code can make with
+    /// `World.make`, by name (as `EntityFile` names them).
+    pub fn set_things(&mut self, things: Things) {
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.things = things;
+        }
     }
 
     /// Puts a new module of the template `module` on `entity`, with
@@ -588,6 +618,7 @@ impl Bridge {
             told: Vec::new(),
             inside: BTreeSet::new(),
             per_unit: PIXELS_PER_UNIT,
+            things: BTreeMap::new(),
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);
@@ -709,6 +740,7 @@ impl Bridge {
                         stopped(&stop, &veer.names, "")
                     ))
                 })?;
+                veer.own.call::<()>((to_number(entity), put.0.clone()))?;
                 veer.on.insert((entity, module), put);
             }
             for (sender, link) in std::mem::take(&mut veer.linking) {

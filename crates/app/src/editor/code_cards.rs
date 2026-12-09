@@ -17,6 +17,24 @@ use eframe::egui;
 use game::code::{Component, Field, Module, Saved, Trouble, Type};
 use game::world::{EntityId, World};
 
+/// The project's saved entity files game code can make, each by its name
+/// (as `EntityFile` names it, so one Veer can use, each once) and its ID.
+pub(super) fn thing_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for entry in library.entries() {
+        if entry.kind != crate::library::Kind::Entity {
+            continue;
+        }
+        let (Some(id), name) = (entry.id.as_ref(), entry.stem().to_string()) else {
+            continue;
+        };
+        if game::bridge::usable_action(&name) && !found.iter().any(|(n, _)| *n == name) {
+            found.push((name, id.as_str().to_string()));
+        }
+    }
+    found
+}
+
 impl Editor {
     /// What checking the game's code needs now: the test scene's own code
     /// while it's open (no Library), otherwise the `.vr` files in the
@@ -40,11 +58,17 @@ impl Editor {
             actions,
             clips,
             tiles,
-            tags: self
-                .project
-                .as_ref()
-                .map(|p| p.file.tags.clone())
-                .unwrap_or_default(),
+            names: game::bridge::Names {
+                tags: self
+                    .project
+                    .as_ref()
+                    .map(|p| p.file.tags.clone())
+                    .unwrap_or_default(),
+                things: thing_files(library)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect(),
+            },
             tables: library
                 .table_files()
                 .map(|e| (e.name().to_string(), library.full_path(e)))

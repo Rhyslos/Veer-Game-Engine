@@ -698,3 +698,13 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 6. **In game code:** the state `Tag`; `entity.hasTag`, `addTag`, `removeTag`; and a single module `World` with `tagged(tag)`, `within(at, distance, tag)` (nearest first) and `nearest(at, tag)` (`nothing` for none). Every one takes a tag: asking for any entity near a place can come when a game wants it.
 7. **"By kind" moved to step 44,** where reading components by blueprint lives: asking which entities have a Health needs the same knowledge of what's on each entity.
 8. **Looking is a pass over the level's entities each call,** with no grid yet: fine for hundreds of entities; a grid comes if the scale check finds it slow.
+
+### Step 44: other entities
+
+1. **Things are made from saved entity files,** named in game code by the state `EntityFile` (`EntityFile.Bullet` for `Bullet.entity`). *Alternatives:* `Thing`, which clashed with a data table named Thing; making blank entities from code (can come when a game asks). Files whose names Veer can't use are left out.
+2. **A made thing's components are put on at once,** during the call, with the values chosen in the editor, so `shot.get(Bullet)` works on the next line. *Alternative:* at the start of the next tick, as the level's are. *Why:* code that makes a thing almost always sets it up next.
+3. **A made thing is the game's own,** not a copy linked to its file: its children are ordinary entities, and changes made while playing show in the review list as usual.
+4. **Removing takes the children too,** and destroys the modules on them with Veer's `destroy`, so `exit` runs and anything holding them holds `nothing`. Veer had no promised way for a host to do this, so Veer 0.25.1 promises `V.destroy` to hosts (decision 181 there, a hosts-only fix).
+5. **"Still there?" is `is e != nothing?`,** Veer's own way: no extra call.
+6. **`get`, `has` and `all` take any module's name,** and count one built on it with `like`; **`World.having(Health)`** is step 43's "by kind".
+7. **At most 10,000 entities in one make,** so a file nested too deep can't freeze the game.

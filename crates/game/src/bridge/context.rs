@@ -37,6 +37,8 @@ pub(super) struct Context {
     /// The game's pixels a world unit, which a tile map's cells are
     /// measured against.
     pub(super) per_unit: f32,
+    /// The project's saved entities game code can make, by name.
+    pub(super) things: super::things::Things,
 }
 
 impl Context {
