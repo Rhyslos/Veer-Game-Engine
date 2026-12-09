@@ -20,4 +20,26 @@ Pictures are checked as being there, not drawn: a damaged picture file is only f
 
 Opening a project this way does what opening it in the editor does, such as giving new files their IDs; it never changes levels, code or settings.
 
+## Playing a game with no window
+
+```text
+veer-game-engine --play "C:\Games\Meadow" --inputs walk.txt
+```
+
+This plays the project's first level just as **Play** would, with no window, and prints each line the Console says with the tick it was said on (`tick 30  INFO  jumped`), then how it went. Game code's `print` shows up here, which makes it a quick way to see what a game does.
+
+- **A level:** name it after the project, by its place in the project: `--play "C:\Games\Meadow" caves/deep.vlevel`.
+- **How long:** `--ticks 600` plays 600 ticks (the game's ticks a second are in Project settings). Without it, a script plays to its last step and a tick more; with no script, ten seconds.
+- **Input:** `--inputs walk.txt` plays a script of input: a line a step, the tick first (the first is 1), then `press` or `release`, then the input as Project settings › Input names it. Lines starting with `#` are notes.
+
+  ```text
+  # Walk right for a second, jumping half way.
+  1 press D
+  30 press Space
+  32 release Space
+  60 release D
+  ```
+
+It ends with 1 if the Console said an error (game code stopping is one), 0 if not, and 2 if it couldn't start. Nothing it plays is saved into the project; a game that saves writes into the project's `.saves` folder, as in the editor.
+
 `veer-game-engine --help` lists everything the command line can do.

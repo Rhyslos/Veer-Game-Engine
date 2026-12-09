@@ -16,6 +16,7 @@ pub mod copies;
 pub mod grid;
 pub mod history;
 pub mod input;
+pub mod input_script;
 pub mod level;
 pub mod links;
 pub mod moving;
@@ -40,6 +41,10 @@ mod tests;
 #[cfg(test)]
 #[path = "input_tests.rs"]
 mod input_tests;
+
+#[cfg(test)]
+#[path = "input_script_tests.rs"]
+mod input_script_tests;
 
 #[cfg(test)]
 #[path = "world_tests.rs"]

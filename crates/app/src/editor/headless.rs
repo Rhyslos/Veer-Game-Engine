@@ -1,10 +1,41 @@
 //! The editor with no window, for the command line: a project checked
 //! as Problems would check it, the game's code checked at once rather
-//! than on a thread of its own.
+//! than on a thread of its own; and a level played as Play would play it,
+//! tick by tick, on a script of input, saying what the Console says.
 
 use super::Editor;
+use super::console::Level;
 use super::problems::Weight;
+use game::input_script::Script;
 use std::path::Path;
+
+/// The most ticks a game is played for from the command line.
+pub(crate) const MOST_TICKS: u64 = 1_000_000;
+
+/// What to play.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Playing {
+    /// The level, by its place in the project (`levels/cave.vlevel`):
+    /// none plays the project's first level.
+    pub(crate) level: Option<String>,
+    /// How many ticks: none plays the script to its end and a tick more,
+    /// or ten seconds with no script.
+    pub(crate) ticks: Option<u64>,
+    /// The input to play with.
+    pub(crate) script: Script,
+}
+
+/// How playing went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Played {
+    /// Ticks played.
+    pub(crate) ticks: u64,
+    /// The Console's errors, and warnings.
+    pub(crate) errors: usize,
+    pub(crate) warnings: usize,
+    /// Whether game code stopped before the end.
+    pub(crate) stopped: bool,
+}
 
 /// What checking a project found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,16 +128,93 @@ impl Editor {
     }
 }
 
+impl Editor {
+    /// Plays the project at `path` with no window, as Play would: the
+    /// level asked for (or its first), `playing`'s script put in before
+    /// each tick. Each line the Console says goes to `say` with its tick
+    /// (tick 0 is as the game starts), and a last line says how it went.
+    pub(crate) fn play_project(
+        path: &Path,
+        playing: &Playing,
+        say: &mut dyn FnMut(String),
+    ) -> Result<Played, String> {
+        let mut editor = Self::headless();
+        editor.open_project(path)?;
+        if let Some(level) = &playing.level {
+            let root = editor.project.as_ref().map(|p| p.root.clone());
+            let file = root.unwrap_or_default().join(level);
+            if !file.is_file() {
+                return Err(format!("there's no level {level} in the project"));
+            }
+            editor.open(file, false);
+        }
+        let shown = editor
+            .path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map_or_else(
+                || "the level".to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+        let per_second = u64::from(editor.ticks_per_second.max(1));
+        let ticks = playing
+            .ticks
+            .or_else(|| playing.script.last_tick().map(|last| last + 1))
+            .unwrap_or(per_second * 10)
+            .clamp(1, MOST_TICKS);
+        editor.console.echo();
+        let mut played = Played::default();
+        let mut pass_on = |editor: &mut Self, tick: u64, played: &mut Played| {
+            for (level, words) in editor.console.take_heard() {
+                match level {
+                    Level::Error => played.errors += 1,
+                    Level::Warning => played.warnings += 1,
+                    Level::Info => {}
+                }
+                say(format!("tick {tick}  {}  {words}", level.word()));
+            }
+        };
+        editor.play();
+        pass_on(&mut editor, 0, &mut played);
+        if editor.game.is_none() {
+            played.stopped = true;
+        }
+        for tick in 1..=ticks {
+            if played.stopped {
+                break;
+            }
+            playing.script.play(tick, &mut editor.devices);
+            let goes_on = editor.run_tick(tick);
+            editor.take_printed();
+            pass_on(&mut editor, tick, &mut played);
+            played.ticks = tick;
+            played.stopped = !goes_on;
+        }
+        let seconds = played.ticks as f64 / per_second as f64;
+        say(format!(
+            "Played {} of {shown} ({seconds:.1} seconds){}: {} and {}.",
+            count(usize::try_from(played.ticks).unwrap_or(usize::MAX), "tick"),
+            if played.stopped {
+                ", where game code stopped"
+            } else {
+                ""
+            },
+            count(played.errors, "error"),
+            count(played.warnings, "warning"),
+        ));
+        Ok(played)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn project(level: &str, code: &str) -> std::path::PathBuf {
-        let folder = std::env::temp_dir().join(format!(
-            "veer-check-{}-{}",
-            std::process::id(),
-            level.len() + code.len()
-        ));
+        // Each test its own folder, as they run side by side.
+        static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("veer-check-{}-{made}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("a folder");
         let root = crate::project::create(&folder, "Farm")
@@ -148,6 +256,62 @@ mod tests {
         let empty = std::env::temp_dir().join(format!("veer-check-none-{}", std::process::id()));
         std::fs::create_dir_all(&empty).expect("a folder");
         assert!(Editor::check_project(&empty).is_err());
+    }
+
+    fn play(root: &Path, playing: &Playing) -> (Played, Vec<String>) {
+        let mut said = Vec::new();
+        let played =
+            Editor::play_project(root, playing, &mut |line| said.push(line)).expect("it plays");
+        (played, said)
+    }
+
+    #[test]
+    fn a_level_plays_for_as_long_as_asked_printing_with_ticks() {
+        let root = project(
+            "",
+            "export single module Crops {\n    has { int count: 0; }\n    update {\n        count +: 1;\n        is count == 3? then { print(\"three\"); }\n    }\n}\nend\n",
+        );
+        let playing = Playing {
+            ticks: Some(5),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(played.ticks, 5, "{said:?}");
+        assert_eq!(played.errors, 0, "{said:?}");
+        assert!(said.iter().any(|l| l == "tick 3  INFO  three"), "{said:?}");
+        assert!(
+            said.last()
+                .is_some_and(|l| l.starts_with("Played 5 ticks of main.vlevel"))
+        );
+    }
+
+    #[test]
+    fn a_mistake_in_code_stops_it_at_once() {
+        let root = project("", "module Crops\n    nothing here is Veer\n");
+        let (played, said) = play(&root, &Playing::default());
+        assert!(played.stopped && played.errors > 0, "{said:?}");
+        assert_eq!(played.ticks, 0);
+    }
+
+    #[test]
+    fn a_level_not_in_the_project_is_said() {
+        let root = project("", "");
+        let playing = Playing {
+            level: Some("caves/deep.vlevel".to_string()),
+            ..Playing::default()
+        };
+        let why = Editor::play_project(&root, &playing, &mut |_| {}).unwrap_err();
+        assert!(why.contains("caves/deep.vlevel"));
+    }
+
+    #[test]
+    fn a_script_plays_to_its_end_and_a_tick_more() {
+        let root = project("", "");
+        let playing = Playing {
+            script: Script::read("4 press Space\n6 release Space").expect("a script"),
+            ..Playing::default()
+        };
+        assert_eq!(play(&root, &playing).0.ticks, 7);
     }
 
     #[test]

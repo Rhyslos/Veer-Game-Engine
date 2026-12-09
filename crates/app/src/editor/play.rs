@@ -394,11 +394,22 @@ impl Editor {
     pub(super) fn run_ticks(&mut self, ticks: u32) {
         let last = self.clock.ticks();
         for n in 0..u64::from(ticks) {
-            let frame = self.devices.sample(&self.actions);
+            if !self.run_tick(last + 1 + n - u64::from(ticks)) {
+                return;
+            }
+        }
+        self.take_printed();
+        self.look_through_game_camera();
+    }
+
+    /// Runs tick number `tick` of the game on the input as it is now;
+    /// whether the game goes on (game code made no mistake).
+    pub(super) fn run_tick(&mut self, tick: u64) -> bool {
+        let frame = self.devices.sample(&self.actions);
+        {
             let Some(bridge) = &mut self.game else {
-                continue;
+                return true;
             };
-            let tick = last + 1 + n - u64::from(ticks);
             match bridge.tick(&mut self.world, &frame, tick) {
                 Ok(mut changed) => {
                     // Cameras follow what they follow, after game code.
@@ -429,12 +440,11 @@ impl Editor {
                 Err(error) => {
                     self.take_printed();
                     self.game_code_failed(&error);
-                    return;
+                    return false;
                 }
             }
         }
-        self.take_printed();
-        self.look_through_game_camera();
+        true
     }
 
     /// How far the game's camera has moved since Play was pressed, shakes
@@ -466,7 +476,7 @@ impl Editor {
     }
 
     /// What game code printed, into the Console.
-    fn take_printed(&mut self) {
+    pub(super) fn take_printed(&mut self) {
         if let Some(bridge) = &mut self.game {
             for line in bridge.take_printed() {
                 self.console.add(super::console::Level::Info, &line);
