@@ -126,6 +126,8 @@ pub const CALLS: &[&str] = &[
     // A collider's layers, one bit each (layer 1 the lowest), read and set.
     "layers",
     "set_layers",
+    "collider_box",
+    "set_collider_box",
     // Trigger zones: what's inside one.
     "inside",
     // Tags: on an entity, added and taken off; the entities with one, near

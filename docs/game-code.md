@@ -309,6 +309,7 @@ is entity.layers.has(value: 2)? then {
 ```
 
   It's a plain list, its layers from lowest to highest: `[1, 2]` has the keys 0 and 1, so ask about a layer with `has(value: …)`. Changing the list it gave (`entity.layers.add(3)`) changes only that copy: set the whole list again. An entity with no collider has no layers, and asking or setting them is a mistake that says how to give it one.
+- **`entity.colliderSize`** and **`entity.colliderOffset`** (`Vector2`s, in units): a box collider's size, across and up, and where its middle is from the entity's place, as the Collider card has them. Set them to change the box while playing, such as a smaller hitbox while crouching: `entity.colliderSize: [1, 0.6]; entity.colliderOffset: [0, 0.3];` keeps its bottom on the ground. Growing a box where there's no room (into a ceiling) leaves it stuck in what's there, so check first with `Colliders.at`. They're for a box: on a tile map's or a line's collider, or an entity with none, the code stops saying so.
 - Asking is cheap: colliders are found through a grid of what's where, so a thousand units can each ask every tick.
 
 ## Moving against colliders

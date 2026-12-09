@@ -110,6 +110,12 @@ pub(super) fn from_number(world: &World, number: f64) -> Option<EntityId> {
     world.get(id).map(|_| id)
 }
 
+/// A number the engine keeps as an `f32`, as game code reads it: its
+/// shortest decimal, so 0.6 reads as 0.6 and not 0.600000023841858.
+pub(super) fn wide(n: f32) -> f64 {
+    n.to_string().parse().unwrap_or(f64::from(n))
+}
+
 /// Runs `with` on the tick's context.
 pub(super) fn context<T>(lua: &Lua, with: impl FnOnce(&mut Context) -> T) -> mlua::Result<T> {
     let mut context = lua
