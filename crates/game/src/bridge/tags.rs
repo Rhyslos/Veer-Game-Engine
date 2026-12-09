@@ -1,6 +1,6 @@
 //! Tags: labels on entities, from the project's list, that game code asks
 //! about. In game code, the state `Tag`, `entity.hasTag`, `addTag` and
-//! `removeTag`, and `World`: the entities with a tag (`tagged`), those
+//! `removeTag`, and `World` (its Luau in `things.rs`): the entities with a tag (`tagged`), those
 //! within a distance of a place (`within`), and the nearest (`nearest`).
 //! Places are where entities are in the world, their parents' moves
 //! included; distances are in world units.
@@ -25,13 +25,6 @@ pub(super) fn library(tags: &[String]) -> String {
     format!(
         "-- The game's tags, as named in Project settings › Tags.
 export state Tag = [{}];
-
--- Asking for things by tag, and near a place.
-export single module World {{
-    method Array(Entity) tagged(Tag tag) {{ return []; }}
-    method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
-    method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
-}}
 ",
         options(tags, NO_TAGS)
     )
@@ -42,21 +35,6 @@ pub(super) const LUAU: &str = r#"
 local V, E = ...
 local ids, named = E.ids, E.named
 local LIKE = "tags, like `Tag.Enemy`"
-
-local function entities(numbers)
-	local found = {}
-	for _, n in numbers do
-		table.insert(found, E.entity(n))
-	end
-	return V.list(found, "Entity")
-end
-
-local function place(at, tool: string)
-	if at == nil then
-		V.stop(tool .. " was given nothing: give it a place, like `entity.position`.")
-	end
-	return at.x, at.y
-end
 
 return {
 	entity = {
@@ -69,26 +47,6 @@ return {
 		removeTag = function(e, tag)
 			engine.remove_tag(ids[e], named(tag, "entity.removeTag( … )", LIKE))
 		end,
-	},
-	hosted = {
-		World = {
-			tagged = function(_, tag)
-				return entities(engine.tagged(named(tag, "World.tagged( … )", LIKE)))
-			end,
-			within = function(_, at, distance, tag)
-				local x, y = place(at, "World.within( … )")
-				local name = named(tag, "World.within( … )", LIKE)
-				return entities(engine.within(x, y, distance, name))
-			end,
-			nearest = function(_, at, tag)
-				local x, y = place(at, "World.nearest( … )")
-				local found = engine.nearest(x, y, named(tag, "World.nearest( … )", LIKE))
-				if found == nil then
-					return nil
-				end
-				return E.entity(found)
-			end,
-		},
 	},
 }
 "#;

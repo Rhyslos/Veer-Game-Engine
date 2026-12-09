@@ -43,8 +43,8 @@ pub(crate) struct Input {
     pub(crate) actions: Vec<String>,
     pub(crate) clips: ClipNames,
     pub(crate) tiles: Vec<String>,
-    /// The project's tags, by name.
-    pub(crate) tags: Vec<String>,
+    /// The project's tags and saved entities, by name.
+    pub(crate) names: game::bridge::Names,
     /// The data tables, each by its file's name and full path, read when
     /// checked; the test scene's own comes first.
     pub(crate) tables: Vec<(String, PathBuf)>,
@@ -70,8 +70,8 @@ pub(crate) struct Checked {
     pub(crate) others: Vec<(String, String)>,
     /// The data tables, read, each with its file's name.
     pub(crate) tables: Vec<(String, game::tables::Table)>,
-    /// The project's tags it was checked with.
-    pub(crate) tags: Vec<String>,
+    /// The project's tags and saved entities it was checked with.
+    pub(crate) names: game::bridge::Names,
     /// What each module offers as a component.
     pub(crate) modules: Vec<game::code::Module>,
     /// The events every entity sends itself (`Entered`, `Landed`).
@@ -143,7 +143,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         &input.actions,
         &input.clips,
         &input.tiles,
-        &input.tags,
+        &input.names,
         &tables,
     );
     notes.extend(table_notes);
@@ -176,7 +176,7 @@ pub(crate) fn check(input: &Input) -> Checked {
         main,
         others,
         tables,
-        tags: input.tags.clone(),
+        names: input.names.clone(),
         modules,
         entity_events,
         links,
@@ -272,12 +272,14 @@ impl Checker {
 /// values chosen for their fields; one whose module isn't in the code is
 /// passed over (Problems says so). Then the links made in the editor, each
 /// made as the game starts (one that can't be is said in the Console).
+/// `things` are the saved entities game code can make.
 pub(crate) fn ready(
     checked: &Checked,
     world: &game::world::World,
     actions: &[String],
     clips: std::collections::BTreeMap<String, game::clips::Clips>,
     tiles: &[String],
+    things: game::bridge::Things,
 ) -> Result<game::bridge::Bridge, game::bridge::ScriptError> {
     let (text, shown) = &checked.main;
     let mut bridge = game::bridge::Bridge::veer_with_tables(
@@ -287,10 +289,11 @@ pub(crate) fn ready(
         actions,
         clips,
         tiles,
-        &checked.tags,
+        &checked.names,
         &checked.tables,
         &checked.others,
     )?;
+    bridge.set_things(things);
     for (id, entity) in world.iter() {
         for component in &entity.code {
             let Some(module) = checked.module(&component.module) else {
@@ -390,3 +393,32 @@ pub(crate) fn open_outside(path: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 #[path = "code_tests.rs"]
 mod tests;
+
+/// A saved entity file's world ready to be made by game code: its top,
+/// and each of its entities' components with the values chosen for their
+/// fields, typed by `checked`'s modules (a module it doesn't have is
+/// passed over).
+pub(crate) fn thing(
+    checked: &Checked,
+    world: game::world::World,
+    top: game::world::EntityId,
+) -> game::bridge::Thing {
+    let mut parts = Vec::new();
+    for (id, entity) in world.iter() {
+        for component in &entity.code {
+            let Some(module) = checked.module(&component.module) else {
+                continue;
+            };
+            let values = game::code::values_for(component, module)
+                .into_iter()
+                .map(|(field, saved)| (field.name.clone(), field.ty.clone(), saved))
+                .collect();
+            parts.push((id, component.module.clone(), values));
+        }
+    }
+    game::bridge::Thing {
+        world,
+        top: Some(top),
+        parts,
+    }
+}

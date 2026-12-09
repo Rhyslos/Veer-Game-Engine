@@ -1573,7 +1573,7 @@ end
         &[],
         BTreeMap::new(),
         &[],
-        &[],
+        &Names::default(),
         &[],
         &others,
     )
@@ -2186,7 +2186,10 @@ end
         &[],
         BTreeMap::new(),
         &[],
-        &tags,
+        &Names {
+            tags: tags.to_vec(),
+            things: Vec::new(),
+        },
         &[],
         &[],
     )
@@ -2219,7 +2222,10 @@ end
             &[],
             BTreeMap::new(),
             &[],
-            &tags,
+            &Names {
+                tags: tags.to_vec(),
+                things: Vec::new()
+            },
             &[],
             &[]
         )
@@ -2274,7 +2280,10 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
         &[],
         BTreeMap::new(),
         &[],
-        &tags,
+        &Names {
+            tags: tags.to_vec(),
+            things: Vec::new(),
+        },
         &[],
         &[],
     )
@@ -2283,4 +2292,155 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     assert_eq!(bridge.take_printed().len(), 1);
     assert!(world.get(coin).unwrap().tags.is_empty());
+}
+
+/// A saved bullet: a Bullet module with its speed chosen in the editor,
+/// and a child spark with a Glow.
+fn bullet_thing() -> crate::bridge::Thing {
+    use crate::code::{Saved, Type};
+    let mut world = World::default();
+    let top = world.spawn("Bullet", Transform::at([5.0, 5.0]));
+    world.get_mut(top).unwrap().tags.push("Shot".into());
+    let spark = world.spawn_child(top, "Spark", Transform::at([0.5, 0.0]));
+    crate::bridge::Thing {
+        world,
+        top: Some(top),
+        parts: vec![
+            (
+                top,
+                "Bullet".into(),
+                vec![("speed".into(), Type::Float, Saved::Float(7.5))],
+            ),
+            (spark, "Glow".into(), Vec::new()),
+        ],
+    }
+}
+
+#[test]
+fn game_code_makes_saved_entities_reads_their_components_and_removes_them() {
+    let source = r#"
+import Entity, EntityFile, World from "game";
+
+module Bullet {
+    has {
+        float speed: 1;
+    }
+    init {
+        print("bullet made at {speed}");
+    }
+}
+
+state Light = [On];
+
+module Glow {
+    has {
+        state: Light.On;
+    }
+    exit On {
+        print("glow out");
+    }
+}
+
+module Gun {
+    has {
+        int ticks: 0;
+        Entity shot: nothing;
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            shot: World.make(EntityFile.Bullet, [2, 3]);
+            Bullet b: shot.get(Bullet);
+            print("speed {b.speed}, has glow {shot.has(Glow)}, bullets {World.having(Bullet).count()}");
+            b.speed: 9;
+            print("all {shot.all(Bullet).count()}, nothing here {entity.get(Bullet) == nothing}");
+        }
+        is ticks == 2? then {
+            print("still {shot.get(Bullet).speed}");
+            shot.remove();
+            print("gone {shot == nothing}, bullets {World.having(Bullet).count()}");
+        }
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    let names = Names {
+        tags: vec!["Shot".into()],
+        things: vec!["Bullet".into()],
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "gun.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut things = crate::bridge::Things::new();
+    things.insert("Bullet".into(), bullet_thing());
+    bridge.set_things(things);
+    bridge.put_on(gun, "Gun");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        [
+            "bullet made at 7.5",
+            "speed 7.5, has glow false, bullets 1",
+            "all 1, nothing here true"
+        ]
+    );
+    // The bullet is where it was made, with its tag and its child.
+    let made = world.iter().find(|(_, e)| e.name == "Bullet").unwrap().0;
+    assert_eq!(world.get(made).unwrap().local.position, [2.0, 3.0]);
+    assert_eq!(world.get(made).unwrap().tags, ["Shot"]);
+    let spark = world.get(made).unwrap().children()[0];
+    assert!(!world.get(spark).unwrap().in_copy);
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    assert_eq!(
+        bridge.take_printed(),
+        ["still 9.0", "glow out", "gone true, bullets 0"]
+    );
+    assert!(world.get(made).is_none() && world.get(spark).is_none());
+}
+
+#[test]
+fn making_a_thing_the_game_lacks_gives_nothing() {
+    let source = r#"
+import Entity, EntityFile, World from "game";
+
+module Gun {
+    init {
+        Entity e: World.make(EntityFile.Bullet, [0, 0]);
+        print("made nothing {e == nothing}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    let names = Names {
+        tags: Vec::new(),
+        things: vec!["Bullet".into()],
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "gun.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(gun, "Gun");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(bridge.take_printed(), ["made nothing true"]);
 }

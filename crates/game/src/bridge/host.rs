@@ -5,7 +5,7 @@
 //! section 18): the engine gives it a library, `game.vr` (`library.rs`),
 //! whose stand-in methods are replaced here by the engine's own.
 
-use super::{camera, clock, colliders, entity, input, looks, tags, tiles, zones};
+use super::{camera, clock, colliders, entity, input, looks, tags, things, tiles, zones};
 use veer::mlua::{self, Function, Lua};
 
 /// Each area's Luau part, in the order they're put together.
@@ -16,6 +16,7 @@ const PARTS: &[&str] = &[
     colliders::LUAU,
     zones::LUAU,
     tags::LUAU,
+    things::LUAU,
     camera::LUAU,
     input::LUAU,
 ];
@@ -29,6 +30,7 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     colliders::calls(lua, &engine)?;
     zones::calls(lua, &engine)?;
     tags::calls(lua, &engine)?;
+    things::calls(lua, &engine)?;
     camera::calls(lua, &engine)?;
     input::calls(lua, &engine)?;
     clock::calls(lua, &engine)?;
@@ -40,15 +42,20 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 /// runs. Gives back `entity(id)`, the entity Veer code sees for an
 /// entity's number, which a module put on it is given as `entity`, and
 /// `tell(id, event, state, name, other)`, which sends the engine's events
-/// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity).
-pub(super) fn load(lua: &Lua, helpers: mlua::Table) -> mlua::Result<(Function, Function)> {
+/// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity),
+/// and `own(id, module)`, which notes a module put on an entity, for
+/// `entity.get` and its kin to find.
+pub(super) fn load(
+    lua: &Lua,
+    helpers: mlua::Table,
+) -> mlua::Result<(Function, Function, Function)> {
     let parts = lua.create_table()?;
     for part in PARTS {
         parts.push(lua.load(*part).set_name("=engine").into_function()?)?;
     }
     lua.load(HOST)
         .set_name("=engine")
-        .call::<(Function, Function)>((helpers, parts))
+        .call::<(Function, Function, Function)>((helpers, parts))
 }
 
 /// The core, in Luau. Run given Veer's helpers (`V`) and each area's part,
@@ -113,7 +120,27 @@ local function send(e, event: string, ...)
 	V.send_from(e, event, ...)
 end
 
-local E = { ids = ids, entity = entity, v2 = v2, option = option, named = named, send = send }
+-- The modules on each entity, by its number, in the order they were put on.
+local owned = {}
+local function own(id: number, m)
+	local on = owned[id]
+	if on == nil then
+		on = {}
+		owned[id] = on
+	end
+	table.insert(on, m)
+end
+
+local E = {
+	ids = ids,
+	entity = entity,
+	v2 = v2,
+	option = option,
+	named = named,
+	send = send,
+	parts = owned,
+	own = own,
+}
 
 -- Each area's part, put together: an entity's fields (each given the entity's number) as
 -- `Entity`'s fields, read and set; its methods; and the library's other modules.
@@ -176,6 +203,7 @@ local function tell(id: number, event: string, state, name, other)
 end
 
 -- The entity Veer code sees for the engine's entity numbered `id`, for the engine to put
--- modules on it with `entity` filled in; and `tell`, sending the engine's events.
-return entity, tell
+-- modules on it with `entity` filled in; `tell`, sending the engine's events; and `own`,
+-- noting a module the engine put on an entity.
+return entity, tell, own
 "#;

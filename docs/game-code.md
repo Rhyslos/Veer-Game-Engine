@@ -19,7 +19,7 @@ module Walker {
 - **Its parts are fields, changed with `:`** like any other value: `entity.position` (a `Vector2`), `entity.turn` (degrees, anticlockwise), `entity.size` (1 as made) and `entity.mirrored` (`true` or `false`). A child's are relative to its parent.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.25,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`has { cost: 7; }`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`).
+- **Written for Veer 0.25.1,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`has { cost: 7; }`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`).
 
 ## Components: settings in Properties
 
@@ -476,6 +476,27 @@ module Turret {
 - **`World.within(at, distance, tag)`**: those with the tag within `distance` world units of the place `at`, nearest first.
 - **`World.nearest(at, tag)`**: the nearest with the tag, or `nothing` when none has it.
 - Places are where entities are in the world, their parents' moves included. A tag the project's list lacks, still on an entity, is a warning in Problems.
+
+## Other entities
+
+Game code makes entities from the project's saved entity files (`.entity`, made with the Level list's Save as entity file), brought in as the state `EntityFile`, and reads the components on any entity by their module's name:
+
+```
+import Entity, EntityFile, World from "game";
+
+module Gun {
+    method fire() {
+        Entity shot: World.make(EntityFile.Bullet, entity.position);
+        Bullet b: shot.get(Bullet);
+        b.speed: 12;                      -- its components are on it at once
+    }
+}
+```
+
+- **`World.make(file, at)`** makes a copy of the saved entity with its top at `at`, its children too, every component on them put on at once with the values chosen in the editor, their `init` run. It gives the new entity, or `nothing` for a file the game can't read.
+- **`entity.remove()`** takes it away with its children: the modules on them are destroyed as Veer's `destroy` does (`exit` runs, timers stop), and everything holding it now holds `nothing`, so `is shot != nothing?` asks whether it's still there.
+- **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
+- **`World.having(Health)`**: every entity with a Health, in the level's order.
 
 ## States and timers
 

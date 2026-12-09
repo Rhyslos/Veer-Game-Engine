@@ -90,7 +90,15 @@ impl Editor {
             return;
         }
         let clips = self.project_clips();
-        match crate::code::ready(&checked, &self.world, &input.actions, clips, &input.tiles) {
+        let things = self.things(&checked);
+        match crate::code::ready(
+            &checked,
+            &self.world,
+            &input.actions,
+            clips,
+            &input.tiles,
+            things,
+        ) {
             Ok(mut bridge) => {
                 bridge.set_ticks_per_second(self.ticks_per_second);
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
@@ -98,6 +106,27 @@ impl Editor {
             }
             Err(error) => self.game_code_failed(&error),
         }
+    }
+
+    /// The project's saved entities game code can make, read from their
+    /// files: one that can't be read is left out, said in the Console.
+    fn things(&mut self, checked: &crate::code::Checked) -> game::bridge::Things {
+        let mut things = game::bridge::Things::new();
+        let Some(library) = &self.library else {
+            return things;
+        };
+        for (name, id) in super::code_cards::thing_files(library) {
+            match super::copies::file_world(library, &id, &mut Vec::new()) {
+                Ok((world, top)) => {
+                    things.insert(name, crate::code::thing(checked, world, top));
+                }
+                Err(why) => self.console.add(
+                    super::console::Level::Warning,
+                    &format!("EntityFile.{name} can't be made while playing: {why}."),
+                ),
+            }
+        }
+        things
     }
 
     /// Holds the running game, or lets it go on.

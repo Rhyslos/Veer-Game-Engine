@@ -1,0 +1,390 @@
+//! Other entities (roadmap step 44): making them from the project's saved
+//! entity files, removing them, and reading the components on them. In
+//! game code, the state `EntityFile` (the project's saved entity files),
+//! `World.make(file, at)`, `entity.remove()`, `entity.get(Health)`,
+//! `has` and `all`, and `World.having(Health)`; and `World`'s questions by
+//! tag (`tags.rs`'s calls).
+//!
+//! A made entity is a copy of its file, its children too, at the place
+//! given, its components put on at once with the values chosen in the
+//! editor, their `init` run, so code can read and set them straight away.
+//! A removed entity goes with its children, and the modules on them are
+//! destroyed as Veer's `destroy` does (Veer's `V.destroy`).
+
+use super::context::{context, from_number, real, to_number};
+use super::library::options;
+use crate::code::{Saved, Type};
+use crate::world::{EntityId, World};
+use std::collections::BTreeMap;
+use veer::mlua::{self, Lua};
+
+/// An option standing in for the game's entity files when it has none
+/// Veer can use, so `EntityFile` is always there to import.
+const NO_THINGS: &str = "NoEntityFilesYet";
+
+/// The most entities one `World.make` makes, children included.
+pub const MOST_MADE: usize = 10_000;
+
+/// The values chosen in the editor for a component's fields: each field's
+/// name and type, and the value.
+pub type Values = Vec<(String, Type, Saved)>;
+
+/// A component to put on an entity: the entity, the module's name and the
+/// values chosen.
+pub type Part = (EntityId, String, Values);
+
+/// One of the project's saved entity files, ready to be made in the game:
+/// its world, the entity at its top, and the components on each of its
+/// entities with the values chosen for their fields, each with its type.
+#[derive(Debug, Clone, Default)]
+pub struct Thing {
+    /// The file's entities.
+    pub world: World,
+    /// The one at its top, if it has one.
+    pub top: Option<EntityId>,
+    /// The components to put on each of its entities (by its own ids):
+    /// the module's name and the values chosen, each with its field's
+    /// name and type.
+    pub parts: Vec<Part>,
+}
+
+/// Its methods in game code's `Entity`.
+pub(super) const ENTITY_METHODS: &str = "    method K get(Blueprint K) { return nothing; }
+    method bool has(Blueprint K) { return false; }
+    method Array(K) all(Blueprint K) { return []; }
+    method remove() { }
+";
+
+/// Its state and module in game code's library.
+pub(super) fn library(things: &[String]) -> String {
+    format!(
+        "-- The game's saved entities, as named in the Library.
+export state EntityFile = [{}];
+
+-- The game's entities: made, found by tag and place, and by what's on them.
+export single module World {{
+    method Entity make(EntityFile file, Vector2 at) {{ return nothing; }}
+    method Array(Entity) having(Blueprint K) {{ return []; }}
+    method Array(Entity) tagged(Tag tag) {{ return []; }}
+    method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
+    method Entity nearest(Vector2 at, Tag tag) {{ return nothing; }}
+}}
+",
+        options(things, NO_THINGS)
+    )
+}
+
+/// Its side of game code's library in Luau.
+pub(super) const LUAU: &str = r#"
+local V, E = ...
+local ids, named, parts = E.ids, E.named, E.parts
+local TAGS = "tags, like `Tag.Enemy`"
+local THINGS = "the game's saved entity files, like `EntityFile.Bullet`"
+
+local function entities(numbers)
+	local found = {}
+	for _, n in numbers do
+		table.insert(found, E.entity(n))
+	end
+	return V.list(found, "Entity")
+end
+
+local function place(at, tool: string)
+	if at == nil then
+		V.stop(tool .. " was given nothing: give it a place, like `entity.position`.")
+	end
+	return at.x, at.y
+end
+
+local function kind(blueprint, tool: string)
+	if blueprint == nil then
+		V.stop(tool .. " was given nothing: give it a module's name, like `Health`.")
+	end
+	return blueprint
+end
+
+-- A value chosen in the editor, as the engine gives it, as Veer's own.
+local function value(v)
+	local k = v[2]
+	if k == "o" then
+		return V.option(v[3], v[4])
+	elseif k == "v" then
+		return V.vector2(v[3], v[4])
+	elseif k == "c" then
+		return V.colour(v[3], v[4], v[5], v[6])
+	end
+	return v[3]
+end
+
+local function modules_of(id)
+	if not engine.exists(id) then
+		return {}
+	end
+	return parts[id] or {}
+end
+
+return {
+	entity = {
+		get = function(e, blueprint)
+			kind(blueprint, "entity.get( … )")
+			for _, m in modules_of(ids[e]) do
+				if V.like(m, blueprint) then
+					return m
+				end
+			end
+			return nil
+		end,
+		has = function(e, blueprint)
+			kind(blueprint, "entity.has( … )")
+			for _, m in modules_of(ids[e]) do
+				if V.like(m, blueprint) then
+					return true
+				end
+			end
+			return false
+		end,
+		all = function(e, blueprint)
+			kind(blueprint, "entity.all( … )")
+			local found = {}
+			for _, m in modules_of(ids[e]) do
+				if V.like(m, blueprint) then
+					table.insert(found, m)
+				end
+			end
+			return V.list(found, blueprint.__shown)
+		end,
+		remove = function(e)
+			local id = ids[e]
+			local gone = engine.remove(id)
+			for _, n in gone do
+				local on = parts[n]
+				parts[n] = nil
+				for _, m in on or {} do
+					V.destroy(m)
+				end
+			end
+		end,
+	},
+	hosted = {
+		World = {
+			make = function(_, file, at)
+				local x, y = place(at, "World.make( … )")
+				local made = engine.make(named(file, "World.make( … )", THINGS), x, y)
+				if made == nil then
+					return nil
+				end
+				for _, part in made.parts do
+					local values = {}
+					for _, v in part.values do
+						values[v[1]] = value(v)
+					end
+					local m = V.attach_with(part.module, { entity = E.entity(part.id) }, values)
+					E.own(part.id, m)
+				end
+				return E.entity(made.top)
+			end,
+			having = function(_, blueprint)
+				kind(blueprint, "World.having( … )")
+				local found = {}
+				for id, on in parts do
+					if engine.exists(id) then
+						for _, m in on do
+							if V.like(m, blueprint) then
+								table.insert(found, id)
+								break
+							end
+						end
+					end
+				end
+				-- In the level's order: by slot, the low bits of an entity's number.
+				table.sort(found, function(a, b)
+					return a % 16777216 < b % 16777216
+				end)
+				return entities(found)
+			end,
+			tagged = function(_, tag)
+				return entities(engine.tagged(named(tag, "World.tagged( … )", TAGS)))
+			end,
+			within = function(_, at, distance, tag)
+				local x, y = place(at, "World.within( … )")
+				local name = named(tag, "World.within( … )", TAGS)
+				return entities(engine.within(x, y, distance, name))
+			end,
+			nearest = function(_, at, tag)
+				local x, y = place(at, "World.nearest( … )")
+				local found = engine.nearest(x, y, named(tag, "World.nearest( … )", TAGS))
+				if found == nil then
+					return nil
+				end
+				return E.entity(found)
+			end,
+		},
+	},
+}
+"#;
+
+/// Makes a copy of `thing` in `world` with its top at `at`: its top, and
+/// the components to put on each of its entities. Nothing for a thing with
+/// no top, or too many entities.
+pub(super) fn make(
+    world: &mut World,
+    thing: &Thing,
+    at: [f32; 2],
+) -> Option<(EntityId, Vec<Part>)> {
+    let top = thing.top?;
+    let first = thing.world.get(top)?;
+    if thing.world.len() > MOST_MADE {
+        return None;
+    }
+    let mut local = first.local;
+    local.position = at;
+    let made = world.spawn(&first.name, local);
+    if let Some(copy) = world.get_mut(made) {
+        copy.tags.clone_from(&first.tags);
+    }
+    let mut copies = world.graft(&thing.world, top, made);
+    // Grafted children are the file's, marked as such for the editor; a
+    // made thing is the game's own, all of it.
+    for (from, to) in &copies {
+        if let (Some(file), Some(copy)) = (thing.world.get(*from), world.get_mut(*to)) {
+            copy.in_copy = false;
+            copy.tags.clone_from(&file.tags);
+            copy.code.clone_from(&file.code);
+            copy.link = None;
+        }
+    }
+    copies.insert(top, made);
+    let parts = thing
+        .parts
+        .iter()
+        .filter_map(|(from, module, values)| {
+            Some((*copies.get(from)?, module.clone(), values.clone()))
+        })
+        .collect();
+    Some((made, parts))
+}
+
+/// Every entity under `id` and `id` itself, children after their parent.
+fn family(world: &World, id: EntityId) -> Vec<EntityId> {
+    let mut all = vec![id];
+    let mut at = 0;
+    while at < all.len() {
+        if let Some(entity) = world.get(all[at]) {
+            all.extend(entity.children().iter().copied());
+        }
+        at += 1;
+    }
+    all
+}
+
+/// A chosen value as the Luau above reads it: its field's name, a letter
+/// for its kind, then its parts.
+fn plain(lua: &Lua, name: &str, ty: &Type, saved: &Saved) -> mlua::Result<Option<mlua::Table>> {
+    if !ty.fits(saved) {
+        return Ok(None);
+    }
+    let t = lua.create_table()?;
+    t.raw_push(name)?;
+    match (ty, saved) {
+        (Type::Int, Saved::Int(n)) => {
+            t.raw_push("n")?;
+            t.raw_push(*n as f64)?;
+        }
+        (Type::Float, Saved::Int(n)) => {
+            t.raw_push("n")?;
+            t.raw_push(*n as f64)?;
+        }
+        (Type::Float, Saved::Float(x)) => {
+            t.raw_push("n")?;
+            t.raw_push(*x)?;
+        }
+        (Type::Bool, Saved::Bool(b)) => {
+            t.raw_push("b")?;
+            t.raw_push(*b)?;
+        }
+        (Type::Text, Saved::Text(words)) => {
+            t.raw_push("t")?;
+            t.raw_push(words.as_str())?;
+        }
+        (Type::Option { state, .. }, Saved::Text(path)) => {
+            t.raw_push("o")?;
+            t.raw_push(state.as_str())?;
+            t.raw_push(path.as_str())?;
+        }
+        (Type::Vector2, Saved::Numbers(n)) => {
+            t.raw_push("v")?;
+            t.raw_push(n[0])?;
+            t.raw_push(n[1])?;
+        }
+        (Type::Colour, Saved::Numbers(n)) => {
+            t.raw_push("c")?;
+            for v in &n[..4] {
+                t.raw_push(*v)?;
+            }
+        }
+        _ => return Ok(None),
+    }
+    Ok(Some(t))
+}
+
+/// Adds this area's calls to the `engine` table.
+pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    call!(
+        lua,
+        engine,
+        "make",
+        |lua, (name, x, y): (String, f64, f64)| {
+            let [x, y] = real("World.make", [x, y])?;
+            let made = context(lua, |c| {
+                let thing = c.things.get(&name)?;
+                let (top, parts) = make(&mut c.world, thing, [x as f32, y as f32])?;
+                let parts: Vec<(f64, String, Values)> = parts
+                    .into_iter()
+                    .map(|(id, module, values)| (to_number(id), module, values))
+                    .collect();
+                for id in family(&c.world, top) {
+                    c.changed.insert(id);
+                }
+                Some((to_number(top), parts))
+            })?;
+            let Some((top, parts)) = made else {
+                return Ok(None);
+            };
+            let made = lua.create_table()?;
+            made.set("top", top)?;
+            let list = lua.create_table()?;
+            for (id, module, values) in parts {
+                let part = lua.create_table()?;
+                part.set("id", id)?;
+                part.set("module", module)?;
+                let given = lua.create_table()?;
+                for (name, ty, saved) in &values {
+                    if let Some(v) = plain(lua, name, ty, saved)? {
+                        given.raw_push(v)?;
+                    }
+                }
+                part.set("values", given)?;
+                list.raw_push(part)?;
+            }
+            made.set("parts", list)?;
+            Ok(Some(made))
+        }
+    );
+    call!(lua, engine, "remove", |lua, id: f64| {
+        context(lua, |c| {
+            let Some(entity) = from_number(&c.world, id) else {
+                return Vec::new();
+            };
+            let gone = family(&c.world, entity);
+            c.world.despawn(entity);
+            for one in &gone {
+                c.changed.insert(*one);
+            }
+            gone.into_iter().map(to_number).collect::<Vec<f64>>()
+        })
+    });
+    Ok(())
+}
+
+/// The project's saved entities, by name, as given to the bridge.
+pub type Things = BTreeMap<String, Thing>;

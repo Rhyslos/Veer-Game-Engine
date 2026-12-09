@@ -277,7 +277,7 @@ pub(crate) fn code_input(
         actions: actions.to_vec(),
         clips,
         tiles: tiles.to_vec(),
-        tags: Vec::new(),
+        names: game::bridge::Names::default(),
         tables: vec![(WALKERS_FILE.to_string(), std::path::PathBuf::new())],
     }
 }
@@ -299,7 +299,14 @@ pub(crate) fn game_code(
     let names = game::bridge::ClipNames::of(clips.values());
     let mut checked = crate::code::check(&code_input(actions, names, tiles));
     checked.tables.extend(tables.iter().cloned());
-    crate::code::ready(&checked, world, actions, clips, tiles)
+    crate::code::ready(
+        &checked,
+        world,
+        actions,
+        clips,
+        tiles,
+        game::bridge::Things::new(),
+    )
 }
 
 /// The seed the game's random numbers start from on every Play, so every
