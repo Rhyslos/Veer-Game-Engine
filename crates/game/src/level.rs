@@ -364,6 +364,12 @@ fn read_number(v: f64, what: &str, n: usize) -> Result<f32, LevelError> {
 
 /// `world` as a level file's text. Parents come before their children.
 pub fn write(world: &World) -> String {
+    write_numbered(world).0
+}
+
+/// As [`write`], with the entities in the order written: the `n`th is the
+/// one [`read_numbered`] gives back `n`th.
+pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
     let mut order: Vec<EntityId> = Vec::with_capacity(world.len());
     let mut stack: Vec<EntityId> = world
         .iter()
@@ -536,17 +542,23 @@ pub fn write(world: &World) -> String {
             }),
         })
         .collect();
-    toml::to_string(&File {
+    let text = toml::to_string(&File {
         format: FORMAT,
         categories: world.categories.clone(),
         screens: world.screens.clone(),
         entities,
     })
-    .unwrap_or_default()
+    .unwrap_or_default();
+    (text, order)
 }
 
 /// The world a level file's text holds, or why it can't be read.
 pub fn read(text: &str) -> Result<World, LevelError> {
+    read_numbered(text).map(|(world, _)| world)
+}
+
+/// As [`read`], with the entities in the order the file has them.
+pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
     if text.len() > MAX_BYTES {
         return Err(LevelError(format!(
             "it's bigger than {} MB",
@@ -946,7 +958,7 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             ))
         })?;
     }
-    Ok(world)
+    Ok((world, ids))
 }
 
 /// `entity` as a level writes it: a copy without the parts that are its

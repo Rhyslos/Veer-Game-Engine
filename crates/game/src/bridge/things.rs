@@ -2,7 +2,8 @@
 //! entity files, removing them, and reading the components on them. In
 //! game code, the state `EntityFile` (the project's saved entity files),
 //! `World.make(file, at)`, `entity.remove()`, `entity.get(Health)`,
-//! `has` and `all`, `World.having(Health)` and `World.changeLevel`; and
+//! `has` and `all`, `World.having(Health)`, `World.changeLevel`, and
+//! `World.saveGame`, `loadGame` and `hasSave`; and
 //! `World`'s questions by tag (`tags.rs`'s calls).
 //!
 //! A made entity is a copy of its file, its children too, at the place
@@ -72,6 +73,9 @@ export state LevelFile = [{}];
 export single module World {{
     method Entity make(EntityFile file, Vector2 at) {{ return nothing; }}
     method changeLevel(LevelFile level) {{ }}
+    method saveGame(string name) {{ }}
+    method loadGame(string name) {{ }}
+    method bool hasSave(string name) {{ return false; }}
     method Array(Entity) having(Blueprint K) {{ return []; }}
     method Array(Entity) tagged(Tag tag) {{ return []; }}
     method Array(Entity) within(Vector2 at, float distance, Tag tag) {{ return []; }}
@@ -190,6 +194,15 @@ return {
 			changeLevel = function(_, level)
 				engine.change_level(named(level, "World.changeLevel( … )", LEVELS))
 			end,
+			saveGame = function(_, name)
+				engine.save_game(name)
+			end,
+			loadGame = function(_, name)
+				engine.load_game(name)
+			end,
+			hasSave = function(_, name)
+				return engine.has_save(name)
+			end,
 			having = function(_, blueprint)
 				kind(blueprint, "World.having( … )")
 				local found = {}
@@ -269,6 +282,17 @@ pub(super) fn make(
         })
         .collect();
     Some((made, parts))
+}
+
+/// A save's name game code gave, or a plain problem saying how to name one.
+fn usable_save(name: Option<String>, call: &str) -> mlua::Result<String> {
+    match name {
+        Some(name) if crate::saves::usable_name(&name) => Ok(name),
+        _ => Err(mlua::Error::runtime(format!(
+            "{call}( … ) was given a name that won't do for a save: use letters, digits, spaces, `_` and `-`, at most {} of them, like \"Slot 1\".",
+            crate::saves::LONGEST_NAME
+        ))),
+    }
 }
 
 /// Every entity under `id` and `id` itself, children after their parent.
@@ -380,6 +404,25 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     // The level the game goes to once this tick's code has run.
     call!(lua, engine, "change_level", |lua, name: String| {
         context(lua, |c| c.level_wanted = Some(name))
+    });
+    // Saved games, made and loaded once the tick's code has run.
+    call!(lua, engine, "save_game", |lua, name: Option<String>| {
+        let name = usable_save(name, "World.saveGame")?;
+        context(lua, |c| c.save_wanted = Some(name))
+    });
+    call!(lua, engine, "load_game", |lua, name: Option<String>| {
+        let name = usable_save(name, "World.loadGame")?;
+        context(lua, |c| c.load_wanted = Some(name))
+    });
+    call!(lua, engine, "has_save", |lua, name: Option<String>| {
+        let name = usable_save(name, "World.hasSave")?;
+        context(lua, |c| {
+            c.saves.as_ref().is_some_and(|folder| {
+                folder
+                    .join(format!("{name}.{}", crate::saves::EXTENSION))
+                    .is_file()
+            })
+        })
     });
     call!(lua, engine, "remove", |lua, id: f64| {
         context(lua, |c| {

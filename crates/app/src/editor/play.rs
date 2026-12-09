@@ -184,6 +184,137 @@ impl Editor {
         ));
     }
 
+    /// The file a saved game called `name` is kept in, if there's a project.
+    fn save_file(&self, name: &str) -> Option<std::path::PathBuf> {
+        let library = self.library.as_ref()?;
+        Some(
+            library
+                .root()
+                .join(super::code_cards::SAVES)
+                .join(format!("{name}.{}", game::saves::EXTENSION)),
+        )
+    }
+
+    /// Game code asked to save the game as `name`: the level as it is now
+    /// and every module on its entities, written in the project's saves
+    /// folder. Said in the Console.
+    fn save_game(&mut self, name: &str) {
+        let Some(file) = self.save_file(name) else {
+            return;
+        };
+        let Some(bridge) = &self.game else {
+            return;
+        };
+        let (world, order) = game::level::write_numbered(&self.world);
+        let modules = match bridge.modules_on(&self.world) {
+            Ok(modules) => modules,
+            Err(error) => {
+                self.game_code_failed(&error);
+                return;
+            }
+        };
+        let level = self
+            .play
+            .elsewhere()
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                self.path
+                    .as_ref()
+                    .and_then(|p| p.file_stem())
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            });
+        let save = game::saves::GameSave {
+            format: game::saves::FORMAT,
+            level,
+            world,
+            modules: modules
+                .iter()
+                .filter_map(|(id, on)| {
+                    Some(game::saves::SavedEntity {
+                        entity: order.iter().position(|o| o == id)?,
+                        modules: on.iter().map(game::saves::SavedModule::of).collect(),
+                    })
+                })
+                .collect(),
+        };
+        let written = file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&file, game::saves::write(&save)));
+        let said = match written {
+            Ok(()) => format!("Saved the game as {name}"),
+            Err(why) => format!("Couldn't save the game as {name}: {why}"),
+        };
+        self.console.add(super::console::Level::Info, &said);
+    }
+
+    /// Game code asked to load the saved game `name`: its level, as it was
+    /// saved, takes the place of the one playing, every module on it put
+    /// back with its values; code for the whole game stays as it is (it
+    /// loads its own with Veer's `Save`). Nothing done there is kept, as
+    /// with going to another level.
+    fn load_game(&mut self, name: &str) {
+        let Some(file) = self.save_file(name) else {
+            return;
+        };
+        let read = crate::files::read_text(&file, game::saves::MAX_BYTES)
+            .and_then(|text| game::saves::read(&text).map_err(|e| e.0))
+            .and_then(|save| {
+                game::level::read_numbered(&save.world)
+                    .map(|(world, ids)| (save, world, ids))
+                    .map_err(|e| e.to_string())
+            });
+        let (save, mut world, ids) = match read {
+            Ok(read) => read,
+            Err(why) => {
+                self.console.add(
+                    super::console::Level::Warning,
+                    &format!("The saved game {name} can't be loaded ({why}): the game goes on."),
+                );
+                return;
+            }
+        };
+        if let Some(library) = &self.library {
+            super::tile_files::fill(&mut world, library);
+            for why in super::copies::expand(&mut world, library, &mut Vec::new()) {
+                self.console.add(super::console::Level::Warning, &why);
+            }
+        }
+        let modules: Vec<(game::world::EntityId, Vec<game::saves::Snapshot>)> = save
+            .modules
+            .iter()
+            .filter_map(|saved| {
+                Some((
+                    *ids.get(saved.entity)?,
+                    saved
+                        .modules
+                        .iter()
+                        .map(game::saves::SavedModule::snapshot)
+                        .collect(),
+                ))
+            })
+            .collect();
+        let Some(bridge) = &mut self.game else {
+            return;
+        };
+        if let Err(error) = bridge.load_game(&self.world, &modules) {
+            self.game_code_failed(&error);
+            return;
+        }
+        bridge.show_screens(&world.screens);
+        self.world = world;
+        self.selection.keep_in(&self.world);
+        self.play.elsewhere = Some(save.level.clone());
+        self.console.add(
+            super::console::Level::Info,
+            &format!("Loaded the saved game {name}"),
+        );
+        self.message = Some(format!(
+            "Playing the saved game {name}: changes made here aren't kept; Stop comes back to the level you played from"
+        ));
+    }
+
     /// The project's saved entities game code can make, read from their
     /// files: one that can't be read is left out, said in the Console.
     fn things(&mut self, checked: &crate::code::Checked) -> game::bridge::Things {
@@ -280,6 +411,12 @@ impl Editor {
                     }
                     if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {
                         self.go_to_level(&level);
+                    }
+                    if let Some(name) = self.game.as_mut().and_then(|b| b.take_save_wanted()) {
+                        self.save_game(&name);
+                    }
+                    if let Some(name) = self.game.as_mut().and_then(|b| b.take_load_wanted()) {
+                        self.load_game(&name);
                     }
                 }
                 Err(error) => {

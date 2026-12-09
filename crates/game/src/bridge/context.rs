@@ -45,6 +45,11 @@ pub(super) struct Context {
     pub(super) level_wanted: Option<String>,
     /// The screens shown, and what game code set on them.
     pub(super) screens: super::screens::ScreenState,
+    /// The game's saves folder, if it has one.
+    pub(super) saves: Option<std::path::PathBuf>,
+    /// The saved game game code asked to save, and to load, this tick.
+    pub(super) save_wanted: Option<String>,
+    pub(super) load_wanted: Option<String>,
 }
 
 impl Context {

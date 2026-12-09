@@ -73,6 +73,9 @@ pub struct Names {
     pub levels: Vec<String>,
     /// The project's screens: each one's name and its elements' names.
     pub screens: Vec<(String, Vec<String>)>,
+    /// Where the game keeps its saves: saved games, and Veer's own `Save`.
+    /// In memory, gone when the game stops, when none.
+    pub saves: Option<std::path::PathBuf>,
 }
 
 /// As [`library`], with the game's tags and things (`names`), and

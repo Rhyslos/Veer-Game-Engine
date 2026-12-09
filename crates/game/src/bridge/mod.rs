@@ -133,6 +133,10 @@ pub const CALLS: &[&str] = &[
     "remove",
     // Going to another level once the tick's code has run.
     "change_level",
+    // Saved games: asked for, and whether one is there.
+    "save_game",
+    "load_game",
+    "has_save",
     // Screens: shown and hidden, and their texts and bars set.
     "show_screen",
     "screen_shown",
@@ -219,6 +223,8 @@ struct Veer {
     own: Function,
     /// Destroys the modules on an entity taken away (`host.rs`).
     forget: Function,
+    /// The modules on an entity, in order (`host.rs`).
+    owned: Function,
     /// Modules waiting to be put on entities, at the next tick, with the
     /// values chosen for their fields, as Veer's own.
     waiting: Vec<(EntityId, String, Vec<Chosen>)>,
@@ -426,6 +432,7 @@ impl Bridge {
         }
         if let Some(mut context) = bridge.lua.app_data_mut::<Context>() {
             context.clips = clips;
+            context.saves.clone_from(&game_names.saves);
         }
         // Veer's runtime, loaded by Veer's own host tools into the engine's
         // Luau: what's printed and the problems game code carries on past
@@ -445,14 +452,25 @@ impl Bridge {
                 printed.push('\n');
             })),
             chance: Some(Box::new(Chance(bridge.lua.weak()))),
+            // Veer's own `Save` keeps its saves in the game's saves folder,
+            // when it has one, beside the engine's saved games.
+            saves: match &game_names.saves {
+                Some(folder) => veer::run::Saves::Folder(folder.clone()),
+                None => veer::run::Saves::Memory,
+            },
             ..veer::host::Options::default()
         };
         let shown = built.names.clone();
         let shown_name = |stop: veer::run::Stop| ScriptError(stopped(&stop, &shown, name));
         let mut game = veer::host::Hosted::new(bridge.lua.clone(), &translated, &shown, options)
             .map_err(shown_name)?;
-        let (entity, tell, own, forget) =
-            bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
+        let host::Calls {
+            entity,
+            tell,
+            own,
+            forget,
+            owned,
+        } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
         bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
         let started = game.start();
@@ -467,11 +485,105 @@ impl Bridge {
             tell,
             own,
             forget,
+            owned,
             waiting: Vec::new(),
             linking: Vec::new(),
             on: HashMap::new(),
         });
         Ok(bridge)
+    }
+
+    /// The saved game game code asked to save, by name, once its tick has
+    /// run: the caller writes it ([`Bridge::modules_on`] gives what to keep).
+    pub fn take_save_wanted(&mut self) -> Option<String> {
+        self.lua
+            .app_data_mut::<Context>()
+            .and_then(|mut c| c.save_wanted.take())
+    }
+
+    /// The saved game game code asked to load, by name, once its tick has
+    /// run: the caller reads it and calls [`Bridge::load_game`].
+    pub fn take_load_wanted(&mut self) -> Option<String> {
+        self.lua
+            .app_data_mut::<Context>()
+            .and_then(|mut c| c.load_wanted.take())
+    }
+
+    /// Every module on each of `world`'s entities, as Veer keeps one, in
+    /// the order they were put on: what a saved game holds. Entities with
+    /// none are left out.
+    pub fn modules_on(
+        &self,
+        world: &World,
+    ) -> Result<Vec<(EntityId, Vec<veer::host::Snapshot>)>, ScriptError> {
+        let Some(veer) = &self.veer else {
+            return Ok(Vec::new());
+        };
+        let fields = veer.game.fields();
+        let mut kept = Vec::new();
+        for (id, _) in world.iter() {
+            let on: Vec<mlua::Table> = veer.owned.call(to_number(id))?;
+            let mut snapshots = Vec::new();
+            for table in on {
+                let module = veer::host::Module(table);
+                match fields.snapshot(&module) {
+                    Ok(snapshot) => snapshots.push(snapshot),
+                    // A module destroyed by its own code is gone: nothing
+                    // to keep.
+                    Err(_) => continue,
+                }
+            }
+            if !snapshots.is_empty() {
+                kept.push((id, snapshots));
+            }
+        }
+        Ok(kept)
+    }
+
+    /// Loads a saved game: the level `world` was in is left (its modules
+    /// destroyed, code for the whole game kept), and each of `modules` is
+    /// put on its entity of the loaded level at once, its `init` run, then
+    /// its saved fields and state put back as Veer keeps them. What doesn't
+    /// fit the game's code now is said, and passed over.
+    pub fn load_game(
+        &mut self,
+        world: &World,
+        modules: &[(EntityId, Vec<veer::host::Snapshot>)],
+    ) -> Result<(), ScriptError> {
+        self.leave_level(world)?;
+        let Some(veer) = &mut self.veer else {
+            return Ok(());
+        };
+        for (entity, snapshots) in modules {
+            for snapshot in snapshots {
+                let fields = self.lua.create_table()?;
+                fields.set("entity", veer.entity.call::<Value>(to_number(*entity))?)?;
+                self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+                let put = veer.game.attach_with(&snapshot.module, fields, &[]);
+                self.deadline.set(None);
+                let module = match put {
+                    Ok(module) => module,
+                    Err(stop) => {
+                        self.printed.borrow_mut().push_str(&format!(
+                            "A saved {} wasn't put back: {}\n",
+                            snapshot.module,
+                            stopped(&stop, &veer.names, "")
+                        ));
+                        continue;
+                    }
+                };
+                if let Err(why) = veer.game.fields().restore(&module, snapshot) {
+                    self.printed.borrow_mut().push_str(&format!(
+                        "A saved {}'s values weren't all put back: {why:?}\n",
+                        snapshot.module
+                    ));
+                }
+                veer.own
+                    .call::<()>((to_number(*entity), module.0.clone()))?;
+                veer.on.insert((*entity, snapshot.module.clone()), module);
+            }
+        }
+        Ok(())
     }
 
     /// Shows the screens `names` (as a level starts with them), as
@@ -685,6 +797,9 @@ impl Bridge {
             spent: Vec::new(),
             level_wanted: None,
             screens: ScreenState::default(),
+            saves: None,
+            save_wanted: None,
+            load_wanted: None,
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);

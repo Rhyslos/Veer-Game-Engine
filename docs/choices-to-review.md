@@ -736,3 +736,12 @@ The project lead asked for steps 41 to 48 to be built in one go and answered the
 6. **A level lists the screens it shows as it starts** on a Level card in Properties when nothing is picked (chips with + Screen); a level changed to from code shows its own as well.
 7. **Screens draw over the game only while it plays,** in the view's frame of the active camera; the page shows them as laid out, a bar two-thirds full.
 8. **New screens are called Screen (then Screen2…),** a name game code can use; a screen whose name it can't use is left out of `ScreenFile`.
+
+### Step 48: saving and loading
+
+1. **Game code asks:** `World.saveGame("Slot 1")`, `World.loadGame("Slot 1")`, `World.hasSave("Slot 1")`, a save named by words (letters, digits, spaces, `_`, `-`) so a game can have slots. Both happen once the tick's code has run.
+2. **A saved game is the level as it is** (written as a level file is) **and every module on its entities, as Veer keeps one** (its state and every field). Loading leaves the level playing as changing level does, then puts each saved module on its entity again, its `init` run, then its saved values put back. *Alternative:* put modules back without running `init`. *Why:* Veer gives hosts `attach` and `restore`; a module whose `init` starts timers gets them, which a loaded game wants anyway.
+3. **Code for the whole game saves itself with Veer's own `Save`,** which now keeps its saves in the same folder (it was in memory). *Why:* single modules aren't on entities, and Veer doesn't let a host reach them by name.
+4. **A field holding another module is saved as `nothing`,** as Veer's `Save` does.
+5. **While playing in the editor, saves go in the project's `.saves` folder,** hidden from the Library (names starting with a dot are). A built game's folder comes with building games, at the end of the 2D plan.
+6. **Loading a save keeps nothing done in it,** as with going to another level; Stop comes back to the level played from.
