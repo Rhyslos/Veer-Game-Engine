@@ -59,8 +59,9 @@ pub struct Fit {
 
 impl PixelSettings {
     /// Where the game's picture goes in a space `room` screen pixels.
-    /// Pixel-perfect never goes below 1×, even in a space too small for
-    /// it: the picture is then cut at the edges rather than blurred.
+    /// Pixel-perfect takes the largest whole scale that fits; in a space
+    /// too small for 1×, it shrinks to fit, so the whole picture always
+    /// shows (the project lead's choice: shrunk, it can't stay sharp).
     pub fn fit(&self, room: [f32; 2]) -> Fit {
         let [w, h] = [
             self.resolution[0].max(1) as f32,
@@ -68,8 +69,8 @@ impl PixelSettings {
         ];
         let largest = (room[0] / w).min(room[1] / h).max(0.0);
         let scale = match self.scaling {
-            Scaling::PixelPerfect => largest.floor().max(1.0),
-            Scaling::Smooth => largest,
+            Scaling::PixelPerfect if largest >= 1.0 => largest.floor(),
+            Scaling::PixelPerfect | Scaling::Smooth => largest,
         };
         let size = [w * scale, h * scale];
         Fit {

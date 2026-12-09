@@ -423,3 +423,35 @@ fn a_table_naming_a_clip_no_clips_file_has_is_a_warning_on_the_table() {
          game code reads it as nothing."
     );
 }
+
+#[test]
+fn file_names_start_with_a_capital_in_game_code_and_clashes_are_warned() {
+    use super::super::code_cards::{game_name, level_files, name_clashes};
+    assert_eq!(game_name("arena").as_deref(), Some("Arena"));
+    assert_eq!(game_name("Bullet").as_deref(), Some("Bullet"));
+    assert_eq!(game_name("2nd"), None);
+    assert_eq!(game_name(""), None);
+    let folder = Folder::new("clashes");
+    std::fs::create_dir_all(folder.0.join("old")).unwrap();
+    // Two folders, as some computers can't keep both names in one.
+    for path in ["arena.vlevel", "old/Arena.vlevel", "cave.vlevel"] {
+        std::fs::write(folder.0.join(path), "").unwrap();
+    }
+    let library = Library::open(&folder.0);
+    let levels: Vec<String> = level_files(&library).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(levels.len(), 2, "{levels:?}");
+    assert!(levels.contains(&"Arena".to_string()) && levels.contains(&"Cave".to_string()));
+    let clashes = name_clashes(&library);
+    assert_eq!(clashes.len(), 1, "{clashes:?}");
+    assert_eq!(clashes[0].weight, Weight::Warning);
+    assert!(
+        clashes[0].words.contains("`LevelFile.Arena`"),
+        "{}",
+        clashes[0].words
+    );
+    assert!(
+        clashes[0].words.contains("Rename one"),
+        "{}",
+        clashes[0].words
+    );
+}

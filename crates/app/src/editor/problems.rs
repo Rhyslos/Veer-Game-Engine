@@ -625,6 +625,9 @@ impl super::Editor {
                     }),
             );
         }
+        if let Some(library) = &self.library {
+            found.extend(super::code_cards::name_clashes(library));
+        }
         if let Some(checked) = &self.code.last {
             found.extend(code_problems(checked, &self.world));
         }
