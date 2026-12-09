@@ -113,7 +113,57 @@ impl Editor {
                 colour::TEXT_BODY,
             );
         }
+        self.editing_pill(ui, area);
     }
+}
+
+impl Editor {
+    /// The Game tab's pill, at its top right: that the game has the mouse
+    /// and keys, and how to let go.
+    pub(super) fn game_pill(&self, ui: &egui::Ui, area: Rect) {
+        let words = "The game has the mouse and keys · Shift + Esc to let go";
+        hint_pill(ui, area, 0, words);
+    }
+
+    /// The level's view while the game runs: that it's for editing, and
+    /// how to play again; under the game's state.
+    fn editing_pill(&self, ui: &egui::Ui, area: Rect) {
+        if self.running() && self.game_tab {
+            hint_pill(
+                ui,
+                area,
+                1,
+                "Editing while it runs · click the Game tab to play",
+            );
+        }
+    }
+}
+
+/// A pill of quiet `words` at `area`'s top right, on `row` (0 the top).
+fn hint_pill(ui: &egui::Ui, area: Rect, row: usize, words: &str) {
+    let inset = size::OVERLAY_INSET;
+    let width = widgets::width_of(ui, words, text::row()) + 2.0 * size::PILL_PAD;
+    let top = area.top() + inset + row as f32 * (size::PILL_H + size::GAP);
+    let spot = Rect::from_min_size(
+        pos2(area.right() - inset - width, top),
+        vec2(width, size::PILL_H),
+    );
+    if spot.left() < area.left() + inset {
+        return;
+    }
+    let painter = ui.painter();
+    painter.rect_filled(
+        spot,
+        CornerRadius::same(size::radius::CONTROL),
+        colour::PILL,
+    );
+    painter.text(
+        spot.center(),
+        Align2::CENTER_CENTER,
+        words,
+        text::row(),
+        colour::TEXT_BODY,
+    );
 }
 
 /// Where a pill with `words` and a menu's arrow goes, its left edge at `x`.

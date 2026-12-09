@@ -123,6 +123,14 @@ pub(crate) struct Editor {
     /// The game code, while the game runs.
     game: Option<game::bridge::Bridge>,
     camera: Camera,
+    /// The camera the Game tab sees through while playing: the game's own,
+    /// at the game's size, apart from the level's view, which stays free
+    /// to edit with.
+    game_camera: Camera,
+    /// Whether the Game tab is open (while playing), and whether it's in
+    /// front, with the mouse and keys.
+    game_tab: bool,
+    front_game: bool,
     /// Where the view looked when Play was pressed, put back on Stop: while
     /// playing it looks through the level's active camera, if it has one.
     looked_before_play: Option<[f32; 2]>,
@@ -333,6 +341,9 @@ impl Editor {
             settings_tab: SettingsTab::default(),
             game: None,
             camera: Camera::default(),
+            game_camera: Camera::default(),
+            game_tab: false,
+            front_game: false,
             looked_before_play: None,
             entity_file: false,
             copy_files: std::collections::HashMap::new(),
@@ -869,7 +880,15 @@ impl Editor {
 
     /// Draws the editor.
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, gpu: &egui_wgpu::RenderState) {
+        // The Game tab in front has the keys: the editor's are quiet, but
+        // Shift + Esc, which lets go of them and brings the level forward.
+        if self.front_game
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::Escape))
+        {
+            self.let_go_of_game();
+        }
         let typing = ui.ctx().text_edit_focused()
+            || self.front_game
             || self.front_settings
             || self.front_clips
             || self.front_screen
@@ -906,12 +925,14 @@ impl Editor {
         inside.set_clip_rect(view);
         if self.front_settings && self.settings_open && self.project.is_some() {
             self.front_clips = false;
+            self.front_game = false;
             self.front_skeleton = false;
             self.front_screen = false;
             self.front_table = None;
             self.settings_page(&mut inside, view);
         } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
             self.front_clips = false;
+            self.front_game = false;
             self.front_skeleton = false;
             self.front_settings = false;
             self.front_screen = false;
@@ -923,6 +944,7 @@ impl Editor {
         } else if self.front_screen && self.screen_page.is_some() {
             self.front_table = None;
             self.front_clips = false;
+            self.front_game = false;
             self.front_skeleton = false;
             self.front_settings = false;
             self.screen_page(&mut inside, view);
@@ -931,8 +953,16 @@ impl Editor {
             self.front_screen = false;
             self.front_settings = false;
             self.skeleton_page(&mut inside, view);
+        } else if self.front_game && self.game_tab && self.running() {
+            self.front_table = None;
+            self.front_clips = false;
+            self.front_screen = false;
+            self.front_skeleton = false;
+            self.front_settings = false;
+            self.game_view(&mut inside, gpu);
         } else {
             self.front_clips = false;
+            self.front_game = false;
             self.front_skeleton = false;
             self.front_settings = false;
             self.front_table = None;
@@ -1294,6 +1324,7 @@ impl Editor {
                 && !self.front_clips
                 && !self.front_screen
                 && !self.front_skeleton
+                && !self.front_game
                 && !self.front_settings
                 && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
@@ -1302,6 +1333,7 @@ impl Editor {
             } else if response.clicked() {
                 self.switch_to(index);
                 self.front_clips = false;
+                self.front_game = false;
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
@@ -1315,10 +1347,12 @@ impl Editor {
             if closed {
                 self.clips_page = None;
                 self.front_clips = false;
+                self.front_game = false;
                 self.front_skeleton = false;
                 self.front_settings = false;
             } else if tab.clicked() {
                 self.front_clips = true;
+                self.front_game = false;
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
@@ -1335,9 +1369,21 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_screen = true;
                 self.front_clips = false;
+                self.front_game = false;
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+            }
+        }
+        // While playing, the Game tab: the game alone, with the mouse and
+        // keys when in front; its × stops the game.
+        if self.game_tab && self.running() {
+            let (tab, closed) =
+                frame::closable_doc_tab(&mut tabs, Icon::Play, "Game", self.front_game);
+            if closed {
+                self.stop();
+            } else if tab.clicked() {
+                self.show_game();
             }
         }
         if let Some(page) = &self.skeleton_page {
@@ -1350,6 +1396,7 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_table = None;
                 self.front_clips = false;
+                self.front_game = false;
                 self.front_skeleton = false;
                 self.front_screen = false;
                 self.front_settings = false;
@@ -1366,6 +1413,7 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_table = Some(at);
                 self.front_clips = false;
+                self.front_game = false;
                 self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
