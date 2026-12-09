@@ -44,18 +44,19 @@ pub(super) fn engine_table(lua: &Lua) -> mlua::Result<mlua::Table> {
 /// `tell(id, event, state, name, other)`, which sends the engine's events
 /// on an entity (`Frame`, with a `FrameEvent`; `Entered`, with an entity),
 /// and `own(id, module)`, which notes a module put on an entity, for
-/// `entity.get` and its kin to find.
+/// `entity.get` and its kin to find, and `forget(id)`, which destroys the
+/// modules on an entity taken away.
 pub(super) fn load(
     lua: &Lua,
     helpers: mlua::Table,
-) -> mlua::Result<(Function, Function, Function)> {
+) -> mlua::Result<(Function, Function, Function, Function)> {
     let parts = lua.create_table()?;
     for part in PARTS {
         parts.push(lua.load(*part).set_name("=engine").into_function()?)?;
     }
     lua.load(HOST)
         .set_name("=engine")
-        .call::<(Function, Function, Function)>((helpers, parts))
+        .call::<(Function, Function, Function, Function)>((helpers, parts))
 }
 
 /// The core, in Luau. Run given Veer's helpers (`V`) and each area's part,
@@ -131,6 +132,15 @@ local function own(id: number, m)
 	table.insert(on, m)
 end
 
+-- Destroys the modules on an entity taken away, as Veer's `destroy` does.
+local function forget(id: number)
+	local on = owned[id]
+	owned[id] = nil
+	for _, m in on or {} do
+		V.destroy(m)
+	end
+end
+
 local E = {
 	ids = ids,
 	entity = entity,
@@ -140,6 +150,7 @@ local E = {
 	send = send,
 	parts = owned,
 	own = own,
+	forget = forget,
 }
 
 -- Each area's part, put together: an entity's fields (each given the entity's number) as
@@ -205,5 +216,5 @@ end
 -- The entity Veer code sees for the engine's entity numbered `id`, for the engine to put
 -- modules on it with `entity` filled in; `tell`, sending the engine's events; and `own`,
 -- noting a module the engine put on an entity.
-return entity, tell, own
+return entity, tell, own, forget
 "#;

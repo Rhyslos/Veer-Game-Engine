@@ -2444,3 +2444,57 @@ end
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     assert_eq!(bridge.take_printed(), ["made nothing true"]);
 }
+
+#[test]
+fn a_shot_s_hit_is_heard_by_both_and_the_shot_goes() {
+    use crate::colliders::{Collider, Shape};
+    let source = r#"
+import Entity from "game";
+
+state Life = [Alive];
+
+module Bullet {
+    has {
+        state: Life.Alive;
+    }
+    link entity.Hit: struck;
+    method struck(Entity what) {
+        print("bullet hit something");
+    }
+    exit Alive {
+        print("bullet gone");
+    }
+}
+
+module Target {
+    link entity.HitBy: hurt;
+    method hurt(Entity shot) {
+        print("target hit");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let bullet = world.spawn("Bullet", Transform::at([0.0, 0.0]));
+    world.get_mut(bullet).unwrap().shot = Some(crate::shots::Shot {
+        speed: 120.0,
+        ..crate::shots::Shot::default()
+    });
+    let target = world.spawn("Target", Transform::at([3.0, -0.5]));
+    world.get_mut(target).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    let mut bridge = Bridge::veer(source, "shots.vr", 1, &[]).unwrap();
+    bridge.put_on(bullet, "Bullet");
+    bridge.put_on(target, "Target");
+    for tick in 1..=3 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(
+        bridge.take_printed(),
+        ["bullet hit something", "target hit", "bullet gone"]
+    );
+    assert!(world.get(bullet).is_none());
+    assert!(world.get(target).is_some());
+}

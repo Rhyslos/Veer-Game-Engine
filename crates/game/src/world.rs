@@ -155,6 +155,9 @@ pub struct Entity {
     /// A trigger zone, if it is one: a place that blocks nothing and
     /// notices what comes in and goes out.
     pub zone: Option<crate::zones::Zone>,
+    /// A shot, if it is one: it flies the way it faces and says what it
+    /// hits.
+    pub shot: Option<crate::shots::Shot>,
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
@@ -248,6 +251,7 @@ impl World {
             code: Vec::new(),
             category: None,
             tags: Vec::new(),
+            shot: None,
             links: Vec::new(),
             link: None,
             in_copy: false,

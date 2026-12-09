@@ -35,6 +35,9 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
+//! A shot is `[entity.shot]`: its `speed` and `range` (0 for none), and
+//! `stops_on_walls` and `stops_on_things` (true unless written).
+//!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
 //! `[across, up]`, a circle's `radius` and `offset`, or a freeform
 //! outline's `points` (`points = [[-1, 0], [1, 0], [0, 2]]`, each from the
@@ -142,6 +145,8 @@ struct Saved {
     parallax: Option<SavedParallax>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     zone: Option<SavedZone>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shot: Option<SavedShot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -209,6 +214,22 @@ struct SavedZone {
     offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
+}
+
+/// A shot as written.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedShot {
+    speed: f64,
+    range: f64,
+    #[serde(default = "yes")]
+    stops_on_walls: bool,
+    #[serde(default = "yes")]
+    stops_on_things: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A camera as written: what it follows and stays inside by their numbers
@@ -478,6 +499,12 @@ pub fn write(world: &World) -> String {
                 }
                 saved
             }),
+            shot: entity.shot.as_ref().map(|shot| SavedShot {
+                speed: written(shot.speed),
+                range: written(shot.range),
+                stops_on_walls: shot.stops_on_walls,
+                stops_on_things: shot.stops_on_things,
+            }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
@@ -743,6 +770,30 @@ pub fn read(text: &str) -> Result<World, LevelError> {
             entity.zone = Some(crate::zones::Zone { shape, layers });
         }
     }
+    // Shots.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(shot) = &saved.shot else {
+            continue;
+        };
+        let speed = read_number(shot.speed, "shot speed", n)?;
+        let range = read_number(shot.range, "shot range", n)?;
+        if !(0.0..=crate::shots::FASTEST).contains(&speed)
+            || !(0.0..=crate::shots::FURTHEST).contains(&range)
+        {
+            return Err(LevelError(format!(
+                "entity {n}'s shot goes too fast or too far"
+            )));
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.shot = Some(crate::shots::Shot {
+                speed,
+                range,
+                stops_on_walls: shot.stops_on_walls,
+                stops_on_things: shot.stops_on_things,
+                ..crate::shots::Shot::default()
+            });
+        }
+    }
     // Components written in code.
     for (n, saved) in file.entities.iter().enumerate() {
         if saved.code.is_empty() {
@@ -915,6 +966,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Zone) {
         kept.zone = None;
+    }
+    if !own(Part::Shot) {
+        kept.shot = None;
     }
     if !own(Part::Code) {
         kept.code.clear();

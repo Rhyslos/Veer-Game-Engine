@@ -1,0 +1,143 @@
+use super::*;
+use crate::colliders::{Collider, Shape};
+use crate::world::{Transform, World};
+
+/// A world with a shot at 0, 0 facing right, a box (a thing) at 3, and a
+/// wall (a line of ground standing up) at 6.
+fn range() -> (World, EntityId, EntityId, EntityId) {
+    let mut world = World::default();
+    let shot = world.spawn("Shot", Transform::at([0.0, 0.0]));
+    world.get_mut(shot).unwrap().shot = Some(Shot {
+        speed: 60.0,
+        range: 0.0,
+        ..Shot::default()
+    });
+    let thing = world.spawn("Crate", Transform::at([3.0, -0.5]));
+    world.get_mut(thing).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 1.0],
+        offset: [0.0, 0.5],
+    }));
+    let wall = world.spawn("Wall", Transform::at([6.0, 0.0]));
+    world.get_mut(wall).unwrap().collider = Some(Collider::solid(Shape::Line {
+        points: vec![[0.0, -2.0], [0.0, 2.0]],
+    }));
+    (world, shot, thing, wall)
+}
+
+/// A tick at 60 a second.
+const TICK: f32 = 1.0 / 60.0;
+
+#[test]
+fn a_shot_flies_the_way_it_faces_at_its_speed() {
+    let (mut world, shot, _, _) = range();
+    world.get_mut(shot).unwrap().local.position = [0.0, 5.0];
+    fly(&mut world, TICK, 16.0);
+    let at = world.get(shot).unwrap().local.position;
+    assert!(
+        (at[0] - 1.0).abs() < 1e-4 && (at[1] - 5.0).abs() < 1e-4,
+        "{at:?}"
+    );
+    // Mirrored, it flies left; turned a quarter, up.
+    world.get_mut(shot).unwrap().local.flip_x = true;
+    fly(&mut world, TICK, 16.0);
+    assert!((world.get(shot).unwrap().local.position[0] - 0.0).abs() < 1e-4);
+    let entity = world.get_mut(shot).unwrap();
+    entity.local.flip_x = false;
+    entity.local.rotation = std::f32::consts::FRAC_PI_2;
+    fly(&mut world, TICK, 16.0);
+    assert!((world.get(shot).unwrap().local.position[1] - 6.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_shot_stops_on_the_first_thing_it_hits_and_says_so() {
+    let (mut world, shot, thing, _) = range();
+    let mut hits = Vec::new();
+    for _ in 0..10 {
+        for (id, flight) in fly(&mut world, TICK, 16.0) {
+            assert_eq!(id, shot);
+            hits.extend(flight.hits.clone());
+            if flight.done {
+                let at = world.get(shot).unwrap().local.position;
+                assert!(
+                    (at[0] - 2.5).abs() < 0.05,
+                    "stopped at the crate's side: {at:?}"
+                );
+                assert_eq!(hits, [thing]);
+                return;
+            }
+        }
+    }
+    panic!("it never hit the crate");
+}
+
+#[test]
+fn a_shot_passes_through_things_told_once_and_a_wall_stops_it() {
+    let (mut world, shot, thing, wall) = range();
+    world
+        .get_mut(shot)
+        .unwrap()
+        .shot
+        .as_mut()
+        .unwrap()
+        .stops_on_things = false;
+    let mut hits = Vec::new();
+    let mut done = false;
+    for _ in 0..20 {
+        for (_, flight) in fly(&mut world, TICK, 16.0) {
+            hits.extend(flight.hits.clone());
+            done |= flight.done;
+        }
+        if done {
+            break;
+        }
+    }
+    assert!(done);
+    assert_eq!(hits, [thing, wall]);
+    assert!((world.get(shot).unwrap().local.position[0] - 6.0).abs() < 0.05);
+}
+
+#[test]
+fn a_shot_through_walls_goes_its_range_and_is_done() {
+    let (mut world, shot, _, _) = range();
+    {
+        let s = world.get_mut(shot).unwrap().shot.as_mut().unwrap();
+        s.stops_on_walls = false;
+        s.stops_on_things = false;
+        s.range = 8.0;
+    }
+    let mut ticks = 0;
+    loop {
+        ticks += 1;
+        let done = fly(&mut world, TICK, 16.0).iter().any(|(_, f)| f.done);
+        if done || ticks > 100 {
+            break;
+        }
+    }
+    assert_eq!(ticks, 8, "a unit a tick, 8 units");
+    assert!((world.get(shot).unwrap().local.position[0] - 8.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_shot_ignores_what_it_starts_inside() {
+    let (mut world, shot, thing, _) = range();
+    // Made inside the crate, as a gun inside its own collider would.
+    world.get_mut(shot).unwrap().local.position = [3.0, 0.0];
+    let hits: Vec<EntityId> = (0..3)
+        .flat_map(|_| fly(&mut world, TICK, 16.0))
+        .flat_map(|(_, f)| f.hits)
+        .collect();
+    assert!(!hits.contains(&thing), "{hits:?}");
+}
+
+#[test]
+fn nonsense_speeds_move_nothing() {
+    let (mut world, shot, _, _) = range();
+    for speed in [f32::NAN, f32::INFINITY, -5.0] {
+        let entity = world.get_mut(shot).unwrap();
+        entity.local.position = [0.0, 10.0];
+        entity.shot.as_mut().unwrap().speed = speed;
+        fly(&mut world, TICK, 16.0);
+        let at = world.get(shot).unwrap().local.position;
+        assert!(at[0].is_finite() && at[0] <= 0.0 + 1e-6, "{speed}: {at:?}");
+    }
+}
