@@ -114,6 +114,7 @@ impl Editor {
             Ok((clips, text)) => {
                 self.clips_page = Some(OpenClips::new(path, id, clips, text));
                 self.front_clips = true;
+                self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
             }
@@ -168,6 +169,7 @@ impl Editor {
             self.message = Some(format!("{} is gone", page.name()));
             self.clips_page = None;
             self.front_clips = false;
+            self.front_skeleton = false;
             self.front_settings = false;
             return;
         };

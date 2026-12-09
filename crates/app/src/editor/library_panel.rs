@@ -156,7 +156,9 @@ impl Editor {
         self.skeleton_files.clear();
         self.sights_stamp += 1;
         self.clips_page = None;
+        self.skeleton_page = None;
         self.front_clips = false;
+        self.front_skeleton = false;
         self.front_settings = false;
         self.tables.clear();
         self.front_table = None;
@@ -299,6 +301,7 @@ impl Editor {
         let mut new_entity = false;
         let mut new_table = false;
         let mut new_screen = false;
+        let mut new_skeleton = false;
         let mut new_code = false;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
@@ -346,6 +349,10 @@ impl Editor {
                 new_screen = true;
                 ui.close();
             }
+            if widgets::menu_row(ui, "New skeleton", "").clicked() {
+                new_skeleton = true;
+                ui.close();
+            }
             if widgets::menu_row(ui, "New code", "").clicked() {
                 new_code = true;
                 ui.close();
@@ -387,6 +394,9 @@ impl Editor {
         }
         if new_screen {
             self.new_screen_file();
+        }
+        if new_skeleton {
+            self.new_skeleton_file();
         }
         if new_table {
             self.new_table_file();
@@ -472,7 +482,8 @@ impl Editor {
             Kind::Table => self.open_table(&entry.path),
             Kind::Screen => self.open_screen(&entry.path),
             Kind::Code => self.open_code(&entry.path),
-            Kind::TileMap | Kind::Skeleton | Kind::Project | Kind::Other => {
+            Kind::Skeleton => self.open_skeleton(&entry.path),
+            Kind::TileMap | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
                     .path
@@ -655,7 +666,7 @@ impl Editor {
                 Kind::Screen => Some("Open the screen"),
                 Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
-                Kind::Skeleton => None,
+                Kind::Skeleton => Some("Open the skeleton"),
                 Kind::Project | Kind::Other => None,
             };
             if let Some(open) = open

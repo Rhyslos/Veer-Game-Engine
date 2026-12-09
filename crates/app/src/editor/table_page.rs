@@ -630,6 +630,7 @@ impl Editor {
         if let Some(at) = self.tables.iter().position(|t| t.path == path) {
             self.front_table = Some(at);
             self.front_clips = false;
+            self.front_skeleton = false;
             self.front_settings = false;
             return;
         }
@@ -650,6 +651,7 @@ impl Editor {
                 self.tables.push(OpenTable::new(path, table, text));
                 self.front_table = Some(self.tables.len() - 1);
                 self.front_clips = false;
+                self.front_skeleton = false;
                 self.front_settings = false;
             }
             Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),

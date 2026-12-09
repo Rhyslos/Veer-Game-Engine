@@ -29,6 +29,7 @@ mod review;
 mod screen_page;
 mod search;
 mod selection;
+mod skeleton_page;
 mod snapping;
 mod steps;
 mod table_page;
@@ -191,6 +192,9 @@ pub(crate) struct Editor {
     /// The screen open on its tab, and whether its tab is in front.
     screen_page: Option<screen_page::OpenScreen>,
     front_screen: bool,
+    /// The skeleton open on its tab, and whether it's in front.
+    skeleton_page: Option<skeleton_page::OpenSkeleton>,
+    front_skeleton: bool,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
     front_settings: bool,
@@ -365,6 +369,8 @@ impl Editor {
             front_clips: false,
             screen_page: None,
             front_screen: false,
+            skeleton_page: None,
+            front_skeleton: false,
             settings_open: false,
             front_settings: false,
             tables: Vec::new(),
@@ -432,6 +438,10 @@ impl Editor {
             && let Some(page) = &self.screen_page
         {
             Some(both(&|back| page.can_step(back)))
+        } else if self.front_skeleton
+            && let Some(page) = &self.skeleton_page
+        {
+            Some(both(&|back| page.can_step(back)))
         } else if self.front_settings {
             Some([false, false])
         } else {
@@ -457,6 +467,10 @@ impl Editor {
         }
         if self.front_screen && self.screen_page.is_some() {
             self.message = Some(self.step_screen(back));
+            return;
+        }
+        if self.front_skeleton && self.skeleton_page.is_some() {
+            self.message = Some(self.step_skeleton(back));
             return;
         }
         if self.front_settings {
@@ -859,6 +873,7 @@ impl Editor {
             || self.front_settings
             || self.front_clips
             || self.front_screen
+            || self.front_skeleton
             || self.front_table.is_some();
         let painted = !typing
             && ui.input(|input| {
@@ -891,11 +906,13 @@ impl Editor {
         inside.set_clip_rect(view);
         if self.front_settings && self.settings_open && self.project.is_some() {
             self.front_clips = false;
+            self.front_skeleton = false;
             self.front_screen = false;
             self.front_table = None;
             self.settings_page(&mut inside, view);
         } else if self.front_table.is_some_and(|at| at < self.tables.len()) {
             self.front_clips = false;
+            self.front_skeleton = false;
             self.front_settings = false;
             self.front_screen = false;
             self.table_page(&mut inside, view);
@@ -906,10 +923,17 @@ impl Editor {
         } else if self.front_screen && self.screen_page.is_some() {
             self.front_table = None;
             self.front_clips = false;
+            self.front_skeleton = false;
             self.front_settings = false;
             self.screen_page(&mut inside, view);
+        } else if self.front_skeleton && self.skeleton_page.is_some() {
+            self.front_table = None;
+            self.front_screen = false;
+            self.front_settings = false;
+            self.skeleton_page(&mut inside, view);
         } else {
             self.front_clips = false;
+            self.front_skeleton = false;
             self.front_settings = false;
             self.front_table = None;
             self.front_screen = false;
@@ -1269,6 +1293,7 @@ impl Editor {
             let front = tab.front
                 && !self.front_clips
                 && !self.front_screen
+                && !self.front_skeleton
                 && !self.front_settings
                 && self.front_table.is_none();
             let (response, closed) = frame::closable_doc_tab(&mut tabs, icon, &name, front);
@@ -1277,6 +1302,7 @@ impl Editor {
             } else if response.clicked() {
                 self.switch_to(index);
                 self.front_clips = false;
+                self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
                 self.front_table = None;
@@ -1289,9 +1315,11 @@ impl Editor {
             if closed {
                 self.clips_page = None;
                 self.front_clips = false;
+                self.front_skeleton = false;
                 self.front_settings = false;
             } else if tab.clicked() {
                 self.front_clips = true;
+                self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
                 self.front_table = None;
@@ -1307,8 +1335,25 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_screen = true;
                 self.front_clips = false;
+                self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_table = None;
+            }
+        }
+        if let Some(page) = &self.skeleton_page {
+            let name = page.name().to_string();
+            let (tab, closed) =
+                frame::closable_doc_tab(&mut tabs, Icon::Bones, &name, self.front_skeleton);
+            if closed {
+                self.skeleton_page = None;
+                self.front_skeleton = false;
+            } else if tab.clicked() {
+                self.front_table = None;
+                self.front_clips = false;
+                self.front_skeleton = false;
+                self.front_screen = false;
+                self.front_settings = false;
+                self.front_skeleton = true;
             }
         }
         // Each table open, on its own tab.
@@ -1321,6 +1366,7 @@ impl Editor {
             } else if tab.clicked() {
                 self.front_table = Some(at);
                 self.front_clips = false;
+                self.front_skeleton = false;
                 self.front_settings = false;
                 self.front_screen = false;
             }
