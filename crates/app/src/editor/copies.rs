@@ -147,6 +147,7 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Skeleton => {
                 mine.skeleton.as_ref().map(|s| &s.file) != theirs.skeleton.as_ref().map(|s| &s.file)
             }
+            Part::Effect => mine.effect != theirs.effect,
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
         })
@@ -164,6 +165,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Zone => "Zone",
         Part::Projectile => "Projectile",
         Part::Skeleton => "Skeleton",
+        Part::Effect => "Effect",
         Part::Text => "Text",
         Part::Code => "Code",
     }
@@ -286,6 +288,7 @@ impl Editor {
                     Part::Zone => mine.zone.clone_from(&theirs.zone),
                     Part::Projectile => mine.projectile.clone_from(&theirs.projectile),
                     Part::Skeleton => mine.skeleton.clone_from(&theirs.skeleton),
+                    Part::Effect => mine.effect.clone_from(&theirs.effect),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }

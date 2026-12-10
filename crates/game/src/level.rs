@@ -44,7 +44,8 @@
 //! `"from_above"` or `"never"` (left out for as if solid).
 //!
 //! A skeleton is `[entity.skeleton]`: its file's key, `file`, and the
-//! skeleton's clip it plays, `clip` (left out for none).
+//! skeleton's clip it plays, `clip` (left out for none). An effect is
+//! `[entity.effect]`: its file's key, `file`.
 //!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
 //! `[across, up]`, a circle's `radius` and `offset`, or a freeform
@@ -184,6 +185,8 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     skeleton: Option<SavedSkeleton>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    effect: Option<SavedEffect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<SavedText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
@@ -252,6 +255,13 @@ struct SavedZone {
     offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
+}
+
+/// An effect as written: its file's key.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedEffect {
+    file: String,
 }
 
 /// A skeleton as written: its file's key.
@@ -608,6 +618,10 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 file: skeleton.file.clone(),
                 clip: skeleton.clip.clone(),
             }),
+            effect: entity
+                .effect
+                .as_ref()
+                .map(|file| SavedEffect { file: file.clone() }),
             text: entity.text.as_ref().map(|text| SavedText {
                 words: text.words.clone(),
                 size: written(text.size),
@@ -995,6 +1009,14 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             });
         }
     }
+    // Effects.
+    for (n, saved) in file.entities.iter().enumerate() {
+        if let Some(effect) = &saved.effect
+            && let Some(entity) = world.get_mut(ids[n])
+        {
+            entity.effect = Some(effect.file.clone());
+        }
+    }
     // Components written in code.
     for (n, saved) in file.entities.iter().enumerate() {
         if saved.code.is_empty() {
@@ -1173,6 +1195,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Skeleton) {
         kept.skeleton = None;
+    }
+    if !own(Part::Effect) {
+        kept.effect = None;
     }
     if !own(Part::Text) {
         kept.text = None;

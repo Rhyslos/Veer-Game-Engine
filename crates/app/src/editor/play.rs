@@ -106,6 +106,12 @@ impl Editor {
         self.painting.tool = None;
         self.clock = game::Clock::new(self.ticks_per_second);
         self.read_game_sounds();
+        let effects = self
+            .library
+            .as_ref()
+            .map(super::particles::project_effects)
+            .unwrap_or_default();
+        self.particles.start(effects);
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
@@ -401,6 +407,7 @@ impl Editor {
         self.world = before;
         self.game = None;
         self.stop_game_sounds();
+        self.particles.stop();
         self.game_tab = false;
         self.front_game = false;
         if let Some(centre) = self.looked_before_play.take() {
@@ -437,6 +444,20 @@ impl Editor {
         }
         self.take_printed();
         self.play_game_sounds();
+        if ticks > 0 {
+            let asked = self
+                .game
+                .as_mut()
+                .map(|b| b.take_effects())
+                .unwrap_or_default();
+            let seconds = ticks as f32 / self.ticks_per_second.max(1) as f32;
+            for name in self.particles.step(&self.world, asked, seconds) {
+                self.console.add(
+                    super::console::Level::Warning,
+                    &format!("Effects.play asked for {name}, and the project has no effect by that name: it may have been renamed or removed."),
+                );
+            }
+        }
         // The view follows the game's camera only as the game moves on:
         // paused, or held by a mistake, it's free to pan and zoom, and
         // follows again on the next tick.

@@ -612,6 +612,28 @@ module Gun {
 - **A game runs the same with no sound card:** game code only asks for sounds, and the editor plays them. Played from the command line, nothing is heard.
 - File names start with a capital, as for levels: `shot.wav` is `SoundFile.Shot`.
 
+## Effects
+
+Effects (particles, made on the Effects tab) are decoration: they never change the game. An entity plays one where it stands with its Effect component (+ Component › Effect), starting as the game does and again as each round ends: a torch, smoke from a chimney. Game code plays one once at a place, by the state `EffectFile`:
+
+```
+import Effects, EffectFile from "game";
+
+module Bullet {
+    link entity.HitWall: hit;
+    method hit() {
+        Effects.play(EffectFile.Sparks, entity.position);
+        entity.remove();
+    }
+}
+```
+
+- **`Effects.play(effect, at)`** plays an effect once at a place in the world. Its particles go once they've all lived out their lives; one that bursts again and again keeps going until the game stops.
+- Effects pause with the game and are gone on Stop. A hidden entity's effect isn't drawn.
+- An effect whose file can't be read isn't played (Problems says why). One asked for by a name the project no longer has is a warning in the Console, and the game goes on.
+- File names start with a capital, as for sounds: `sparks.veffect` is `EffectFile.Sparks`.
+- **Adds light** shows in the Effects tab's preview; in the game, particles are drawn normally for now.
+
 ## Projectiles
 
 A projectile is an entity with a Projectile (+ Component › Projectile): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved projectile and turning it:

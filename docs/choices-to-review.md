@@ -804,3 +804,10 @@ Still to decide: what clicks and keys do in the view while the game runs. The pr
 4. **No event when a bone clip played once ends yet.** *Why:* nothing needs it today; it's added when a game does.
 5. **A bone code turns stays where code put it while the clip plays the rest.**
 
+## Effects in the game (Alpha 1, Milestone 1)
+
+1. **An entity's effect plays again as each round ends**, for ever: a torch, a chimney. *Alternative:* a Loop setting on the Effect card, playing once without it.
+2. **`Effects.play` plays an effect once at a place**, its particles staying where they started, even if what asked for it moves. *Alternative:* an effect that follows an entity, which the Effect component already does.
+3. **Adds light is drawn normally in the game for now:** the renderer blends one way only. The preview shows it glowing. *Alternative:* a second way of drawing in the renderer, when a game needs glowing sparks.
+4. **Particles are drawn in front of what stands beside them,** on the entities' layer. *Alternative:* a layer setting per effect.
+

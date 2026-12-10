@@ -25,6 +25,7 @@ mod level_panel;
 mod library_panel;
 mod links_tab;
 mod live_cards;
+mod particles;
 mod play;
 mod problems;
 mod properties;
@@ -95,6 +96,12 @@ pub(crate) struct Editor {
     /// window (`headless`), checking or playing from the command line.
     renderer: Option<Renderer>,
     slime: Option<PictureId>,
+    /// The pictures particles are drawn with: one white pixel, and a soft
+    /// white dot.
+    square: Option<PictureId>,
+    dot: Option<PictureId>,
+    /// The particles of the effects playing, while the game runs.
+    particles: particles::Particles,
     /// The level being edited.
     world: World,
     /// Its undo and redo.
@@ -328,9 +335,18 @@ impl Editor {
     pub(crate) fn new(gpu: &egui_wgpu::RenderState) -> Result<Self, String> {
         let mut renderer = Renderer::new(&gpu.device);
         let slime = load_picture(&mut renderer, gpu, TEST_SPRITE)?;
+        let square = renderer.add_picture(&gpu.device, &gpu.queue, [1, 1], &[255, 255, 255, 255]);
+        let dot = renderer.add_picture(
+            &gpu.device,
+            &gpu.queue,
+            [particles::DOT, particles::DOT],
+            &particles::dot_picture(),
+        );
         let mut editor = Self::headless();
         editor.renderer = Some(renderer);
         editor.slime = Some(slime);
+        editor.square = square;
+        editor.dot = dot;
         editor.sounds = sounds::Sounds::open();
         Ok(editor)
     }
@@ -342,6 +358,9 @@ impl Editor {
         let mut editor = Self {
             renderer: None,
             slime: None,
+            square: None,
+            dot: None,
+            particles: particles::Particles::default(),
             world: World::default(),
             history: History::new(&World::default()),
             path: None,
@@ -1803,6 +1822,17 @@ impl Editor {
     /// The skeleton file with ID `key`, read, if an entity uses it.
     fn skeleton_of(&self, key: &str) -> Option<&game::skeletons::Skeleton> {
         self.skeleton_files.get(key)?.0.as_ref()
+    }
+
+    /// The effects an entity can play, as their ID and the name people
+    /// see.
+    fn effect_choices(&self) -> Vec<(String, String)> {
+        self.library
+            .iter()
+            .flat_map(|library| library.entries())
+            .filter(|e| e.kind == crate::library::Kind::Effect)
+            .filter_map(|e| Some((e.id.as_ref()?.as_str().to_string(), e.stem().to_string())))
+            .collect()
     }
 
     /// The skeleton files an entity can use, as their ID and the name

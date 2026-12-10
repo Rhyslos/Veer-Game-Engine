@@ -1,0 +1,289 @@
+//! Effects while the game plays: the particles of each entity's effect
+//! (its Effect component), played again as each round ends, and of the
+//! effects game code asked for with `Effects.play`, played once where it
+//! asked and then let go. They're decoration: the game's world never
+//! holds them, nothing reads them back, and they're gone when it stops.
+//! Each is stepped as the game's ticks run, so pausing pauses them.
+
+use game::effects::{self, Effect, Playing, Shape};
+use game::world::{EntityId, World};
+use render::{PictureId, Sprite};
+use std::collections::HashMap;
+
+/// How far in front of what stands beside them particles are drawn.
+const IN_FRONT: f32 = 1_000.0;
+/// The soft dot's picture's size, in pixels across.
+pub(crate) const DOT: u32 = 16;
+
+/// The particles playing.
+#[derive(Debug, Default)]
+pub(crate) struct Particles {
+    /// The project's effects, by their files' IDs, read as the game started.
+    files: HashMap<String, Effect>,
+    /// Their IDs, by their names in game code.
+    named: HashMap<String, String>,
+    /// Each entity's effect playing, with its file's ID.
+    on_entities: HashMap<EntityId, (String, Playing)>,
+    /// Effects game code asked for: where, which, and how far on.
+    loose: Vec<([f32; 2], String, Playing)>,
+    /// The seed the next effect plays from: each looks its own.
+    next_seed: u64,
+}
+
+impl Particles {
+    /// Starts afresh with the project's effects: `files` by their IDs and
+    /// names in game code.
+    pub(crate) fn start(&mut self, files: Vec<(String, String, Effect)>) {
+        *self = Self::default();
+        for (name, key, effect) in files {
+            self.named.insert(name, key.clone());
+            self.files.insert(key, effect);
+        }
+    }
+
+    /// Lets every particle go: the game has stopped.
+    pub(crate) fn stop(&mut self) {
+        *self = Self::default();
+    }
+
+    /// A seed for the next effect to start.
+    fn seed(&mut self) -> u64 {
+        self.next_seed = self.next_seed.wrapping_add(0x9e37_79b9);
+        self.next_seed
+    }
+
+    /// Plays on by `seconds`: each entity in `world` with an effect plays
+    /// its own (again from the start as each round ends), effects game
+    /// code `asked` for start where it asked, and those finished go.
+    /// Gives back the names asked for that the project has no effect for.
+    pub(crate) fn step(
+        &mut self,
+        world: &World,
+        asked: Vec<game::bridge::EffectAsk>,
+        seconds: f32,
+    ) -> Vec<String> {
+        let mut unknown = Vec::new();
+        for ask in asked {
+            match self.named.get(&ask.effect).cloned() {
+                Some(key) => {
+                    let seed = self.seed();
+                    self.loose.push((ask.at, key, Playing::new(seed)));
+                }
+                None => unknown.push(ask.effect),
+            }
+        }
+        let wearing: Vec<(EntityId, String)> = world
+            .iter()
+            .filter_map(|(id, e)| Some((id, e.effect.clone()?)))
+            .collect();
+        self.on_entities
+            .retain(|id, (key, _)| wearing.iter().any(|(w, k)| w == id && k == key));
+        for (id, key) in wearing {
+            if !self.files.contains_key(&key) {
+                continue;
+            }
+            if !self.on_entities.contains_key(&id) {
+                let seed = self.seed();
+                self.on_entities
+                    .insert(id, (key.clone(), Playing::new(seed)));
+            }
+            let Some(effect) = self.files.get(&key) else {
+                continue;
+            };
+            if let Some((_, playing)) = self.on_entities.get_mut(&id) {
+                playing.step(effect, seconds);
+                if playing.finished(effect) {
+                    playing.restart();
+                }
+            }
+        }
+        let files = &self.files;
+        self.loose.retain_mut(|(_, key, playing)| {
+            let Some(effect) = files.get(key) else {
+                return false;
+            };
+            playing.step(effect, seconds);
+            !playing.finished(effect)
+        });
+        unknown
+    }
+
+    /// How many particles are alive.
+    #[cfg(test)]
+    pub(crate) fn alive(&self) -> usize {
+        self.on_entities
+            .values()
+            .map(|(_, p)| p.alive())
+            .chain(self.loose.iter().map(|(_, _, p)| p.alive()))
+            .sum()
+    }
+
+    /// Every particle as a sprite, in front of what stands beside it: a
+    /// `square` picture (one white pixel) for square pixels, the `dot`
+    /// picture for soft dots, or the effect's picture, as `picture_of`
+    /// finds it by its key (with its size), tinted its colour. A hidden
+    /// entity's effect isn't drawn. `per_unit` is the game's pixels a unit.
+    pub(crate) fn sprites(
+        &self,
+        world: &World,
+        per_unit: f32,
+        square: PictureId,
+        dot: PictureId,
+        picture_of: impl Fn(&str) -> Option<(PictureId, [u32; 2])>,
+    ) -> Vec<Sprite> {
+        let per_unit = per_unit.max(f32::EPSILON);
+        let mut sprites = Vec::new();
+        let mut draw = |origin: [f32; 2], effect: &Effect, playing: &Playing| {
+            for (emitter, particles) in effect.emitters.iter().zip(&playing.particles) {
+                let (picture, across) = match emitter.look.shape {
+                    Shape::Square => (square, 1.0),
+                    // The dot's soft edge reaches past the particle's size.
+                    Shape::Dot => (dot, DOT as f32 / 2.0),
+                    Shape::Picture => match picture_of(&emitter.look.picture) {
+                        Some((picture, [w, _])) => (picture, w.max(1) as f32),
+                        None => continue,
+                    },
+                };
+                for p in particles {
+                    let scale = p.size / across;
+                    let tall = match emitter.look.shape {
+                        Shape::Square => p.size,
+                        _ => p.size * DOT as f32 / 2.0 / across.max(1.0),
+                    };
+                    let centre = [
+                        origin[0] + p.at[0] / per_unit,
+                        origin[1] + p.at[1] / per_unit,
+                    ];
+                    let feet = [centre[0], centre[1] - tall / 2.0 / per_unit];
+                    sprites.push(Sprite {
+                        scale,
+                        depth: IN_FRONT,
+                        tint: emitter.colour.at(p.share()),
+                        ..Sprite::new(picture, feet)
+                    });
+                }
+            }
+        };
+        for (id, (key, playing)) in &self.on_entities {
+            if world.hidden(*id) {
+                continue;
+            }
+            let (Some(effect), Some(placed)) = (self.files.get(key), world.world_transform(*id))
+            else {
+                continue;
+            };
+            draw(placed.position, effect, playing);
+        }
+        for (at, key, playing) in &self.loose {
+            if let Some(effect) = self.files.get(key) {
+                draw(*at, effect, playing);
+            }
+        }
+        sprites
+    }
+}
+
+/// The soft dot's picture: white, solid in the middle and fading to
+/// nothing at its edge, [`DOT`] pixels across, as RGBA bytes.
+pub(crate) fn dot_picture() -> Vec<u8> {
+    let mut bytes = Vec::with_capacity((DOT * DOT * 4) as usize);
+    let middle = (DOT as f32 - 1.0) / 2.0;
+    for y in 0..DOT {
+        for x in 0..DOT {
+            let far = ((x as f32 - middle).powi(2) + (y as f32 - middle).powi(2)).sqrt()
+                / (DOT as f32 / 2.0);
+            let solid = (1.0 - far).clamp(0.0, 1.0).powf(1.5);
+            bytes.extend([255, 255, 255, (solid * 255.0).round() as u8]);
+        }
+    }
+    bytes
+}
+
+/// Reads the project's effects for playing: each by its name in game code,
+/// its file's ID, and the effect. Ones that can't be read are left out
+/// (Problems says why).
+pub(crate) fn project_effects(library: &crate::library::Library) -> Vec<(String, String, Effect)> {
+    super::code_cards::effect_files(library)
+        .into_iter()
+        .filter_map(|(name, key)| {
+            let id = crate::library::AssetId::parse(&key)?;
+            let entry = library.get(&id)?;
+            let text =
+                crate::files::read_text(&library.full_path(entry), effects::MAX_BYTES).ok()?;
+            Some((name, key, effects::read(&text).ok()?))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game::world::Transform;
+
+    fn sparks() -> Effect {
+        Effect::default()
+    }
+
+    #[test]
+    fn an_entitys_effect_plays_again_and_again() {
+        let mut particles = Particles::default();
+        particles.start(vec![("Sparks".into(), "k1".into(), sparks())]);
+        let mut world = World::default();
+        let torch = world.spawn("Torch", Transform::at([3.0, 0.0]));
+        world.get_mut(torch).unwrap().effect = Some("k1".to_string());
+        particles.step(&world, Vec::new(), 0.01);
+        assert_eq!(particles.alive(), 20);
+        // Long after its sparks are gone, it has burst again.
+        for _ in 0..100 {
+            particles.step(&world, Vec::new(), 0.05);
+        }
+        assert!(particles.alive() > 0);
+        // Its sprites stand round the entity, in front.
+        let sprites =
+            particles.sprites(&world, 16.0, PictureId::nth(0), PictureId::nth(1), |_| None);
+        assert_eq!(sprites.len(), particles.alive());
+        assert!(
+            sprites
+                .iter()
+                .all(|s| (s.position[0] - 3.0).abs() < 10.0 && s.depth == IN_FRONT)
+        );
+        // Taken off, its particles go.
+        world.get_mut(torch).unwrap().effect = None;
+        particles.step(&world, Vec::new(), 0.01);
+        assert_eq!(particles.alive(), 0);
+    }
+
+    #[test]
+    fn an_effect_game_code_asks_for_plays_once_and_goes() {
+        let mut particles = Particles::default();
+        particles.start(vec![("Sparks".into(), "k1".into(), sparks())]);
+        let world = World::default();
+        let asked = vec![
+            game::bridge::EffectAsk {
+                effect: "Sparks".into(),
+                at: [1.0, 2.0],
+            },
+            game::bridge::EffectAsk {
+                effect: "Smoke".into(),
+                at: [0.0, 0.0],
+            },
+        ];
+        let unknown = particles.step(&world, asked, 0.01);
+        assert_eq!(unknown, ["Smoke"]);
+        assert_eq!(particles.alive(), 20);
+        for _ in 0..100 {
+            particles.step(&world, Vec::new(), 0.05);
+        }
+        assert_eq!(particles.alive(), 0);
+        assert!(particles.loose.is_empty());
+    }
+
+    #[test]
+    fn the_dot_is_solid_in_the_middle_and_clear_at_its_edge() {
+        let dot = dot_picture();
+        assert_eq!(dot.len(), (DOT * DOT * 4) as usize);
+        let alpha = |x: u32, y: u32| dot[((y * DOT + x) * 4 + 3) as usize];
+        assert!(alpha(DOT / 2, DOT / 2) > 200);
+        assert_eq!(alpha(0, 0), 0);
+    }
+}
