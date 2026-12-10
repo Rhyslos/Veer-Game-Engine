@@ -105,6 +105,7 @@ impl Editor {
         self.dragging = None;
         self.painting.tool = None;
         self.clock = game::Clock::new(self.ticks_per_second);
+        self.read_game_sounds();
         self.message = Some(
             "Playing: changes you make now wait in Changes, to keep or throw away".to_string(),
         );
@@ -364,6 +365,7 @@ impl Editor {
     pub(super) fn pause(&mut self) {
         if self.running() {
             self.clock.paused = !self.clock.paused;
+            self.pause_game_sounds(self.clock.paused);
         }
     }
 
@@ -383,6 +385,7 @@ impl Editor {
         };
         self.world = before;
         self.game = None;
+        self.stop_game_sounds();
         self.game_tab = false;
         self.front_game = false;
         if let Some(centre) = self.looked_before_play.take() {
@@ -418,6 +421,7 @@ impl Editor {
             }
         }
         self.take_printed();
+        self.play_game_sounds();
         // The view follows the game's camera only as the game moves on:
         // paused, or held by a mistake, it's free to pan and zoom, and
         // follows again on the next tick.
@@ -546,6 +550,7 @@ impl Editor {
     fn game_code_failed(&mut self, error: &ScriptError) {
         self.game = None;
         self.clock.paused = true;
+        self.pause_game_sounds(true);
         let words = format!("Game code stopped: {error}");
         self.console.add(super::console::Level::Error, &words);
         self.console.last_said = Some(words.clone());

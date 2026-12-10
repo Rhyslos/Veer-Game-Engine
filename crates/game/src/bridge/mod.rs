@@ -43,6 +43,7 @@ mod library;
 mod looks;
 mod projectiles;
 mod screens;
+mod sounds;
 mod tags;
 mod texts;
 mod things;
@@ -54,6 +55,7 @@ pub use library::{
 };
 pub use looks::ClipNames;
 pub use screens::ScreenState;
+pub use sounds::SoundAsk;
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
 
@@ -153,6 +155,11 @@ pub const CALLS: &[&str] = &[
     "screen_shown",
     "set_text",
     "set_bar",
+    // Sound: sounds and music asked for, played by the editor.
+    "play_sound",
+    "play_music",
+    "set_music_volume",
+    "stop_music",
     // Text in the world: its words, size and colour.
     "text_words",
     "text_size",
@@ -633,6 +640,16 @@ impl Bridge {
             .unwrap_or_default()
     }
 
+    /// What game code asked of sound since this was last taken, in order:
+    /// the editor plays it. Nothing is played here, so a game runs the same
+    /// with no sound card.
+    pub fn take_sounds(&mut self) -> Vec<SoundAsk> {
+        self.lua
+            .app_data_mut::<Context>()
+            .map(|mut c| std::mem::take(&mut c.sounds))
+            .unwrap_or_default()
+    }
+
     /// The level game code asked to go to, by name, once its tick has run:
     /// the caller reads it and calls [`Bridge::leave_level`].
     pub fn take_level_wanted(&mut self) -> Option<String> {
@@ -833,6 +850,7 @@ impl Bridge {
             saves: None,
             save_wanted: None,
             load_wanted: None,
+            sounds: Vec::new(),
         });
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watch = Rc::clone(&deadline);

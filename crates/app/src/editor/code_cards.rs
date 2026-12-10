@@ -49,10 +49,11 @@ fn named_files(
 
 /// The states naming the project's files in game code, by the kind of file
 /// each names.
-const FILE_STATES: [(crate::library::Kind, &str, &str); 3] = [
+const FILE_STATES: [(crate::library::Kind, &str, &str); 4] = [
     (crate::library::Kind::Entity, "EntityFile", "saved entities"),
     (crate::library::Kind::Level, "LevelFile", "levels"),
     (crate::library::Kind::Clips, "ClipsFile", "clips files"),
+    (crate::library::Kind::Sound, "SoundFile", "sounds"),
 ];
 
 /// Files whose names in game code clash with another's of their kind (`arena`
@@ -88,6 +89,14 @@ pub(super) fn name_clashes(library: &crate::library::Library) -> Vec<super::prob
 pub(super) fn thing_files(library: &crate::library::Library) -> Vec<(String, String)> {
     named_files(library, crate::library::Kind::Entity, |e| {
         Some(e.id.as_ref()?.as_str().to_string())
+    })
+}
+
+/// The project's sounds game code can play, each by its name (as
+/// `SoundFile` names it) and its path in the project.
+pub(super) fn sound_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    named_files(library, crate::library::Kind::Sound, |e| {
+        Some(e.path.clone())
     })
 }
 
@@ -197,6 +206,10 @@ impl Editor {
                 bones: Vec::new(),
                 pieces: picture_pieces(library),
                 clips_files: clips_files(library),
+                sounds: sound_files(library)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect(),
                 saves: Some(library.root().join(SAVES)),
             },
             skeleton_files: skeleton_files(library)

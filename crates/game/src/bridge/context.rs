@@ -55,6 +55,8 @@ pub(super) struct Context {
     /// The saved game game code asked to save, and to load, this tick.
     pub(super) save_wanted: Option<String>,
     pub(super) load_wanted: Option<String>,
+    /// What game code asked of sound since the editor last took it.
+    pub(super) sounds: Vec<super::sounds::SoundAsk>,
 }
 
 impl Context {
