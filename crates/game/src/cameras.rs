@@ -67,9 +67,13 @@ impl World {
     /// The camera the game looks through: the first, by number, with a
     /// camera ticked active.
     pub fn active_camera(&self) -> Option<EntityId> {
-        self.iter()
-            .filter(|(_, e)| e.camera.is_some_and(|c| c.active))
-            .map(|(id, _)| id)
+        self.having(crate::kinds::Kind::Camera)
+            .into_iter()
+            .filter(|id| {
+                self.get(*id)
+                    .and_then(|e| e.camera)
+                    .is_some_and(|c| c.active)
+            })
             .min()
     }
 
@@ -78,8 +82,9 @@ impl World {
     /// measured at `per_unit` pixels a unit. The cameras it moved.
     pub fn follow_cameras(&mut self, seconds: f32, view: [f32; 2], per_unit: f32) -> Vec<EntityId> {
         let cameras: Vec<(EntityId, Camera)> = self
-            .iter()
-            .filter_map(|(id, e)| Some((id, e.camera?)))
+            .having(crate::kinds::Kind::Camera)
+            .into_iter()
+            .filter_map(|id| Some((id, self.get(id)?.camera?)))
             .collect();
         let mut moved = Vec::new();
         for (id, camera) in cameras {

@@ -229,6 +229,9 @@ pub struct World {
     /// Where each collider is, kept current the same way: what blocks is
     /// found through it ([`World::blocks_in`]).
     colliders: crate::grid::Kept,
+    /// The entities with each kind of part the engine's steps work on,
+    /// kept current as entities change ([`World::having`]).
+    kinds: crate::kinds::Shared,
     /// What moving remembers about each entity between its moves (the
     /// one-way platforms it's dropping through), while the game runs;
     /// never saved.
@@ -327,6 +330,27 @@ impl World {
     pub(crate) fn mark(&mut self, slot: usize) {
         self.sights.mark(slot);
         self.colliders.mark(slot);
+        self.kinds_mut().mark(slot);
+    }
+
+    fn kinds_mut(&mut self) -> &mut crate::kinds::Kinds {
+        self.kinds.get_mut()
+    }
+
+    /// The entities with a `kind` of part, in the order the whole level
+    /// gives them: found through lists kept current as entities change,
+    /// so asking costs what those entities cost, not the whole level.
+    pub fn having(&self, kind: crate::kinds::Kind) -> Vec<EntityId> {
+        let slots = {
+            let mut kinds = self.kinds.lock();
+            kinds.slots(kind, self.slots.len(), |slot| {
+                self.slots.get(slot)?.entity.as_ref()
+            })
+        };
+        slots
+            .into_iter()
+            .filter_map(|slot| self.at_slot(slot as usize))
+            .collect()
     }
 
     /// The entity in `slot` now, if there is one.
@@ -471,6 +495,7 @@ impl World {
             if let Some(entity) = slot.entity.take() {
                 self.sights.mark(at.index as usize);
                 self.colliders.mark(at.index as usize);
+                self.kinds.get_mut().mark(at.index as usize);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);
                 self.free.push(at.index);

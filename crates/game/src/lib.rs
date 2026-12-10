@@ -17,6 +17,9 @@ pub mod grid;
 pub mod history;
 pub mod input;
 pub mod input_script;
+pub mod kinds;
+#[cfg(test)]
+mod kinds_tests;
 pub mod level;
 pub mod links;
 pub mod moving;

@@ -409,7 +409,10 @@ impl Context {
         // Both worked out the same way, so a frame is never heard twice.
         let now = self.time();
         let before = self.tick.saturating_sub(1) as f64 * self.delta();
-        for (id, entity) in self.world.iter() {
+        for id in self.world.having(crate::kinds::Kind::Clips) {
+            let Some(entity) = self.world.get(id) else {
+                continue;
+            };
             let Some(playing) = entity.look.as_ref().and_then(|l| l.clips.as_ref()) else {
                 continue;
             };
