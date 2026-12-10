@@ -876,6 +876,7 @@ fn soldier() -> game::skeletons::Skeleton {
         ..Bone::new("Arm", Some(&body))
     };
     game::skeletons::Skeleton {
+        clips: Vec::new(),
         bones: vec![body, arm],
     }
 }

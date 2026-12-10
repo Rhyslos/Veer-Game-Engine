@@ -18,6 +18,7 @@ fn soldier() -> Skeleton {
         ..Bone::new("Arm", Some(&body))
     };
     Skeleton {
+        clips: Vec::new(),
         bones: vec![body, arm],
     }
 }
@@ -138,6 +139,7 @@ fn gunner(bend: Bend) -> Skeleton {
         ..Bone::new("Gun", Some(&body))
     };
     Skeleton {
+        clips: Vec::new(),
         bones: vec![body, upper, fore, gun],
     }
 }
@@ -219,4 +221,128 @@ fn reaching_for_a_bone_that_moves_with_the_arm_is_refused() {
     skeleton.bones[2].reach.as_mut().unwrap().bone = "Nobody".to_string();
     let why = read(&write(&skeleton)).unwrap_err();
     assert!(why.0.contains("isn't there"), "{why}");
+}
+
+fn pose(at: f32, turns: &[(&str, f32)]) -> Pose {
+    Pose {
+        at,
+        turns: turns.iter().map(|(n, t)| (n.to_string(), *t)).collect(),
+    }
+}
+
+/// A walk: the arm swinging from -30 to 30 and back in a second.
+fn walk(looping: bool) -> BoneClip {
+    BoneClip {
+        name: "Walk".to_string(),
+        length: 1.0,
+        looping,
+        poses: vec![pose(0.0, &[("Arm", -30.0)]), pose(0.5, &[("Arm", 30.0)])],
+    }
+}
+
+fn arm(clip: &BoneClip, moment: f32) -> f32 {
+    clip.turns_at(moment)["Arm"]
+}
+
+#[test]
+fn a_bone_turns_smoothly_between_poses() {
+    let clip = walk(true);
+    assert!((arm(&clip, 0.0) + 30.0).abs() < 1e-3);
+    assert!((arm(&clip, 0.25) - 0.0).abs() < 1e-3);
+    assert!((arm(&clip, 0.5) - 30.0).abs() < 1e-3);
+    // Looping, the last pose turns on to the first.
+    assert!((arm(&clip, 0.75) - 0.0).abs() < 1e-3);
+}
+
+#[test]
+fn played_once_a_clip_stays_on_its_last_pose() {
+    let clip = walk(false);
+    assert!((arm(&clip, 0.75) - 30.0).abs() < 1e-3);
+    assert_eq!(clip.moment(5.0), 1.0);
+    assert!(clip.ended(1.0) && !clip.ended(0.9));
+    assert_eq!(walk(true).moment(1.25), 0.25);
+    assert!(!walk(true).ended(100.0));
+}
+
+#[test]
+fn a_bone_turns_the_short_way_round() {
+    let clip = BoneClip {
+        poses: vec![pose(0.0, &[("Arm", 170.0)]), pose(1.0, &[("Arm", -170.0)])],
+        ..walk(false)
+    };
+    // From 170 to -170 is 20 degrees through 180, not 340 back through 0.
+    let half = arm(&clip, 0.5);
+    assert!((half.rem_euclid(360.0) - 180.0).abs() < 1e-3, "{half}");
+}
+
+#[test]
+fn a_clip_with_no_poses_turns_nothing() {
+    assert!(BoneClip::new("Idle").turns_at(0.3).is_empty());
+}
+
+#[test]
+fn keying_a_pose_puts_it_in_time_order_in_place_of_one_there() {
+    let mut clip = walk(true);
+    clip.key(pose(0.25, &[("Arm", 5.0)]));
+    clip.key(pose(0.5, &[("Arm", 50.0)]));
+    let times: Vec<f32> = clip.poses.iter().map(|p| p.at).collect();
+    assert_eq!(times, [0.0, 0.25, 0.5]);
+    assert_eq!(clip.poses[2].turns["Arm"], 50.0);
+}
+
+#[test]
+fn clips_are_saved_and_read_back() {
+    let mut skeleton = soldier();
+    skeleton.clips.push(walk(true));
+    skeleton.clips.push(BoneClip::new("Idle"));
+    let text = write(&skeleton);
+    assert!(
+        text.contains("[[clip]]") && text.contains("loop = true"),
+        "{text}"
+    );
+    assert_eq!(read(&text).unwrap(), skeleton);
+    assert_eq!(skeleton.free_clip_name(), "Clip");
+}
+
+#[test]
+fn a_clip_it_cant_use_says_why() {
+    let cases = [
+        (
+            BoneClip {
+                name: "2nd".into(),
+                ..walk(true)
+            },
+            "can't use",
+        ),
+        (
+            BoneClip {
+                length: 0.0,
+                ..walk(true)
+            },
+            "seconds long",
+        ),
+        (
+            BoneClip {
+                poses: vec![pose(2.0, &[])],
+                ..walk(true)
+            },
+            "outside its length",
+        ),
+        (
+            BoneClip {
+                poses: vec![pose(0.5, &[]), pose(0.2, &[])],
+                ..walk(true)
+            },
+            "out of time order",
+        ),
+    ];
+    for (clip, why) in cases {
+        let mut skeleton = soldier();
+        skeleton.clips.push(clip);
+        let refused = read(&write(&skeleton)).unwrap_err();
+        assert!(refused.0.contains(why), "{refused} / {why}");
+    }
+    let mut skeleton = soldier();
+    skeleton.clips = vec![walk(true), walk(false)];
+    assert!(read(&write(&skeleton)).unwrap_err().0.contains("two clips"));
 }

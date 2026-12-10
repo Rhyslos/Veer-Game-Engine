@@ -5,18 +5,22 @@
 //! and the picked bone's card on the right. On the drawing a click picks a
 //! bone, dragging the picked bone's end turns it, and dragging its joint
 //! moves it; the wheel zooms. A bone that reaches for another is drawn
-//! holding its grip, a green cross, and marked → in the list. Every change
-//! is saved at once, and undone a drag at a time.
+//! holding its grip, a green cross, and marked → in the list. Under it
+//! all, the clips strip (`clip_strip`): a clip picked, its length, whether
+//! it loops, and its poses on a timeline; bones turned in the drawing at a
+//! moment are a pose once keyed. Every change is saved at once, and undone
+//! a drag at a time.
 
 use super::Editor;
 use super::properties::{chosen_piece, piece_names};
 use super::steps::Steps;
 use crate::library::AssetId;
 use crate::ui::fields::{self, Axis, Number};
+use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Ui, pos2, vec2};
-use game::skeletons::{self, Bend, Bone, Placed, Reach, Skeleton};
+use game::skeletons::{self, Bend, Bone, BoneClip, Placed, Pose, Reach, Skeleton};
 use std::collections::HashMap;
 
 /// How far from a handle, in screen pixels, a press still takes it.
@@ -25,6 +29,10 @@ const HANDLE_REACH: f32 = 7.0;
 const HANDLE: f32 = 9.0;
 /// The most and least the drawing is zoomed: screen pixels a game pixel.
 const ZOOM: (f32, f32) = (1.0, 24.0);
+/// The clips strip's height, in screen pixels.
+const STRIP_H: f32 = 132.0;
+/// How far from a pose's diamond, in screen pixels, a click still takes it.
+const POSE_REACH: f32 = 7.0;
 
 /// What a drag on the drawing does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,9 +61,51 @@ pub(crate) struct OpenSkeleton {
     /// screen pixels a game pixel is: fitted to the skeleton as it opens.
     looking: Option<([f32; 2], f32)>,
     dragging: Option<Dragging>,
+    /// The clip shown, by its place in the list: none for the skeleton's
+    /// own pose.
+    clip: Option<usize>,
+    /// The moment shown in it, in seconds.
+    moment: f32,
+    /// Whether it's playing.
+    playing: bool,
+    /// Bones turned in the drawing at this moment and not keyed yet.
+    posing: HashMap<String, f32>,
+    /// The clip's name as it's being typed in its ⋯ menu.
+    clip_typed: Option<String>,
 }
 
 impl OpenSkeleton {
+    /// The turns shown in place of the file's: the clip's at the moment,
+    /// with bones turned and not keyed yet over them.
+    fn shown_turns(&self) -> HashMap<String, f32> {
+        let Some(clip) = self.clip.and_then(|at| self.skeleton.clips.get(at)) else {
+            return HashMap::new();
+        };
+        let mut turns = clip.turns_at(self.moment);
+        turns.extend(self.posing.iter().map(|(n, t)| (n.clone(), *t)));
+        turns
+    }
+
+    /// Keys the pose shown at the moment into the clip: every bone's turn.
+    fn key(&mut self) {
+        let turns = self.skeleton.turns_now(&self.shown_turns());
+        if let Some(clip) = self.clip.and_then(|at| self.skeleton.clips.get_mut(at)) {
+            clip.key(Pose {
+                at: self.moment,
+                turns,
+            });
+        }
+        self.posing.clear();
+    }
+
+    /// Shows the moment `at` of the clip, letting go of turns not keyed.
+    fn go_to(&mut self, at: f32) {
+        if (at - self.moment).abs() > f32::EPSILON {
+            self.posing.clear();
+        }
+        self.moment = at;
+    }
+
     /// Its name, for its tab.
     pub(super) fn name(&self) -> &str {
         &self.name
@@ -73,7 +123,9 @@ impl OpenSkeleton {
             return false;
         }
         self.picked = self.picked.filter(|&at| at < self.skeleton.bones.len());
+        self.clip = self.clip.filter(|&at| at < self.skeleton.clips.len());
         self.typed = None;
+        self.posing.clear();
         true
     }
 }
@@ -107,6 +159,11 @@ impl Editor {
                     steps: Steps::default(),
                     looking: None,
                     dragging: None,
+                    clip: None,
+                    moment: 0.0,
+                    playing: false,
+                    posing: HashMap::new(),
+                    clip_typed: None,
                 });
                 self.front_table = None;
                 self.front_clips = false;
@@ -136,6 +193,7 @@ impl Editor {
         }
         let full = library.root().join(&folder).join(&name);
         let skeleton = Skeleton {
+            clips: Vec::new(),
             bones: vec![Bone::new("Body", None)],
         };
         if let Err(why) = std::fs::write(&full, skeletons::write(&skeleton)) {
@@ -239,6 +297,16 @@ impl Editor {
             return;
         };
         let before = page.skeleton.clone();
+        let strip = Rect::from_min_max(
+            pos2(area.left(), (area.bottom() - STRIP_H).max(area.top())),
+            area.max,
+        );
+        ui.painter().hline(
+            area.x_range(),
+            strip.top(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let area = Rect::from_min_max(area.min, pos2(area.right(), strip.top()));
         let list_w = size::CLIPS_LIST_W.min(area.width() / 4.0);
         let settings_w = size::CLIPS_SETTINGS_W.min(area.width() / 3.0);
         let list = Rect::from_min_max(area.min, pos2(area.left() + list_w, area.bottom()));
@@ -252,6 +320,7 @@ impl Editor {
         ui.painter().vline(settings.left(), area.y_range(), line);
         bone_list(ui, list, page);
         drawing(ui, middle, page, &pictures);
+        clip_strip(ui, strip, page);
         let mut side =
             ui.new_child(egui::UiBuilder::new().max_rect(settings.shrink(size::CARD_GAP)));
         egui::ScrollArea::vertical()
@@ -435,7 +504,7 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
     let faint = egui::Stroke::new(size::LINE, colour::LINE);
     painter.hline(room.x_range(), origin.y, faint);
     painter.vline(origin.x, room.y_range(), faint);
-    let posed = page.skeleton.pose(&HashMap::new());
+    let posed = page.skeleton.pose(&page.shown_turns());
     let rest = page.skeleton.rest();
     for ((bone, placed), still) in page.skeleton.bones.iter().zip(&posed).zip(&rest) {
         let Some((texture, part, [w, h])) =
@@ -518,10 +587,274 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
     {
         let point = in_skeleton(room, centre, zoom, pointer);
         match page.dragging {
-            Some(Dragging::Turn(index)) => turn_toward(&mut page.skeleton, &posed, index, point),
+            Some(Dragging::Turn(index)) => {
+                let turn = turn_toward(&page.skeleton, &posed, index, point);
+                // In a clip, a turn is the pose's until it's keyed.
+                if page.clip.is_some() {
+                    let name = page.skeleton.bones[index].name.clone();
+                    page.posing.insert(name, turn);
+                    page.playing = false;
+                } else {
+                    page.skeleton.bones[index].turn = turn;
+                }
+            }
             Some(Dragging::Move(index)) => move_joint(&mut page.skeleton, &posed, index, point),
             None => {}
         }
+    }
+}
+
+/// The clips strip under the page: the clip shown (or none, for the
+/// skeleton's own pose), + Clip, and for a clip its ⋯ menu (its name,
+/// removing it), length, whether it loops, play and ◆ Key; under them its
+/// timeline, a click or drag there showing that moment, a pose's diamond
+/// taking its moment exactly and its right-click removing it.
+fn clip_strip(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
+    let room = area.shrink2(vec2(size::CARD_GAP * 1.5, size::CARD_GAP));
+    let bar = Rect::from_min_size(room.min, vec2(room.width(), size::FIELD_H));
+    let mut top = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bar)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    top.spacing_mut().item_spacing.x = size::GAP;
+    widgets::label(&mut top, "Clip", text::column_title(), colour::TEXT_PRIMARY);
+    let mut words: Vec<&str> = vec!["Own pose"];
+    words.extend(page.skeleton.clips.iter().map(|c| c.name.as_str()));
+    let now = page.clip.map_or(0, |at| at + 1);
+    let mut chosen = now;
+    if fields::dropdown(&mut top, "Clip", &mut chosen, &words, 140.0) && chosen != now {
+        page.clip = chosen.checked_sub(1);
+        page.playing = false;
+        page.go_to(0.0);
+        page.posing.clear();
+    }
+    if let Some(at) = page.clip {
+        clip_menu(&mut top, page, at);
+    }
+    let full = page.skeleton.clips.len() >= skeletons::MOST_CLIPS;
+    if widgets::plain(&mut top, "+ Clip").clicked() && !full {
+        let name = page.skeleton.free_clip_name();
+        let mut clip = BoneClip::new(&name);
+        // It starts from the pose shown.
+        clip.key(Pose {
+            at: 0.0,
+            turns: page.skeleton.turns_now(&page.shown_turns()),
+        });
+        page.skeleton.clips.push(clip);
+        page.clip = Some(page.skeleton.clips.len() - 1);
+        page.playing = false;
+        page.moment = 0.0;
+        page.posing.clear();
+    }
+    let Some(at) = page.clip.filter(|at| *at < page.skeleton.clips.len()) else {
+        let mut words = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
+            pos2(room.left(), bar.bottom() + size::CARD_GAP),
+            room.max,
+        )));
+        fields::tip_line(
+            &mut words,
+            "A clip is poses at moments, a walk or a reload: + Clip makes one from the pose shown. Between poses, every bone turns smoothly.",
+        );
+        return;
+    };
+    let clip = &mut page.skeleton.clips[at];
+    widgets::label(&mut top, "Length", text::row(), colour::TEXT_LABEL);
+    let length = Number {
+        range: f64::from(skeletons::SHORTEST)..=f64::from(skeletons::LONGEST),
+        decimals: 2,
+        speed: 0.01,
+        ..Number::default()
+    }
+    .unit(" s");
+    if fields::number_box(&mut top, "Clip length", &mut clip.length, &length, 80.0).changed() {
+        // Poses past the new end go.
+        let end = clip.length;
+        clip.poses.retain(|p| p.at <= end);
+    }
+    crate::ui::ribbon::check_row(&mut top, "Loop", &mut clip.looping);
+    let (length, looping) = (clip.length, clip.looping);
+    let poses: Vec<f32> = clip.poses.iter().map(|p| p.at).collect();
+    page.moment = page.moment.clamp(0.0, length);
+    top.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if widgets::plain(ui, "◆ Key").clicked() {
+            page.playing = false;
+            page.key();
+        }
+        let (icon, says) = if page.playing {
+            (Icon::Pause, "Pause the clip")
+        } else {
+            (Icon::Play, "Play the clip")
+        };
+        if fields::icon_button(ui, icon, says).clicked() {
+            page.playing = !page.playing;
+            page.posing.clear();
+            if page.playing && !looping && page.moment >= length {
+                page.moment = 0.0;
+            }
+        }
+    });
+    if page.playing {
+        let step = ui.input(|i| i.stable_dt).min(0.1);
+        page.moment += step;
+        if page.moment >= length {
+            if looping {
+                page.moment = page.moment.rem_euclid(length);
+            } else {
+                page.moment = length;
+                page.playing = false;
+            }
+        }
+        ui.ctx().request_repaint();
+    }
+    // The timeline: the seconds, then the poses' track, the moment's line
+    // over both.
+    let line = Rect::from_min_max(
+        pos2(room.left() + 64.0, bar.bottom() + size::GAP),
+        pos2(room.right() - size::GAP, bar.bottom() + size::GAP + 18.0),
+    );
+    let track = Rect::from_min_size(
+        pos2(room.left(), line.bottom() + size::GAP / 2.0),
+        vec2(room.width(), size::FIELD_H),
+    );
+    let x_of = |t: f32| line.left() + line.width() * (t / length.max(f32::EPSILON));
+    let painter = ui.painter().with_clip_rect(area);
+    for n in 0..=4 {
+        let t = length * n as f32 / 4.0;
+        let x = x_of(t);
+        widgets::words(
+            ui,
+            Rect::from_center_size(pos2(x, line.center().y), vec2(60.0, line.height())),
+            Align2::CENTER_CENTER,
+            &format!("{t:.2}"),
+            text::small(),
+            colour::TEXT_FAINT,
+        );
+    }
+    painter.rect_filled(track, size::radius::SMALL, colour::CARD);
+    widgets::words(
+        ui,
+        Rect::from_min_size(track.min + vec2(size::GAP, 0.0), vec2(60.0, track.height())),
+        Align2::LEFT_CENTER,
+        "Poses",
+        text::small(),
+        colour::TEXT_LABEL,
+    );
+    for t in &poses {
+        let spot = pos2(x_of(*t), track.center().y);
+        let r = 5.0;
+        let on = (t - page.moment).abs() < 0.001;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                spot - vec2(0.0, r),
+                spot + vec2(r, 0.0),
+                spot + vec2(0.0, r),
+                spot - vec2(r, 0.0),
+            ],
+            if on {
+                colour::ACCENT
+            } else {
+                colour::KIND_SKELETON
+            },
+            egui::Stroke::NONE,
+        ));
+    }
+    let x = x_of(page.moment);
+    painter.vline(
+        x,
+        line.top()..=track.bottom(),
+        egui::Stroke::new(size::LINE * 1.5, colour::ACCENT),
+    );
+    let time_room = Rect::from_min_max(
+        pos2(line.left() - POSE_REACH, line.top()),
+        pos2(line.right() + POSE_REACH, track.bottom()),
+    );
+    let response = ui.interact(
+        time_room,
+        ui.id().with("bone clip time"),
+        Sense::click_and_drag(),
+    );
+    let near_pose = |pointer: Pos2| {
+        poses
+            .iter()
+            .copied()
+            .map(|t| (t, (x_of(t) - pointer.x).abs()))
+            .filter(|(_, far)| *far <= POSE_REACH)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(t, _)| t)
+    };
+    if (response.clicked() || response.dragged())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        page.playing = false;
+        let t = near_pose(pointer).unwrap_or_else(|| {
+            let share = ((pointer.x - line.left()) / line.width().max(1.0)).clamp(0.0, 1.0);
+            (share * length * 100.0).round() / 100.0
+        });
+        page.go_to(t);
+    }
+    if response.secondary_clicked()
+        && let Some(pointer) = response.interact_pointer_pos()
+        && let Some(t) = near_pose(pointer)
+    {
+        page.skeleton.clips[at]
+            .poses
+            .retain(|p| (p.at - t).abs() > 0.001);
+    }
+    let mut words = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
+        pos2(room.left(), track.bottom() + size::GAP),
+        room.max,
+    )));
+    let tip = if page.posing.is_empty() {
+        "Turn bones in the drawing at a moment, and press Key: a pose. Between poses, bones turn smoothly. Right-click a pose to remove it."
+    } else {
+        "Turned and not keyed yet: press Key to keep this pose, or pick another moment to let it go."
+    };
+    fields::tip_line(&mut words, tip);
+}
+
+/// The clip's ⋯ menu: its name, typed in, and removing it.
+fn clip_menu(ui: &mut Ui, page: &mut OpenSkeleton, at: usize) {
+    let button = fields::icon_button(ui, Icon::More, "The clip's menu");
+    let was = page.skeleton.clips[at].name.clone();
+    let mut remove = false;
+    egui::Popup::menu(&button)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_min_width(220.0);
+            let typed = page.clip_typed.get_or_insert_with(|| was.clone());
+            let field = fields::text_box(ui, "Clip's name", typed, "Walk", f32::INFINITY);
+            let wanted = typed.trim().to_string();
+            let why = if wanted == was {
+                None
+            } else if page.skeleton.find_clip(&wanted).is_some() {
+                Some(format!("There's a clip called {wanted} already."))
+            } else if !game::bridge::usable_action(&wanted) {
+                Some("Use letters, digits and _, starting with a letter.".to_string())
+            } else {
+                None
+            };
+            if let Some(why) = &why {
+                ui.colored_label(colour::ERROR_TEXT, why);
+            }
+            if field.lost_focus() {
+                if why.is_none() {
+                    page.skeleton.clips[at].name = wanted;
+                }
+                page.clip_typed = None;
+            }
+            widgets::menu_line(ui);
+            if widgets::menu_row(ui, "Remove the clip", "").clicked() {
+                remove = true;
+                ui.close();
+            }
+        });
+    if remove {
+        page.skeleton.clips.remove(at);
+        page.clip = None;
+        page.playing = false;
+        page.posing.clear();
+        page.clip_typed = None;
     }
 }
 
@@ -568,11 +901,11 @@ fn draw_bone(painter: &egui::Painter, start: Pos2, end: Pos2, picked: bool) {
     painter.circle_stroke(start, 3.0, egui::Stroke::new(size::LINE, ink));
 }
 
-/// Turns the bone at `index` to point at `point`, its turn kept as from
-/// its parent's way, in whole degrees.
-fn turn_toward(skeleton: &mut Skeleton, posed: &[Placed], index: usize, point: [f32; 2]) {
+/// The turn that points the bone at `index` at `point`, from its
+/// parent's way, in whole degrees.
+fn turn_toward(skeleton: &Skeleton, posed: &[Placed], index: usize, point: [f32; 2]) -> f32 {
     let Some(placed) = posed.get(index) else {
-        return;
+        return skeleton.bones[index].turn;
     };
     let way = (point[1] - placed.start[1])
         .atan2(point[0] - placed.start[0])
@@ -583,9 +916,8 @@ fn turn_toward(skeleton: &mut Skeleton, posed: &[Placed], index: usize, point: [
         .and_then(|p| skeleton.find(p))
         .and_then(|p| posed.get(p))
         .map_or(0.0, |p| p.angle);
-    let mut turn = (way - parent_way).round();
-    turn = (turn + 180.0).rem_euclid(360.0) - 180.0;
-    skeleton.bones[index].turn = turn;
+    let turn = (way - parent_way).round();
+    (turn + 180.0).rem_euclid(360.0) - 180.0
 }
 
 /// Moves the joint of the bone at `index` to `point`, kept in its
@@ -791,6 +1123,12 @@ fn bone_card(
                 reach.bone.clone_from(&name);
             }
         }
+        // Clips' poses turn it by its new name.
+        for pose in page.skeleton.clips.iter_mut().flat_map(|c| &mut c.poses) {
+            if let Some(turn) = pose.turns.remove(&title) {
+                pose.turns.insert(name.clone(), turn);
+            }
+        }
         page.skeleton.bones[at].name = name;
     }
     if let Some(after) = drawn_after {
@@ -808,6 +1146,9 @@ fn bone_card(
             if other.reach.as_ref().is_some_and(|r| r.bone == bone.name) {
                 other.reach = None;
             }
+        }
+        for pose in page.skeleton.clips.iter_mut().flat_map(|c| &mut c.poses) {
+            pose.turns.remove(&bone.name);
         }
         page.picked = None;
         page.typed = None;
@@ -910,6 +1251,7 @@ mod tests {
     #[test]
     fn the_tree_lists_parents_before_their_children() {
         let skeleton = Skeleton {
+            clips: Vec::new(),
             bones: vec![
                 bone("Arm", Some("Body")),
                 bone("Body", None),
@@ -942,18 +1284,20 @@ mod tests {
         };
         let arm = Bone::new("Arm", Some(&body));
         let mut skeleton = Skeleton {
+            clips: Vec::new(),
             bones: vec![body, arm],
         };
         let posed = skeleton.rest();
         // The arm starts at the body's top, pointing up with it; dragged to
         // its right, it turns a quarter clockwise from the body's way.
-        turn_toward(&mut skeleton, &posed, 1, [5.0, 10.0]);
+        skeleton.bones[1].turn = turn_toward(&skeleton, &posed, 1, [5.0, 10.0]);
         assert_eq!(skeleton.bones[1].turn, -90.0);
     }
 
     #[test]
     fn a_bone_may_reach_only_for_bones_that_dont_turn_with_its_arm() {
         let skeleton = Skeleton {
+            clips: Vec::new(),
             bones: vec![
                 bone("Body", None),
                 bone("Upper", Some("Body")),
@@ -971,6 +1315,65 @@ mod tests {
         assert_eq!(names, ["Body", "Gun"]);
     }
 
+    fn page(skeleton: Skeleton) -> OpenSkeleton {
+        OpenSkeleton {
+            path: String::new(),
+            name: "Soldier".to_string(),
+            skeleton,
+            picked: None,
+            typed: None,
+            steps: Steps::default(),
+            looking: None,
+            dragging: None,
+            clip: None,
+            moment: 0.0,
+            playing: false,
+            posing: HashMap::new(),
+            clip_typed: None,
+        }
+    }
+
+    #[test]
+    fn keying_keeps_every_bones_turn_shown_at_the_moment() {
+        let mut clip = BoneClip::new("Walk");
+        clip.key(Pose {
+            at: 0.0,
+            turns: [("Arm".to_string(), 10.0)].into(),
+        });
+        let mut page = page(Skeleton {
+            bones: vec![bone("Body", None), bone("Arm", Some("Body"))],
+            clips: vec![clip],
+        });
+        // Its own pose shows the file's turns, with no clip.
+        assert!(page.shown_turns().is_empty());
+        page.clip = Some(0);
+        page.go_to(0.5);
+        page.posing.insert("Arm".to_string(), 40.0);
+        assert_eq!(page.shown_turns()["Arm"], 40.0);
+        page.key();
+        let poses = &page.skeleton.clips[0].poses;
+        assert_eq!(poses.len(), 2);
+        assert_eq!(poses[1].at, 0.5);
+        assert_eq!(poses[1].turns["Arm"], 40.0);
+        // The body isn't turned by the clip: its file's turn is kept.
+        assert_eq!(poses[1].turns["Body"], 90.0);
+        assert!(page.posing.is_empty());
+    }
+
+    #[test]
+    fn going_to_another_moment_lets_unkeyed_turns_go() {
+        let mut page = page(Skeleton {
+            bones: vec![bone("Body", None)],
+            clips: vec![BoneClip::new("Walk")],
+        });
+        page.clip = Some(0);
+        page.posing.insert("Body".to_string(), 5.0);
+        page.go_to(0.0);
+        assert_eq!(page.posing.len(), 1);
+        page.go_to(0.2);
+        assert!(page.posing.is_empty());
+    }
+
     #[test]
     fn dragging_a_joint_keeps_it_in_its_parents_way() {
         let body = Bone {
@@ -979,6 +1382,7 @@ mod tests {
         };
         let arm = Bone::new("Arm", Some(&body));
         let mut skeleton = Skeleton {
+            clips: Vec::new(),
             bones: vec![body, arm],
         };
         let posed = skeleton.rest();

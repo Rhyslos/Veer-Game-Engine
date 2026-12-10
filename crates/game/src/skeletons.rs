@@ -16,6 +16,9 @@
 //! A bone may reach for another (its `reach`): it and its parent turn so
 //! its end holds a grip on the other bone, its elbow (its joint) bending
 //! the way set. Two arms hold a gun wherever game code points it.
+//!
+//! A skeleton's clips (`BoneClip`, a walk, a reload) are whole poses at
+//! moments, each bone turning smoothly from one pose to the next.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -30,6 +33,14 @@ pub const MAX_BYTES: usize = 1 << 20;
 pub const MOST_BONES: usize = 200;
 /// The furthest a joint, pin or length may be, in the game's pixels.
 pub const FURTHEST: f32 = 10_000.0;
+/// The most clips a skeleton may have.
+pub const MOST_CLIPS: usize = 100;
+/// The most poses a clip may have.
+pub const MOST_POSES: usize = 500;
+/// The longest a clip may be, in seconds.
+pub const LONGEST: f32 = 600.0;
+/// The shortest a clip may be, in seconds.
+pub const SHORTEST: f32 = 0.05;
 
 /// Why a skeleton file can't be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,11 +139,118 @@ impl Bone {
     }
 }
 
-/// A skeleton: its bones, in the order they're drawn.
+/// A skeleton: its bones, in the order they're drawn, and its clips.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Skeleton {
     /// Its bones, the first drawn first.
     pub bones: Vec<Bone>,
+    /// Its clips, in the order they were made.
+    pub clips: Vec<BoneClip>,
+}
+
+/// A skeleton's clip: whole poses at moments, each bone turning smoothly
+/// from one pose to the next.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoneClip {
+    /// Its name: game code names it `BoneClip.Soldier.Walk`.
+    pub name: String,
+    /// How long it is, in seconds.
+    pub length: f32,
+    /// Whether it starts again at its end, or stays on its last pose.
+    #[serde(default, rename = "loop")]
+    pub looping: bool,
+    /// Its poses, in time order.
+    #[serde(default, rename = "pose")]
+    pub poses: Vec<Pose>,
+}
+
+/// A clip's pose: every bone's turn at a moment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pose {
+    /// When, in seconds from the clip's start.
+    pub at: f32,
+    /// Each bone's turn, by name, from its parent's way.
+    #[serde(default)]
+    pub turns: std::collections::BTreeMap<String, f32>,
+}
+
+/// The way from turn `a` to turn `b` the short way round, in degrees.
+fn turn_between(a: f32, b: f32) -> f32 {
+    (b - a + 180.0).rem_euclid(360.0) - 180.0
+}
+
+impl BoneClip {
+    /// A clip called `name`, a second long and looping, with no poses.
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            length: 1.0,
+            looping: true,
+            poses: Vec::new(),
+        }
+    }
+
+    /// The moment `time` seconds after it started: round again if it
+    /// loops, its end if not.
+    pub fn moment(&self, time: f64) -> f32 {
+        let length = f64::from(self.length.max(SHORTEST));
+        let time = time.max(0.0);
+        if self.looping {
+            time.rem_euclid(length) as f32
+        } else {
+            time.min(length) as f32
+        }
+    }
+
+    /// Whether it's played once and `time` seconds after it started is
+    /// past its end.
+    pub fn ended(&self, time: f64) -> bool {
+        !self.looping && time >= f64::from(self.length)
+    }
+
+    /// Each bone's turn at `moment`, by name: between the poses either
+    /// side of it, a bone turning the short way round. Looping, the last
+    /// pose turns on to the first; played once, the first pose stands
+    /// before it and the last after. A bone a pose leaves out keeps the
+    /// other pose's turn.
+    pub fn turns_at(&self, moment: f32) -> HashMap<String, f32> {
+        let poses = &self.poses;
+        let (Some(first), Some(last)) = (poses.first(), poses.last()) else {
+            return HashMap::new();
+        };
+        let next_at = poses.iter().position(|p| p.at > moment);
+        let (from, to, from_at, to_at) = match next_at {
+            Some(0) if self.looping => (last, first, last.at - self.length, first.at),
+            Some(0) => (first, first, first.at, first.at),
+            Some(n) => (&poses[n - 1], &poses[n], poses[n - 1].at, poses[n].at),
+            None if self.looping => (last, first, last.at, first.at + self.length),
+            None => (last, last, last.at, last.at),
+        };
+        let share = if to_at - from_at > f32::EPSILON {
+            ((moment - from_at) / (to_at - from_at)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let mut turns: HashMap<String, f32> = HashMap::new();
+        for (name, a) in &from.turns {
+            let b = to.turns.get(name).copied().unwrap_or(*a);
+            turns.insert(name.clone(), a + turn_between(*a, b) * share);
+        }
+        for (name, b) in &to.turns {
+            turns.entry(name.clone()).or_insert(*b);
+        }
+        turns
+    }
+
+    /// Puts `pose` in its place in time, in place of one at the same
+    /// moment (within a thousandth of a second).
+    pub fn key(&mut self, pose: Pose) {
+        self.poses.retain(|p| (p.at - pose.at).abs() > 0.001);
+        let place = self.poses.partition_point(|p| p.at < pose.at);
+        self.poses.insert(place, pose);
+    }
 }
 
 /// A bone placed: where it starts and ends and which way it points, in
@@ -323,6 +441,41 @@ impl Skeleton {
         false
     }
 
+    /// Where the clip called `name` is in the list.
+    pub fn find_clip(&self, name: &str) -> Option<usize> {
+        self.clips.iter().position(|c| c.name == name)
+    }
+
+    /// A name for a new clip, `Clip` or `Clip2` and so on, not yet used.
+    pub fn free_clip_name(&self) -> String {
+        (1..)
+            .map(|n| {
+                if n == 1 {
+                    "Clip".to_string()
+                } else {
+                    format!("Clip{n}")
+                }
+            })
+            .find(|name| self.find_clip(name).is_none())
+            .unwrap_or_default()
+    }
+
+    /// Every bone's turn as placed now: the file's, with `turns` over it.
+    pub fn turns_now(
+        &self,
+        turns: &HashMap<String, f32>,
+    ) -> std::collections::BTreeMap<String, f32> {
+        self.bones
+            .iter()
+            .map(|b| {
+                (
+                    b.name.clone(),
+                    turns.get(&b.name).copied().unwrap_or(b.turn),
+                )
+            })
+            .collect()
+    }
+
     /// A name for a new bone, `Bone` or `Bone2` and so on, not yet used.
     pub fn free_name(&self, wanted: &str) -> String {
         let wanted = if wanted.is_empty() { "Bone" } else { wanted };
@@ -369,6 +522,8 @@ struct File {
     format: u32,
     #[serde(default, rename = "bone")]
     bones: Vec<Bone>,
+    #[serde(default, rename = "clip", skip_serializing_if = "Vec::is_empty")]
+    clips: Vec<BoneClip>,
 }
 
 /// A skeleton's text, as its file holds it.
@@ -376,6 +531,7 @@ pub fn write(skeleton: &Skeleton) -> String {
     toml::to_string(&File {
         format: FORMAT,
         bones: skeleton.bones.clone(),
+        clips: skeleton.clips.clone(),
     })
     .unwrap_or_default()
 }
@@ -397,7 +553,51 @@ pub fn read(text: &str) -> Result<Skeleton, SkeletonError> {
     if file.bones.len() > MOST_BONES {
         return fail(format!("it has more than {MOST_BONES} bones"));
     }
-    let skeleton = Skeleton { bones: file.bones };
+    if file.clips.len() > MOST_CLIPS {
+        return fail(format!("it has more than {MOST_CLIPS} clips"));
+    }
+    let skeleton = Skeleton {
+        bones: file.bones,
+        clips: file.clips,
+    };
+    for (at, clip) in skeleton.clips.iter().enumerate() {
+        let name = clip.name.as_str();
+        if !crate::bridge::usable_action(name) {
+            return fail(format!(
+                "the clip `{name}` has a name game code can't use: letters and digits, starting with a letter"
+            ));
+        }
+        if skeleton.find_clip(name) != Some(at) {
+            return fail(format!("two clips are called `{name}`"));
+        }
+        if !clip.length.is_finite() || !(SHORTEST..=LONGEST).contains(&clip.length) {
+            return fail(format!(
+                "the clip `{name}` is {} seconds long: it can be {SHORTEST} to {LONGEST}",
+                clip.length
+            ));
+        }
+        if clip.poses.len() > MOST_POSES {
+            return fail(format!(
+                "the clip `{name}` has more than {MOST_POSES} poses"
+            ));
+        }
+        let mut before = f32::NEG_INFINITY;
+        for pose in &clip.poses {
+            if !pose.at.is_finite() || pose.at < 0.0 || pose.at > clip.length {
+                return fail(format!(
+                    "the clip `{name}` has a pose at {} seconds, outside its length",
+                    pose.at
+                ));
+            }
+            if pose.at <= before {
+                return fail(format!("the clip `{name}` has its poses out of time order"));
+            }
+            before = pose.at;
+            if pose.turns.values().any(|t| !t.is_finite()) {
+                return fail(format!("the clip `{name}` has a turn that's not a number"));
+            }
+        }
+    }
     for (at, bone) in skeleton.bones.iter().enumerate() {
         let name = bone.name.as_str();
         if !crate::bridge::usable_action(name) {
