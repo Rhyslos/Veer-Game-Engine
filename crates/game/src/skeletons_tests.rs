@@ -109,3 +109,114 @@ fn any_text_is_read_or_refused_without_crashing() {
         let _ = read(text);
     }
 }
+
+/// A body standing up 20, an upper arm and a forearm of 10 each from its
+/// top, the forearm reaching for a gun held out from the body's top.
+fn gunner(bend: Bend) -> Skeleton {
+    let body = Bone {
+        length: 20.0,
+        ..Bone::new("Body", None)
+    };
+    let upper = Bone {
+        turn: -90.0,
+        length: 10.0,
+        ..Bone::new("Upper", Some(&body))
+    };
+    let fore = Bone {
+        length: 10.0,
+        reach: Some(Reach {
+            bone: "Gun".to_string(),
+            grip: [4.0, 0.0],
+            bend,
+        }),
+        ..Bone::new("Fore", Some(&upper))
+    };
+    let gun = Bone {
+        turn: -90.0,
+        length: 20.0,
+        joint: [20.0, -10.0],
+        ..Bone::new("Gun", Some(&body))
+    };
+    Skeleton {
+        bones: vec![body, upper, fore, gun],
+    }
+}
+
+fn length(a: [f32; 2], b: [f32; 2]) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+#[test]
+fn a_reaching_bone_holds_its_grip() {
+    let skeleton = gunner(Bend::Down);
+    let placed = skeleton.pose(&HashMap::new());
+    // The gun starts 10 right of the body's top, its grip 4 further.
+    let grip = skeleton.grip(2, &placed).unwrap();
+    assert!(near(grip, [14.0, 20.0]), "{grip:?}");
+    assert!(near(placed[2].end, grip), "{:?}", placed[2]);
+    // The arm keeps its lengths, joined at the elbow.
+    assert!(near(placed[1].end, placed[2].start));
+    assert!((length(placed[1].start, placed[1].end) - 10.0).abs() < 1e-3);
+    // Bending down, the elbow is below the line to the grip.
+    assert!(placed[1].end[1] < 20.0, "{:?}", placed[1]);
+}
+
+#[test]
+fn the_elbow_bends_the_way_set() {
+    let skeleton = gunner(Bend::Up);
+    let placed = skeleton.pose(&HashMap::new());
+    assert!(placed[1].end[1] > 20.0, "{:?}", placed[1]);
+    assert!(near(placed[2].end, skeleton.grip(2, &placed).unwrap()));
+}
+
+#[test]
+fn the_hands_follow_a_gun_game_code_turns() {
+    let skeleton = gunner(Bend::Down);
+    // Game code points the gun up a little: the grip moves, the hand too.
+    let turns = HashMap::from([("Gun".to_string(), -60.0)]);
+    let placed = skeleton.pose(&turns);
+    let grip = skeleton.grip(2, &placed).unwrap();
+    assert!(!near(grip, [14.0, 20.0]));
+    assert!(near(placed[2].end, grip), "{:?} {grip:?}", placed[2]);
+}
+
+#[test]
+fn a_grip_out_of_reach_is_pointed_at_with_the_arm_straight() {
+    let mut skeleton = gunner(Bend::Down);
+    skeleton.bones[3].joint = [20.0, -100.0];
+    let placed = skeleton.pose(&HashMap::new());
+    let grip = skeleton.grip(2, &placed).unwrap();
+    let start = placed[1].start;
+    // The arm is straight, 20 long, pointing at the grip.
+    assert!((length(start, placed[2].end) - 20.0).abs() < 1e-2);
+    let way = [grip[0] - start[0], grip[1] - start[1]];
+    let reach = [placed[2].end[0] - start[0], placed[2].end[1] - start[1]];
+    assert!((way[0] * reach[1] - way[1] * reach[0]).abs() < 1e-1);
+}
+
+#[test]
+fn the_own_pose_ignores_reaching() {
+    let skeleton = gunner(Bend::Down);
+    let rest = skeleton.rest();
+    // The forearm carries on straight from the upper arm, as the file has it.
+    assert!(near(rest[2].end, [20.0, 20.0]), "{:?}", rest[2]);
+}
+
+#[test]
+fn reaching_is_saved_and_read_back() {
+    let skeleton = gunner(Bend::Up);
+    let text = write(&skeleton);
+    assert!(text.contains("[bone.reach]"), "{text}");
+    assert_eq!(read(&text).unwrap(), skeleton);
+}
+
+#[test]
+fn reaching_for_a_bone_that_moves_with_the_arm_is_refused() {
+    let mut skeleton = gunner(Bend::Down);
+    skeleton.bones[3].parent = Some("Fore".to_string());
+    let why = read(&write(&skeleton)).unwrap_err();
+    assert!(why.0.contains("chase itself"), "{why}");
+    skeleton.bones[2].reach.as_mut().unwrap().bone = "Nobody".to_string();
+    let why = read(&write(&skeleton)).unwrap_err();
+    assert!(why.0.contains("isn't there"), "{why}");
+}

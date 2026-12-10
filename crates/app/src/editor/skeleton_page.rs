@@ -4,8 +4,9 @@
 //! picked), the skeleton drawn in the middle with its pictures and bones,
 //! and the picked bone's card on the right. On the drawing a click picks a
 //! bone, dragging the picked bone's end turns it, and dragging its joint
-//! moves it; the wheel zooms. Every change is saved at once, and undone a
-//! drag at a time.
+//! moves it; the wheel zooms. A bone that reaches for another is drawn
+//! holding its grip, a green cross, and marked → in the list. Every change
+//! is saved at once, and undone a drag at a time.
 
 use super::Editor;
 use super::properties::{chosen_piece, piece_names};
@@ -15,7 +16,7 @@ use crate::ui::fields::{self, Axis, Number};
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Ui, pos2, vec2};
-use game::skeletons::{self, Bone, Placed, Skeleton};
+use game::skeletons::{self, Bend, Bone, Placed, Reach, Skeleton};
 use std::collections::HashMap;
 
 /// How far from a handle, in screen pixels, a press still takes it.
@@ -323,11 +324,16 @@ fn bone_list(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton) {
         }
         let indent = size::GAP + depth as f32 * size::TREE_LEVEL;
         let words = Rect::from_min_max(pos2(row.left() + indent, row.top()), row.max);
+        let name = if bone.reach.is_some() {
+            format!("{} →", bone.name)
+        } else {
+            bone.name.clone()
+        };
         widgets::words(
             &inside,
             words,
             Align2::LEFT_CENTER,
-            &bone.name,
+            &name,
             text::row(),
             colour::TEXT_PRIMARY,
         );
@@ -429,19 +435,24 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
     let faint = egui::Stroke::new(size::LINE, colour::LINE);
     painter.hline(room.x_range(), origin.y, faint);
     painter.vline(origin.x, room.y_range(), faint);
-    let posed = page.skeleton.rest();
-    for (bone, placed) in page.skeleton.bones.iter().zip(&posed) {
+    let posed = page.skeleton.pose(&HashMap::new());
+    let rest = page.skeleton.rest();
+    for ((bone, placed), still) in page.skeleton.bones.iter().zip(&posed).zip(&rest) {
         let Some((texture, part, [w, h])) =
             pictures.get(&(bone.picture.clone(), bone.piece.clone()))
         else {
             continue;
         };
-        // In its own pose a picture stands as drawn, its pin on the joint.
+        // In its own pose a picture stands as drawn, its pin on the joint;
+        // a bone turned by reaching turns it round the pin.
         let joint = at(placed.start);
         let corner = joint - vec2(bone.pin[0], bone.pin[1]) * zoom;
         let rect = Rect::from_min_size(corner, vec2(*w, *h) * zoom);
+        let turned = (placed.angle - still.angle).to_radians();
+        let pin = vec2(bone.pin[0] / w.max(1.0), bone.pin[1] / h.max(1.0));
         egui::Image::new((*texture, rect.size()))
             .uv(*part)
+            .rotate(-turned, pin)
             .texture_options(egui::TextureOptions::NEAREST)
             .paint_at(ui, rect);
     }
@@ -452,6 +463,16 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
             at(placed.end),
             page.picked == Some(index),
         );
+    }
+    for index in 0..page.skeleton.bones.len() {
+        if let Some(grip) = page.skeleton.grip(index, &posed) {
+            let held = page.skeleton.bones[index]
+                .reach
+                .as_ref()
+                .map(|r| r.bone.as_str())
+                .unwrap_or_default();
+            grip_cross(ui, &painter, at(grip), held, page.picked == Some(index));
+        }
     }
     if let Some(picked) = page.picked.and_then(|p| posed.get(p)) {
         for spot in [at(picked.start), at(picked.end)] {
@@ -504,6 +525,27 @@ fn drawing(ui: &mut Ui, area: Rect, page: &mut OpenSkeleton, pictures: &BonePict
     }
 }
 
+/// A grip drawn at `spot`: a green cross in a ring, named when its bone
+/// is picked.
+fn grip_cross(ui: &Ui, painter: &egui::Painter, spot: Pos2, held: &str, picked: bool) {
+    let ink = egui::Stroke::new(size::LINE * 1.5, colour::COLLIDER);
+    let r = HANDLE * 0.8;
+    painter.circle_stroke(spot, r, ink);
+    painter.hline((spot.x - r * 1.4)..=(spot.x + r * 1.4), spot.y, ink);
+    painter.vline(spot.x, (spot.y - r * 1.4)..=(spot.y + r * 1.4), ink);
+    if picked {
+        let room = Rect::from_min_size(spot + vec2(r * 2.0, -r * 2.0), vec2(200.0, r * 2.0));
+        widgets::words(
+            ui,
+            room,
+            Align2::LEFT_CENTER,
+            &format!("grip on {held}"),
+            text::row(),
+            colour::COLLIDER,
+        );
+    }
+}
+
 /// A bone drawn from `start` to `end`: a narrow wedge with a ring at its
 /// joint, in the skeleton's colour, or the accent when picked.
 fn draw_bone(painter: &egui::Painter, start: Pos2, end: Pos2, picked: bool) {
@@ -535,7 +577,12 @@ fn turn_toward(skeleton: &mut Skeleton, posed: &[Placed], index: usize, point: [
     let way = (point[1] - placed.start[1])
         .atan2(point[0] - placed.start[0])
         .to_degrees();
-    let parent_way = placed.angle - skeleton.bones[index].turn;
+    let parent_way = skeleton.bones[index]
+        .parent
+        .as_deref()
+        .and_then(|p| skeleton.find(p))
+        .and_then(|p| posed.get(p))
+        .map_or(0.0, |p| p.angle);
     let mut turn = (way - parent_way).round();
     turn = (turn + 180.0).rem_euclid(360.0) - 180.0;
     skeleton.bones[index].turn = turn;
@@ -570,7 +617,7 @@ fn bone_card(
     let Some(at) = page.picked.filter(|at| *at < page.skeleton.bones.len()) else {
         widgets::sentence(
             ui,
-            "Pick a bone in the list or on the drawing, or add one with + Bone. Drag a picked bone's end to turn it, its joint to move it. Pictures stand as drawn here, with the bones laid over them; game code turns them with their bones.",
+            "Pick a bone in the list or on the drawing, or add one with + Bone. Drag a picked bone's end to turn it, its joint to move it. A hand's bone can reach for a grip on another bone, its arm following it. Pictures stand as drawn here, with the bones laid over them; game code turns them with their bones.",
         );
         return;
     };
@@ -713,6 +760,7 @@ fn bone_card(
                 ui,
                 "The pin is the picture's pixel that sits on the joint, from its top left.",
             );
+            reach_rows(ui, &mut page.skeleton, at, &names);
             fields::row(ui, "Drawn", |ui| {
                 let mut words: Vec<String> = vec!["Behind the rest".to_string()];
                 let others: Vec<usize> = (0..names.len()).filter(|o| *o != at).collect();
@@ -737,6 +785,11 @@ fn bone_card(
             if other.parent.as_deref() == Some(title.as_str()) {
                 other.parent = Some(name.clone());
             }
+            if let Some(reach) = &mut other.reach
+                && reach.bone == title
+            {
+                reach.bone.clone_from(&name);
+            }
         }
         page.skeleton.bones[at].name = name;
     }
@@ -752,10 +805,95 @@ fn bone_card(
             if other.parent.as_deref() == Some(bone.name.as_str()) {
                 other.parent.clone_from(&bone.parent);
             }
+            if other.reach.as_ref().is_some_and(|r| r.bone == bone.name) {
+                other.reach = None;
+            }
         }
         page.picked = None;
         page.typed = None;
     }
+}
+
+/// The bones the bone at `at` may reach for: none that turn with the
+/// arm that reaches (it and its parent, and all below them).
+fn reachable(skeleton: &Skeleton, at: usize) -> Vec<usize> {
+    let turning = skeleton.bones[at]
+        .parent
+        .as_deref()
+        .and_then(|p| skeleton.find(p))
+        .unwrap_or(at);
+    (0..skeleton.bones.len())
+        .filter(|other| !skeleton.is_below(*other, turning))
+        .collect()
+}
+
+/// The picked bone's reaching: what it reaches for (or nothing), and
+/// while it reaches, its grip on that bone and which way its elbow bends,
+/// with a line saying what turns.
+fn reach_rows(ui: &mut Ui, skeleton: &mut Skeleton, at: usize, names: &[String]) {
+    let choices = reachable(skeleton, at);
+    let parent = skeleton.bones[at].parent.clone();
+    let bone = &mut skeleton.bones[at];
+    fields::row(ui, "Reaches for", |ui| {
+        let mut words: Vec<&str> = vec!["Nothing"];
+        words.extend(choices.iter().map(|c| names[*c].as_str()));
+        let now = bone
+            .reach
+            .as_ref()
+            .and_then(|r| choices.iter().position(|c| names[*c] == r.bone))
+            .map_or(0, |p| p + 1);
+        let mut chosen = now;
+        if fields::dropdown(ui, "Reaches for", &mut chosen, &words, f32::INFINITY) && chosen != now
+        {
+            bone.reach = chosen.checked_sub(1).map(|c| Reach {
+                bone: names[choices[c]].clone(),
+                grip: bone.reach.as_ref().map_or([0.0, 0.0], |r| r.grip),
+                bend: bone.reach.as_ref().map_or(Bend::Down, |r| r.bend),
+            });
+        }
+    });
+    let Some(reach) = &mut bone.reach else {
+        return;
+    };
+    let far = f64::from(skeletons::FURTHEST);
+    let number = Number::whole(-far, far).unit(" px");
+    fields::row(ui, "Grip", |ui| {
+        let width = fields::share_of(ui, 2);
+        fields::number_box(
+            ui,
+            "Grip along",
+            &mut reach.grip[0],
+            &number.clone().on(Axis::X),
+            width,
+        );
+        fields::number_box(
+            ui,
+            "Grip across",
+            &mut reach.grip[1],
+            &number.clone().on(Axis::Y),
+            width,
+        );
+    });
+    if parent.is_some() {
+        fields::row(ui, "Elbow", |ui| {
+            let words = ["Bends up", "Bends down"];
+            let mut chosen = usize::from(reach.bend == Bend::Down);
+            if fields::dropdown(ui, "Elbow", &mut chosen, &words, f32::INFINITY) {
+                reach.bend = if chosen == 0 { Bend::Up } else { Bend::Down };
+            }
+        });
+    }
+    let tip = match &parent {
+        Some(up) => format!(
+            "This bone and {up} turn so its end reaches the grip, wherever {} points.",
+            reach.bone
+        ),
+        None => format!(
+            "This bone turns to point at the grip, wherever {} points.",
+            reach.bone
+        ),
+    };
+    fields::tip_line(ui, &tip);
 }
 
 #[cfg(test)]
@@ -811,6 +949,26 @@ mod tests {
         // its right, it turns a quarter clockwise from the body's way.
         turn_toward(&mut skeleton, &posed, 1, [5.0, 10.0]);
         assert_eq!(skeleton.bones[1].turn, -90.0);
+    }
+
+    #[test]
+    fn a_bone_may_reach_only_for_bones_that_dont_turn_with_its_arm() {
+        let skeleton = Skeleton {
+            bones: vec![
+                bone("Body", None),
+                bone("Upper", Some("Body")),
+                bone("Fore", Some("Upper")),
+                bone("Gun", Some("Body")),
+                bone("Hand", Some("Fore")),
+            ],
+        };
+        // The forearm turns with the upper arm: neither, nor the hand
+        // below them, can be held.
+        let names: Vec<&str> = reachable(&skeleton, 2)
+            .into_iter()
+            .map(|at| skeleton.bones[at].name.as_str())
+            .collect();
+        assert_eq!(names, ["Body", "Gun"]);
     }
 
     #[test]
