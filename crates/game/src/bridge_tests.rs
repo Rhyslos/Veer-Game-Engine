@@ -3783,7 +3783,10 @@ module Soldier {
             print("held {entity.boneTurn(Bone.Soldier.Arm)}");
         }
         is ticks == 3? then {
+            entity.releaseBone(Bone.Soldier.Arm);
+            print("let go {entity.boneTurn(Bone.Soldier.Arm)}");
             entity.boneClip: nothing;
+            print("file's {entity.boneTurn(Bone.Soldier.Arm)}");
         }
         is ticks == 4? then {
             entity.boneClip: BoneClip.Guard.Nod;
@@ -3842,10 +3845,11 @@ end
     let on = world.get(soldier).unwrap().skeleton.clone().unwrap();
     assert_eq!(on.clip.as_deref(), Some("Wave"));
     bridge.tick(&mut world, &frame, 3).unwrap();
-    assert_eq!(
-        world.get(soldier).unwrap().skeleton.as_ref().unwrap().clip,
-        None
-    );
+    // Let go, the arm follows the clip again; with no clip, the file.
+    assert_eq!(bridge.take_printed(), ["let go 30.0", "file's -90.0"]);
+    let on = world.get(soldier).unwrap().skeleton.clone().unwrap();
+    assert_eq!(on.clip, None);
+    assert!(on.turns.is_empty());
     // Another skeleton's clip is a mistake that says whose it is.
     let _ = bridge.tick(&mut world, &frame, 4);
     let why = bridge.take_printed().join("\n");

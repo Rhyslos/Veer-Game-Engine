@@ -699,7 +699,22 @@ module Soldier {
 - **Arms that reach follow on their own.** A bone set on the Skeleton page to reach for another (a hand for the gun's grip) turns with its parent to hold the grip after code's turns: aim the gun, and the arms follow. Turning a reaching bone or its parent from code changes nothing; turn what it holds.
 - **`entity.boneClip`**: the skeleton's clip it plays, from the state `BoneClip` (each skeleton's clips, by the skeleton's file's name, `BoneClip.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the clip it starts with.
 - A bone clip played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's clips): it comes when a game needs one.
-- **A bone code turns stays where code put it** while the clip moves the rest: a soldier walks with the walk clip while `aimBone` points the gun.
+- **A bone code turns stays where code put it** while the clip moves the rest: a soldier walks with the walk clip while `aimBone` points the gun. **`entity.releaseBone(bone)`** hands it back: the clip moves it again (or, with no clip, it stands as the skeleton file has it). Put the gun down when the soldier stops aiming:
+
+```
+import Bone, BoneClip, Input, Action from "game";
+
+module Soldier {
+    update {
+        entity.boneClip: BoneClip.Soldier.Walk;
+        is Input.isHeld(Action.Aim)? then {
+            entity.aimBone(Bone.Soldier.Gun, Input.pointer());
+        } else {
+            entity.releaseBone(Bone.Soldier.Gun);     -- the walk swings it again
+        }
+    }
+}
+```
 - Turns and pieces set by code last until the game stops; they aren't kept in saved games yet.
 
 ## Screens
