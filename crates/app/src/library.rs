@@ -104,6 +104,8 @@ pub(crate) enum Kind {
     /// A skeleton (`.vskeleton`): bones with pictures hung on them, put on
     /// entities by its ID.
     Skeleton,
+    /// An effect (`.veffect`): particles, put on entities by its ID.
+    Effect,
     /// A sound (`.wav` or `.ogg`): no ID, since game code names a sound by
     /// its name.
     Sound,
@@ -127,6 +129,7 @@ impl Kind {
             e if e == game::tables::EXTENSION => Self::Table,
             e if e == game::screens::EXTENSION => Self::Screen,
             e if e == game::skeletons::EXTENSION => Self::Skeleton,
+            e if e == game::effects::EXTENSION => Self::Effect,
             "vr" => Self::Code,
             "wav" | "ogg" => Self::Sound,
             e if e == crate::project::EXTENSION => Self::Project,
@@ -146,6 +149,7 @@ impl Kind {
                 | Self::Clips
                 | Self::TileMap
                 | Self::Skeleton
+                | Self::Effect
         )
     }
 
@@ -162,6 +166,7 @@ impl Kind {
             Self::Code => "Code",
             Self::Screen => "Screen",
             Self::Skeleton => "Skeleton",
+            Self::Effect => "Effect",
             Self::Sound => "Sound",
             Self::Project => "Project",
             Self::Other => "File",

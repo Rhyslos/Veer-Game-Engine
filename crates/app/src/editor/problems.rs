@@ -313,6 +313,16 @@ pub(crate) fn file_problems(
                     }
                 }
             },
+            Kind::Effect => {
+                if let Err(why) = read(entry)
+                    .and_then(|text| game::effects::read(&text).map_err(|e| e.to_string()))
+                {
+                    problem(
+                        Weight::Error,
+                        format!("{} can't be read: {why}", entry.name()),
+                    );
+                }
+            }
             // Game code's mistakes are found with the whole program
             // (`code_cards.rs`), not file by file.
             Kind::Code

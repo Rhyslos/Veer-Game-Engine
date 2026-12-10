@@ -303,6 +303,7 @@ impl Editor {
         let mut new_table = false;
         let mut new_screen = false;
         let mut new_skeleton = false;
+        let mut new_effect = false;
         let mut new_code = false;
         let room = ui.interact(grid, ui.id().with("library room"), Sense::click());
         egui::ScrollArea::vertical()
@@ -354,6 +355,10 @@ impl Editor {
                 new_skeleton = true;
                 ui.close();
             }
+            if widgets::menu_row(ui, "New effect", "").clicked() {
+                new_effect = true;
+                ui.close();
+            }
             if widgets::menu_row(ui, "New code", "").clicked() {
                 new_code = true;
                 ui.close();
@@ -395,6 +400,9 @@ impl Editor {
         }
         if new_screen {
             self.new_screen_file();
+        }
+        if new_effect {
+            self.new_effect_file();
         }
         if new_skeleton {
             self.new_skeleton_file();
@@ -484,6 +492,7 @@ impl Editor {
             Kind::Screen => self.open_screen(&entry.path),
             Kind::Code => self.open_code(&entry.path),
             Kind::Skeleton => self.open_skeleton(&entry.path),
+            Kind::Effect => self.open_effect(&entry.path),
             Kind::Sound => self.play_sound_file(&entry.path),
             Kind::TileMap | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
@@ -548,6 +557,7 @@ impl Editor {
                     Kind::Table => Icon::Table,
                     Kind::Screen => Icon::Rectangle,
                     Kind::Skeleton => Icon::Bones,
+                    Kind::Effect => Icon::Sparkle,
                     Kind::Sound => Icon::Sound,
                     Kind::Code => Icon::CodeFile,
                     Kind::Project => Icon::Properties,
@@ -670,6 +680,7 @@ impl Editor {
                 Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Skeleton => Some("Open the skeleton"),
+                Kind::Effect => Some("Open the effect on the Effects tab"),
                 Kind::Sound => Some("Play the sound"),
                 Kind::Project | Kind::Other => None,
             };
@@ -864,6 +875,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Table => colour::KIND_TABLE,
         Kind::Screen => colour::KIND_SCREEN,
         Kind::Skeleton => colour::KIND_SKELETON,
+        Kind::Effect => colour::KIND_EFFECT,
         Kind::Sound => colour::KIND_SOUND,
         Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
