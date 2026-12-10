@@ -298,7 +298,7 @@ module Patrol {
 - **`Colliders.at(point)`**: `Collider.Solid` if anything solid is at that point, `Collider.OneWay` if only one-way colliders are (solid only from above, like a platform to jump up through), `nothing` if nothing blocks there. It sees colliders on every layer.
 - Colliders are made in the editor (Properties' Collider card): a box, a tile map's painted cells, or a line. A box stays upright however its entity is turned.
 - **A line** is ground drawn from point to point, for hills and slopes: it's always stood on from above, like a one-way platform. `Colliders.at` gives `Collider.OneWay` on it, and nothing just under or over it.
-- **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other.
+- **Layers:** each collider is on one or more of 16 layers (layer 1 as made), ticked in the Collider card. Two things block each other only if they share a layer: put the ground on layers 1 and 2, the player on layer 1 and enemies on layer 2, and both stand on the ground while the player and enemies pass through each other. Name the layers in File › Project settings › Layers (Ground, Player, Enemies): pointing at a layer square on a card says its name. The names are for people; game code uses the numbers.
 - **`entity.layers`**: the layers its collider is on, as a list of layer numbers, 1 to 16, the numbers the Collider card and the level file use. Set it like its position, and read it like any list:
 
 ```

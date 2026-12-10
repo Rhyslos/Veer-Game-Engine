@@ -164,7 +164,7 @@ proptest! {
     #[test]
     fn a_damaged_real_project_file_never_crashes(cut in 0usize..400, junk in ".{0,10}") {
         let actions = Some(saved_actions(&game::input::Actions::default()));
-        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], actions });
+        let text = write(&ProjectFile { format: FORMAT, name: "Meadow".into(), main: "main.vlevel".into(), game: Game::default(), tags: vec!["Enemy".into()], layers: vec!["Ground".into()], actions });
         let cut = cut.min(text.len());
         let cut = (0..=cut).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
         let _ = read(&format!("{}{junk}{}", &text[..cut], &text[cut..]));
@@ -253,6 +253,7 @@ fn actions_are_kept_in_the_project_file_and_read_back() {
         main: "main.vlevel".into(),
         game: Game::default(),
         tags: Vec::new(),
+        layers: Vec::new(),
         actions: Some(saved_actions(&actions)),
     };
     let text = write(&file);
@@ -337,4 +338,21 @@ fn the_game_s_seed_and_steepest_slope_are_kept_and_left_out_when_as_made() {
         steep.game.rules().steepest_slope,
         game::moving::STEEPEST_RANGE.1
     );
+}
+
+#[test]
+fn layer_names_are_kept_trimmed_and_unnamed_ones_at_the_end_left_out() {
+    let folder = Folder::new("layers");
+    let mut made = create(&folder.0, "Farm").unwrap();
+    assert!(!write(&made.file).contains("layers"));
+    made.file.layers = vec![
+        " Ground ".into(),
+        String::new(),
+        "Enemies".into(),
+        String::new(),
+        "  ".into(),
+    ];
+    made.save().unwrap();
+    let back = open(&made.root).unwrap().file.layers;
+    assert_eq!(back, ["Ground", "", "Enemies"]);
 }

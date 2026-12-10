@@ -156,19 +156,27 @@ impl Editor {
                         // shows only while it's picked alone.
                         if ids.len() == 1 {
                             self.tile_map_card(ui, id);
+                            let layer_names = self.layer_names();
                             let kept = collider_card(
                                 ui,
                                 &mut self.world,
                                 &mut self.pending,
                                 id,
                                 adding.collider,
+                                &layer_names,
                             );
                             if let Some(step) = kept {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
-                            let kept =
-                                zone_card(ui, &mut self.world, &mut self.pending, id, adding.zone);
+                            let kept = zone_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.zone,
+                                &layer_names,
+                            );
                             if let Some(step) = kept {
                                 self.commit(&step);
                                 self.message = Some(step);
@@ -179,6 +187,7 @@ impl Editor {
                                 &mut self.pending,
                                 id,
                                 adding.projectile,
+                                &layer_names,
                             );
                             if let Some(step) = kept {
                                 self.commit(&step);
@@ -1152,6 +1161,7 @@ pub(super) fn collider_card(
     pending: &mut Pending,
     id: EntityId,
     add: bool,
+    layer_names: &[String],
 ) -> Option<String> {
     use game::colliders::{BIGGEST, Collider, MOST_POINTS, NEW_BOX, Shape, new_line};
     let entity = world.get(id)?;
@@ -1297,7 +1307,7 @@ pub(super) fn collider_card(
                         );
                     }
                     fields::row(ui, "Layers", |ui| {
-                        if fields::layers(ui, &mut shown.layers) {
+                        if fields::layers(ui, &mut shown.layers, layer_names) {
                             pending.step = Some(whose("collider's layers"));
                         }
                     });
@@ -1346,6 +1356,7 @@ pub(super) fn zone_card(
     pending: &mut Pending,
     id: EntityId,
     add: bool,
+    layer_names: &[String],
 ) -> Option<String> {
     use game::zones::{BIGGEST_ZONE, NEW_CIRCLE, Zone, ZoneShape};
     let entity = world.get(id)?;
@@ -1439,7 +1450,7 @@ pub(super) fn zone_card(
                         }
                     }
                     fields::row(ui, "Layers", |ui| {
-                        if fields::layers(ui, &mut shown.layers) {
+                        if fields::layers(ui, &mut shown.layers, layer_names) {
                             pending.step = Some(whose("zone's layers"));
                         }
                     });
@@ -2001,6 +2012,7 @@ pub(super) fn projectile_card(
     pending: &mut Pending,
     id: EntityId,
     add: bool,
+    layer_names: &[String],
 ) -> Option<String> {
     use game::projectiles::{FASTEST, FURTHEST, Projectile};
     let entity = world.get(id)?;
@@ -2076,7 +2088,7 @@ pub(super) fn projectile_card(
                         });
                     });
                     fields::row(ui, "Hits layers", |ui| {
-                        if fields::layers(ui, &mut shown.layers) {
+                        if fields::layers(ui, &mut shown.layers, layer_names) {
                             pending.step = Some(whose("projectile's layers"));
                         }
                     });

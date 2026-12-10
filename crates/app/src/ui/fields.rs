@@ -598,9 +598,11 @@ fn draw_checkbox(ui: &Ui, box_rect: Rect, response: &Response, checked: bool, mi
 
 /// The layers something is on (`bits`, layer 1 the lowest bit), as
 /// sixteen small numbered squares in two rows of eight, each turned on
-/// and off by a click: on, filled with the accent. Each square is found
-/// by its name, "Layer 1" to "Layer 16". Whether it changed.
-pub(crate) fn layers(ui: &mut Ui, bits: &mut u16) -> bool {
+/// and off by a click: on, filled with the accent. Pointed at, a square
+/// says its number and its name from `names` (layer 1's first), if it has
+/// one. Each square is found by its name, "Layer 1" to "Layer 16". Whether
+/// it changed.
+pub(crate) fn layers(ui: &mut Ui, bits: &mut u16, names: &[String]) -> bool {
     const ACROSS: usize = 8;
     let gap = 2.0;
     let side = ((ui.available_width() - gap * (ACROSS as f32 - 1.0)) / ACROSS as f32)
@@ -614,6 +616,10 @@ pub(crate) fn layers(ui: &mut Ui, bits: &mut u16) -> bool {
                     let bit = 1u16 << n;
                     let name = format!("Layer {}", n + 1);
                     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+                    let response = match names.get(n).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                        Some(called) => response.on_hover_text(format!("{} · {called}", n + 1)),
+                        None => response.on_hover_text(&name),
+                    };
                     if response.clicked() {
                         *bits ^= bit;
                         changed = true;
