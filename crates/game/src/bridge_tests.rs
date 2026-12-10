@@ -2218,6 +2218,7 @@ end
             levels: Vec::new(),
             screens: Vec::new(),
             bones: Vec::new(),
+            bone_clips: Vec::new(),
             pieces: Vec::new(),
             clips_files: Vec::new(),
             sounds: Vec::new(),
@@ -2262,6 +2263,7 @@ end
                 levels: Vec::new(),
                 screens: Vec::new(),
                 bones: Vec::new(),
+                bone_clips: Vec::new(),
                 pieces: Vec::new(),
                 clips_files: Vec::new(),
                 sounds: Vec::new(),
@@ -2328,6 +2330,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             levels: Vec::new(),
             screens: Vec::new(),
             bones: Vec::new(),
+            bone_clips: Vec::new(),
             pieces: Vec::new(),
             clips_files: Vec::new(),
             sounds: Vec::new(),
@@ -2422,6 +2425,7 @@ end
         levels: Vec::new(),
         screens: Vec::new(),
         bones: Vec::new(),
+        bone_clips: Vec::new(),
         pieces: Vec::new(),
         clips_files: Vec::new(),
         sounds: Vec::new(),
@@ -2488,6 +2492,7 @@ end
         levels: Vec::new(),
         screens: Vec::new(),
         bones: Vec::new(),
+        bone_clips: Vec::new(),
         pieces: Vec::new(),
         clips_files: Vec::new(),
         sounds: Vec::new(),
@@ -2604,6 +2609,7 @@ end
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
         bones: Vec::new(),
+        bone_clips: Vec::new(),
         pieces: Vec::new(),
         clips_files: Vec::new(),
         sounds: Vec::new(),
@@ -3753,4 +3759,96 @@ end
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
     }
     assert_eq!(world.get(door).unwrap().local.position[0], 4.0);
+}
+
+#[test]
+fn game_code_plays_a_skeletons_clip() {
+    let source = r#"
+import Bone, BoneClip from "game";
+
+module Soldier {
+    has {
+        int ticks: 0;
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("none {entity.boneClip == nothing}");
+            entity.boneClip: BoneClip.Soldier.Wave;
+            print("playing {entity.boneClip == BoneClip.Soldier.Wave}");
+        }
+        is ticks == 2? then {
+            print("arm {entity.boneTurn(Bone.Soldier.Arm)}");
+            entity.turnBone(Bone.Soldier.Arm, 7);
+            print("held {entity.boneTurn(Bone.Soldier.Arm)}");
+        }
+        is ticks == 3? then {
+            entity.boneClip: nothing;
+        }
+        is ticks == 4? then {
+            entity.boneClip: BoneClip.Guard.Nod;
+        }
+    }
+}
+end
+"#;
+    let names = Names {
+        bones: vec![("Soldier".into(), vec!["Body".into(), "Arm".into()])],
+        bone_clips: vec![
+            ("Soldier".into(), vec!["Wave".into()]),
+            ("Guard".into(), vec!["Nod".into()]),
+        ],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "soldier.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    // The wave holds the arm at 30 degrees.
+    let mut skeleton = soldier_skeleton();
+    let mut wave = crate::skeletons::BoneClip::new("Wave");
+    wave.key(crate::skeletons::Pose {
+        at: 0.0,
+        turns: [("Arm".to_string(), 30.0)].into(),
+    });
+    skeleton.clips.push(wave);
+    bridge.set_skeletons(BTreeMap::from([(
+        "s1".to_string(),
+        ("Soldier".to_string(), skeleton),
+    )]));
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    world.get_mut(soldier).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+        file: "s1".to_string(),
+        ..Default::default()
+    });
+    bridge.put_on(soldier, "Soldier");
+    let frame = Frame::default();
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    bridge.tick(&mut world, &frame, 2).unwrap();
+    // The clip turns the arm; a turn from code holds it over the clip.
+    assert_eq!(
+        bridge.take_printed(),
+        ["none true", "playing true", "arm 30.0", "held 7.0"]
+    );
+    let on = world.get(soldier).unwrap().skeleton.clone().unwrap();
+    assert_eq!(on.clip.as_deref(), Some("Wave"));
+    bridge.tick(&mut world, &frame, 3).unwrap();
+    assert_eq!(
+        world.get(soldier).unwrap().skeleton.as_ref().unwrap().clip,
+        None
+    );
+    // Another skeleton's clip is a mistake that says whose it is.
+    let _ = bridge.tick(&mut world, &frame, 4);
+    let why = bridge.take_printed().join("\n");
+    assert!(why.contains("wears the skeleton Soldier"), "{why}");
+    assert!(why.contains("BoneClip.Soldier.Wave"), "{why}");
 }

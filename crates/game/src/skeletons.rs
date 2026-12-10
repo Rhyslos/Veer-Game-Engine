@@ -666,12 +666,16 @@ pub fn read(text: &str) -> Result<Skeleton, SkeletonError> {
     Ok(skeleton)
 }
 
-/// A skeleton on an entity: which file, and the turns and pieces game
-/// code gave its bones, by name, in place of the file's.
+/// A skeleton on an entity: which file, the clip it plays, and the turns
+/// and pieces game code gave its bones, by name, in place of the file's.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct OnEntity {
     /// The skeleton file's key.
     pub file: String,
+    /// The skeleton's clip it plays, by name: none for the file's pose.
+    pub clip: Option<String>,
+    /// The game's time the clip started at, in seconds: 0 as placed.
+    pub started: f64,
     /// Bones turned by game code.
     pub turns: HashMap<String, f32>,
     /// The pieces of their pictures bones show, set by game code: none
@@ -680,6 +684,25 @@ pub struct OnEntity {
 }
 
 impl OnEntity {
+    /// Its bones' turns at the game's time `time`, by name, in place of
+    /// the file's: its clip's, then game code's over them, so a bone code
+    /// turns stays where code put it while the clip moves the rest.
+    pub fn turns_at(&self, skeleton: &Skeleton, time: f64) -> HashMap<String, f32> {
+        let mut turns = self
+            .playing(skeleton)
+            .map(|clip| clip.turns_at(clip.moment(time - self.started)))
+            .unwrap_or_default();
+        turns.extend(self.turns.iter().map(|(n, t)| (n.clone(), *t)));
+        turns
+    }
+
+    /// The clip it plays, if `skeleton` has it.
+    pub fn playing<'a>(&self, skeleton: &'a Skeleton) -> Option<&'a BoneClip> {
+        skeleton
+            .clips
+            .get(skeleton.find_clip(self.clip.as_deref()?)?)
+    }
+
     /// The piece of its picture `bone` shows on this entity: game code's,
     /// or the file's.
     pub fn piece<'a>(&'a self, bone: &'a Bone) -> Option<&'a str> {

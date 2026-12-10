@@ -43,7 +43,8 @@
 //! meets (left out for every layer), and `one_way`, how it meets one-way platforms:
 //! `"from_above"` or `"never"` (left out for as if solid).
 //!
-//! A skeleton is `[entity.skeleton]`: its file's key, `file`.
+//! A skeleton is `[entity.skeleton]`: its file's key, `file`, and the
+//! skeleton's clip it plays, `clip` (left out for none).
 //!
 //! A trigger zone is `[entity.zone]`: a box's `size` and `offset`, each
 //! `[across, up]`, a circle's `radius` and `offset`, or a freeform
@@ -258,6 +259,8 @@ struct SavedZone {
 #[serde(deny_unknown_fields)]
 struct SavedSkeleton {
     file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clip: Option<String>,
 }
 
 /// Text in the world as written: its words, its size (10 left out) and
@@ -603,6 +606,7 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 }),
             skeleton: entity.skeleton.as_ref().map(|skeleton| SavedSkeleton {
                 file: skeleton.file.clone(),
+                clip: skeleton.clip.clone(),
             }),
             text: entity.text.as_ref().map(|text| SavedText {
                 words: text.words.clone(),
@@ -986,6 +990,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         {
             entity.skeleton = Some(crate::skeletons::OnEntity {
                 file: skeleton.file.clone(),
+                clip: skeleton.clip.clone(),
                 ..crate::skeletons::OnEntity::default()
             });
         }

@@ -2,7 +2,10 @@
 //! skeleton's bones, `Bone.Soldier.Gun`), and an entity's skeleton turned
 //! and read: `entity.turnBone`, `boneTurn`, `aimBone`, `boneAt` and
 //! `boneEnd`, and the piece of its picture a bone shows, `setBonePiece`
-//! and `bonePiece` (a gun swapped on an aiming arm). A bone's turn is from its parent's way, as on the Skeleton
+//! and `bonePiece` (a gun swapped on an aiming arm); and the skeleton's
+//! clip it plays, `entity.boneClip`, from the state `BoneClip` (each
+//! skeleton's clips, `BoneClip.Soldier.Walk`). A bone code turns stays
+//! where code put it while the clip moves the rest. A bone's turn is from its parent's way, as on the Skeleton
 //! page; places are in the world, its entity's move, turn, size and
 //! mirroring included, so aiming works however the entity stands.
 
@@ -15,6 +18,14 @@ use veer::mlua::{self, Lua};
 /// `Bone` is always there to import.
 const NO_BONES: &str = "NoBonesYet";
 
+/// An option standing in when the game has no skeletons with clips, so
+/// `BoneClip` is always there to import.
+const NO_CLIPS: &str = "NoBoneClipsYet";
+
+/// Its fields in game code's `Entity`.
+pub(super) const ENTITY_FIELDS: &str = "        BoneClip boneClip: nothing;
+";
+
 /// Its methods in game code's `Entity`.
 pub(super) const ENTITY_METHODS: &str = "    method turnBone(Bone bone, float degrees) { }
     method float boneTurn(Bone bone) { return 0; }
@@ -25,9 +36,26 @@ pub(super) const ENTITY_METHODS: &str = "    method turnBone(Bone bone, float de
     method Piece bonePiece(Bone bone) { return nothing; }
 ";
 
-/// Its state in game code's library: `skeletons` are each skeleton's name
-/// and its bones' names.
-pub(super) fn library(skeletons: &[(String, Vec<String>)]) -> String {
+/// Its states in game code's library: `skeletons` are each skeleton's
+/// name and its bones' names, `clips` each skeleton's name and its clips'.
+pub(super) fn library(
+    skeletons: &[(String, Vec<String>)],
+    clips: &[(String, Vec<String>)],
+) -> String {
+    format!(
+        "-- The bones of the game's skeletons, by skeleton, as made on the Skeleton page.
+export state Bone = [{}];
+-- The clips of the game's skeletons, by skeleton, as made on the Skeleton page.
+export state BoneClip = [{}];
+",
+        groups(skeletons, NO_BONES),
+        groups(clips, NO_CLIPS)
+    )
+}
+
+/// Names grouped by skeleton, `Soldier [Gun, Arm]`, leaving out names
+/// Veer can't use and skeletons left with none: `none` if none is left.
+fn groups(skeletons: &[(String, Vec<String>)], none: &str) -> String {
     let usable = |n: &String| super::usable_action(n);
     let groups: Vec<String> = skeletons
         .iter()
@@ -41,16 +69,11 @@ pub(super) fn library(skeletons: &[(String, Vec<String>)]) -> String {
             (!bones.is_empty()).then(|| format!("{name} [{}]", bones.join(", ")))
         })
         .collect();
-    let bones = if groups.is_empty() {
-        NO_BONES.to_string()
+    if groups.is_empty() {
+        none.to_string()
     } else {
         groups.join(", ")
-    };
-    format!(
-        "-- The bones of the game's skeletons, by skeleton, as made on the Skeleton page.
-export state Bone = [{bones}];
-"
-    )
+    }
 }
 
 /// Its side of game code's library in Luau.
@@ -65,7 +88,21 @@ local function check(problem)
 	end
 end
 
+local CLIP_LIKE = "a skeleton's clips, like `BoneClip.Soldier.Walk`"
+
 return {
+	get = {
+		boneClip = function(id)
+			return option("BoneClip", engine.bone_clip(id))
+		end,
+	},
+	set = {
+		-- `nothing` stops the clip: the bones stand as the file has them.
+		boneClip = function(id, value)
+			local path = if value == nil then nil else named(value, "entity.boneClip", CLIP_LIKE)
+			check(engine.set_bone_clip(id, path))
+		end,
+	},
 	entity = {
 		turnBone = function(e, bone, degrees)
 			check(engine.turn_bone(ids[e], named(bone, "entity.turnBone( … )", LIKE), degrees))
@@ -141,7 +178,10 @@ fn found<'a>(c: &'a Context, id: EntityId, path: &str) -> Result<(&'a Skeleton, 
 /// code, and where the entity stands.
 fn posed(c: &Context, id: EntityId, skeleton: &Skeleton) -> Option<(Vec<Placed>, Transform)> {
     let on = c.world.get(id)?.skeleton.as_ref()?;
-    Some((skeleton.pose(&on.turns), c.world.world_transform(id)?))
+    Some((
+        skeleton.pose(&on.turns_at(skeleton, c.time())),
+        c.world.world_transform(id)?,
+    ))
 }
 
 /// A point of a skeleton (in its pixels) in the world.
@@ -159,8 +199,80 @@ fn in_skeleton(placed: &Transform, per_unit: f32, point: [f32; 2]) -> [f32; 2] {
     [x * per_unit, y * per_unit]
 }
 
+/// The skeleton's clip `path` (`Soldier.Walk`) for entity `id`, by its
+/// name, or why game code can't play it, in plain words.
+fn clip_found(c: &Context, id: EntityId, path: &str) -> Result<String, String> {
+    let entity = c
+        .world
+        .get(id)
+        .ok_or_else(|| "That entity isn't there any more.".to_string())?;
+    let name = &entity.name;
+    let (group, clip) = path.split_once('.').unwrap_or(("", path));
+    let Some(on) = &entity.skeleton else {
+        return Err(format!(
+            "{name} has no skeleton, so it can't play the bone clip {clip}: give it one with + Component › Skeleton."
+        ));
+    };
+    let Some((worn, skeleton)) = c.skeletons.get(&on.file) else {
+        return Err(format!(
+            "{name}'s skeleton file can't be read, so its clips can't play: see Problems."
+        ));
+    };
+    if worn != group {
+        let example = skeleton
+            .clips
+            .first()
+            .map(|b| format!(", such as `BoneClip.{worn}.{}`", b.name))
+            .unwrap_or_else(|| format!(": {worn} has none yet, made under its Skeleton page"));
+        return Err(format!(
+            "{name} wears the skeleton {worn}, and `BoneClip.{path}` is one of {group}'s clips. Use one of {worn}'s{example}."
+        ));
+    }
+    skeleton
+        .find_clip(clip)
+        .map(|_| clip.to_string())
+        .ok_or_else(|| format!("{worn} has no clip {clip} any more: it was renamed or removed."))
+}
+
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    // The skeleton's clip an entity plays, as `BoneClip`'s path.
+    call!(lua, engine, "bone_clip", |lua, id: f64| {
+        context(lua, |c| {
+            let id = from_number(&c.world, id)?;
+            let on = c.world.get(id)?.skeleton.as_ref()?;
+            let (worn, _) = c.skeletons.get(&on.file)?;
+            Some(format!("{worn}.{}", on.clip.as_ref()?))
+        })
+    });
+    call!(lua, engine, "set_bone_clip", |lua,
+                                         (id, path): (
+        f64,
+        Option<String>
+    )| {
+        let now = context(lua, |c| c.time())?;
+        context(lua, |c| {
+            let Some(id) = from_number(&c.world, id) else {
+                return Some("That entity isn't there any more.".to_string());
+            };
+            let clip = match path {
+                None => None,
+                Some(path) => match clip_found(c, id, &path) {
+                    Ok(clip) => Some(clip),
+                    Err(why) => return Some(why),
+                },
+            };
+            // The clip playing carries on; another starts from its start.
+            if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut())
+                && on.clip != clip
+            {
+                on.clip = clip;
+                on.started = now;
+            }
+            c.changed.insert(id);
+            None
+        })
+    });
     call!(lua, engine, "turn_bone", |lua,
                                      (id, path, degrees): (
         f64,
@@ -242,7 +354,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                         let turn = c
                             .world
                             .get(id)
-                            .and_then(|e| e.skeleton.as_ref()?.turns.get(&bone.name).copied())
+                            .and_then(|e| {
+                                let on = e.skeleton.as_ref()?;
+                                on.turns_at(skeleton, c.time()).get(&bone.name).copied()
+                            })
                             .unwrap_or(bone.turn);
                         (Some(f64::from(turn)), None)
                     }
@@ -271,11 +386,12 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             let point = in_skeleton(&stands, c.per_unit, [x as f32, y as f32]);
             let bone = &skeleton.bones[at];
             let start = placed[at].start;
-            let parent_way = placed[at].angle
-                - c.world
-                    .get(id)
-                    .and_then(|e| e.skeleton.as_ref()?.turns.get(&bone.name).copied())
-                    .unwrap_or(bone.turn);
+            let parent_way = bone
+                .parent
+                .as_deref()
+                .and_then(|p| skeleton.find(p))
+                .and_then(|p| placed.get(p))
+                .map_or(0.0, |p| p.angle);
             let way = (point[1] - start[1])
                 .atan2(point[0] - start[0])
                 .to_degrees();

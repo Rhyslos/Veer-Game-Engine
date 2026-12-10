@@ -32,6 +32,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Input) {
             levels: Vec::new(),
             screens: Vec::new(),
             bones: Vec::new(),
+            bone_clips: Vec::new(),
             pieces: Vec::new(),
             clips_files: Vec::new(),
             sounds: Vec::new(),

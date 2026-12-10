@@ -664,6 +664,27 @@ fn a_skeleton_is_kept_by_its_files_key() {
 }
 
 #[test]
+fn a_skeletons_clip_is_kept_and_left_out_when_none() {
+    let mut world = World::default();
+    let id = world.spawn("Soldier", Transform::default());
+    world.get_mut(id).unwrap().skeleton = Some(crate::skeletons::OnEntity {
+        file: "a1b2c3".to_string(),
+        clip: Some("Walk".to_string()),
+        ..Default::default()
+    });
+    let text = write(&world);
+    assert!(text.contains("clip = \"Walk\""), "{text}");
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(
+        entity.skeleton.as_ref().unwrap().clip.as_deref(),
+        Some("Walk")
+    );
+    world.get_mut(id).unwrap().skeleton.as_mut().unwrap().clip = None;
+    assert!(!write(&world).contains("clip ="));
+}
+
+#[test]
 fn a_projectiles_layers_and_one_way_are_kept() {
     let mut world = World::default();
     let id = world.spawn("Bullet", Transform::default());

@@ -697,6 +697,9 @@ module Soldier {
 - **`entity.setBonePiece(bone, piece)`** changes the piece of its picture a bone shows, from the state `Piece` (every piece the project's pictures are cut into): cut the guns into one picture, hang it on the gun bone, and swap guns with `entity.setBonePiece(Bone.Soldier.Gun, Piece.Rifle);`. `nothing` shows the whole picture. **`entity.bonePiece(bone)`** reads it (the Skeleton page's piece until code sets one). A piece the bone's picture doesn't have isn't drawn, as on the Skeleton page.
 - **A bone of another skeleton is a mistake** that names the skeleton the entity wears, with one of its bones; so is a bone on an entity with no skeleton. A skeleton whose name Veer can't use is left out of `Bone`, as is a bone's.
 - **Arms that reach follow on their own.** A bone set on the Skeleton page to reach for another (a hand for the gun's grip) turns with its parent to hold the grip after code's turns: aim the gun, and the arms follow. Turning a reaching bone or its parent from code changes nothing; turn what it holds.
+- **`entity.boneClip`**: the skeleton's clip it plays, from the state `BoneClip` (each skeleton's clips, by the skeleton's file's name, `BoneClip.Soldier.Walk`). Setting another starts it from its start; setting the one playing carries on, so it can be set every tick; `nothing` stops it, the bones standing as the file has them. The Skeleton card in Properties chooses the clip it starts with.
+- A bone clip played once stays on its last pose. There's no event yet as it ends (as `ClipEnded` is for a look's clips): it comes when a game needs one.
+- **A bone code turns stays where code put it** while the clip moves the rest: a soldier walks with the walk clip while `aimBone` points the gun.
 - Turns and pieces set by code last until the game stops; they aren't kept in saved games yet.
 
 ## Screens

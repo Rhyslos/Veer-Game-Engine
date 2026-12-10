@@ -461,11 +461,12 @@ pub(crate) fn skeleton_sprites(
     on: &game::skeletons::OnEntity,
     placed: &Transform,
     per_unit: f32,
+    time: f64,
     picture_of: impl Fn(&str, Option<&str>) -> Option<(PictureId, Option<[u32; 4]>)>,
     size_of: impl Fn(PictureId) -> Option<[u32; 2]>,
 ) -> Vec<Sprite> {
     let per_unit = per_unit.max(f32::EPSILON);
-    let posed = skeleton.pose(&on.turns);
+    let posed = skeleton.pose(&on.turns_at(skeleton, time));
     let rest = skeleton.rest();
     let mut sprites = Vec::new();
     for ((bone, at), still) in skeleton.bones.iter().zip(&posed).zip(&rest) {
@@ -506,20 +507,32 @@ pub(crate) fn skeleton_area(
     size_of: impl Fn(&game::skeletons::Bone) -> Option<[f32; 2]>,
 ) -> Option<Seen> {
     let per_unit = per_unit.max(f32::EPSILON);
-    let posed = skeleton.pose(&on.turns);
     let rest = skeleton.rest();
+    // Round every pose its clip moves through, so the box holds the
+    // skeleton whatever moment is shown.
+    let mut poses = vec![skeleton.pose(&on.turns)];
+    if let Some(clip) = on.playing(skeleton) {
+        for pose in &clip.poses {
+            let mut turns: std::collections::HashMap<String, f32> =
+                pose.turns.iter().map(|(n, t)| (n.clone(), *t)).collect();
+            turns.extend(on.turns.iter().map(|(n, t)| (n.clone(), *t)));
+            poses.push(skeleton.pose(&turns));
+        }
+    }
     let mut points = Vec::new();
-    for ((bone, at), still) in skeleton.bones.iter().zip(&posed).zip(&rest) {
-        points.extend([at.start, at.end]);
-        if let Some([w, h]) = size_of(bone) {
-            // The picture's corners, from its pin, turned as its bone
-            // turned from the skeleton's own pose.
-            for corner in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]] {
-                let off = game::skeletons::turned(
-                    [corner[0] - bone.pin[0], bone.pin[1] - corner[1]],
-                    at.angle - still.angle,
-                );
-                points.push([at.start[0] + off[0], at.start[1] + off[1]]);
+    for posed in &poses {
+        for ((bone, at), still) in skeleton.bones.iter().zip(posed).zip(&rest) {
+            points.extend([at.start, at.end]);
+            if let Some([w, h]) = size_of(bone) {
+                // The picture's corners, from its pin, turned as its bone
+                // turned from the skeleton's own pose.
+                for corner in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]] {
+                    let off = game::skeletons::turned(
+                        [corner[0] - bone.pin[0], bone.pin[1] - corner[1]],
+                        at.angle - still.angle,
+                    );
+                    points.push([at.start[0] + off[0], at.start[1] + off[1]]);
+                }
             }
         }
     }
@@ -622,7 +635,7 @@ pub(crate) fn sprites<'a>(
         {
             let depth = -ground_of(world, id) + family_depth(world, id) as f32 * 0.001;
             sprites.extend(
-                skeleton_sprites(skeleton, on, &placed, per_unit, &picture_of, &size_of)
+                skeleton_sprites(skeleton, on, &placed, per_unit, time, &picture_of, &size_of)
                     .into_iter()
                     .map(|sprite| (id, Sprite { depth, ..sprite })),
             );

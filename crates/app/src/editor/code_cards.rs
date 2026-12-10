@@ -209,6 +209,7 @@ impl Editor {
                     .collect(),
                 screens: Vec::new(),
                 bones: Vec::new(),
+                bone_clips: Vec::new(),
                 pieces: picture_pieces(library),
                 clips_files: clips_files(library),
                 sounds: sound_files(library)

@@ -155,6 +155,15 @@ pub(crate) fn check(input: &Input) -> Checked {
             )
         })
         .collect();
+    names.bone_clips = skeletons
+        .values()
+        .map(|(name, skeleton)| {
+            (
+                name.clone(),
+                skeleton.clips.iter().map(|c| c.name.clone()).collect(),
+            )
+        })
+        .collect();
     names.screens = screens
         .iter()
         .map(|(name, screen)| {
