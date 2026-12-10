@@ -194,6 +194,11 @@ impl Editor {
                     .as_ref()
                     .map(|p| p.file.tags.clone())
                     .unwrap_or_default(),
+                layers: self
+                    .project
+                    .as_ref()
+                    .map(|p| p.file.layers.clone())
+                    .unwrap_or_default(),
                 things: thing_files(library)
                     .into_iter()
                     .map(|(name, _)| name)

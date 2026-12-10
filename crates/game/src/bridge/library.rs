@@ -70,6 +70,8 @@ pub fn library(actions: &[String], clips: &ClipNames, tiles: &[String]) -> Strin
 pub struct Names {
     /// The project's tags.
     pub tags: Vec<String>,
+    /// The collision layers' names, layer 1 first; an empty one has none.
+    pub layers: Vec<String>,
     /// The project's saved entity files' names.
     pub things: Vec<String>,
     /// The project's levels' names.
@@ -141,12 +143,14 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
         looks::pieces_library(&names.pieces, &names.clips_files),
         tiles::library(tiles),
         colliders::LIBRARY,
+        colliders::layers_library(&names.layers),
         camera::LIBRARY,
         input::library(actions),
         tags::library(&names.tags),
@@ -172,6 +176,7 @@ const LIBRARY_NAMES: &[&str] = &[
     "Sound",
     "Entity",
     "Collider",
+    "Layer",
     "TraceOneWay",
     "Hit",
     "Camera",

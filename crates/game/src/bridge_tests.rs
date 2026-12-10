@@ -2213,6 +2213,7 @@ end
         &[],
         &Names {
             tags: tags.to_vec(),
+            layers: Vec::new(),
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
@@ -2256,6 +2257,7 @@ end
             &[],
             &Names {
                 tags: tags.to_vec(),
+                layers: Vec::new(),
                 things: Vec::new(),
                 levels: Vec::new(),
                 screens: Vec::new(),
@@ -2321,6 +2323,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
         &[],
         &Names {
             tags: tags.to_vec(),
+            layers: Vec::new(),
             things: Vec::new(),
             levels: Vec::new(),
             screens: Vec::new(),
@@ -2414,6 +2417,7 @@ end
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
         tags: vec!["Projectile".into()],
+        layers: Vec::new(),
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
@@ -2479,6 +2483,7 @@ end
     let gun = world.spawn("Gun", Transform::default());
     let names = Names {
         tags: Vec::new(),
+        layers: Vec::new(),
         things: vec!["Bullet".into()],
         levels: Vec::new(),
         screens: Vec::new(),
@@ -2594,6 +2599,7 @@ end
 "#;
     let names = Names {
         tags: Vec::new(),
+        layers: Vec::new(),
         things: Vec::new(),
         levels: vec!["Meadow".into(), "Cave".into()],
         screens: Vec::new(),
@@ -3647,4 +3653,77 @@ fn the_editor_reads_what_is_inside_a_zone_and_the_last_tick() {
     bridge.tick(&mut world, &Frame::default(), 3).unwrap();
     assert_eq!(names(&bridge, &world), ["Sitter", "Walker"]);
     assert_eq!(bridge.last_tick(), 3);
+}
+
+#[test]
+fn layers_are_reached_by_name_or_number_alike() {
+    let source = r#"
+import Entity, Layer from "game";
+
+module Mover {
+    has {
+        bool same: false;
+        int enemies: 0;
+    }
+    init {
+        entity.layers: [Layer.Ground, Layer.Enemies, 5];
+        same: Layer.Ground == 1;
+        enemies: Layer.Enemies;
+    }
+}
+end
+"#;
+    let names = Names {
+        layers: vec![
+            "Ground".into(),
+            String::new(),
+            "Enemies".into(),
+            "2 bad".into(),
+            "Ground".into(),
+        ],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "mover.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let mover = world.spawn("Mover", Transform::default());
+    world.get_mut(mover).unwrap().collider =
+        Some(crate::colliders::Collider::solid(crate::colliders::NEW_BOX));
+    bridge.put_on(mover, "Mover");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let layers = world.get(mover).unwrap().collider.as_ref().unwrap().layers;
+    assert_eq!(layers, 0b1_0101);
+    let live = bridge.live_modules(mover);
+    let value = |name: &str| {
+        live[0]
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.value.clone())
+    };
+    assert_eq!(value("same"), Some(CodeValue::Bool(true)));
+    assert_eq!(value("enemies"), Some(CodeValue::Int(3)));
+}
+
+#[test]
+fn a_game_with_no_layer_names_still_has_layer_and_says_a_missing_one() {
+    let source =
+        "import Layer from \"game\";\n\nmodule M {\n    init { int n: Layer.Water; }\n}\nend\n";
+    let Err(why) = Bridge::veer(source, "m.vr", 1, &[]) else {
+        panic!("Layer.Water was accepted");
+    };
+    assert!(
+        why.to_string().contains("Water") && why.to_string().contains("ready-made"),
+        "{why}"
+    );
 }
