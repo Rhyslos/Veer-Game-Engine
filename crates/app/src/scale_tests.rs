@@ -62,6 +62,7 @@ fn frame(world: &mut World, seen: Option<scene::Seen>) -> usize {
     let found = seen.map(|view| (view, in_view(world, view)));
     let mut sprites: Vec<Sprite> = scene::sprites(
         world,
+        false,
         1.0,
         16.0,
         found.as_ref().map(|(view, ids)| (*view, ids.as_slice())),

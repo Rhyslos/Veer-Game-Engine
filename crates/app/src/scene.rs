@@ -569,10 +569,13 @@ pub(crate) fn is_empty(entity: &Entity) -> bool {
 /// drawn only, not part of the level). Each is sorted by where the entity
 /// at the top of its family stands, a child just in front of its parent.
 /// A skeleton (its file from `skeleton_of`) is drawn bone by bone, in
-/// front of its entity's look.
+/// front of its entity's look. A hidden entity (and its children) isn't
+/// drawn; with `faint_hidden` (the editor, stopped) it's drawn faintly
+/// instead, at [`HIDDEN_SHOWN`] of its see-through, so it can be worked on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sprites<'a>(
     world: &World,
+    faint_hidden: bool,
     time: f64,
     per_unit: f32,
     view: Option<InView<'_>>,
@@ -597,7 +600,7 @@ pub(crate) fn sprites<'a>(
         let Some(entity) = world.get(id) else {
             continue;
         };
-        if world.hidden(id) {
+        if !faint_hidden && world.hidden(id) {
             continue;
         }
         if let Some(map) = &entity.tiles {
@@ -671,6 +674,7 @@ pub(crate) fn sprites<'a>(
     }
     sprites.extend(layer_sprites(
         world,
+        faint_hidden,
         time,
         per_unit,
         view.map(|(seen, _)| seen),
@@ -680,8 +684,19 @@ pub(crate) fn sprites<'a>(
         &size_of,
         &clips_of,
     ));
+    if faint_hidden {
+        for (id, sprite) in &mut sprites {
+            if world.hidden(*id) {
+                sprite.tint[3] *= HIDDEN_SHOWN;
+            }
+        }
+    }
     sprites
 }
+
+/// How much of its see-through a hidden entity keeps in the editor,
+/// stopped: faint, but there to pick and move.
+pub(crate) const HIDDEN_SHOWN: f32 = 0.3;
 
 /// The layer parallax layers behind everything are drawn on, behind even
 /// the tile maps; those in front are drawn on [`FRONT_LAYER`].
@@ -702,6 +717,7 @@ const MOST_COPIES: i64 = 256;
 #[allow(clippy::too_many_arguments)]
 fn layer_sprites<'a>(
     world: &World,
+    faint_hidden: bool,
     time: f64,
     per_unit: f32,
     seen: Option<Seen>,
@@ -717,7 +733,7 @@ fn layer_sprites<'a>(
         let (Some(layer), Some(look)) = (entity.parallax, &entity.look) else {
             continue;
         };
-        if world.hidden(id) {
+        if !faint_hidden && world.hidden(id) {
             continue;
         }
         let Some(placed) = world.world_transform(id) else {

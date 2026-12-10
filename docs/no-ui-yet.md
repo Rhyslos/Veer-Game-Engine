@@ -40,7 +40,6 @@ There's no button or field for these in the editor. That's often right (they hap
 | A component's values while playing | Read and set only by the game's own code | `veer::host::Fields`, through `Hosted::fields` (not used yet) | Its card showing the values live while playing, typed values tried until Stop (approved, being built). |
 | Changing the music while playing | `Sound.playMusic`, `setMusicVolume`, `stopMusic` | `bridge/sounds.rs`; `editor/sounds.rs` plays it | A level's own music is on its Level card; changing it mid-level is the game's own choice. |
 | Sounds at a place | `Sound.play`, `Sound.playAt` (once each) | `bridge/sounds.rs` | A sound that loops at a place (a waterfall) would be a component of its own, when a game asks. |
-| Hiding an entity | `entity.visible` | `bridge/looks.rs` | A Visible tickbox on the Look card, for something hidden as it starts (approved, being built). |
 | Flashing a look | `entity.flash` | `bridge/looks.rs` | Nothing needed: a flash is a moment while playing. |
 | Changing levels | `World.changeLevel(LevelFile.Cave)` | `bridge/things.rs`; `Bridge::take_level_wanted` | A zone's "Goes to level" option, when a game asks. |
 | Saving and loading a game | `World.saveGame`, `loadGame`, `hasSave` | `bridge/things.rs`; `Bridge::modules_on`, `load_game` | Nothing needed: when to save is the game's own choice. |

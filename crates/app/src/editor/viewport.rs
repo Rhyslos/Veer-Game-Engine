@@ -111,6 +111,7 @@ impl Editor {
         let pictures = &self.pictures;
         let shown = scene::sprites(
             &self.world,
+            self.game.is_none(),
             self.clock.time(),
             self.pixels.per_unit,
             Some((seen, &found)),
@@ -685,7 +686,7 @@ impl Editor {
             let Some(text) = &entity.text else {
                 continue;
             };
-            if text.words.is_empty() || self.world.hidden(id) {
+            if text.words.is_empty() || (self.game.is_some() && self.world.hidden(id)) {
                 continue;
             }
             let Some(placed) = self.world.world_transform(id) else {
