@@ -6,8 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, colliders, entity, input, looks, projectiles, screens, tags, texts, things,
-    tiles, zones,
+    bones, camera, colliders, entity, input, looks, projectiles, screens, sounds, tags, texts,
+    things, tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -82,6 +82,8 @@ pub struct Names {
     pub pieces: Vec<String>,
     /// The project's clips files, each by its name and its file's ID.
     pub clips_files: Vec<(String, String)>,
+    /// The project's sound files' names.
+    pub sounds: Vec<String>,
     /// Where the game keeps its saves: saved games, and Veer's own `Save`.
     /// In memory, gone when the game stops, when none.
     pub saves: Option<std::path::PathBuf>,
@@ -138,6 +140,7 @@ export module Entity {{
 {}
 {}
 {}
+{}
 {}end
 ",
         looks::library(clips),
@@ -150,6 +153,7 @@ export module Entity {{
         bones::library(&names.bones),
         things::library(&names.things, &names.levels),
         screens::library(&names.screens),
+        sounds::library(&names.sounds),
     )
 }
 
@@ -164,6 +168,8 @@ const LIBRARY_NAMES: &[&str] = &[
     "Tile",
     "Piece",
     "ClipsFile",
+    "SoundFile",
+    "Sound",
     "Entity",
     "Collider",
     "TraceOneWay",

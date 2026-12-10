@@ -25,7 +25,14 @@ pub(super) struct Sounds {
     reading: HashMap<String, Receiver<Result<Clip, String>>>,
     /// The sound to preview once it's read, by its place.
     waiting: Option<String>,
+    /// What game code asked for whose files aren't read yet, with when it
+    /// asked: played once they are, or dropped after [`WAIT_FOR_FILES`].
+    asked: Vec<(game::bridge::SoundAsk, std::time::Instant)>,
 }
+
+/// How long game code's sounds wait for their files to be read before
+/// they're dropped: a sound that late would be out of step with the game.
+const WAIT_FOR_FILES: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl Sounds {
     /// Starts opening the sound card on a worker. A card that can't be
@@ -111,6 +118,126 @@ impl Sounds {
 }
 
 impl Editor {
+    /// Starts reading every sound game code can play, as Play is pressed,
+    /// so they're ready when it asks.
+    pub(super) fn read_game_sounds(&mut self) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let root = library.root().to_path_buf();
+        for (_, path) in super::code_cards::sound_files(library) {
+            let _ = self.sounds.clip(&path, root.join(&path));
+        }
+    }
+
+    /// Plays what game code asked of sound since the last tick: sounds
+    /// heard everywhere, sounds placed in the world (heard from the middle
+    /// of the game's view, fading to nothing a view's width away), and
+    /// music. A sound whose file isn't read yet waits a moment for it.
+    pub(super) fn play_game_sounds(&mut self) {
+        let now = std::time::Instant::now();
+        if let Some(bridge) = &mut self.game {
+            let asked = bridge.take_sounds();
+            self.sounds
+                .asked
+                .extend(asked.into_iter().map(|a| (a, now)));
+        }
+        if self.sounds.asked.is_empty() {
+            return;
+        }
+        let Some(library) = &self.library else {
+            self.sounds.asked.clear();
+            return;
+        };
+        let root = library.root().to_path_buf();
+        let files: std::collections::HashMap<String, String> =
+            super::code_cards::sound_files(library)
+                .into_iter()
+                .collect();
+        let per_unit = self.pixels.per_unit.max(1.0);
+        let reach = self.pixels.resolution[0] as f32 / per_unit;
+        let listener = self.world.looking_at(0).unwrap_or(self.game_camera.centre);
+        let asked = std::mem::take(&mut self.sounds.asked);
+        let mut problems = Vec::new();
+        for (ask, when) in asked {
+            use game::bridge::SoundAsk;
+            let name = match &ask {
+                SoundAsk::Play { sound, .. } | SoundAsk::Music { sound, .. } => Some(sound.clone()),
+                SoundAsk::MusicVolume(_) | SoundAsk::StopMusic => None,
+            };
+            let clip = match &name {
+                None => None,
+                Some(name) => {
+                    let Some(path) = files.get(name) else {
+                        continue;
+                    };
+                    match self.sounds.clip(path, root.join(path)) {
+                        None => {
+                            if now.duration_since(when) < WAIT_FOR_FILES {
+                                self.sounds.asked.push((ask, when));
+                            }
+                            continue;
+                        }
+                        Some(Err(why)) => {
+                            problems.push(format!("SoundFile.{name} can't be played: {why}"));
+                            continue;
+                        }
+                        Some(Ok(clip)) => Some((path.clone(), clip.clone())),
+                    }
+                }
+            };
+            let Some(device) = self.sounds.device.as_mut() else {
+                continue;
+            };
+            let played = match (ask, clip) {
+                (SoundAsk::Play { volume, at, .. }, Some((_, clip))) => match at {
+                    None => device.play_sound(&clip, volume, 0.0),
+                    Some(at) => match sound::game::placed(at, listener, reach) {
+                        Some((near, pan)) => device.play_sound(&clip, volume * near, pan),
+                        None => Ok(()),
+                    },
+                },
+                (SoundAsk::Music { volume, .. }, Some((path, clip))) => {
+                    device.play_music(&path, &clip, volume)
+                }
+                (SoundAsk::MusicVolume(volume), _) => {
+                    device.set_music_volume(volume);
+                    Ok(())
+                }
+                (SoundAsk::StopMusic, _) => {
+                    device.stop_music();
+                    Ok(())
+                }
+                _ => Ok(()),
+            };
+            if let Err(why) = played {
+                problems.push(format!("A sound couldn't be played: {why}"));
+            }
+        }
+        if let Some(device) = self.sounds.device.as_mut() {
+            problems.extend(device.take_game_sound_failures());
+        }
+        for words in problems {
+            self.console.add(super::console::Level::Warning, &words);
+        }
+    }
+
+    /// Pauses the game's sounds and music with the game, or carries them
+    /// on.
+    pub(super) fn pause_game_sounds(&mut self, paused: bool) {
+        if let Some(device) = self.sounds.device.as_mut() {
+            device.pause_game_sounds(paused);
+        }
+    }
+
+    /// Fades the game's sounds and music out as it stops.
+    pub(super) fn stop_game_sounds(&mut self) {
+        self.sounds.asked.clear();
+        if let Some(device) = self.sounds.device.as_mut() {
+            device.stop_game_sounds();
+        }
+    }
+
     /// Plays the sound file at `path` (its place in the project) once,
     /// over whatever preview was playing, as soon as it's read.
     pub(super) fn play_sound_file(&mut self, path: &str) {

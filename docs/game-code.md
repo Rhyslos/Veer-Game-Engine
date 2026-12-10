@@ -581,6 +581,32 @@ module DamageNumber {
 - **`entity.text`** (`string`), **`entity.textSize`** (`float`, 1 to 1000) and **`entity.textColour`** (`Colour`) read and set its words, size and colour. An entity with no Text stops the code saying to give it one.
 - A damage number is a saved entity with a Text and a module like DamageNumber above: made where the hit lands, given its words, floating up and removing itself. That's a recipe for a game to write, not something the engine does by itself.
 
+## Sound
+
+Game code plays the project's sound files (`.wav` and `.ogg` in the Library, where a double-click plays one) by the state `SoundFile`, and music through the same module:
+
+```
+import Sound, SoundFile, Input, Action from "game";
+
+module Gun {
+    init {
+        Sound.playMusic(SoundFile.Battle, 0.6);
+    }
+    update {
+        is Input.isPressed(Action.Fire)? then {
+            Sound.playAt(SoundFile.Shot, entity.position);
+        }
+    }
+}
+```
+
+- **`Sound.play(sound, volume)`** plays a sound once, heard the same everywhere: a menu's click, a pickup. The volume is 1 as the file is unless given, 0 silent, and up to 2, twice as loud.
+- **`Sound.playAt(sound, at, volume)`** plays it at a place in the world. It's heard from the middle of the game's view: loudest there, fading evenly to nothing a view's width away, and to the left or right as it is. A sound too far away isn't played at all.
+- **`Sound.playMusic(music, volume)`** loops a sound as the game's music. Another piece of music fades in as the one playing fades out; the same one again carries on at its new volume. **`Sound.setMusicVolume(volume)`** and **`Sound.stopMusic()`** change and end it.
+- Sounds and music pause with the game and fade out on Stop. At most 64 sounds play at once; past that, a new one isn't started. A sound whose file can't be read is a warning in the Console, and the game goes on.
+- **A game runs the same with no sound card:** game code only asks for sounds, and the editor plays them. Played from the command line, nothing is heard.
+- File names start with a capital, as for levels: `shot.wav` is `SoundFile.Shot`.
+
 ## Projectiles
 
 A projectile is an entity with a Projectile (+ Component › Projectile): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved projectile and turning it:

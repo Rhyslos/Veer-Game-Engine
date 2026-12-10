@@ -2194,6 +2194,7 @@ end
             bones: Vec::new(),
             pieces: Vec::new(),
             clips_files: Vec::new(),
+            sounds: Vec::new(),
             saves: None,
         },
         &[],
@@ -2236,6 +2237,7 @@ end
                 bones: Vec::new(),
                 pieces: Vec::new(),
                 clips_files: Vec::new(),
+                sounds: Vec::new(),
                 saves: None,
             },
             &[],
@@ -2300,6 +2302,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             bones: Vec::new(),
             pieces: Vec::new(),
             clips_files: Vec::new(),
+            sounds: Vec::new(),
             saves: None,
         },
         &[],
@@ -2392,6 +2395,7 @@ end
         bones: Vec::new(),
         pieces: Vec::new(),
         clips_files: Vec::new(),
+        sounds: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2456,6 +2460,7 @@ end
         bones: Vec::new(),
         pieces: Vec::new(),
         clips_files: Vec::new(),
+        sounds: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2570,6 +2575,7 @@ end
         bones: Vec::new(),
         pieces: Vec::new(),
         clips_files: Vec::new(),
+        sounds: Vec::new(),
         saves: None,
     };
     let mut meadow = World::default();
@@ -3379,4 +3385,109 @@ fn the_text_in_the_world_example_in_docs_game_code_md_runs() {
     }
     assert!(bridge.take_printed().is_empty());
     assert!(world.get(number).is_none(), "it removed itself");
+}
+
+#[test]
+fn game_code_asks_for_sounds_and_music_and_the_editor_takes_them() {
+    let source = r#"
+import Sound, SoundFile from "game";
+
+module Gun {
+    update {
+        Sound.play(SoundFile.Shot);
+        Sound.playAt(SoundFile.Shot, [3, 4], 0.5);
+        Sound.playMusic(SoundFile.Theme);
+        Sound.setMusicVolume(0.25);
+        Sound.stopMusic();
+        Sound.play(SoundFile.Shot, -1);
+    }
+}
+end
+"#;
+    let names = Names {
+        sounds: vec!["Shot".into(), "Theme".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "gun.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    bridge.put_on(gun, "Gun");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    use crate::bridge::SoundAsk;
+    assert_eq!(
+        bridge.take_sounds(),
+        [
+            SoundAsk::Play {
+                sound: "Shot".into(),
+                volume: 1.0,
+                at: None
+            },
+            SoundAsk::Play {
+                sound: "Shot".into(),
+                volume: 0.5,
+                at: Some([3.0, 4.0])
+            },
+            SoundAsk::Music {
+                sound: "Theme".into(),
+                volume: 1.0
+            },
+            SoundAsk::MusicVolume(0.25),
+            SoundAsk::StopMusic,
+        ]
+    );
+    assert!(bridge.take_sounds().is_empty(), "taken once");
+    let printed = bridge.take_printed().join("\n");
+    assert!(
+        printed.contains("0 is silent, 1 as the file is"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn the_sound_example_in_docs_game_code_md_runs() {
+    // Windows checks the docs out with \r\n line ends.
+    let page = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
+    let section = &page[page.find("## Sound").unwrap()..];
+    let start = section.find("```\n").unwrap() + 4;
+    let code = &section[start..start + section[start..].find("```").unwrap()];
+    let source = format!("{code}\nend\n");
+    let names = Names {
+        sounds: vec!["Battle".into(), "Shot".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        &source,
+        "gun.vr",
+        1,
+        &["Fire".to_string()],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    bridge.put_on(gun, "Gun");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    assert!(bridge.take_printed().is_empty());
+    assert_eq!(
+        bridge.take_sounds(),
+        [crate::bridge::SoundAsk::Music {
+            sound: "Battle".into(),
+            volume: 0.6
+        }]
+    );
 }
