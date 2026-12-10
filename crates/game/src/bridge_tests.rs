@@ -3727,3 +3727,29 @@ fn a_game_with_no_layer_names_still_has_layer_and_says_a_missing_one() {
         "{why}"
     );
 }
+
+#[test]
+fn veer_s_tweens_move_an_entity_s_place_on_the_game_s_clock() {
+    let source = r#"
+module Door {
+    has { Spring follow: 0.2; }
+    init {
+        tween entity.position: [4, 0] over 1;
+    }
+}
+end
+"#;
+    let mut bridge = Bridge::veer(source, "door.vr", 1, &[]).unwrap();
+    let mut world = World::default();
+    let door = world.spawn("Door", Transform::default());
+    bridge.put_on(door, "Door");
+    for tick in 1..=30 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let x = world.get(door).unwrap().local.position[0];
+    assert!(x > 0.5 && x < 4.0, "half way along: {x}");
+    for tick in 31..=90 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(world.get(door).unwrap().local.position[0], 4.0);
+}
