@@ -99,6 +99,18 @@ fn report(case: &str, ms: f64) {
     println!("scale | {case} | {ms:.2} ms");
 }
 
+/// Reports `case` and fails if it took longer than its `budget`, in
+/// milliseconds: the scale study's cases (2026-12-10) each have one, a
+/// margin over what they measured, lowered as fixes land, so a slower
+/// change is caught at a stage's end.
+fn within(case: &str, ms: f64, budget: f64) {
+    println!("scale | {case} | {ms:.2} ms (budget {budget} ms)");
+    assert!(
+        ms <= budget,
+        "{case}: {ms:.2} ms, over its budget of {budget} ms"
+    );
+}
+
 #[test]
 #[ignore = "the scale check, run at a stage's end"]
 fn scale_drawing_1000_units() {
@@ -361,4 +373,248 @@ fn scale_saving_and_opening_a_big_level() {
         "opening it",
         time(5, || black_box(game::level::read(&text).unwrap())),
     );
+}
+
+// --- The scale study (2026-12-10): where the time goes at big sizes ---
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_study_storage() {
+    // How entities are kept: one record each, with room for every part.
+    println!(
+        "scale | an entity's record | {} bytes",
+        std::mem::size_of::<game::world::Entity>()
+    );
+    let world = wide_world(100_000);
+    within(
+        "walking 100,000 entities, reading each one's place",
+        time(30, || {
+            world.iter().map(|(_, e)| e.local.position[0]).sum::<f32>()
+        }),
+        1.5,
+    );
+    let packed: Vec<[f32; 2]> = world.iter().map(|(_, e)| e.local.position).collect();
+    within(
+        "the same places kept in one packed list, walked",
+        time(30, || black_box(&packed).iter().map(|p| p[0]).sum::<f32>()),
+        0.2,
+    );
+    within(
+        "walking 100,000 entities to find the 100 projectiles (none here: the whole walk)",
+        time(30, || {
+            world.iter().filter(|(_, e)| e.projectile.is_some()).count()
+        }),
+        1.5,
+    );
+}
+
+/// `world` with `n` projectiles flying right from x = -50, a row each.
+fn add_bullets(world: &mut World, n: usize) {
+    for k in 0..n {
+        let id = world.spawn("Bullet", Transform::at([-50.0, k as f32 * 0.1 - 2_000.0]));
+        world.get_mut(id).unwrap().projectile = Some(game::projectiles::Projectile {
+            speed: 30.0,
+            range: 0.0,
+            ..Default::default()
+        });
+    }
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_study_bullets() {
+    let mut alone = World::default();
+    add_bullets(&mut alone, 500);
+    within(
+        "500 bullets flying in an empty level, a tick",
+        time(30, || {
+            black_box(game::projectiles::fly(&mut alone, 1.0 / 60.0, 16.0).len())
+        }),
+        0.2,
+    );
+    let mut crowded = wide_world(100_000);
+    add_bullets(&mut crowded, 500);
+    within(
+        "500 bullets flying among 100,000 other entities, a tick",
+        time(30, || {
+            black_box(game::projectiles::fly(&mut crowded, 1.0 / 60.0, 16.0).len())
+        }),
+        2.5,
+    );
+    // Making and removing: a bullet file of an entity with a look, a
+    // projectile and one child (its trail), copied 20 times a tick and the
+    // 20 oldest taken away, in a level of 10,000.
+    let mut file = World::default();
+    let top = file.spawn("Bullet", Transform::default());
+    file.get_mut(top).unwrap().look = Some(Look::new("bullet"));
+    file.get_mut(top).unwrap().projectile = Some(Default::default());
+    let trail = file.spawn("Trail", Transform::default());
+    file.set_parent(trail, Some(top)).unwrap();
+    let mut level = world(10_000, 0);
+    let mut alive = std::collections::VecDeque::new();
+    within(
+        "making 20 bullets (with a child each) and removing the 20 oldest, a tick, in 10,000",
+        time(60, || {
+            for _ in 0..20 {
+                let onto = level.spawn("Bullet", Transform::default());
+                level.graft(&file, top, onto);
+                alive.push_back(onto);
+            }
+            while alive.len() > 200 {
+                level.despawn(alive.pop_front().unwrap());
+            }
+        }),
+        0.1,
+    );
+}
+
+/// A bridge running `source`, with `module` on each of `ids` (none for a
+/// single module), its tags known.
+fn bridge_on(
+    source: &str,
+    module: Option<&str>,
+    ids: &[game::world::EntityId],
+) -> game::bridge::Bridge {
+    let names = game::bridge::Names {
+        tags: vec!["Unit".into()],
+        ..Default::default()
+    };
+    let mut bridge = game::bridge::Bridge::veer_with_tables(
+        source,
+        "units.vr",
+        1,
+        &[],
+        Default::default(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    if let Some(module) = module {
+        for id in ids {
+            bridge.put_on(*id, module);
+        }
+    }
+    bridge
+}
+
+fn ticks(bridge: &mut game::bridge::Bridge, world: &mut World, runs: usize) -> f64 {
+    let mut tick = 0;
+    time(runs, || {
+        tick += 1;
+        bridge
+            .tick(world, &game::input::Frame::default(), tick)
+            .unwrap()
+            .len()
+    })
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_study_game_code() {
+    let mut units = world(1_000, 0);
+    let ids: Vec<_> = units.iter().map(|(id, _)| id).collect();
+    for id in &ids {
+        units.get_mut(*id).unwrap().tags.push("Unit".into());
+    }
+    // One module on each unit, moving it every tick.
+    let each = "
+module Unit {
+    update {
+        entity.position +: [1, 0] * delta;
+    }
+}
+end
+";
+    let mut bridge = bridge_on(each, Some("Unit"), &ids);
+    within(
+        "a module on each of 1,000 units moving it, a tick",
+        ticks(&mut bridge, &mut units, 60),
+        5.0,
+    );
+    // One module for the whole group, moving every unit.
+    let group = "
+import Entity, Tag, World from \"game\";
+
+export single module Units {
+    update {
+        loop (Entity u in World.tagged(Tag.Unit)) {
+            u.position +: [1, 0] * delta;
+        }
+    }
+}
+end
+";
+    let mut bridge = bridge_on(group, None, &ids);
+    within(
+        "one module moving all 1,000 units, a tick",
+        ticks(&mut bridge, &mut units, 60),
+        4.0,
+    );
+    // Modules that only listen (no update), as a bullet that only hears Hit.
+    let listening = "
+module Unit {
+    link entity.HitWall: bumped;
+    method bumped() { }
+}
+end
+";
+    let mut bridge = bridge_on(listening, Some("Unit"), &ids);
+    within(
+        "a module on each of 1,000 units that only listens, a tick",
+        ticks(&mut bridge, &mut units, 60),
+        0.1,
+    );
+    // What a tick costs with nothing to run, in a big level: the engine's
+    // own steps (clips' events, projectiles, zones) look at every entity.
+    let mut big = wide_world(100_000);
+    let mut bridge = bridge_on("module Idle { }\nend\n", None, &[]);
+    within(
+        "a tick with no game code running, in a level of 100,000 entities",
+        ticks(&mut bridge, &mut big, 30),
+        6.0,
+    );
+    let mut small = world(1_000, 0);
+    within(
+        "the same in a level of 1,000",
+        ticks(&mut bridge, &mut small, 60),
+        0.1,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_study_where_game_code_time_goes() {
+    let mut units = world(1_000, 0);
+    let ids: Vec<_> = units.iter().map(|(id, _)| id).collect();
+    for id in &ids {
+        units.get_mut(*id).unwrap().tags.push("Unit".into());
+    }
+    let cases = [
+        (
+            "Veer arithmetic alone, 1,000 times round a loop, a tick",
+            "export single module Sums {\n    update {\n        float total: 0;\n        loop (int i in 1..1000) { total +: i * delta; }\n    }\n}\nend\n",
+            0.3,
+        ),
+        (
+            "finding the 1,000 tagged units, a tick",
+            "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        int n: 0;\n        loop (Entity u in World.tagged(Tag.Unit)) { n +: 1; }\n    }\n}\nend\n",
+            1.0,
+        ),
+        (
+            "reading each one's place, a tick",
+            "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        float x: 0;\n        loop (Entity u in World.tagged(Tag.Unit)) { x +: u.position.x; }\n    }\n}\nend\n",
+            2.5,
+        ),
+        (
+            "reading and setting each one's place, a tick",
+            "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        loop (Entity u in World.tagged(Tag.Unit)) { u.position +: [1, 0] * delta; }\n    }\n}\nend\n",
+            4.0,
+        ),
+    ];
+    for (case, source, budget) in cases {
+        let mut bridge = bridge_on(source, None, &ids);
+        within(case, ticks(&mut bridge, &mut units, 60), budget);
+    }
 }
