@@ -52,20 +52,18 @@ Decided by the project lead (2026-12-02). Everything in a game is an **entity**:
 
 ## Order
 
-Games are made possible cheapest first:
-1. **The base:** a window, pictures and sprites on screen, the camera, input, tile maps, and the editor to place things. These don't need game code, so they come first while the Veer language takes shape.
-2. **Game code in Veer.**
-3. **The platformer.**
-4. **The 2D combat game.**
-5. **Dialogue, built in full:** the one system worth going all out on.
-6. **The card battler,** smaller than the farming game, so before it (the project lead, 2026-12-08).
-7. **The farming game.**
+**Alpha 1** ([docs/alpha-1.md](docs/alpha-1.md)) is the roadmap from 2026-12-10, each feature with why a game needs it. Games are made possible cheapest first:
+1. **The base, and game code in Veer** (done: [docs/rebuild.md](docs/rebuild.md), "Roadmap alpha").
+2. **Firefight finished,** the side-view shooter.
+3. **The platformer, with sword fighting:** the done list's combat game joins the platformer, standing on the same ground (the project lead, 2026-12-10).
+4. **Dialogue, built in full:** the one system worth going all out on. It builds first the interface pieces it stands on (screens as a system, pointer input, tweens, text that fits).
+5. **The farming game,** in four slices: the farm, the town, the mines, the seasons.
 
-Sound comes once the first game can be made, as its own milestone (the project lead, 2026-12-03). Sound is played from recordings: synthesizing sound in the engine isn't planned.
+**After Alpha 1** (the project lead, 2026-12-10): a game made playable outside the editor, and the card battler (the project lead's Felor), smaller than the farming game but left out of Alpha 1.
+
+Sound is played from recordings: synthesizing sound in the engine isn't planned.
 
 **Networking, and everything else that isn't purely 2D, is planned as its own thing once the 2D games' pieces are in place,** and built once for 2D and 3D alike rather than twice (the project lead, 2026-12-08). The card battler's online play waits for it.
-
-The rebuild's full order, feature by feature, and where it's up to, is in [docs/rebuild.md](docs/rebuild.md).
 
 ## The Veer language
 

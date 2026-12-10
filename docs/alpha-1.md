@@ -1,0 +1,120 @@
+# Alpha 1: from Firefight to the farming and life game
+
+The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, all the way to the farming and life game. Everything built before it is [rebuild.md](rebuild.md), "Roadmap alpha", kept as it was. The live copy is the project lead's roadmap doc, updated after every merge.
+
+✅ done · 🔨 being built · ⬜ to do · ➡️ moved
+
+## How Alpha 1 works
+
+- **Four milestones** (Firefight, the platformer with a sword, dialogue, and the farming game), in that order. Each ends with its game made with Veer and played from start to end, so every feature is tried in a real game as soon as it's done.
+- **Every feature says why it's there:** the moment in a game that needs it. A feature no game on the way needs isn't on the list; it waits until one does.
+- **Cheapest game first,** so a finished game comes as early as possible.
+- **Each feature is built in its smallest useful version,** and grows when a later game needs more. A later milestone says when it grows something an earlier one built.
+- **What game code can do well isn't built into the engine.** A farm's calendar, a shop or a quest is game code, written as a recipe in the manual.
+- **Sizes are rough:** a feature is one to three pull requests.
+
+## Why this order
+
+1. **Firefight first:** it's nearly made already, and finishing it proves the base.
+2. **The platformer next:** the cheapest next game, since moving, jumping, one-way platforms, slopes, moving platforms and the camera are built. The done list's sword fighting joins it, since it needs the same ground (the project lead, 2026-12-10).
+3. **Dialogue, in full,** as the farming game's town needs it. It first builds the interface pieces it stands on (screens as a whole system, pointer input, tweens, text that fits), which it was checked too early for on 2026-12-10. The farming game's menus are built from the same pieces.
+4. **The farming game last:** the biggest, using something from every milestone before it, in four playable slices.
+
+**Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, and making a game playable outside the editor. Both come after it.
+
+## Milestone 1: Firefight finished (about 6 features)
+
+**The game:** the side-view shooter, two teams with guns on platforms, rebuilt in Veer. **Why first:** nearly everything it uses is built, and its review (pull requests 174 to 185) is done. What's left is what its soldiers still can't do.
+
+1. ⬜ **The slim ribbon:** the top bar cut to one row with Create and Play, the rest moved as in the mock-up, drawn for sign-off first. *Why:* the top bar is crowded, and every milestone after this adds tools to it.
+2. ⬜ **Reaching (two-bone IK):** an arm's two bones reaching for a grip on another bone, the elbow bending as set. *Why:* a soldier's arms follow the gun when it aims.
+3. ⬜ **Bone clips:** poses keyed on a timeline on the Skeleton page (a walk, a reload), played like clips. *Why:* soldiers walk and reload without drawing every frame; later characters use them too.
+4. ⬜ **Code and clips together:** game code turning one bone while a clip plays the rest. *Why:* shooting while walking.
+5. ⬜ **Particles:** many small pictures thrown out, fading and falling (sparks, smoke, shells), a component with its numbers. *Why:* hits and shots read at a glance. Grows later for rain and snow.
+6. ⬜ **Firefight played through:** its game code in Veer, played from start to end, what's found fixed. *Why:* the milestone's proof.
+
+**Ends with:** Firefight played through in the editor, a scale check, and a review.
+
+## Milestone 2: the platformer, with sword fighting (about 7 features)
+
+**The game:** a platformer with a sword: running and jumping through rooms, moving platforms, hazards and enemies to cut down. **Why next:** the cheapest next game; this milestone adds what every platformer writes for itself.
+
+1. ⬜ **Paths:** a line of points drawn in the view, and something that follows it (back and forth, round, or once) at a speed. *Why:* platforms and patrols move along routes without code; villagers walk paths later.
+2. ⬜ **A ready-made character:** a component that walks, jumps and falls well (jump height, a short grace after leaving an edge, an early jump press still counting, dropping through), set on its card. *Why:* every platformer writes this, and it's fiddly to get right. Grows a top-down kind for the farming game.
+3. ⬜ **Camera areas:** the camera kept inside an area, moving to the next as the player crosses into it. *Why:* a platformer's rooms; later the farming game's houses.
+4. ⬜ **Hitboxes on frames:** a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
+5. ⬜ **Line traces shown while playing** (Show › Line traces). *Why:* checking ground checks, aim and sight lines without guessing.
+6. ⬜ **Recipes in the manual:** checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
+7. ⬜ **The sample platformer played through.** *Why:* the milestone's proof.
+
+**Ends with:** the sample platformer played through, a scale check, and a review.
+
+## Milestone 3: dialogue, in full (about 12 features)
+
+**What it is:** conversations with characters: lines typed out in a box with a portrait, choices that branch, and lines that depend on what's happened, all written in an editor. **Why here:** the farming game's town is people to get to know. Dialogue is built in full, the one exception to "smallest version first", starting with the interface pieces it stands on (1 to 4). Every part is mocked up for sign-off first.
+
+1. ⬜ **Screens as a whole system:** step 47's screens grown into panels, buttons, lists and pop-ups on a fixed design size scaled to fit. *Why:* the dialogue box and its choices; later the inventory, shops and calendar.
+2. ⬜ **Pointer input on screens and game things:** hover, click, and dragging onto a target. *Why:* picking a choice; later the inventory, and clicking a villager.
+3. ⬜ **Tweens:** a value moving to another over time with easing. *Why:* the box sliding in; later menus and fades.
+4. ⬜ **Text that fits:** the project's fonts, bold or colour inline, wrapping, shrinking or ending with … to fit its box. *Why:* every line is shown in a box of a fixed size.
+5. ⬜ **Holding the game still,** choosing what keeps running. *Why:* nothing walks off while a villager talks; menus use it too.
+6. ⬜ **Text effects and typing out:** a wave, a colour, an icon, a pause; lines typed out with a sound, finished early with a press. *Why:* lines that feel spoken.
+7. ⬜ **Translations and subtitles:** each line once per language, the main language the fallback. *Why:* easier now than after hundreds of lines.
+8. ⬜ **The graph editor,** made as a shared part. *Why:* conversations branch.
+9. ⬜ **Conversations:** a file of lines and choices, conditions and effects calling game code (`Farm.hearts(Villager.Mira) > 3`), a speaker's portrait and name. *Why:* what's said can depend on the game.
+10. ⬜ **The dialogue box:** drawn with screens in the project's own look, started by game code (`Dialogue.start(Conversation.Morning)`). *Why:* the part players see.
+11. ⬜ **Settings kept between runs:** the language, text speed, volume. *Why:* a player picks once; later the farming game's options.
+12. ⬜ **A small sample town to talk in,** played through. *Why:* the proof, and the farming game's town started.
+
+**Ends with:** the sample played through, a scale check (a town of talking villagers), and a review.
+
+## Milestone 4: the farming and life game (about 17 features, in four slices)
+
+**The game:** single player, crops through the seasons, a town of villagers to get to know, and mines below. **Why last:** the biggest, using particles and bone clips (1), the ready-made character, paths and hitboxes (2), and dialogue with its screens, pointer input and saved settings (3). Its calendar, crops, inventory, shops, friendships and schedules are game code, each a recipe in the manual.
+
+### 4a. The farm
+
+1. ⬜ **Values on a tile map's cells** (tilled, watered, what's planted), read and set by game code and saved. *Why:* crops live on the ground's cells.
+2. ⬜ **The ready-made character, top-down:** eight directions, facing, a clip for each way. *Why:* the farmer.
+3. ⬜ **The light of the day:** the picture tinted by a colour game code moves through the day. *Why:* mornings, evenings and night.
+4. ⬜ **Save slots** with a name, a date and a small picture. *Why:* a farm is played over weeks. Grows step 48's saving.
+5. ⬜ **The farm played through a few days.** *Why:* the slice's proof.
+
+### 4b. The town
+
+6. ⬜ **Rooms:** houses and shops as levels of their own, through doors, with what's outside kept as it was. *Why:* a town is mostly insides. Grows changing levels.
+7. ⬜ **Walking routes:** a way round what blocks, on a tile map's grid, as a path to follow. *Why:* villagers walk where their day takes them.
+8. ⬜ **Music between places,** one piece fading into the next. *Why:* each place sounds its own. Grows the level's music.
+9. ⬜ **The town played through a week.** *Why:* the slice's proof.
+
+### 4c. The mines
+
+10. ⬜ **Levels made by game code:** a tile map filled from code, from the seed. *Why:* a fresh mine floor every visit.
+11. ⬜ **Lights in the dark:** a level darkened, with lights shining through. *Why:* the mines are dark.
+12. ⬜ **The mines played through ten floors.** *Why:* the slice's proof.
+
+### 4d. The seasons
+
+13. ⬜ **Weather:** rain and snow from particles, over the whole view. *Why:* rainy days, and winter.
+14. ⬜ **A look for each season,** switched as one. *Why:* trees and grass change without four copies of every level.
+15. ⬜ **The engine at the farm's size:** a year's save and a walking town, timed and kept fast. *Why:* a long game shouldn't slow down.
+16. ⬜ **Recipes in the manual:** the calendar, crops, inventory, shops, friendships and schedules.
+17. ⬜ **The farming game played through a year.** *Why:* Alpha 1's proof.
+
+**Ends with:** the farming and life game played through, a scale check, and a review. Alpha 1 is done.
+
+## Every milestone, along the way
+
+- Mock-ups first for anything new in the interface.
+- The no-UI list kept current ([no-ui-yet.md](no-ui-yet.md)).
+- A scale check and a review at each milestone's end.
+- The manual grows with each game.
+- The Veer language changes only when the project lead says so.
+
+## After Alpha 1, not planned yet
+
+- **A game made playable outside the editor:** one folder to share. Until then, games are played in the editor.
+- **The card battler,** rebuilding the project lead's Felor: dialogue's pieces will stand; it adds shapes drawn by game code, glowing particles, fast copies for its AI, right-click and long press.
+- **Networking,** and everything not purely 2D, built once for 2D and 3D. Felor's online play is its first user.
+- **Big worlds** and **strategy games with 1,000 units**, as the plan's direction.
+- **3D.**
