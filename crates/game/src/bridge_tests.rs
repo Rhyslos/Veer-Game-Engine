@@ -3570,3 +3570,56 @@ end
         ]
     );
 }
+
+#[test]
+fn a_module_s_fields_are_read_live_and_a_value_tried_while_playing() {
+    let source = r#"
+module Soldier {
+    has {
+        int health: 100;
+        float speed: 3.5;
+    }
+    update {
+        health -: 1;
+    }
+}
+end
+"#;
+    let mut bridge = Bridge::veer(source, "soldier.vr", 1, &[]).unwrap();
+    let mut world = World::default();
+    let soldier = world.spawn("Soldier", Transform::default());
+    bridge.put_on(soldier, "Soldier");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let live = bridge.live_modules(soldier);
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].name, "Soldier");
+    let health = |bridge: &Bridge| {
+        bridge.live_modules(soldier)[0]
+            .fields
+            .iter()
+            .find(|f| f.name == "health")
+            .map(|f| f.value.clone())
+    };
+    assert_eq!(health(&bridge), Some(CodeValue::Int(99)));
+    bridge
+        .set_live_field(soldier, 0, "health", &CodeValue::Int(5))
+        .unwrap();
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    assert_eq!(health(&bridge), Some(CodeValue::Int(4)));
+    // A value that doesn't fit changes nothing, and says why.
+    let why = bridge
+        .set_live_field(soldier, 0, "health", &CodeValue::Text("lots".into()))
+        .unwrap_err();
+    assert!(!why.is_empty());
+    assert_eq!(health(&bridge), Some(CodeValue::Int(4)));
+    assert!(
+        bridge
+            .set_live_field(soldier, 3, "health", &CodeValue::Int(1))
+            .is_err()
+    );
+    assert!(
+        bridge
+            .live_modules(world.spawn("Rock", Transform::default()))
+            .is_empty()
+    );
+}
