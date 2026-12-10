@@ -34,6 +34,37 @@ export single module Colliders {
 }
 ";
 
+/// The collision layers by name, as named in Project settings › Layers:
+/// `Layer.Enemies` is that layer's number, so a name and a number can be
+/// used alike (`entity.layers: [Layer.Ground, 2]`). A name Veer can't use,
+/// or one a layer before it has, is left out.
+pub(super) fn layers_library(names: &[String]) -> String {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut fields = String::new();
+    for (n, name) in names.iter().enumerate().take(game_layers()) {
+        let name = name.trim();
+        if !super::usable_action(name) || seen.contains(&name) {
+            continue;
+        }
+        seen.push(name);
+        fields.push_str(&format!("        lock int {name}: {};\n", n + 1));
+    }
+    format!(
+        "-- The collision layers by name, as named in Project settings › Layers: each
+-- is its layer's number.
+export single module Layer {{
+    has {{
+{fields}    }}
+}}
+"
+    )
+}
+
+/// How many collision layers there are.
+fn game_layers() -> usize {
+    crate::colliders::LAYERS as usize
+}
+
 /// Its events in game code's `Entity`, sent by its moves: `Landed`, as a
 /// move comes down onto the ground after being in the air, and `HitWall`,
 /// as a move starts touching a wall going across.

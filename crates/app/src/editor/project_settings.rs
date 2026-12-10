@@ -114,20 +114,30 @@ impl Editor {
             widgets::sentence(
                 ui,
                 "Names for the collision layers, such as Ground, Player or Enemies, shown on the \
-                 cards' layer squares. Game code still knows layers by number.",
+                 cards' layer squares. Game code can use a layer's name or its number alike: \
+                 Layer.Enemies is 3 when layer 3 is called Enemies.",
             );
             ui.add_space(size::CARD_GAP);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     fields::card(ui, "Layers", |ui| {
-                        for (n, name) in names.iter_mut().enumerate() {
+                        for n in 0..names.len() {
                             let label = (n + 1).to_string();
                             fields::row(ui, &label, |ui| {
                                 let hint = format!("Layer {}", n + 1);
-                                let r = fields::text_box(ui, &hint, name, &hint, f32::INFINITY);
+                                let r = fields::text_box(
+                                    ui,
+                                    &hint,
+                                    &mut names[n],
+                                    &hint,
+                                    f32::INFINITY,
+                                );
                                 done |= r.lost_focus() || (r.changed() && !r.has_focus());
                             });
+                            if let Some(trouble) = layer_name_trouble(&names, n) {
+                                fields::tip_line_in(ui, &trouble, colour::WARNING);
+                            }
                         }
                     });
                 });
@@ -266,3 +276,28 @@ impl Editor {
 /// How wide the Random seed and Steepest slope boxes are, leaving room for
 /// their words.
 const SEED_W: f32 = 64.0;
+
+/// Why game code can't reach layer `n` by its name, if it can't; nothing
+/// for a layer with no name.
+pub(super) fn layer_name_trouble(names: &[String], n: usize) -> Option<String> {
+    let name = names.get(n)?.trim();
+    if name.is_empty() {
+        None
+    } else if !game::bridge::usable_action(name) {
+        Some(
+            "Game code can't use this name: use letters, digits and _, starting with a letter, \
+             and not one of Veer's own words."
+                .to_string(),
+        )
+    } else {
+        let first = names[..n].iter().position(|other| other.trim() == name)?;
+        Some(format!(
+            "Layer {} is called {name} already, so Layer.{name} is that one.",
+            first + 1
+        ))
+    }
+}
+
+#[cfg(test)]
+#[path = "project_settings_tests.rs"]
+mod tests;
