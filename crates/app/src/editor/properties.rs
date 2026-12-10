@@ -403,6 +403,8 @@ pub(super) fn entity_cards(
         .iter()
         .flatten()
         .any(|l| before_look.as_ref().is_some_and(|f| f.tint != l.tint));
+    let mixed_visible = differ(&|e| f32::from(u8::from(e.hidden)));
+    let mut visible = !first.hidden;
     let mut holding = false;
     let mut dragged = false;
     let whose = |what: &str| {
@@ -683,6 +685,30 @@ pub(super) fn entity_cards(
                             });
                         }
                     }
+                    fields::row(ui, "Visible", |ui| {
+                        let r = fields::checkbox_of(ui, "Visible", &mut visible, mixed_visible);
+                        if r.changed() {
+                            look_change = LookChange::Visible(visible);
+                            let who = if many {
+                                format!("{} entities", ids.len())
+                            } else {
+                                name.clone()
+                            };
+                            pending.step = Some(if visible {
+                                format!("Show {who} as the game starts")
+                            } else {
+                                format!("Hide {who} as the game starts")
+                            });
+                        }
+                        if !visible && !mixed_visible {
+                            widgets::label(
+                                ui,
+                                "Hidden as it starts",
+                                text::row(),
+                                colour::TEXT_META,
+                            );
+                        }
+                    });
                     fields::row(ui, "Tint", |ui| {
                         let (changed, open) =
                             fields::colour_box(ui, "Tint", &mut shown.tint, mixed_tint);
@@ -744,6 +770,9 @@ pub(super) fn entity_cards(
                 if let Some(look) = &mut entity.look {
                     look.tint = *tint;
                 }
+            }
+            LookChange::Visible(visible) => {
+                entity.hidden = !*visible;
             }
             LookChange::ClipsFile(file) => {
                 if let Some(look) = &mut entity.look {
@@ -1477,6 +1506,8 @@ enum LookChange {
     Picture(String),
     Piece(Option<String>),
     Tint([f32; 4]),
+    /// Shown, or hidden, as the game starts.
+    Visible(bool),
     /// Plays a clips file (by ID), or none.
     ClipsFile(Option<String>),
     Clip(String),

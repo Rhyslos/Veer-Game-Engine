@@ -80,7 +80,8 @@
 //!
 //! An entity's parent is its number in the file, counting from 0. What's
 //! as made (no turn, size 1, unmirrored, untinted, no flash, shown) is left
-//! out. `hidden = true` and a look's `flash` are only ever set by game code,
+//! out. `hidden = true` is set by the Look card's Visible tickbox (hidden as
+//! the game starts) or by game code; a look's `flash` only by game code,
 //! and kept so a saved game comes back as it was.
 
 use crate::clips::{Facing, Playing};

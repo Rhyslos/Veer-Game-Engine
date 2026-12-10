@@ -182,6 +182,7 @@ fn the_crowd_hops_as_drawn_but_the_player_doesnt() {
     let at = |time| {
         sprites(
             &world,
+            false,
             time,
             16.0,
             None,
@@ -234,6 +235,7 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
     let world = test_level();
     let shown = sprites(
         &world,
+        false,
         0.0,
         16.0,
         None,
@@ -272,6 +274,7 @@ fn a_child_is_drawn_with_its_parent() {
     world.get_mut(id).unwrap().local.position = [0.0, 0.5];
     let sprites: Vec<Sprite> = sprites(
         &world,
+        false,
         0.0,
         16.0,
         None,
@@ -305,6 +308,7 @@ fn a_tile_map_s_cells_are_sprites_on_the_ground_layer_where_their_cells_are() {
     world.get_mut(id).unwrap().tiles = Some(map);
     let shown = sprites(
         &world,
+        false,
         0.0,
         16.0,
         None,
@@ -354,6 +358,7 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
         let found = seen.map(|view| (view, in_view(world, view)));
         sprites(
             world,
+            false,
             0.0,
             16.0,
             found.as_ref().map(|(view, ids)| (*view, ids.as_slice())),
@@ -415,6 +420,7 @@ fn no_picture_or_a_missing_one_or_a_missing_piece_shows_the_placeholder_whole() 
     }
     let shown = sprites(
         &world,
+        false,
         0.0,
         16.0,
         None,
@@ -479,6 +485,7 @@ fn a_look_playing_clips_shows_its_clip_s_frame_at_the_game_s_time() {
     let at = |time: f64| -> Vec<(PictureId, Option<[u32; 4]>)> {
         sprites(
             &world,
+            false,
             time,
             16.0,
             None,
@@ -571,6 +578,7 @@ fn only_the_entities_in_view_are_drawn() {
     let found = in_view(&mut world, view);
     let drawn: Vec<EntityId> = sprites(
         &world,
+        false,
         0.0,
         16.0,
         Some((view, &found)),
@@ -789,6 +797,7 @@ fn a_parallax_layer_moves_its_share_of_the_camera_and_repeats_across_what_s_seen
     let drawn = |moved: [f32; 2]| -> Vec<Sprite> {
         sprites(
             &world,
+            false,
             0.0,
             16.0,
             Some((seen, &[])),
@@ -995,6 +1004,7 @@ fn a_hidden_entity_and_its_children_arent_drawn_and_a_flash_is_passed_on() {
     let drawn = |world: &World| {
         sprites(
             world,
+            false,
             0.0,
             16.0,
             None,
@@ -1015,6 +1025,24 @@ fn a_hidden_entity_and_its_children_arent_drawn_and_a_flash_is_passed_on() {
     world.get_mut(soldier).unwrap().hidden = false;
     world.get_mut(gun).unwrap().hidden = true;
     assert_eq!(drawn(&world).len(), 1);
+    // In the editor, stopped, the hidden gun is drawn faintly instead.
+    let faint = sprites(
+        &world,
+        true,
+        0.0,
+        16.0,
+        None,
+        [0.0, 0.0],
+        render_picture(),
+        |_, _| None,
+        |_| None,
+        |_| None,
+        |_| None,
+    );
+    assert_eq!(faint.len(), 2);
+    let tint_of = |id| faint.iter().find(|(i, _)| *i == id).unwrap().1.tint[3];
+    assert_eq!(tint_of(gun), HIDDEN_SHOWN);
+    assert_eq!(tint_of(soldier), 1.0);
 }
 
 #[test]
