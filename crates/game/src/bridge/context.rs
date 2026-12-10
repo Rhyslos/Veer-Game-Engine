@@ -127,14 +127,16 @@ pub(super) fn context<T>(lua: &Lua, with: impl FnOnce(&mut Context) -> T) -> mlu
 }
 
 /// Runs `with` on entity `number`'s parts, if it's there; nil otherwise.
+/// Only reads: the entity isn't marked as changed, so the grids of what's
+/// where aren't made again for it.
 pub(super) fn on_entity<T>(
     lua: &Lua,
     number: f64,
-    with: impl FnOnce(&mut crate::world::Entity) -> T,
+    with: impl FnOnce(&crate::world::Entity) -> T,
 ) -> mlua::Result<Option<T>> {
     context(lua, |c| {
         let id = from_number(&c.world, number)?;
-        c.world.get_mut(id).map(with)
+        c.world.get(id).map(with)
     })
 }
 
