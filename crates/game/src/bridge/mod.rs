@@ -178,6 +178,7 @@ pub const CALLS: &[&str] = &[
     "bone_clip",
     "set_bone_clip",
     "turn_bone",
+    "release_bone",
     "bone_turn",
     "aim_bone",
     "bone_place",

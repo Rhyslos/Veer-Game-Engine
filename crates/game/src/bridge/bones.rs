@@ -5,7 +5,8 @@
 //! and `bonePiece` (a gun swapped on an aiming arm); and the skeleton's
 //! clip it plays, `entity.boneClip`, from the state `BoneClip` (each
 //! skeleton's clips, `BoneClip.Soldier.Walk`). A bone code turns stays
-//! where code put it while the clip moves the rest. A bone's turn is from its parent's way, as on the Skeleton
+//! where code put it while the clip moves the rest, until
+//! `entity.releaseBone` hands it back. A bone's turn is from its parent's way, as on the Skeleton
 //! page; places are in the world, its entity's move, turn, size and
 //! mirroring included, so aiming works however the entity stands.
 
@@ -28,6 +29,7 @@ pub(super) const ENTITY_FIELDS: &str = "        BoneClip boneClip: nothing;
 
 /// Its methods in game code's `Entity`.
 pub(super) const ENTITY_METHODS: &str = "    method turnBone(Bone bone, float degrees) { }
+    method releaseBone(Bone bone) { }
     method float boneTurn(Bone bone) { return 0; }
     method aimBone(Bone bone, Vector2 point) { }
     method Vector2 boneAt(Bone bone) { return [0, 0]; }
@@ -106,6 +108,10 @@ return {
 	entity = {
 		turnBone = function(e, bone, degrees)
 			check(engine.turn_bone(ids[e], named(bone, "entity.turnBone( … )", LIKE), degrees))
+		end,
+		-- Hands the bone back to the clip, or to the skeleton file.
+		releaseBone = function(e, bone)
+			check(engine.release_bone(ids[e], named(bone, "entity.releaseBone( … )", LIKE)))
 		end,
 		boneTurn = function(e, bone)
 			local turn, problem = engine.bone_turn(ids[e], named(bone, "entity.boneTurn( … )", LIKE))
@@ -295,6 +301,27 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             None
         })
     });
+    call!(
+        lua,
+        engine,
+        "release_bone",
+        |lua, (id, path): (f64, String)| {
+            context(lua, |c| {
+                let Some(id) = from_number(&c.world, id) else {
+                    return Some("That entity isn't there any more.".to_string());
+                };
+                let name = match found(c, id, &path) {
+                    Ok((skeleton, at)) => skeleton.bones[at].name.clone(),
+                    Err(why) => return Some(why),
+                };
+                if let Some(on) = c.world.get_mut(id).and_then(|e| e.skeleton.as_mut()) {
+                    on.turns.remove(&name);
+                }
+                c.changed.insert(id);
+                None
+            })
+        }
+    );
     call!(lua, engine, "set_bone_piece", |lua,
                                           (id, path, piece): (
         f64,
