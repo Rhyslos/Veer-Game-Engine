@@ -34,7 +34,7 @@ module Soldier {
   Setting `entity.parent` moves it to another parent, or to none with `nothing`. It keeps its place, turn and size relative to its parent, so it jumps along with it: set its `position` after to place it in the new parent's hand. A parent can't be the entity itself or one of its own children; the code stops saying so. What the game changes is put back when it stops.
 - **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
 - **A module put on entities is a plain `module`,** a template: the engine makes one for each entity it's on. Code that lives on its own, with no entity (a score keeper, a shop), is a `single module`, made once as the game starts and used by its name. Putting a single module on an entity stops the game with a message saying so.
-- **Written for Veer 0.25.4,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`has { cost: 7; }`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`).
+- **Written for Veer 0.26.0,** whose host tools the engine uses to give Veer code its values, its entities (Veer's stand-ins, with the engine's fields and methods) and the engine's events. A game file can't be named `game.vr`, the library's own name: Veer says so, with the fix. Since 0.21, a module names itself `self` (`send Died(self);`, `destroy self;`), so `self` can't be a name; since 0.22, `check` goes by a value or questions, a module can be a key (`loot[goblin]`), and a module can be saved and read back (`Save.write("hero", hero);`); since 0.23, `new` makes a module from a blueprint kept in a variable or an array (`Card c: new pool[n];`), and a module built on another gives its fields new starting values without their types (`has { cost: 7; }`); since 0.24, a module's name as a value is a `Blueprint` (it was `Kind`); since 0.25, modules can take a type (`module Pool(T)`), text can show numbers in a pattern (`"{gold:000}"`), and a game can keep Veer libraries in a `libraries` folder in its project, each a folder with its own `main.vr`, used by name (`import Button from "veer-kit";`).
 
 ## Components: settings in Properties
 
@@ -781,6 +781,17 @@ module Guard {
 - **`after` and `every`** count ticks too: `after 1` runs on the 60th tick at 60 ticks a second and on the 30th at 30; `every 0.25` four times a second either way.
 - **Paused, nothing counts:** the game gets no ticks, so timers and `stateTime` wait, and Step moves them on by one tick.
 - **New code put in while the game runs keeps them:** a module stays in its option (no `enter` again) and its running timers keep counting.
+
+## Tweens and springs
+
+Veer's own tweens and springs (Veer 0.26) work on the engine's values like any other, on the game's clock, so they pause, step and stop with the game:
+
+```
+tween entity.position: [4, 0] over 1 ease Ease.InOut;       -- a door sliding open
+tween entity.position.y: 0.2 over 0.8 back and forth forever; -- a pickup bobbing
+```
+
+A `Spring` (`Spring cam: 0.3;`, then `at: cam.follow(at, target, delta);`) follows a moving target smoothly. A field holding a `Spring` or a `Tween` shows as words among a component's live values while playing.
 
 ## Random numbers
 

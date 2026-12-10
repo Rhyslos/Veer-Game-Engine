@@ -55,7 +55,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 1. ⬜ **Screens as a whole system:** step 47's screens grown into panels, buttons, lists and pop-ups on a fixed design size scaled to fit. *Why:* the dialogue box and its choices; later the inventory, shops and calendar.
 2. ⬜ **Pointer input on screens and game things:** hover, click, and dragging onto a target. *Why:* picking a choice; later the inventory, and clicking a villager.
-3. ⬜ **Tweens:** a value moving to another over time with easing. *Why:* the box sliding in; later menus and fades.
+3. ⬜ **Tweens on screens:** Veer's own tweens (0.26) already move an entity's values on the game's clock; this lets them reach a screen's parts too (a panel's place, a picture's see-through). *Why:* the box sliding in; later menus and fades.
 4. ⬜ **Text that fits:** the project's fonts, bold or colour inline, wrapping, shrinking or ending with … to fit its box. *Why:* every line is shown in a box of a fixed size.
 5. ⬜ **Holding the game still,** choosing what keeps running. *Why:* nothing walks off while a villager talks; menus use it too.
 6. ⬜ **Text effects and typing out:** a wave, a colour, an icon, a pause; lines typed out with a sound, finished early with a press. *Why:* lines that feel spoken.
