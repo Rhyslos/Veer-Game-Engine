@@ -517,3 +517,22 @@ fn a_ledge_line_overhead_isnt_a_wall() {
     assert!(!touched.wall && touched.ground);
     assert!(near(place(&world, hero), [3.0, 0.0]));
 }
+
+#[test]
+fn a_game_s_own_steepest_slope_makes_a_gentler_hill_a_wall() {
+    let mut world = ground();
+    hill(&mut world);
+    world.set_steepest_slope(20.0);
+    assert_eq!(world.steepest_slope(), 20.0);
+    let hero = character(&mut world, [-2.0, 0.0]);
+    // The 30° side is too steep now: it stops at its foot.
+    let touched = walk(&mut world, hero, 0.1, 40);
+    assert!(touched.wall && touched.ground);
+    let at = place(&world, hero);
+    assert!(at[0] < 0.2 && at[1].abs() < 0.15, "{at:?}");
+    // Kept to what may be set, and back to the engine's own for no number.
+    world.set_steepest_slope(120.0);
+    assert_eq!(world.steepest_slope(), STEEPEST_RANGE.1);
+    world.set_steepest_slope(f32::NAN);
+    assert_eq!(world.steepest_slope(), STEEPEST);
+}

@@ -7,7 +7,7 @@
 use super::Editor;
 use crate::ui::fields::{self, Axis, Number};
 use crate::ui::icons::Icon;
-use crate::ui::theme::{colour, size};
+use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Ui};
 use render::{PixelSettings, Scaling};
@@ -107,11 +107,12 @@ impl Editor {
         ui.horizontal(|ui| {
             widgets::sentence(
                 ui,
-                "How big the game's picture is, how it fills the window, and how often the game moves.",
+                "How big the game's picture is, how it fills the window, how often the game moves, where its random numbers start, and how steep a slope can be walked.",
             );
             if fields::icon_button(ui, Icon::Reset, "Put the game's settings back").clicked() {
                 self.pixels = PixelSettings::default();
                 self.ticks_per_second = game::TICKS_PER_SECOND;
+                self.rules = crate::project::PlayRules::default();
             }
         });
         ui.add_space(size::CARD_GAP);
@@ -127,6 +128,7 @@ impl Editor {
     fn game_card(&mut self, ui: &mut Ui) {
         let pixels = &mut self.pixels;
         let ticks = &mut self.ticks_per_second;
+        let rules = &mut self.rules;
         fields::card(ui, "The game", |ui| {
             fields::row(ui, "Resolution", |ui| {
                 let width = fields::share_of(ui, 2);
@@ -179,6 +181,35 @@ impl Editor {
                 let number = Number::whole(f64::from(least), f64::from(most));
                 fields::number_box(ui, "Ticks a second", ticks, &number, f32::INFINITY);
             });
+            // Where game code's random numbers start: the same each Play,
+            // so a game plays the same way twice, unless it wants a new one.
+            fields::row(ui, "Random seed", |ui| {
+                let number = Number::whole(1.0, 999_999_999.0);
+                ui.add_enabled_ui(!rules.new_seed_each_play, |ui| {
+                    fields::number_box(ui, "Random seed", &mut rules.seed, &number, SEED_W);
+                });
+                let mut same = !rules.new_seed_each_play;
+                if fields::checkbox(ui, "The same each Play", &mut same).changed() {
+                    rules.new_seed_each_play = !same;
+                }
+                widgets::label(ui, "The same each Play", text::row(), colour::TEXT_META);
+            });
+            fields::row(ui, "Steepest slope", |ui| {
+                let (least, most) = game::moving::STEEPEST_RANGE;
+                let number = Number::whole(f64::from(least), f64::from(most)).unit("°");
+                fields::number_box(
+                    ui,
+                    "Steepest slope",
+                    &mut rules.steepest_slope,
+                    &number,
+                    SEED_W,
+                );
+                widgets::label(ui, "Steeper is a wall", text::row(), colour::TEXT_META);
+            });
         });
     }
 }
+
+/// How wide the Random seed and Steepest slope boxes are, leaving room for
+/// their words.
+const SEED_W: f32 = 64.0;

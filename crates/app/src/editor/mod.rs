@@ -139,6 +139,8 @@ pub(crate) struct Editor {
     pixels: PixelSettings,
     /// The game's ticks a second: 60 unless its settings say otherwise.
     ticks_per_second: u32,
+    /// How the game plays: its random seed and steepest slope.
+    rules: crate::project::PlayRules,
     /// The wheel's notches not yet turned into a zoom step.
     scrolled: f32,
     shown: Option<Shown>,
@@ -353,6 +355,7 @@ impl Editor {
             copy_files: std::collections::HashMap::new(),
             pixels: PixelSettings::default(),
             ticks_per_second: game::TICKS_PER_SECOND,
+            rules: crate::project::PlayRules::default(),
             scrolled: 0.0,
             shown: None,
             sizes: Sizes::default(),
@@ -731,6 +734,7 @@ impl Editor {
         self.show_folder(&project.root);
         self.pixels = project.file.game.pixels();
         self.ticks_per_second = project.file.game.ticks();
+        self.rules = project.file.game.rules();
         self.actions = crate::project::actions_from(project.file.actions.as_deref());
         self.input_page = input_page::InputPage::default();
         let main = project.main_level();
@@ -762,7 +766,7 @@ impl Editor {
         let Some(project) = &mut self.project else {
             return;
         };
-        let mut now = crate::project::Game::from(&self.pixels);
+        let mut now = crate::project::Game::from(&self.pixels).with_rules(self.rules);
         now.ticks_per_second = self.ticks_per_second;
         if now == project.file.game {
             return;

@@ -91,6 +91,9 @@ fn the_game_s_pixels_are_kept_and_read_back_within_limits() {
         scaling: SavedScaling::PixelPerfect,
         ticks_per_second: 100_000,
         smooth_pictures: false,
+        seed: 7,
+        new_seed_each_play: false,
+        steepest_slope: f32::INFINITY,
     };
     let kept = wild.pixels();
     assert_eq!(kept.resolution, [16, 3840]);
@@ -306,4 +309,32 @@ sticks = ["Pad LeftStick", "Pad Nose"]
         (&["A".to_string()][..], &["Pad LeftStick".to_string()][..])
     );
     assert!(read("name = \"M\"\n[[actions]]\nname = \"X\"\nkind = \"wheel\"\n").is_err());
+}
+
+#[test]
+fn the_game_s_seed_and_steepest_slope_are_kept_and_left_out_when_as_made() {
+    let folder = Folder::new("rules");
+    let mut made = create(&folder.0, "Farm").unwrap();
+    assert_eq!(made.file.game.rules(), PlayRules::default());
+    let text = std::fs::read_to_string(made.root.join("Farm.vge")).unwrap_or_default();
+    assert!(
+        !text.contains("seed") && !text.contains("steepest"),
+        "{text}"
+    );
+    let rules = PlayRules {
+        seed: 42,
+        new_seed_each_play: true,
+        steepest_slope: 35.0,
+    };
+    made.file.game = made.file.game.with_rules(rules);
+    made.save().unwrap();
+    assert_eq!(open(&made.root).unwrap().file.game.rules(), rules);
+    let steep = read(
+        "name = \"A\"\n[game]\nresolution = [320, 180]\nper_unit = 16.0\nscaling = \"smooth\"\nsteepest_slope = 200.0",
+    )
+    .unwrap();
+    assert_eq!(
+        steep.game.rules().steepest_slope,
+        game::moving::STEEPEST_RANGE.1
+    );
 }

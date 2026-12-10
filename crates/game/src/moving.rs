@@ -26,7 +26,8 @@
 //! Lines are ground drawn point to point, for hills and slopes. They're
 //! met by the middle of the mover's feet, and only from above: it lands
 //! on one coming down onto it, jumps up through it from below, and walks
-//! along it up and down slopes as steep as [`STEEPEST`]. A steeper slope
+//! along it up and down slopes as steep as the game allows ([`STEEPEST`]
+//! unless its settings say otherwise). A steeper slope
 //! stops it as a wall would while it walks; in the air, it lands on it.
 //! Walking down a slope keeps it on the ground, as long as the slope
 //! isn't steeper than that.
@@ -67,12 +68,31 @@ pub struct Touched {
 pub const TOUCHING: f32 = 1.0e-3;
 
 /// The steepest slope a line can be walked up or down, in degrees from
-/// flat.
+/// flat, unless the game sets another ([`World::set_steepest_slope`]).
 pub const STEEPEST: f32 = 50.0;
 
-/// How far up a slope as steep as [`STEEPEST`] rises for each unit across.
-fn steepest_rise() -> f32 {
-    STEEPEST.to_radians().tan()
+/// The least and most the steepest slope may be set to, in degrees: flat
+/// ground only, to nearly a wall.
+pub const STEEPEST_RANGE: (f32, f32) = (0.0, 85.0);
+
+impl World {
+    /// Sets the steepest slope walkers can walk, in degrees from flat, kept
+    /// to [`STEEPEST_RANGE`]; a number that isn't one leaves [`STEEPEST`].
+    pub fn set_steepest_slope(&mut self, degrees: f32) {
+        self.steepest_slope = degrees
+            .is_finite()
+            .then(|| degrees.clamp(STEEPEST_RANGE.0, STEEPEST_RANGE.1));
+    }
+
+    /// The steepest slope walkers can walk, in degrees from flat.
+    pub fn steepest_slope(&self) -> f32 {
+        self.steepest_slope.unwrap_or(STEEPEST)
+    }
+
+    /// How far up the steepest walkable slope rises for each unit across.
+    fn steepest_rise(&self) -> f32 {
+        self.steepest_slope().to_radians().tan()
+    }
 }
 
 /// Where the piece of line from `a` to `b` is at `x`, if it's there
@@ -202,7 +222,7 @@ impl World {
         // Lines near the middle of its feet, the whole way, and as far up
         // and down as it could walk a slope.
         let feet = [(area[0][0] + area[1][0]) / 2.0, area[0][1]];
-        let reach = by[0].abs() * steepest_rise() + TOUCHING;
+        let reach = by[0].abs() * self.steepest_rise() + TOUCHING;
         let tall = (area[1][1] - area[0][1]).max(reach);
         let lines: Vec<Block> = self
             .blocks_in(
@@ -251,7 +271,7 @@ impl World {
         let mut dy = by[1];
         if walking && dx != 0.0 {
             let x = feet[0] + dx;
-            let reach = dx.abs() * steepest_rise() + TOUCHING;
+            let reach = dx.abs() * self.steepest_rise() + TOUCHING;
             // A steep piece rising from its feet, or from under them, which
             // it walks into.
             let span = (feet[0].min(x) - TOUCHING, feet[0].max(x) + TOUCHING);

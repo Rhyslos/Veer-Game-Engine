@@ -357,6 +357,7 @@ impl Checker {
 /// `things` are the saved entities game code can make.
 pub(crate) fn ready(
     checked: &Checked,
+    seed: u64,
     world: &game::world::World,
     actions: &[String],
     clips: std::collections::BTreeMap<String, game::clips::Clips>,
@@ -367,7 +368,7 @@ pub(crate) fn ready(
     let mut bridge = game::bridge::Bridge::veer_with_tables(
         text,
         shown,
-        crate::scene::SEED,
+        seed,
         actions,
         clips,
         tiles,

@@ -121,6 +121,7 @@ fn a_project_s_files_are_read_together_and_their_modules_offered() {
     let checked = check(&input);
     let mut bridge = ready(
         &checked,
+        crate::scene::SEED,
         &world,
         &input.actions,
         Default::default(),
@@ -222,6 +223,7 @@ fn a_file_saved_while_playing_goes_into_the_running_game_keeping_values() {
     let checked = check(&input);
     let mut bridge = ready(
         &checked,
+        crate::scene::SEED,
         &world,
         &input.actions,
         Default::default(),
@@ -289,6 +291,7 @@ fn a_screen_s_values_are_read_from_the_game_and_misspelt_ones_are_its_mistakes()
     let world = game::world::World::default();
     let mut bridge = ready(
         &checked,
+        crate::scene::SEED,
         &world,
         &input.actions,
         Default::default(),

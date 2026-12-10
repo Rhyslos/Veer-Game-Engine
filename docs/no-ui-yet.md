@@ -8,13 +8,7 @@ Checked against the code on 2026-12-10, after pull request 195.
 
 ## 1. Set nowhere at all
 
-The engine has it; nothing in the editor sets it, and game code can't either.
-
-| Tool | What it does | Where it lives | UI it could get |
-|---|---|---|---|
-| **The random seed** | Every Play starts game code's random numbers from the same seed, 1, so it plays the same each time. | `scene::SEED`; `Bridge::veer_with_tiles` | Random seed on The game card, with "The same each Play" (approved, being built). |
-| **The steepest walkable slope** | 50°: steeper lines of ground are walls to a walker. | `game::moving::STEEPEST` | Steepest slope on The game card (approved, being built). |
-
+Nothing now: the random seed and the steepest slope are in Project settings.
 
 ## 2. Only game code can do it
 
