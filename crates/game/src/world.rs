@@ -243,6 +243,23 @@ pub struct World {
     pub categories: Vec<String>,
     /// The screens shown as the level starts, by name, in order.
     pub screens: Vec<String>,
+    /// The music that starts with the level, if any.
+    pub music: Option<LevelMusic>,
+}
+
+/// A level's music: a sound file, by its name in `SoundFile`, looped as the
+/// level starts, as game code's `Sound.playMusic` would.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelMusic {
+    /// The sound's name (`Battle` for `battle.ogg`).
+    pub sound: String,
+    /// How loud: 0 silent, 1 as the file is, up to [`LevelMusic::LOUDEST`].
+    pub volume: f32,
+}
+
+impl LevelMusic {
+    /// The loudest a level's music may be, as for game code's sounds.
+    pub const LOUDEST: f32 = 2.0;
 }
 
 /// One place for an entity: the entity in it now, if any, and how many

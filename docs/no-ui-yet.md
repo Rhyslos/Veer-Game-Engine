@@ -38,7 +38,7 @@ There's no button or field for these in the editor. That's often right (they hap
 | Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held); Project settings › Input's test box shows one action outside play. |
 | A component's fields the editor doesn't set: arrays, grids, data blocks, other modules, entities, `Vector3`s, `Rotation`s, `bigInt`s | Their starting values in code; Properties shows them as "set in code" | `game::code::Type::Other`; `code_cards.rs` `field_row` | An entity picker for an `Entity` field (as the Camera card's Follows), and rows for a list, when a game needs them. |
 | A component's values while playing | Read and set only by the game's own code | `veer::host::Fields`, through `Hosted::fields` (not used yet) | Its card showing the values live while playing, typed values tried until Stop (approved, being built). |
-| Music | `Sound.playMusic`, `setMusicVolume`, `stopMusic` | `bridge/sounds.rs`; `editor/sounds.rs` plays it | A level's music on the Level card (approved, being built). |
+| Changing the music while playing | `Sound.playMusic`, `setMusicVolume`, `stopMusic` | `bridge/sounds.rs`; `editor/sounds.rs` plays it | A level's own music is on its Level card; changing it mid-level is the game's own choice. |
 | Sounds at a place | `Sound.play`, `Sound.playAt` (once each) | `bridge/sounds.rs` | A sound that loops at a place (a waterfall) would be a component of its own, when a game asks. |
 | Hiding an entity | `entity.visible` | `bridge/looks.rs` | A Visible tickbox on the Look card, for something hidden as it starts (approved, being built). |
 | Flashing a look | `entity.flash` | `bridge/looks.rs` | Nothing needed: a flash is a moment while playing. |

@@ -602,6 +602,7 @@ module Gun {
 
 - **`Sound.play(sound, volume)`** plays a sound once, heard the same everywhere: a menu's click, a pickup. The volume is 1 as the file is unless given, 0 silent, and up to 2, twice as loud.
 - **`Sound.playAt(sound, at, volume)`** plays it at a place in the world. It's heard from the middle of the game's view: loudest there, fading evenly to nothing a view's width away, and to the left or right as it is. A sound too far away isn't played at all.
+- **A level's own music** is set on its Level card (Properties, with nothing picked): Music and Volume. It starts as the level does, at Play and when game code changes to it, as `Sound.playMusic` would; music its code starts straight away plays instead. A level with no music leaves what's playing alone.
 - **`Sound.playMusic(music, volume)`** loops a sound as the game's music. Another piece of music fades in as the one playing fades out; the same one again carries on at its new volume. **`Sound.setMusicVolume(volume)`** and **`Sound.stopMusic()`** change and end it.
 - Sounds and music pause with the game and fade out on Stop. At most 64 sounds play at once; past that, a new one isn't started. A sound whose file can't be read is a warning in the Console, and the game goes on.
 - **A game runs the same with no sound card:** game code only asks for sounds, and the editor plays them. Played from the command line, nothing is heard.
