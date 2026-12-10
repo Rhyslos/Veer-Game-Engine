@@ -210,32 +210,56 @@ impl Editor {
         };
         let mut reset = None;
         let mut open = false;
-        fields::card(ui, "Copy", |ui| {
-            widgets::sentence(
-                ui,
-                &format!("A copy of {file_name}: what it changed is its own."),
-            );
-            if theirs.is_none() {
-                widgets::label(ui, "Its file can't be read.", text::row(), colour::WARNING);
-            } else if changed.is_empty() {
-                widgets::sentence(ui, "Nothing changed: all of it is its file's.");
-            }
-            for part in &changed {
-                fields::row(ui, part_name(*part), |ui| {
-                    ui.horizontal(|ui| {
-                        widgets::label(ui, "Its own", text::row(), colour::ACCENT);
-                        if widgets::plain(ui, &format!("Reset {}", part_name(*part).to_lowercase()))
+        let update = std::cell::Cell::new(false);
+        let open_asked = std::cell::Cell::new(false);
+        fields::card_with_menu(
+            ui,
+            "Copy",
+            |ui| {
+                if widgets::menu_row(ui, "Update from its file", "").clicked() {
+                    update.set(true);
+                    ui.close();
+                }
+                if widgets::menu_row(ui, "Open its file", "").clicked() {
+                    open_asked.set(true);
+                    ui.close();
+                }
+            },
+            |ui| {
+                widgets::sentence(
+                    ui,
+                    &format!("A copy of {file_name}: what it changed is its own."),
+                );
+                if theirs.is_none() {
+                    widgets::label(ui, "Its file can't be read.", text::row(), colour::WARNING);
+                } else if changed.is_empty() {
+                    widgets::sentence(ui, "Nothing changed: all of it is its file's.");
+                }
+                for part in &changed {
+                    fields::row(ui, part_name(*part), |ui| {
+                        ui.horizontal(|ui| {
+                            widgets::label(ui, "Its own", text::row(), colour::ACCENT);
+                            if widgets::plain(
+                                ui,
+                                &format!("Reset {}", part_name(*part).to_lowercase()),
+                            )
                             .clicked()
-                        {
-                            reset = Some(*part);
-                        }
+                            {
+                                reset = Some(*part);
+                            }
+                        });
                     });
-                });
-            }
-            if widgets::plain(ui, "Open the file").clicked() {
-                open = true;
-            }
-        });
+                }
+                if widgets::plain(ui, "Open the file").clicked() {
+                    open = true;
+                }
+            },
+        );
+        open |= open_asked.get();
+        if update.get() {
+            self.update_copy(id);
+            return;
+        }
         if let (Some(part), Some(theirs)) = (reset, theirs) {
             let name = self
                 .world
@@ -276,6 +300,66 @@ impl Editor {
         if open {
             self.open_copy_file(id);
         }
+    }
+
+    /// Brings the copy `id` up to date with its file as it is on disk now,
+    /// as opening its level would: its own parts are kept, the rest and its
+    /// children from the file are the file's again. One undo step.
+    pub(super) fn update_copy(&mut self, id: EntityId) {
+        let Some(file) = self
+            .world
+            .get(id)
+            .and_then(|e| e.link.as_ref())
+            .map(|l| l.file.clone())
+        else {
+            return;
+        };
+        let name = self
+            .world
+            .get(id)
+            .map(|e| e.name.clone())
+            .unwrap_or_default();
+        // What it changed, against the file as the Copy card last read it
+        // (never the file now, which would count the file's own changes as
+        // the copy's), stays its own; with no such reading, what the level
+        // last kept as its own.
+        let own = match (
+            self.copy_files.get(&file).and_then(|(w, top)| w.get(*top)),
+            self.world.get(id),
+        ) {
+            (Some(theirs), Some(mine)) => Some(differing(mine, theirs)),
+            _ => None,
+        };
+        let Some(library) = &self.library else {
+            return;
+        };
+        let fresh = match file_world(library, &file, &mut Vec::new()) {
+            Ok(fresh) => fresh,
+            Err(why) => {
+                self.message = Some(format!("Couldn't update {name}: {why}"));
+                return;
+            }
+        };
+        if let (Some(own), Some(link)) = (own, self.world.get_mut(id).and_then(|e| e.link.as_mut()))
+        {
+            link.own = own;
+        }
+        let from_file: Vec<EntityId> = self
+            .world
+            .get(id)
+            .map(|e| e.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| self.world.get(*c).is_some_and(|e| e.in_copy))
+            .collect();
+        for child in from_file {
+            self.world.despawn(child);
+        }
+        self.world.graft(&fresh.0, fresh.1, id);
+        self.copy_files.insert(file, fresh);
+        let step = format!("Update {name} from its file");
+        self.commit(&step);
+        self.message = Some(step);
     }
 
     /// The card shown for one of a copy's children from its file: whose

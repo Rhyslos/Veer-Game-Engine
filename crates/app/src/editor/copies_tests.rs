@@ -161,3 +161,48 @@ fn a_copy_is_found_from_any_of_its_file_s_children() {
         Some(hat)
     ));
 }
+
+#[test]
+fn update_from_its_file_takes_the_file_now_keeping_what_the_copy_changed() {
+    let folder = Folder::new("update");
+    let (library, file) = saved(&folder, "Slime", &slime());
+    let mut editor = Editor::headless();
+    let mut level = World::default();
+    let copy = copy_of(&mut level, &file, vec![]);
+    expand(&mut level, &library, &mut Vec::new());
+    editor.library = Some(library);
+    editor.world = level;
+    // The Copy card reads the file as it is when the copy is picked.
+    assert!(editor.copy_file(&file).is_some());
+    // Tinted red in the level, since it was grafted.
+    editor
+        .world
+        .get_mut(copy)
+        .unwrap()
+        .look
+        .as_mut()
+        .unwrap()
+        .tint = [1.0, 0.0, 0.0, 1.0];
+    // The file changes on disk: a collider, and the hat becomes a crown.
+    let mut changed = slime();
+    let top = changed.iter().next().unwrap().0;
+    changed.get_mut(top).unwrap().collider =
+        Some(game::colliders::Collider::solid(game::colliders::NEW_BOX));
+    let hat = changed.get(top).unwrap().children()[0];
+    changed.get_mut(hat).unwrap().name = "Crown".into();
+    crate::level_file::save(&folder.0.join("Slime.entity"), &changed).unwrap();
+    editor.update_copy(copy);
+    let entity = editor.world.get(copy).unwrap();
+    assert_eq!(entity.look.as_ref().unwrap().tint, [1.0, 0.0, 0.0, 1.0]);
+    assert!(entity.collider.is_some());
+    let children: Vec<String> = entity
+        .children()
+        .iter()
+        .map(|c| editor.world.get(*c).unwrap().name.clone())
+        .collect();
+    assert_eq!(children, ["Crown"]);
+    assert_eq!(
+        editor.message.as_deref(),
+        Some("Update Slime from its file")
+    );
+}
