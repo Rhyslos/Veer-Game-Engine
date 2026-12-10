@@ -1,8 +1,8 @@
 //! Lists of the entities with each kind of part the engine's own steps
-//! work on, so a step looks only at those, not at the whole level:
-//! flying projectiles, noticing zones, hearing clips' events and moving
-//! cameras each cost what their own entities cost, whatever else the level
-//! holds (the scale study, 2026-12-10: walking 100,000 entities to find a
+//! work on, and of those with each tag, so a step looks only at those, not
+//! at the whole level: flying projectiles, noticing zones, hearing clips'
+//! events, moving cameras and game code's `World.tagged` each cost what
+//! their own entities cost, whatever else the level holds (the scale study, 2026-12-10: walking 100,000 entities to find a
 //! few cost 2.3 ms a tick).
 //!
 //! An entity is looked at again only once it changed: [`crate::world::World`]
@@ -12,7 +12,7 @@
 //! every step does exactly what it did before, in the same order.
 
 use crate::world::Entity;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A kind of part the engine's steps look for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,11 +46,60 @@ impl Kind {
 /// to date.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Kinds {
-    /// Each kind's slots, in order; none until first asked for, then built
-    /// from the whole level once.
-    lists: Option<[BTreeSet<u32>; 4]>,
+    /// The lists; none until first asked for, then built from the whole
+    /// level once.
+    lists: Option<Lists>,
     waiting: Vec<u32>,
     marked: Vec<bool>,
+}
+
+/// Each kind's slots and each tag's, in order, and the tags each slot had
+/// when last looked at, so a slot whose tags change leaves the old ones.
+#[derive(Debug, Clone, Default)]
+struct Lists {
+    kinds: [BTreeSet<u32>; 4],
+    tags: BTreeMap<String, BTreeSet<u32>>,
+    tags_of: BTreeMap<u32, Vec<String>>,
+}
+
+impl Lists {
+    /// Puts `slot` in the lists `entity` belongs in, and takes it out of
+    /// the rest.
+    fn file(&mut self, slot: u32, entity: Option<&Entity>) {
+        for (n, each) in Kind::ALL.iter().enumerate() {
+            if entity.is_some_and(|e| each.of(e)) {
+                self.kinds[n].insert(slot);
+            } else {
+                self.kinds[n].remove(&slot);
+            }
+        }
+        // Most changes (a move, a turn) leave the tags as they were.
+        let unchanged = match (self.tags_of.get(&slot), entity) {
+            (Some(old), Some(e)) => *old == e.tags,
+            (None, Some(e)) => e.tags.is_empty(),
+            (None, None) => true,
+            (Some(_), None) => false,
+        };
+        if unchanged {
+            return;
+        }
+        for tag in self.tags_of.remove(&slot).unwrap_or_default() {
+            if let Some(list) = self.tags.get_mut(&tag) {
+                list.remove(&slot);
+                if list.is_empty() {
+                    self.tags.remove(&tag);
+                }
+            }
+        }
+        if let Some(entity) = entity
+            && !entity.tags.is_empty()
+        {
+            for tag in &entity.tags {
+                self.tags.entry(tag.clone()).or_default().insert(slot);
+            }
+            self.tags_of.insert(slot, entity.tags.clone());
+        }
+    }
 }
 
 impl Kinds {
@@ -68,23 +117,18 @@ impl Kinds {
         }
     }
 
-    /// The slots with a `kind` of part, in order, once brought up to date
-    /// with `entity_at` (each slot's entity, if any; `slots` of them).
-    pub(crate) fn slots<'a>(
+    /// The lists, brought up to date with `entity_at` (each slot's entity,
+    /// if any; `slots` of them).
+    fn current<'a>(
         &mut self,
-        kind: Kind,
         slots: usize,
         entity_at: impl Fn(usize) -> Option<&'a Entity>,
-    ) -> Vec<u32> {
+    ) -> &Lists {
         let lists = self.lists.get_or_insert_with(|| {
-            let mut lists: [BTreeSet<u32>; 4] = Default::default();
+            let mut lists = Lists::default();
             for slot in 0..slots {
                 if let Some(entity) = entity_at(slot) {
-                    for (n, kind) in Kind::ALL.iter().enumerate() {
-                        if kind.of(entity) {
-                            lists[n].insert(slot as u32);
-                        }
-                    }
+                    lists.file(slot as u32, Some(entity));
                 }
             }
             lists
@@ -93,17 +137,37 @@ impl Kinds {
             if let Some(marked) = self.marked.get_mut(slot as usize) {
                 *marked = false;
             }
-            let entity = entity_at(slot as usize);
-            for (n, each) in Kind::ALL.iter().enumerate() {
-                if entity.is_some_and(|e| each.of(e)) {
-                    lists[n].insert(slot);
-                } else {
-                    lists[n].remove(&slot);
-                }
-            }
+            lists.file(slot, entity_at(slot as usize));
         }
+        lists
+    }
+
+    /// The slots with a `kind` of part, in order.
+    pub(crate) fn slots<'a>(
+        &mut self,
+        kind: Kind,
+        slots: usize,
+        entity_at: impl Fn(usize) -> Option<&'a Entity>,
+    ) -> Vec<u32> {
         let n = Kind::ALL.iter().position(|k| *k == kind).unwrap_or(0);
-        lists[n].iter().copied().collect()
+        self.current(slots, entity_at).kinds[n]
+            .iter()
+            .copied()
+            .collect()
+    }
+
+    /// The slots of the entities tagged `tag`, in order.
+    pub(crate) fn tagged<'a>(
+        &mut self,
+        tag: &str,
+        slots: usize,
+        entity_at: impl Fn(usize) -> Option<&'a Entity>,
+    ) -> Vec<u32> {
+        self.current(slots, entity_at)
+            .tags
+            .get(tag)
+            .map(|list| list.iter().copied().collect())
+            .unwrap_or_default()
     }
 }
 
