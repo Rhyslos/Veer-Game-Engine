@@ -11,6 +11,7 @@
 mod changes_panel;
 mod clips_page;
 mod code_cards;
+mod collider_shaping;
 mod console;
 mod copies;
 mod cut_picture;
@@ -222,6 +223,8 @@ pub(crate) struct Editor {
     zone_points: zone_points::ZonePoints,
     /// A freeform zone's shape being edited in the view: what's picked in it.
     shaping: zone_shaping::Shaping,
+    /// Shaping a picked line or box collider in the view.
+    collider_shaping: collider_shaping::ColliderShaping,
     /// The level as it was when Play was pressed, while the game runs.
     play: play::PlayState,
     /// The project open, if one is: its folder is the Library's.
@@ -398,6 +401,7 @@ impl Editor {
             painting: tile_paint::Painting::default(),
             zone_points: zone_points::ZonePoints::default(),
             shaping: zone_shaping::Shaping::default(),
+            collider_shaping: collider_shaping::ColliderShaping::default(),
             play: play::PlayState::default(),
             project: None,
             unsaved: unsaved::Unsaved::default(),
@@ -907,6 +911,7 @@ impl Editor {
         let painted = !typing
             && ui.input(|input| {
                 self.shape_keys(input)
+                    || self.collider_keys(input)
                     || self.zone_keys(input)
                     || self.paint_keys(input)
                     || self.tool_keys(input)
