@@ -59,5 +59,4 @@ There's no button or field for these in the editor. That's often right (they hap
 
 | Tool | When it happens | Where it lives | Way it could be shown or run |
 |---|---|---|---|
-| Copies following their file | Only when their level is opened again (copies' children are grafted from their files on opening) | `copies::expand` (`crates/app/src/editor/copies.rs`) | "Update from its file" in the Copy card's menu (approved, being built), or copies refreshing when their file is saved in another tab. |
 | A copy's own parts being worked out | When the level saves (Properties' Copy card shows them live, though) | `copies::own_parts` | Nothing needed. |
