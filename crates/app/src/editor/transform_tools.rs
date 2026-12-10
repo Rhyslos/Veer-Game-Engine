@@ -6,9 +6,9 @@
 
 use super::selection::Quad;
 use super::{Drag, Editor, viewport::View};
-use crate::ui::icons::{self, Icon};
-use crate::ui::theme::{colour, size, text};
-use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, pos2, vec2};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size};
+use eframe::egui::{self, Pos2, Rect, Stroke, pos2, vec2};
 use game::world::EntityId;
 
 /// A tool for what's picked.
@@ -373,75 +373,25 @@ impl Editor {
     /// with its key in a corner, the one in hand lit.
     /// Gives the bar's place, so the view's other overlays keep clear of it.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, area: Rect) -> Rect {
-        let count = Tool::ALL.len() as f32;
-        let width =
-            count * size::TOOL_BUTTON + (count - 1.0) * size::TOOL_GAP + 2.0 * size::TOOL_PAD;
-        let height = size::TOOL_BUTTON + 2.0 * size::TOOL_PAD;
-        let bar = Rect::from_center_size(
-            pos2(
-                area.center().x,
-                area.bottom() - size::TOOL_BAR_GAP - height / 2.0,
-            ),
-            vec2(width, height),
+        let buttons: Vec<_> = Tool::ALL
+            .iter()
+            .map(|(tool, icon, name, key)| crate::ui::tool_bar::ToolButton {
+                icon: *icon,
+                name,
+                key: Some(*key),
+                on: self.tool == *tool,
+            })
+            .collect();
+        let (bar, clicked) = crate::ui::tool_bar::tool_bar(
+            ui,
+            area,
+            area.bottom() - size::TOOL_BAR_GAP,
+            "tool",
+            &buttons,
         );
-        let painter = ui.painter();
-        painter.rect(
-            bar,
-            size::radius::CARD,
-            colour::TOOL_BAR,
-            Stroke::new(size::LINE, colour::STRONG_LINE),
-            egui::StrokeKind::Inside,
-        );
-        for (n, (tool, icon, name, key)) in Tool::ALL.into_iter().enumerate() {
-            let left =
-                bar.left() + size::TOOL_PAD + n as f32 * (size::TOOL_BUTTON + size::TOOL_GAP);
-            let button = Rect::from_min_size(
-                pos2(left, bar.top() + size::TOOL_PAD),
-                vec2(size::TOOL_BUTTON, size::TOOL_BUTTON),
-            );
-            let response = ui
-                .interact(button, ui.id().with(("tool", name)), Sense::click())
-                .on_hover_text(format!("{name} ({})", key.name()));
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::WidgetType::Button, true, self.tool == tool, name)
-            });
-            #[cfg(test)]
-            crate::ui::test_window::note(&response, name);
-            if response.clicked() {
-                self.tool = tool;
-            }
-            let on = self.tool == tool;
-            let painter = ui.painter();
-            if on {
-                painter.rect_filled(button, size::radius::CONTROL, colour::ACCENT);
-            } else if response.hovered() {
-                painter.rect_filled(button, size::radius::CONTROL, colour::HOVER);
-            }
-            let ink = if on {
-                colour::ON_ACCENT
-            } else {
-                colour::TEXT_PRIMARY
-            };
-            icons::icon(
-                painter,
-                Rect::from_center_size(button.center(), vec2(size::TOOL_ICON, size::TOOL_ICON)),
-                icon,
-                ink,
-            );
-            painter.text(
-                button.right_bottom() - vec2(2.0, 1.0),
-                Align2::RIGHT_BOTTOM,
-                key.name(),
-                text::tool_key(),
-                if on {
-                    colour::ON_ACCENT
-                } else {
-                    colour::TEXT_META
-                },
-            );
+        if let Some(n) = clicked {
+            self.tool = Tool::ALL[n].0;
         }
-        // Clicks on the bar are its own, not the view's.
-        ui.interact(bar, ui.id().with("tool bar"), Sense::click_and_drag());
         bar
     }
 }

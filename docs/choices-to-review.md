@@ -302,6 +302,8 @@ The language's decision 144 keeps Veer apart from the engine: the engine is Veer
 
 The project lead (2026-12-03): the ribbon's tools feel randomly placed. Modern engines keep their top nearly empty, while Veer puts tools there. Not changed now (the Home tab copies Solis's), but to be brought up again: which tools earn a place at the top, and which belong in the view, a panel or the search.
 
+**Done in Alpha 1's slim ribbon** (mock-up signed off): one row with Undo, Redo and Create; the paint tools in a bar floating over the view while a tile map is picked; the grid's settings in the Grid pill's menu. Play stays over Properties.
+
 ## Grid and snapping (the Home tab)
 
 1. **Snapping and the grid are kept while the editor is open, not saved** with the project. *Alternative:* saved in the project's file, per project.

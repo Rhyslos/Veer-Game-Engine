@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:#0e0e0e;font-family:Inter,sans-serif;font-size:12px;color:#e6e6e6;overflow:hidden;position:relative}
+.mono{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.top{height:34px;display:flex;align-items:center;padding:0 12px;gap:4px}
+.tab{padding:9px 10px;color:#a6a6a6;font-size:12.5px}.tab.on{color:#fff;border-bottom:2px solid #4a8cff;background:#181818;border-radius:6px 6px 0 0}
+.search{margin-left:430px;width:380px;height:24px;border:1px solid #2a2a2a;border-radius:6px;background:#141414;color:#8c8c8c;display:flex;align-items:center;padding:0 10px;justify-content:space-between}
+.path{margin-left:auto;color:#a6a6a6;margin-right:24px}.path b{color:#fff;font-weight:500}
+.ribbon{height:34px;background:#181818;display:flex;align-items:center;border-bottom:1px solid #222;padding:0 8px;gap:2px}
+.rb{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:5px;color:#e6e6e6}
+.rb.dim{color:#7a7a7a}
+.sep{width:1px;height:20px;background:#2a2a2a;margin:0 6px}
+.lbl{color:#8c8c8c;font-size:11px;margin-right:2px}
+.play{margin-left:auto;width:332px;height:34px;display:flex;align-items:center;justify-content:space-around;border-left:1px solid #262626;background:#151515;margin-right:-8px}
+.main{position:absolute;top:69px;left:0;right:0;bottom:24px;display:flex}
+.left{width:250px;background:#121212;border-right:1px solid #222;color:#c8c8c8}
+.left div{padding:5px 12px}
+.center{flex:1;display:flex;flex-direction:column}
+.view{flex:1;position:relative;background:#141414}
+.pill{position:absolute;background:#1b1b1b;border:1px solid #2c2c2c;border-radius:6px;padding:4px 9px;font-size:11.5px;color:#d0d0d0}
+.bar{position:absolute;display:flex;gap:2px;background:#1b1b1b;border:1px solid #2c2c2c;border-radius:8px;padding:4px}
+.bar span{padding:5px 9px;border-radius:5px;color:#d0d0d0;font-size:11.5px}
+.bar span.on{background:#4a8cff;color:#fff}
+.bottom{height:240px;background:#121212;border-top:1px solid #222}
+.right{width:320px;background:#141414;border-left:1px solid #222}
+.menu{position:absolute;background:#232323;border:1px solid #333;border-radius:7px;padding:5px;width:210px;font-size:12px}
+.menu div{padding:6px 9px;border-radius:4px;display:flex;justify-content:space-between}
+.chk{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #555;vertical-align:-2px;margin-right:7px}.chk.on{background:#4a8cff;border-color:#4a8cff}
+.note{position:absolute;background:#fff7d6;color:#4a3a00;font-size:12px;line-height:16px;padding:7px 9px;border-radius:6px;width:240px;border:1px solid #e0c060;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.note b{font-weight:600}
+.status{position:absolute;bottom:0;left:0;right:0;height:24px;display:flex;align-items:center;padding:0 12px;gap:16px;color:#a6a6a6;font-size:11px}
+</style></head><body>
+<div class="top"><div class="tab">File</div><div class="tab on">Home</div><div class="tab">Effects</div>
+<div class="search">Search or run a command <span>Space</span></div><div class="path">Firefight / <b>arena</b></div></div>
+<div class="ribbon">
+  <span class="rb" title="Undo">↶</span><span class="rb dim">↷</span>
+  <span class="sep"></span>
+  <span class="lbl">Create</span>
+  <span class="rb">⅄ Entity</span><span class="rb">☺ Sprite</span><span class="rb">▭ Camera</span><span class="rb">▦ Tile map</span>
+  <div class="play"><span>▶ Play</span><span>⏸</span><span>⏭</span></div>
+</div>
+<div class="main">
+  <div class="left"><div style="font-weight:600;color:#fff">Level</div><div>Platforms</div><div>▾ Blue</div><div>&nbsp;&nbsp;&nbsp;▾ You</div><div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Gun</div><div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Health</div><div>&nbsp;&nbsp;&nbsp;▸ Hawk</div><div>▾ Game</div><div>&nbsp;&nbsp;&nbsp;Ground (tile map)</div></div>
+  <div class="center">
+    <div style="height:32px;display:flex;align-items:center;background:#0e0e0e;border-bottom:1px solid #222"><span style="padding:0 14px;height:32px;display:flex;align-items:center;border-top:2px solid #4a8cff;background:#151515">arena ✕</span></div>
+    <div class="view">
+      <div class="pill" style="top:10px;left:10px">2D · 100% ▾</div><div class="pill" style="top:10px;left:104px">Show ▾</div>
+      <svg style="position:absolute;left:115px;top:60px" width="640" height="360"><rect width="640" height="360" fill="#6d6a8a"/><rect y="180" width="640" height="180" fill="#5a5754"/><g fill="#3e4470"><rect x="60" y="80" width="60" height="100"/><rect x="170" y="60" width="70" height="120"/><rect x="420" y="70" width="80" height="110"/><rect x="530" y="90" width="60" height="90"/></g><g fill="none" stroke="#4a8cff" stroke-dasharray="4 3" stroke-width="1.5"><rect x="0" y="180" width="640" height="40"/></g><rect x="224" y="180" width="16" height="16" fill="none" stroke="#fff"/></svg>
+      <div class="bar" style="left:270px;bottom:52px"><span style="color:#8c8c8c;padding-right:4px">Paint tiles</span><span class="on">Brush B</span><span>Fill G</span><span>Rectangle</span><span>Line</span><span>Pick I</span><span>Erase</span></div>
+      <div class="bar" style="left:380px;bottom:12px"><span>Pick Q</span><span class="on">Move W</span><span>Turn R</span><span>Size S</span></div>
+      <div class="pill" style="right:120px;bottom:14px">Snap: Whole pixels ▾</div><div class="pill" style="right:10px;bottom:14px">Grid 16 px ▾</div>
+      <div class="menu" style="right:10px;bottom:46px"><div><span><span class="chk on"></span>Show the grid</span></div><div><span>Size</span><span class="mono">16 px</span></div><div style="border-top:1px solid #333;margin-top:3px;padding-top:9px"><span><span class="chk"></span>Snap to tiles</span></div><div><span><span class="chk on"></span>Pixel perfect</span></div></div>
+    </div>
+    <div class="bottom"><div style="padding:8px 12px;display:flex;gap:18px;color:#a6a6a6"><span style="color:#fff">Library</span><span>Console</span><span>Problems</span><span>Changes</span></div></div>
+  </div>
+  <div class="right"><div style="padding:12px;font-weight:600">Properties</div></div>
+</div>
+<div class="status"><span style="color:#4fc28a">●</span>Ready<span>Saved</span><span style="margin-left:auto">arena · 2D</span><span>v0.0.1</span></div>
+<div class="note" style="top:76px;left:610px;width:300px"><b>One row instead of three</b> (34 px instead of 64): Undo and Redo as icons, Create's four, and Play at the right as now. The view gains the height.</div>
+<div class="note" style="top:440px;left:20px;width:220px"><b>Paint tiles</b> moves into the view: a tool bar over the transform tools, shown only while a tile map is picked.</div>
+<div class="note" style="top:350px;left:1130px;width:290px"><b>Grid · 16 px, Snap to tiles and Pixel perfect</b> move into the view's Grid pill's menu, beside the Snap pill that's already there.</div>
+</body></html>

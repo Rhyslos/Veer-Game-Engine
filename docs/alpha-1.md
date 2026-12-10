@@ -26,7 +26,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **The game:** the side-view shooter, two teams with guns on platforms, rebuilt in Veer. **Why first:** nearly everything it uses is built, and its review (pull requests 174 to 185) is done. What's left is what its soldiers still can't do.
 
-1. ⬜ **The slim ribbon:** the top bar cut to one row with Create and Play, the rest moved as in the mock-up, drawn for sign-off first. *Why:* the top bar is crowded, and every milestone after this adds tools to it.
+1. ✅ **The slim ribbon** (pull request 209): the top bar cut to one row with Create and Play, the rest moved as in the mock-up, drawn for sign-off first. *Why:* the top bar is crowded, and every milestone after this adds tools to it.
 2. ⬜ **Reaching (two-bone IK):** an arm's two bones reaching for a grip on another bone, the elbow bending as set. *Why:* a soldier's arms follow the gun when it aims.
 3. ⬜ **Bone clips:** poses keyed on a timeline on the Skeleton page (a walk, a reload), played like clips. *Why:* soldiers walk and reload without drawing every frame; later characters use them too.
 4. ⬜ **Code and clips together:** game code turning one bone while a clip plays the rest. *Why:* shooting while walking.

@@ -10,7 +10,8 @@ fn the_design_s_window_is_laid_out_as_drawn() {
     let places = place(window(1440.0, 900.0), &Sizes::default());
     assert_eq!(places.tab_bar.height(), size::TAB_BAR_H);
     assert_eq!(places.ribbon.top(), 34.0);
-    assert_eq!(places.ribbon.bottom(), 100.0);
+    // One slim row since Alpha 1: the ribbon is 34 high.
+    assert_eq!(places.ribbon.bottom(), 68.0);
     assert_eq!(places.status.top(), 876.0);
     assert_eq!(places.left.width(), LEFT);
     assert_eq!(places.right.width(), RIGHT);

@@ -1,6 +1,6 @@
 //! Painting tile maps. A tile map is an entity with a grid of cells, each
 //! showing a tile: a piece of the map's picture. With a map picked, the
-//! ribbon's Paint tiles group offers the tools, as Solis's keys have them:
+//! paint bar above the view's tool bar offers the tools, with these keys:
 //! Brush (`B`) paints the cells dragged over with the tile chosen in
 //! Properties (the right button empties them), Fill (`G`) paints every
 //! cell joined to the one clicked that shows the same, Pick (`I`) takes
@@ -15,7 +15,6 @@ use super::viewport::View;
 use crate::library::AssetId;
 use crate::ui::fields;
 use crate::ui::icons::Icon;
-use crate::ui::ribbon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -170,34 +169,40 @@ impl Editor {
         false
     }
 
-    /// The ribbon's Paint tiles group: the tools, lit while in hand, greyed
-    /// unless a tile map is picked.
-    pub(super) fn paint_group(&mut self, row: &mut egui::Ui) {
-        let can = self.picked_map().is_some();
-        let tool = &mut self.painting.tool;
-        ribbon::group(row, "Paint tiles", |ui| {
-            ui.add_enabled_ui(can, |ui| {
-                ui.spacing_mut().item_spacing.x = size::RIBBON_GAP;
-                ui.horizontal(|ui| {
-                    for (each, icon, word, key) in PaintTool::ALL {
-                        let on = can && *tool == Some(each);
-                        let hint = match key {
-                            Some(key) => format!("{word} ({})", key.name()),
-                            None => word.to_string(),
-                        };
-                        if ribbon::big(ui, icon, word, on)
-                            .on_hover_text(hint)
-                            .clicked()
-                        {
-                            *tool = if on { None } else { Some(each) };
-                        }
-                    }
-                });
-            });
-        });
-        if !can {
+    /// The painting tools' bar, floating in the view just above the
+    /// transform tools' (whose top is `above`) while a tile map is picked:
+    /// each tool with its key, the one in hand lit. Gives its place, if
+    /// it's shown.
+    pub(super) fn paint_bar(
+        &mut self,
+        ui: &mut egui::Ui,
+        area: egui::Rect,
+        above: f32,
+    ) -> Option<egui::Rect> {
+        if self.picked_map().is_none() || self.running() {
             self.painting.tool = None;
+            return None;
         }
+        let buttons: Vec<_> = PaintTool::ALL
+            .iter()
+            .map(|(tool, icon, word, key)| crate::ui::tool_bar::ToolButton {
+                icon: *icon,
+                name: word,
+                key: *key,
+                on: self.painting.tool == Some(*tool),
+            })
+            .collect();
+        let (bar, clicked) =
+            crate::ui::tool_bar::tool_bar(ui, area, above - size::GAP, "paint", &buttons);
+        if let Some(n) = clicked {
+            let tool = PaintTool::ALL[n].0;
+            self.painting.tool = if self.painting.tool == Some(tool) {
+                None
+            } else {
+                Some(tool)
+            };
+        }
+        Some(bar)
     }
 
     /// Paints with the tool in hand where the view is pressed or dragged.

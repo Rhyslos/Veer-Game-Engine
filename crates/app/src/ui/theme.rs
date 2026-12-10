@@ -179,7 +179,7 @@ pub(crate) mod size {
     /// The editor's frame, as the design lays it out: the ribbon's
     /// height, the status bar's, a document tab strip's, a side slot's
     /// or the bottom panel's header, and the bottom panel's bar.
-    pub(crate) const RIBBON_H: f32 = 66.0;
+    pub(crate) const RIBBON_H: f32 = 34.0;
     pub(crate) const STATUS_BAR_H: f32 = 24.0;
     pub(crate) const DOC_TAB_H: f32 = 30.0;
     pub(crate) const DOC_TAB_PAD: f32 = 12.0;
@@ -234,17 +234,8 @@ pub(crate) mod size {
     pub(crate) const BOTTOM_TAB_PAD: f32 = 10.0;
     /// The room inside a column, at its sides.
     pub(crate) const ROW_PAD: f32 = 12.0;
-    /// The ribbon: the room over its buttons, a group's room at each
-    /// side, the gap between buttons, a group's label's height.
-    pub(crate) const RIBBON_TOP_PAD: f32 = 4.0;
     pub(crate) const RIBBON_GROUP_PAD: f32 = 10.0;
     pub(crate) const RIBBON_GAP: f32 = 2.0;
-    pub(crate) const RIBBON_LABEL_H: f32 = 12.0;
-    /// A large ribbon button: its least size, its icon, the room each
-    /// side of its word.
-    pub(crate) const RIBBON_BIG: [f32; 2] = [50.0, 44.0];
-    pub(crate) const RIBBON_BIG_ICON: f32 = 18.0;
-    pub(crate) const RIBBON_BIG_PAD: f32 = 6.0;
     /// A small ribbon row: its height, its icon and its room.
     pub(crate) const RIBBON_ROW_H: f32 = 20.0;
     pub(crate) const RIBBON_ROW_ICON: f32 = 13.0;

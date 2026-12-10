@@ -88,46 +88,6 @@ impl Snapping {
 }
 
 impl Editor {
-    /// The ribbon's grid and snapping group: the grid's size, Snap to
-    /// tiles (moves land on the grid) and Pixel perfect (the view drawn on
-    /// whole pixels).
-    pub(super) fn snapping_group(&mut self, row: &mut egui::Ui) {
-        let snapping = &mut self.snapping;
-        let pixels = &mut self.pixels;
-        ribbon::group(row, "", |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let grid = ribbon::words_row(ui, "Grid", &format!("{} px", snapping.grid))
-                    .on_hover_text("The grid's cell, in game pixels: click to change it");
-                egui::Popup::menu(&grid).show(|ui| {
-                    ui.horizontal(|ui| {
-                        widgets::label(ui, "Grid", text::row(), colour::TEXT_BODY);
-                        let number = Number::whole(GRID_RANGE.0, GRID_RANGE.1).unit(" px");
-                        fields::number_box(
-                            ui,
-                            "Grid",
-                            &mut snapping.grid,
-                            &number,
-                            size::GRID_BOX_W,
-                        );
-                    });
-                });
-                let mut on_grid = snapping.snap == Snap::Grid;
-                if ribbon::check_row(ui, "Snap to tiles", &mut on_grid).changed() {
-                    snapping.snap = if on_grid { Snap::Grid } else { Snap::Pixels };
-                }
-                let mut whole = pixels.scaling == Scaling::PixelPerfect;
-                if ribbon::check_row(ui, "Pixel perfect", &mut whole).changed() {
-                    pixels.scaling = if whole {
-                        Scaling::PixelPerfect
-                    } else {
-                        Scaling::Smooth
-                    };
-                }
-            });
-        });
-    }
-
     /// The pills along the view's foot, at its right: Lock X Y, Snap and
     /// Grid. They never reach under the tool bar in the middle: where the
     /// room runs out, Lock goes first, then Snap.
@@ -145,7 +105,7 @@ impl Editor {
         let widths = [
             widgets::pill_width(ui, "Lock X Y", false),
             widgets::pill_width(ui, &snap_words, true),
-            widgets::pill_width(ui, &grid_words, false),
+            widgets::pill_width(ui, &grid_words, true),
         ];
         let gap = size::GAP;
         let all = widths.iter().sum::<f32>() + 2.0 * gap;
@@ -159,20 +119,51 @@ impl Editor {
             3
         };
         let mut x = room.right();
-        // Grid: shows the grid, or hides it.
+        // Grid: a menu of the grid and how the picture is drawn.
         if shown <= 2 {
             let spot = Rect::from_min_max(pos2(x - widths[2], room.top()), pos2(x, room.bottom()));
-            let shown = self.snapping.show_grid;
-            if widgets::pill(ui, spot, &grid_words, false, shown, "grid pill")
-                .on_hover_text(if shown {
-                    "Hide the grid"
-                } else {
-                    "Show the grid"
-                })
-                .clicked()
-            {
-                self.snapping.show_grid = !shown;
-            }
+            let response = widgets::pill(
+                ui,
+                spot,
+                &grid_words,
+                true,
+                self.snapping.show_grid,
+                "grid pill",
+            )
+            .on_hover_text("The grid, and how the game's pixels are drawn");
+            let snapping = &mut self.snapping;
+            let pixels = &mut self.pixels;
+            egui::Popup::menu(&response)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(size::FILE_MENU_W);
+                    ribbon::check_row(ui, "Show the grid", &mut snapping.show_grid);
+                    ui.horizontal(|ui| {
+                        widgets::label(ui, "Size", text::row(), colour::TEXT_BODY);
+                        let number = Number::whole(GRID_RANGE.0, GRID_RANGE.1).unit(" px");
+                        fields::number_box(
+                            ui,
+                            "Grid",
+                            &mut snapping.grid,
+                            &number,
+                            size::GRID_BOX_W,
+                        );
+                    });
+                    ui.separator();
+                    let mut on_grid = snapping.snap == Snap::Grid;
+                    if ribbon::check_row(ui, "Snap to tiles", &mut on_grid).changed() {
+                        snapping.snap = if on_grid { Snap::Grid } else { Snap::Pixels };
+                    }
+                    let mut whole = pixels.scaling == Scaling::PixelPerfect;
+                    if ribbon::check_row(ui, "Pixel perfect", &mut whole).changed() {
+                        pixels.scaling = if whole {
+                            Scaling::PixelPerfect
+                        } else {
+                            Scaling::Smooth
+                        };
+                    }
+                });
             x = spot.left() - gap;
         }
         // Snap: a menu of where moved things land.
