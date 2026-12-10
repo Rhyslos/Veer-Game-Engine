@@ -173,6 +173,7 @@ impl Editor {
         );
         let texture = target.texture;
         egui::Image::new((texture, picture.size())).paint_at(ui, picture);
+        self.world_texts(ui, &view);
         if game {
             self.hud(ui, &view);
             self.game_pill(ui, area);
@@ -670,6 +671,48 @@ impl Editor {
             painter.add(egui::Shape::closed_line(points, stroke));
         }
         self.collider_outlines(&painter, view, shapes);
+    }
+
+    /// Each entity's text in the world, over the game's picture: centred
+    /// on its place, as big as its size in the game's pixels at its size
+    /// and the camera's zoom, turned with it, in its colour times its
+    /// look's tint. Hidden ones, and those under a hidden parent, aren't
+    /// drawn.
+    fn world_texts(&self, ui: &egui::Ui, view: &View) {
+        let painter = ui.painter().with_clip_rect(view.picture);
+        let per_unit = self.pixels.per_unit.max(1.0);
+        for (id, entity) in self.world.iter() {
+            let Some(text) = &entity.text else {
+                continue;
+            };
+            if text.words.is_empty() || self.world.hidden(id) {
+                continue;
+            }
+            let Some(placed) = self.world.world_transform(id) else {
+                continue;
+            };
+            let at = view.screen_of(placed.position);
+            let up = placed.position[1] + text.size / per_unit * placed.scale;
+            let height = (view.screen_of([placed.position[0], up]) - at).length();
+            if !(1.0..=4_000.0).contains(&height) {
+                continue;
+            }
+            let tint = entity.look.as_ref().map_or([1.0; 4], |look| look.tint);
+            let [r, g, b, a] = [0, 1, 2, 3]
+                .map(|n| ((text.colour[n] * tint[n]).clamp(0.0, 1.0) * 255.0).round() as u8);
+            let ink = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
+            let galley =
+                painter.layout_no_wrap(text.words.clone(), egui::FontId::proportional(height), ink);
+            // Turned about its middle: the galley turns about its corner,
+            // so the corner goes where the middle's half size turned puts it.
+            let angle = -placed.rotation;
+            let half = galley.size() / 2.0;
+            let (sin, cos) = angle.sin_cos();
+            let turned = egui::vec2(half.x * cos - half.y * sin, half.x * sin + half.y * cos);
+            let mut shape = egui::epaint::TextShape::new(at - turned, galley, ink);
+            shape.angle = angle;
+            painter.add(shape);
+        }
     }
 
     /// Each camera's frame, while stopped: the game's picture round its

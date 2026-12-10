@@ -165,6 +165,8 @@ pub struct Entity {
     /// Its skeleton, if it has one: bones with pictures hung on them,
     /// from a skeleton file.
     pub skeleton: Option<crate::skeletons::OnEntity>,
+    /// Words drawn on it in the world, if any.
+    pub text: Option<crate::texts::Text>,
     /// Its components written in code, in the order they were added: a
     /// module and the values chosen for its fields each.
     pub code: Vec<crate::code::Component>,
@@ -266,6 +268,7 @@ impl World {
             tags: Vec::new(),
             projectile: None,
             skeleton: None,
+            text: None,
             links: Vec::new(),
             link: None,
             in_copy: false,

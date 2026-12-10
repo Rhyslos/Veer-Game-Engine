@@ -124,6 +124,20 @@ fn a_copy_s_changed_parts_are_found_and_its_place_never_counts() {
     mine.look.as_mut().unwrap().tint = [1.0, 0.0, 0.0, 1.0];
     mine.parallax = Some(game::parallax::Parallax::default());
     assert_eq!(differing(&mine, theirs), vec![Part::Look, Part::Parallax]);
+    // A text of its own, and a projectile whose layers differ, are its own.
+    let mut bullet = theirs.clone();
+    bullet.projectile = Some(game::projectiles::Projectile::default());
+    let mut mine = bullet.clone();
+    mine.projectile.as_mut().unwrap().layers = 0b10;
+    mine.text = Some(game::texts::Text::default());
+    assert_eq!(
+        differing(&mine, &bullet),
+        vec![Part::Projectile, Part::Text]
+    );
+    // What a flying projectile has done so far never counts.
+    let mut flown = bullet.clone();
+    flown.projectile.as_mut().unwrap().gone = 3.0;
+    assert!(differing(&flown, &bullet).is_empty());
 }
 
 #[test]

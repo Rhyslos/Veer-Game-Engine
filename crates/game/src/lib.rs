@@ -29,6 +29,7 @@ pub mod screens;
 pub mod skeletons;
 pub mod tables;
 pub mod tables_text;
+pub mod texts;
 pub mod tiles;
 pub mod world;
 pub mod zones;

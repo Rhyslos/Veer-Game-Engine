@@ -44,6 +44,7 @@ mod looks;
 mod projectiles;
 mod screens;
 mod tags;
+mod texts;
 mod things;
 mod tiles;
 mod zones;
@@ -152,6 +153,13 @@ pub const CALLS: &[&str] = &[
     "screen_shown",
     "set_text",
     "set_bar",
+    // Text in the world: its words, size and colour.
+    "text_words",
+    "text_size",
+    "text_colour",
+    "set_text_words",
+    "set_text_size",
+    "set_text_colour",
     // Projectiles: the layers one hits.
     "projectile_layers",
     "set_projectile_layers",

@@ -3307,3 +3307,76 @@ end
         }
     );
 }
+
+#[test]
+fn game_code_writes_text_in_the_world() {
+    let source = r#"
+module Damage {
+    update {
+        print("{entity.text} {entity.textSize}");
+        entity.text: "12";
+        entity.textSize: 16;
+        entity.textColour: [1, 0.5, 0, 0.5];
+        print("{entity.text} {entity.textSize}");
+    }
+}
+
+module Rock {
+    update {
+        entity.text: "no";
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let damage = world.spawn("Damage", Transform::default());
+    world.get_mut(damage).unwrap().text = Some(crate::texts::Text::default());
+    let rock = world.spawn("Rock", Transform::at([0.0, 5.0]));
+    let mut bridge = Bridge::veer(source, "damage.vr", 1, &[]).unwrap();
+    bridge.put_on(damage, "Damage");
+    bridge.put_on(rock, "Rock");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    let printed = bridge.take_printed();
+    assert_eq!(&printed[..2], ["Words 10.0", "12 16.0"], "{printed:?}");
+    assert!(
+        printed[2].contains("Rock has none") && printed[2].contains("+ Component › Text"),
+        "{printed:?}"
+    );
+    let text = world.get(damage).unwrap().text.clone().unwrap();
+    assert_eq!(text.colour, [1.0, 0.5, 0.0, 0.5]);
+}
+
+#[test]
+fn the_text_in_the_world_example_in_docs_game_code_md_runs() {
+    // Windows checks the docs out with \r\n line ends.
+    let page = include_str!("../../../docs/game-code.md").replace("\r\n", "\n");
+    let section = &page[page.find("## Text in the world").unwrap()..];
+    let start = section.find("```\n").unwrap() + 4;
+    let code = &section[start..start + section[start..].find("```").unwrap()];
+    let source = format!("{code}\nend\n");
+    let mut world = World::default();
+    let number = world.spawn("DamageNumber", Transform::default());
+    world.get_mut(number).unwrap().text = Some(crate::texts::Text::default());
+    let names = Names {
+        things: vec!["DamageNumber".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        &source,
+        "hurt.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    bridge.put_on(number, "DamageNumber");
+    for tick in 1..=60 {
+        let _ = bridge.tick(&mut world, &Frame::default(), tick);
+    }
+    assert!(bridge.take_printed().is_empty());
+    assert!(world.get(number).is_none(), "it removed itself");
+}
