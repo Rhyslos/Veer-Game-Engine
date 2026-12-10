@@ -80,6 +80,8 @@ pub struct Names {
     pub screens: Vec<(String, Vec<String>)>,
     /// The project's skeletons: each one's name and its bones' names.
     pub bones: Vec<(String, Vec<String>)>,
+    /// The project's skeletons: each one's name and its clips' names.
+    pub bone_clips: Vec<(String, Vec<String>)>,
     /// The pieces the project's pictures are cut into, by name, each once.
     pub pieces: Vec<String>,
     /// The project's clips files, each by its name and its file's ID.
@@ -105,6 +107,7 @@ pub fn library_tagged(
         colliders::ENTITY_FIELDS,
         projectiles::ENTITY_FIELDS,
         texts::ENTITY_FIELDS,
+        bones::ENTITY_FIELDS,
     ]
     .concat();
     let events = [
@@ -154,7 +157,7 @@ export module Entity {{
         camera::LIBRARY,
         input::library(actions),
         tags::library(&names.tags),
-        bones::library(&names.bones),
+        bones::library(&names.bones, &names.bone_clips),
         things::library(&names.things, &names.levels),
         screens::library(&names.screens),
         sounds::library(&names.sounds),
@@ -165,6 +168,7 @@ export module Entity {{
 /// be named (nor its data block).
 const LIBRARY_NAMES: &[&str] = &[
     "Bone",
+    "BoneClip",
     "Clip",
     "Look",
     "FrameEvent",

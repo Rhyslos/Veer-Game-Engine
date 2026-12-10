@@ -795,3 +795,12 @@ The project lead couldn't move in a game being made and couldn't move the view. 
 Still to decide: what clicks and keys do in the view while the game runs. The project lead suggested a game page that captures input, Esc letting go so things can be moved; a mock-up comes next.
 3. **The Game tab** (the project lead's idea, built as the mock-up): Play opens a Game tab showing the game alone, through its own camera at its own size, with its screens over it, and it has the mouse and keys. Nothing is picked there. **Shift + Esc** lets go, so plain Esc stays the game's. The game runs on, and the level's tab comes forward to pick, move and pan while it runs (changes wait in Changes). Clicking the Game tab plays again, and its × stops the game, as Stop does. The level's view no longer follows the game's camera at all; only the Game tab does.
 4. **Fixed the same day: the Game tab's camera didn't follow.** The game moved on while the Game tab's camera was borrowed to draw through, so the follow landed on the level's view instead. The game now moves on first, then its camera is drawn through.
+
+## Bone clips (Alpha 1, Milestone 1)
+
+1. **A pose keeps every bone's turn**, not only the bones turned at that moment. *Alternative:* keys per bone, each bone with its own timeline. *Why:* the mock-up's "whole poses at moments", and simpler to make and read.
+2. **Bones turn evenly between poses** (the same speed all the way). *Alternative:* easing in and out of each pose. *Why:* a walk that eases at every pose looks like it stops and starts; easing can come as a pose's setting later.
+3. **Turns not keyed are let go when another moment is picked.** *Alternative:* keep them until keyed or undone.
+4. **No event when a bone clip played once ends yet.** *Why:* nothing needs it today; it's added when a game does.
+5. **A bone code turns stays where code put it while the clip plays the rest.**
+

@@ -37,7 +37,8 @@ There's no button or field for these in the editor. That's often right (they hap
 | States and timers | Veer's states; a component's timers, heard as `TimerFinished` | `bridge/clock.rs` | A timer's time left shows among a component's live values while playing. |
 | Making and removing entities, and reaching their components | `World.make`, `entity.remove`, `get`, `has`, `all`, `parent`, `children` | `bridge/things.rs`, `bridge/entity.rs` | Nothing needed: these happen while playing. |
 | Where the mouse points in the world | `Input.pointer()` | `bridge/bones.rs` | Nothing needed. |
-| Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Bone clips on the Skeleton page (2D bones, step 3). |
+| Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Nothing needed for aiming; poses that repeat are bone clips, made on the Skeleton page. |
+| Changing a skeleton's clip while playing | `entity.boneClip` | `bridge/bones.rs`; `OnEntity::clip` | Nothing needed: the Skeleton card sets the clip it starts with. |
 
 ## 3. Set in the editor, but only as numbers (not seen or dragged in the view)
 

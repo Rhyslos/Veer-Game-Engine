@@ -346,3 +346,22 @@ fn a_clip_it_cant_use_says_why() {
     skeleton.clips = vec![walk(true), walk(false)];
     assert!(read(&write(&skeleton)).unwrap_err().0.contains("two clips"));
 }
+
+#[test]
+fn an_entity_plays_its_clip_from_when_it_started_with_codes_turns_over_it() {
+    let mut skeleton = soldier();
+    skeleton.clips.push(walk(true));
+    let mut on = OnEntity {
+        clip: Some("Walk".to_string()),
+        started: 10.0,
+        ..OnEntity::default()
+    };
+    // A quarter of a second in, the arm is halfway through its swing.
+    assert!(on.turns_at(&skeleton, 10.25)["Arm"].abs() < 1e-3);
+    on.turns.insert("Arm".to_string(), 45.0);
+    assert_eq!(on.turns_at(&skeleton, 10.25)["Arm"], 45.0);
+    // A clip the skeleton doesn't have plays nothing.
+    on.clip = Some("Gone".to_string());
+    on.turns.clear();
+    assert!(on.turns_at(&skeleton, 10.25).is_empty());
+}

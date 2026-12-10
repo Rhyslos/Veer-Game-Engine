@@ -175,6 +175,8 @@ pub const CALLS: &[&str] = &[
     "projectile_layers",
     "set_projectile_layers",
     // Bones: an entity's skeleton's bones turned, aimed and placed.
+    "bone_clip",
+    "set_bone_clip",
     "turn_bone",
     "bone_turn",
     "aim_bone",

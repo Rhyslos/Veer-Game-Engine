@@ -897,6 +897,7 @@ fn soldier_sprites(placed: Transform) -> Vec<Sprite> {
         &game::skeletons::OnEntity::default(),
         &placed,
         1.0,
+        0.0,
         pictures,
         sizes,
     )
@@ -935,6 +936,7 @@ fn turning_a_bone_turns_its_picture_and_whats_below() {
         &on,
         &Transform::default(),
         1.0,
+        0.0,
         |key: &str, _: Option<&str>| Some((PictureId::nth(usize::from(key != "body")), None)),
         |picture: PictureId| {
             Some(if picture == PictureId::nth(0) {
@@ -1056,6 +1058,7 @@ fn a_bone_shows_the_piece_game_code_gave_it() {
         &on,
         &Transform::default(),
         1.0,
+        0.0,
         |key: &str, piece: Option<&str>| {
             asked
                 .borrow_mut()

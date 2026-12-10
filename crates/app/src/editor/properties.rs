@@ -209,12 +209,20 @@ impl Editor {
                                 self.message = Some(step);
                             }
                             let skeletons = self.skeleton_choices();
+                            let bone_clips: Vec<String> = self
+                                .world
+                                .get(id)
+                                .and_then(|e| e.skeleton.as_ref())
+                                .and_then(|on| self.skeleton_of(&on.file))
+                                .map(|s| s.clips.iter().map(|c| c.name.clone()).collect())
+                                .unwrap_or_default();
                             let kept = skeleton_card(
                                 ui,
                                 &mut self.world,
                                 &mut self.pending,
                                 id,
                                 &skeletons,
+                                &bone_clips,
                                 adding.skeleton,
                             );
                             if let Some(step) = kept {
@@ -1865,15 +1873,17 @@ fn hints_for(entity: &game::world::Entity) -> &'static [&'static str] {
 /// an undo step's name when a change is to be kept, as [`zone_card`]
 /// does.
 /// The Skeleton card of the entity `id`, if it has a skeleton (or one is
-/// being added): which skeleton file, from `files` (their IDs and names).
-/// A new one takes the first file there is. Gives back the step's name
-/// when something changed.
+/// being added): which skeleton file, from `files` (their IDs and names),
+/// and which of its `clips` it plays as the game starts. A new one takes
+/// the first file there is. Gives back the step's name when something
+/// changed.
 pub(super) fn skeleton_card(
     ui: &mut egui::Ui,
     world: &mut World,
     pending: &mut Pending,
     id: EntityId,
     files: &[(String, String)],
+    clips: &[String],
     add: bool,
 ) -> Option<String> {
     let entity = world.get(id)?;
@@ -1910,12 +1920,30 @@ pub(super) fn skeleton_card(
                                 .and_then(|at| files.get(at))
                                 .map(|(key, _)| key.clone())
                                 .unwrap_or_default();
+                            // Another skeleton's clips aren't this one's.
+                            shown.clip = None;
                             pending.step = Some(format!("Change {name}'s skeleton"));
+                        }
+                    });
+                    fields::row(ui, "Clip", |ui| {
+                        let mut names: Vec<&str> = vec!["None"];
+                        names.extend(clips.iter().map(String::as_str));
+                        let at = shown
+                            .clip
+                            .as_ref()
+                            .and_then(|c| clips.iter().position(|n| n == c))
+                            .map_or(0, |at| at + 1);
+                        let mut chosen = at;
+                        if fields::dropdown(ui, "Bone clip", &mut chosen, &names, f32::INFINITY)
+                            && chosen != at
+                        {
+                            shown.clip = chosen.checked_sub(1).map(|c| clips[c].clone());
+                            pending.step = Some(format!("Change {name}'s bone clip"));
                         }
                     });
                     widgets::sentence(
                         ui,
-                        "Its bones' pictures are drawn on it, turned as the skeleton file says. Library › New skeleton makes one.",
+                        "Its bones' pictures are drawn on it, turned as the skeleton file says, or moving with its clip as the game plays. Library › New skeleton makes one; clips are made under its Skeleton page.",
                     );
                 },
             );
