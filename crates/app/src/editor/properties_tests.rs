@@ -540,7 +540,7 @@ fn ticking_a_camera_active_unticks_the_others_in_one_step() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = camera_card(ui, &mut world, &mut pending, id, false) {
+        if let Some(step) = camera_card(ui, &mut world, &mut pending, id, false, None) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -562,7 +562,7 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
     let mut kept = Vec::new();
     let mut add = true;
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add, &[]) {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add, &[], None) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -610,7 +610,7 @@ fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false, &[]) {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false, &[], None) {
             history.commit(&world, &step);
             kept.push(step);
         }

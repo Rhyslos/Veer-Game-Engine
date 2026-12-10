@@ -441,6 +441,7 @@ end
 - **`entity.inside()`**: what's inside the zone, as this tick began, as an array of entities in the order of their numbers. Asked of an entity with no zone, it's a mistake that says how to give it one.
 - **Its shape, on its card:** a Box (Size and Offset, upright however the entity is turned, as a box collider), a Circle (Radius and Offset, growing with the entity), or Freeform: an outline of points that moves, turns, grows and mirrors with the entity, as a line collider does, and may bend inward but never cross itself, drawn in the view a click a point (the first point clicked closes it) and edited there: points dragged, added on an edge and deleted, the whole shape moved, scaled or deleted to draw again. And the Layers it notices. Drawn teal in the view, solid when picked and dashed when not, while stopped and while playing.
 - Something removed while inside, or a zone removed, says nothing.
+- **While playing,** a zone's card says what's **inside now**, by name, as `entity.inside()` would.
 
 ## The camera
 
@@ -461,6 +462,7 @@ end
 
 - **`Camera.shake(intensity, seconds)`**: shakes the active camera by up to `intensity` units, dying away over `seconds`. Shakes add up. It moves only what's seen, never the camera's place, and is the same every Play.
 - **`Camera.shake(intensity, seconds, camera)`**: shakes that camera entity instead, if it has a Camera.
+- **To feel the numbers,** pick the camera while playing: its card has **Try a shake**, a strength and seconds with a Shake button that does the same.
 - With no camera to shake, it's a problem that says how to make one.
 
 ## Data tables

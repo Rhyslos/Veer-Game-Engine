@@ -603,6 +603,26 @@ impl Bridge {
             .map_err(|refused| refused.0)
     }
 
+    /// What's inside zone `zone`, as the last tick began, in the order of
+    /// their numbers: for Properties to show while playing.
+    pub fn inside(&self, zone: EntityId) -> Vec<EntityId> {
+        self.lua
+            .app_data_ref::<Context>()
+            .map(|c| {
+                c.inside
+                    .iter()
+                    .filter(|(z, _)| *z == zone)
+                    .map(|(_, what)| *what)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The number of the last tick run (0 before the first).
+    pub fn last_tick(&self) -> u64 {
+        self.lua.app_data_ref::<Context>().map_or(0, |c| c.tick)
+    }
+
     /// Every module on each of `world`'s entities, as Veer keeps one, in
     /// the order they were put on: what a saved game holds. Entities with
     /// none are left out.

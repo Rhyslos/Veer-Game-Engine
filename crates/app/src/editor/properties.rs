@@ -169,6 +169,14 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let mut live = self.game.as_ref().map(|game| Live {
+                                inside: game
+                                    .inside(id)
+                                    .into_iter()
+                                    .filter_map(|e| self.world.get(e).map(|e| e.name.clone()))
+                                    .collect(),
+                                shake: None,
+                            });
                             let kept = zone_card(
                                 ui,
                                 &mut self.world,
@@ -176,6 +184,7 @@ impl Editor {
                                 id,
                                 adding.zone,
                                 &layer_names,
+                                live.as_mut(),
                             );
                             if let Some(step) = kept {
                                 self.commit(&step);
@@ -223,13 +232,18 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let mut live = self.game.is_some().then(Live::default);
                             let kept = camera_card(
                                 ui,
                                 &mut self.world,
                                 &mut self.pending,
                                 id,
                                 adding.camera,
+                                live.as_mut(),
                             );
+                            if let Some((strength, seconds)) = live.and_then(|l| l.shake) {
+                                self.try_shake(id, strength, seconds);
+                            }
                             if let Some(step) = kept {
                                 self.commit(&step);
                                 self.message = Some(step);
@@ -891,6 +905,7 @@ pub(super) fn camera_card(
     pending: &mut Pending,
     id: EntityId,
     add: bool,
+    live: Option<&mut Live>,
 ) -> Option<String> {
     use game::cameras::{Camera, MOST_DEAD_ZONE, MOST_SMOOTHING};
     let entity = world.get(id)?;
@@ -982,6 +997,9 @@ pub(super) fn camera_card(
                     }
                     if shown.stay_inside.is_some() {
                         widgets::sentence(ui, "It never shows past this tile map's edges.");
+                    }
+                    if let Some(live) = live {
+                        try_shake_row(ui, live);
                     }
                 },
             );
@@ -1357,6 +1375,7 @@ pub(super) fn zone_card(
     id: EntityId,
     add: bool,
     layer_names: &[String],
+    live: Option<&mut Live>,
 ) -> Option<String> {
     use game::zones::{BIGGEST_ZONE, NEW_CIRCLE, Zone, ZoneShape};
     let entity = world.get(id)?;
@@ -1458,6 +1477,16 @@ pub(super) fn zone_card(
                         ui,
                         "Blocks nothing. Tells its code when a collider on these layers comes in (Entered) or goes out (Exited); what came in hears EnteredZone and LeftZone.",
                     );
+                    if let Some(live) = &live {
+                        fields::row(ui, "Inside now", |ui| {
+                            if live.inside.is_empty() {
+                                widgets::label(ui, "Nothing", text::row(), colour::TEXT_META);
+                            }
+                            for name in &live.inside {
+                                widgets::tag_chip(ui, name, false);
+                            }
+                        });
+                    }
                 },
             );
             if remove_asked.get() {
@@ -2235,4 +2264,48 @@ fn level_music_rows(
         });
     }
     asked
+}
+
+/// What a card shows and asks for while the game plays.
+#[derive(Debug, Default)]
+pub(super) struct Live {
+    /// The names of what's inside a zone now.
+    pub(super) inside: Vec<String>,
+    /// A shake to try on a camera: how strong, and for how many seconds.
+    pub(super) shake: Option<(f32, f32)>,
+}
+
+/// The Camera card's Try a shake row, while playing: how strong and how
+/// long, kept between frames, and Shake, which asks for it in `live`.
+fn try_shake_row(ui: &mut egui::Ui, live: &mut Live) {
+    let key = ui.id().with("try a shake");
+    let (mut strength, mut seconds) = ui
+        .data(|d| d.get_temp::<(f32, f32)>(key))
+        .unwrap_or((0.5, 0.3));
+    fields::row(ui, "Try a shake", |ui| {
+        let width = fields::share_of(ui, 3);
+        let strong = Number {
+            speed: 0.01,
+            range: 0.0..=f64::from(game::cameras::MOST_DEAD_ZONE),
+            decimals: 2,
+            ..Number::default()
+        };
+        fields::number_box(ui, "Shake strength", &mut strength, &strong, width);
+        let long = Number {
+            speed: 0.01,
+            range: 0.0..=10.0,
+            decimals: 2,
+            unit: " s",
+            ..Number::default()
+        };
+        fields::number_box(ui, "Shake seconds", &mut seconds, &long, width);
+        if widgets::plain(ui, "Shake").clicked() {
+            live.shake = Some((strength, seconds));
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, (strength, seconds)));
+    widgets::sentence(
+        ui,
+        "Feel a shake's numbers while playing: game code's Camera.shake(strength, seconds) does the same.",
+    );
 }

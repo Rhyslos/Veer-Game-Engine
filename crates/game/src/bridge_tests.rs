@@ -3623,3 +3623,28 @@ end
             .is_empty()
     );
 }
+
+#[test]
+fn the_editor_reads_what_is_inside_a_zone_and_the_last_tick() {
+    let (mut world, zone, walker) = zoned();
+    let mut bridge = Bridge::veer("module Idle { }\nend\n", "idle.vr", 1, &[]).unwrap();
+    assert_eq!(bridge.last_tick(), 0);
+    assert!(
+        bridge.inside(zone).is_empty(),
+        "nothing before the first tick"
+    );
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    let names = |bridge: &Bridge, world: &World| -> Vec<String> {
+        bridge
+            .inside(zone)
+            .into_iter()
+            .map(|id| world.get(id).unwrap().name.clone())
+            .collect()
+    };
+    assert_eq!(names(&bridge, &world), ["Sitter"]);
+    world.get_mut(walker).unwrap().local.position = [5.0, 1.0];
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    bridge.tick(&mut world, &Frame::default(), 3).unwrap();
+    assert_eq!(names(&bridge, &world), ["Sitter", "Walker"]);
+    assert_eq!(bridge.last_tick(), 3);
+}
