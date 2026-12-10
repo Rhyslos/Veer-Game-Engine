@@ -1672,10 +1672,14 @@ impl Editor {
     /// that aren't read yet, or changed since. One that can't be read
     /// shows the placeholder; Problems says why.
     fn load_clips(&mut self) {
+        // Only the files not read yet are copied out, so a frame with
+        // nothing new costs a look at each entity, not a copy of its names.
         let wanted: std::collections::BTreeSet<String> = self
             .world
             .iter()
-            .filter_map(|(_, e)| Some(e.look.as_ref()?.clips.as_ref()?.file.clone()))
+            .filter_map(|(_, e)| Some(e.look.as_ref()?.clips.as_ref()?.file.as_str()))
+            .filter(|key| !self.clips_files.contains_key(*key))
+            .map(str::to_string)
             .collect();
         self.read_clips(wanted.iter().map(String::as_str));
     }
@@ -1709,7 +1713,9 @@ impl Editor {
         let wanted: std::collections::BTreeSet<String> = self
             .world
             .iter()
-            .filter_map(|(_, e)| Some(e.skeleton.as_ref()?.file.clone()))
+            .filter_map(|(_, e)| Some(e.skeleton.as_ref()?.file.as_str()))
+            .filter(|key| !self.skeleton_files.contains_key(*key))
+            .map(str::to_string)
             .collect();
         let Some(library) = &self.library else {
             return;
@@ -1799,38 +1805,38 @@ impl Editor {
         let Some(library) = &self.library else {
             return;
         };
-        let wanted: std::collections::HashSet<String> = self
-            .world
-            .iter()
-            .flat_map(|(_, e)| {
-                let look = e.look.as_ref().map(|l| l.picture.clone());
-                let tiles = e.tiles.as_ref().map(|t| t.picture.clone());
-                let clips = e
-                    .look
-                    .as_ref()
-                    .and_then(|l| self.clips_of(&l.clips.as_ref()?.file))
-                    .map(|c| {
-                        std::iter::once(c.picture.clone())
-                            .chain(c.looks.iter().map(|l| l.picture.clone()))
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default();
-                let bones = e
-                    .skeleton
-                    .as_ref()
-                    .and_then(|on| self.skeleton_of(&on.file))
-                    .map(|s| {
-                        s.bones
-                            .iter()
-                            .filter(|b| !b.picture.is_empty())
-                            .map(|b| b.picture.clone())
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default();
-                look.into_iter().chain(tiles).chain(clips).chain(bones)
-            })
-            .filter(|key| key != NO_PICTURE && !self.pictures.contains_key(key))
-            .collect();
+        // Each entity's pictures are looked at where they are, and only
+        // those not shown yet are copied out: a frame with nothing new costs
+        // a look at each entity, not a copy of every picture's name.
+        let mut wanted: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut want = |key: &str| {
+            if key != NO_PICTURE && !self.pictures.contains_key(key) && !wanted.contains(key) {
+                wanted.insert(key.to_string());
+            }
+        };
+        for (_, e) in self.world.iter() {
+            if let Some(look) = &e.look {
+                want(&look.picture);
+                if let Some(clips) = look.clips.as_ref().and_then(|c| self.clips_of(&c.file)) {
+                    want(&clips.picture);
+                    for each in &clips.looks {
+                        want(&each.picture);
+                    }
+                }
+            }
+            if let Some(tiles) = &e.tiles {
+                want(&tiles.picture);
+            }
+            if let Some(skeleton) = e
+                .skeleton
+                .as_ref()
+                .and_then(|on| self.skeleton_of(&on.file))
+            {
+                for bone in skeleton.bones.iter().filter(|b| !b.picture.is_empty()) {
+                    want(&bone.picture);
+                }
+            }
+        }
         for key in wanted {
             let Some(entry) = crate::library::AssetId::parse(&key).and_then(|id| library.get(&id))
             else {
