@@ -6,8 +6,8 @@
 
 use super::looks::ClipNames;
 use super::{
-    bones, camera, colliders, entity, input, looks, projectiles, screens, tags, things, tiles,
-    zones,
+    bones, camera, colliders, entity, input, looks, projectiles, screens, tags, texts, things,
+    tiles, zones,
 };
 use std::collections::BTreeSet;
 
@@ -100,6 +100,7 @@ pub fn library_tagged(
         looks::ENTITY_FIELDS,
         colliders::ENTITY_FIELDS,
         projectiles::ENTITY_FIELDS,
+        texts::ENTITY_FIELDS,
     ]
     .concat();
     let events = [

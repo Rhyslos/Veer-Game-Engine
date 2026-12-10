@@ -35,6 +35,9 @@
 //! A parallax layer is `[entity.parallax]`: its `scroll` across and up,
 //! and `repeat_across`, `repeat_up` and `in_front` when they're on.
 //!
+//! Text in the world is `[entity.text]`: its `words`, `size` (10 unless
+//! written) and `colour` (white unless written).
+//!
 //! A projectile is `[entity.projectile]`: its `speed` and `range` (0 for none),
 //! `stops_on_walls` and `stops_on_things` (true unless written), the `hits_layers` it
 //! meets (left out for every layer), and `one_way`, how it meets one-way platforms:
@@ -161,6 +164,8 @@ struct Saved {
     projectile: Option<SavedProjectile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     skeleton: Option<SavedSkeleton>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text: Option<SavedText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -235,6 +240,25 @@ struct SavedZone {
 #[serde(deny_unknown_fields)]
 struct SavedSkeleton {
     file: String,
+}
+
+/// Text in the world as written: its words, its size (10 left out) and
+/// its colour (white left out).
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedText {
+    words: String,
+    #[serde(default = "ten", skip_serializing_if = "is_ten")]
+    size: f64,
+    #[serde(default = "white", skip_serializing_if = "is_white")]
+    colour: [f64; 4],
+}
+
+fn ten() -> f64 {
+    10.0
+}
+fn is_ten(v: &f64) -> bool {
+    *v == 10.0
 }
 
 /// A projectile as written.
@@ -562,6 +586,11 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
             skeleton: entity.skeleton.as_ref().map(|skeleton| SavedSkeleton {
                 file: skeleton.file.clone(),
             }),
+            text: entity.text.as_ref().map(|text| SavedText {
+                words: text.words.clone(),
+                size: written(text.size),
+                colour: text.colour.map(written),
+            }),
             camera: entity.camera.map(|camera| SavedCamera {
                 active: camera.active,
                 follows: camera.follows.and_then(|f| number.get(&f).copied()),
@@ -887,6 +916,32 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             });
         }
     }
+    // Texts.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(text) = &saved.text else {
+            continue;
+        };
+        let size = read_number(text.size, "text size", n)?;
+        if !(1.0..=crate::texts::BIGGEST).contains(&size) {
+            return Err(LevelError(format!(
+                "entity {n}'s text is {size} pixels high: a text is 1 to {} pixels",
+                crate::texts::BIGGEST
+            )));
+        }
+        let mut colour = [0.0; 4];
+        for (into, v) in colour.iter_mut().zip(text.colour) {
+            *into = read_number(v, "text colour", n)?.clamp(0.0, 1.0);
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            let mut kept = crate::texts::Text {
+                size,
+                colour,
+                ..crate::texts::Text::default()
+            };
+            kept.set_words(&text.words);
+            entity.text = Some(kept);
+        }
+    }
     // Skeletons.
     for (n, saved) in file.entities.iter().enumerate() {
         if let Some(skeleton) = &saved.skeleton
@@ -1076,6 +1131,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Skeleton) {
         kept.skeleton = None;
+    }
+    if !own(Part::Text) {
+        kept.text = None;
     }
     if !own(Part::Code) {
         kept.code.clear();

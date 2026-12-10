@@ -132,17 +132,22 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Parallax => mine.parallax != theirs.parallax,
             Part::Zone => mine.zone != theirs.zone,
             Part::Projectile => {
-                mine.projectile
-                    .as_ref()
-                    .map(|s| (s.speed, s.range, s.stops_on_walls, s.stops_on_things))
-                    != theirs
-                        .projectile
-                        .as_ref()
-                        .map(|s| (s.speed, s.range, s.stops_on_walls, s.stops_on_things))
+                let settings = |p: &game::projectiles::Projectile| {
+                    (
+                        p.speed,
+                        p.range,
+                        p.stops_on_walls,
+                        p.stops_on_things,
+                        p.layers,
+                        p.one_way,
+                    )
+                };
+                mine.projectile.as_ref().map(settings) != theirs.projectile.as_ref().map(settings)
             }
             Part::Skeleton => {
                 mine.skeleton.as_ref().map(|s| &s.file) != theirs.skeleton.as_ref().map(|s| &s.file)
             }
+            Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
         })
         .collect()
@@ -159,6 +164,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Zone => "Zone",
         Part::Projectile => "Projectile",
         Part::Skeleton => "Skeleton",
+        Part::Text => "Text",
         Part::Code => "Code",
     }
 }
@@ -256,6 +262,7 @@ impl Editor {
                     Part::Zone => mine.zone.clone_from(&theirs.zone),
                     Part::Projectile => mine.projectile.clone_from(&theirs.projectile),
                     Part::Skeleton => mine.skeleton.clone_from(&theirs.skeleton),
+                    Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }
                 if let Some(link) = mine.link.as_mut() {

@@ -713,3 +713,34 @@ fn hidden_and_a_flash_are_kept_and_left_out_when_as_made() {
     assert!(entity.hidden);
     assert_eq!(entity.look.as_ref().unwrap().flash, [1.0, 1.0, 1.0, 0.5]);
 }
+
+#[test]
+fn text_in_the_world_is_kept_and_nonsense_refused() {
+    let mut world = World::default();
+    let id = world.spawn("Damage", Transform::default());
+    world.get_mut(id).unwrap().text = Some(crate::texts::Text::default());
+    let text = write(&world);
+    assert!(
+        text.contains("[entity.text]") && text.contains("words = \"Words\""),
+        "{text}"
+    );
+    assert!(!text.contains("size") && !text.contains("colour"), "{text}");
+    world.get_mut(id).unwrap().text = Some(crate::texts::Text {
+        words: "12".into(),
+        size: 16.0,
+        colour: [1.0, 0.85, 0.3, 1.0],
+    });
+    let back = read(&write(&world)).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(
+        entity.text,
+        Some(crate::texts::Text {
+            words: "12".into(),
+            size: 16.0,
+            colour: [1.0, 0.85, 0.3, 1.0]
+        })
+    );
+    let written = write(&world);
+    assert!(read(&written.replace("size = 16", "size = 0")).is_err());
+    assert!(read(&written.replace("size = 16", "size = 99999")).is_err());
+}

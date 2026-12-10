@@ -554,6 +554,33 @@ module Gun {
 - **`entity.get(Health)`** gives its Health (or one built on Health with `like`), or `nothing`; **`has(Health)`** says whether it has one; **`all(Health)`** gives every one.
 - **`World.having(Health)`**: every entity with a Health, in the level's order.
 
+## Text in the world
+
+An entity with a Text (+ Component › Text) has words drawn in the world, centred on its place: a name over a villager, a damage number over a soldier. Its card has the same rows as a screen's text: Words, Text size (the letters' height in the game's pixels) and Colour. The text moves, turns and grows with its entity, is multiplied by its look's tint, and hides with it. It's drawn over the game's pictures, never behind them.
+
+```
+import Entity, EntityFile, World from "game";
+
+module Hurt {
+    method hit(int damage) {
+        Entity number: World.make(EntityFile.DamageNumber, entity.position + [0, 2]);
+        number.text: "{damage}";
+    }
+}
+
+module DamageNumber {
+    has { float age: 0; }
+    update {
+        age +: delta;
+        entity.position +: [0, 1.5] * delta;        -- floats up
+        is age > 0.8? then { entity.remove(); }
+    }
+}
+```
+
+- **`entity.text`** (`string`), **`entity.textSize`** (`float`, 1 to 1000) and **`entity.textColour`** (`Colour`) read and set its words, size and colour. An entity with no Text stops the code saying to give it one.
+- A damage number is a saved entity with a Text and a module like DamageNumber above: made where the hit lands, given its words, floating up and removing itself. That's a recipe for a game to write, not something the engine does by itself.
+
 ## Projectiles
 
 A projectile is an entity with a Projectile (+ Component › Projectile): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved projectile and turning it:

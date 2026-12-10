@@ -184,6 +184,12 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept =
+                                text_card(ui, &mut self.world, &mut self.pending, id, adding.text);
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let skeletons = self.skeleton_choices();
                             let kept = skeleton_card(
                                 ui,
@@ -399,6 +405,7 @@ pub(super) fn entity_cards(
     let has_zone = first.zone.is_some();
     let has_projectile = first.projectile.is_some();
     let has_skeleton = first.skeleton.is_some();
+    let has_text = first.text.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -430,6 +437,8 @@ pub(super) fn entity_cards(
             "Sprite"
         } else if has_skeleton {
             "Skeleton"
+        } else if has_text {
+            "Text"
         } else if has_zone {
             "Zone"
         } else {
@@ -446,6 +455,7 @@ pub(super) fn entity_cards(
             let can_zone = !many && !has_zone;
             let can_shoot = !many && !has_projectile;
             let can_bone = !many && !has_skeleton;
+            let can_write = !many && !has_text;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -453,6 +463,7 @@ pub(super) fn entity_cards(
                     || can_zone
                     || can_shoot
                     || can_bone
+                    || can_write
                     || can_film
                     || can_layer
                     || can_code,
@@ -484,6 +495,10 @@ pub(super) fn entity_cards(
                 }
                 if can_bone && widgets::menu_row(ui, "Skeleton", "").clicked() {
                     adding.skeleton = true;
+                    ui.close();
+                }
+                if can_write && widgets::menu_row(ui, "Text", "").clicked() {
+                    adding.text = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -795,6 +810,7 @@ pub(super) struct Adding {
     pub(super) zone: bool,
     pub(super) projectile: bool,
     pub(super) skeleton: bool,
+    pub(super) text: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
@@ -1837,6 +1853,95 @@ pub(super) fn skeleton_card(
     }
     if skeleton != before {
         world.get_mut(id)?.skeleton = skeleton;
+    }
+    pending.step.take()
+}
+
+/// The Text card of the entity `id`, if it has text in the world (or text
+/// is being added): its words, size and colour, as a screen's text has
+/// them. Gives back the step's name when something changed, and none while
+/// a field is still held.
+pub(super) fn text_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    add: bool,
+) -> Option<String> {
+    use game::texts::{BIGGEST, Text};
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.text.clone();
+    let mut text = before.clone();
+    let mut holding = false;
+    let mut remove = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+    match &mut text {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Text",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the text", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    fields::row(ui, "Words", |ui| {
+                        let mut words = shown.words.clone();
+                        let r = fields::text_box(ui, "Words", &mut words, "12", f32::INFINITY);
+                        if words != shown.words {
+                            shown.set_words(&words);
+                        }
+                        holding |= pending.note(&r, || whose("words"));
+                    });
+                    fields::row(ui, "Text size", |ui| {
+                        let number = Number::whole(1.0, f64::from(BIGGEST)).unit(" px");
+                        let r = fields::number_box(
+                            ui,
+                            "Text size",
+                            &mut shown.size,
+                            &number,
+                            f32::INFINITY,
+                        );
+                        holding |= pending.note(&r, || whose("text size"));
+                    });
+                    fields::row(ui, "Colour", |ui| {
+                        let (changed, open) =
+                            fields::colour_box(ui, "Text colour", &mut shown.colour, false);
+                        if changed {
+                            pending.step = Some(whose("text colour"));
+                        }
+                        holding |= open;
+                    });
+                    widgets::sentence(
+                        ui,
+                        "Drawn centred on the entity's place, in the font screens use. It moves, turns, grows, tints and hides with the entity. Game code sets entity.text.",
+                    );
+                },
+            );
+            if remove_asked.get() {
+                remove = true;
+                pending.step = Some(format!("Remove {name}'s text"));
+            }
+        }
+        None => {
+            if add {
+                text = Some(Text::default());
+                pending.step = Some(format!("Give {name} text"));
+            }
+        }
+    }
+    if remove {
+        text = None;
+    }
+    if text != before {
+        world.get_mut(id)?.text = text;
+    }
+    if holding {
+        return None;
     }
     pending.step.take()
 }

@@ -31,13 +31,15 @@ pub enum Part {
     Projectile,
     /// Its skeleton.
     Skeleton,
+    /// Its text in the world.
+    Text,
     /// Its components written in code, with their values, as one part.
     Code,
 }
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 9] = [
+    pub const ALL: [Part; 10] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -46,6 +48,7 @@ impl Part {
         Part::Zone,
         Part::Projectile,
         Part::Skeleton,
+        Part::Text,
         Part::Code,
     ];
 
@@ -60,6 +63,7 @@ impl Part {
             Part::Zone => "zone",
             Part::Projectile => "projectile",
             Part::Skeleton => "skeleton",
+            Part::Text => "text",
             Part::Code => "code",
         }
     }
@@ -128,6 +132,9 @@ impl World {
             if !own.contains(&Part::Skeleton) {
                 copy.skeleton.clone_from(&top.skeleton);
             }
+            if !own.contains(&Part::Text) {
+                copy.text.clone_from(&top.text);
+            }
             if !own.contains(&Part::Code) {
                 copy.code.clone_from(&top.code);
             }
@@ -148,6 +155,7 @@ impl World {
                 copy.zone.clone_from(&entity.zone);
                 copy.projectile.clone_from(&entity.projectile);
                 copy.skeleton.clone_from(&entity.skeleton);
+                copy.text.clone_from(&entity.text);
                 copy.link.clone_from(&entity.link);
                 copy.in_copy = true;
             }
