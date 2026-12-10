@@ -22,7 +22,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 
 **Left out of Alpha 1** (the project lead, 2026-12-10): the card battler, and making a game playable outside the editor. Both come after it.
 
-## Milestone 1: Firefight finished (about 6 features)
+## Milestone 1: Firefight finished (about 6 features) ✅
 
 **The game:** the side-view shooter, two teams with guns on platforms, rebuilt in Veer. **Why first:** nearly everything it uses is built, and its review (pull requests 174 to 185) is done. What's left is what its soldiers still can't do.
 
@@ -31,7 +31,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 3. ✅ **Bone clips** (made on the Skeleton page in pull request 211, played in pull request 213): poses keyed on a timeline on the Skeleton page (a walk, a reload), played like clips. *Why:* soldiers walk and reload without drawing every frame; later characters use them too.
 4. ✅ **Code and clips together** (pull requests 213 and 214): game code turning one bone while a clip plays the rest. *Why:* shooting while walking.
 5. ✅ **The Effects tab and the first emitter** (pull requests 215 to 217; [mock-up](design/effects-tab/description.md), signed off 2026-12-10): Effects as a tab of its own beside Home, where every particle tool lives from now on, in its smallest version. An effect file (`.veffect`) with one emitter of five cards (Burst, Particle, Gravity, Colour over life, Look: square pixels, soft dots or a project picture), a looping preview, placed with + Component › Effect or played by game code (`Effects.play(EffectFile.Sparks, at)`). *Why:* hits and shots read at a glance. More emitters, modules, curves and trails slot into the same tab later; rain and snow use it in the farming game.
-6. ⬜ **Firefight played through:** its game code in Veer, played from start to end, what's found fixed. *Why:* the milestone's proof.
+6. ✅ **Firefight played through:** its game code in Veer, played from start to end, what's found fixed. *Why:* the milestone's proof. *Done (2026-12-10, the project lead's choice):* Firefight's repository was cleared for a clean start the same morning, so the last full version was played: a whole match on the engine after pull request 217, with no window (`--play`, 36,000 ticks), Hawk winning 25–22 after 116 seconds with no errors or warnings, and `--check-project --smoke 600` finding no problems. Nothing needed fixing. The new Firefight gets its own play-through once it's built.
 
 **Ends with:** Firefight played through in the editor, a scale check, and a review.
 
