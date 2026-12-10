@@ -304,6 +304,7 @@ pub(crate) fn game_code(
     checked.tables.extend(tables.iter().cloned());
     crate::code::ready(
         &checked,
+        SEED,
         world,
         actions,
         clips,
@@ -312,8 +313,9 @@ pub(crate) fn game_code(
     )
 }
 
-/// The seed the game's random numbers start from on every Play, so every
-/// Play runs the same.
+/// The seed the test scene's random numbers start from (a project's own is
+/// in its settings), so every run is the same.
+#[cfg(test)]
 pub(crate) const SEED: u64 = 1;
 
 /// A box of the world, in units: its least and most corners.

@@ -165,8 +165,8 @@ fn main() -> String {
     format!("main.{}", crate::level_file::EXTENSION)
 }
 
-/// The game's settings, as kept in the project file: its pixels, and its
-/// ticks a second.
+/// The game's settings, as kept in the project file: its pixels, its
+/// ticks a second, and how it plays (its random seed and steepest slope).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Game {
@@ -181,10 +181,57 @@ pub(crate) struct Game {
     /// bigger (high-resolution art); pixel art, the default, stays sharp.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) smooth_pictures: bool,
+    /// The seed game code's random numbers start from: 1 unless set.
+    #[serde(default = "first_seed", skip_serializing_if = "is_first_seed")]
+    pub(crate) seed: u64,
+    /// Whether each Play takes a new seed, instead of [`Game::seed`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) new_seed_each_play: bool,
+    /// The steepest slope a walker can walk, in degrees from flat.
+    #[serde(default = "steepest_slope", skip_serializing_if = "is_steepest_slope")]
+    pub(crate) steepest_slope: f32,
 }
 
 fn ticks_per_second() -> u32 {
     game::TICKS_PER_SECOND
+}
+
+fn first_seed() -> u64 {
+    PlayRules::default().seed
+}
+
+fn is_first_seed(seed: &u64) -> bool {
+    *seed == first_seed()
+}
+
+fn steepest_slope() -> f32 {
+    game::moving::STEEPEST
+}
+
+fn is_steepest_slope(degrees: &f32) -> bool {
+    *degrees == game::moving::STEEPEST
+}
+
+/// How the game plays that isn't its picture or clock: where its random
+/// numbers start, and how steep a slope can be walked.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlayRules {
+    /// The seed game code's random numbers start from.
+    pub(crate) seed: u64,
+    /// Whether each Play takes a new seed instead.
+    pub(crate) new_seed_each_play: bool,
+    /// The steepest walkable slope, in degrees from flat.
+    pub(crate) steepest_slope: f32,
+}
+
+impl Default for PlayRules {
+    fn default() -> Self {
+        Self {
+            seed: 1,
+            new_seed_each_play: false,
+            steepest_slope: game::moving::STEEPEST,
+        }
+    }
 }
 
 /// How the game's picture fills the view, as written.
@@ -212,11 +259,36 @@ impl From<&PixelSettings> for Game {
             },
             ticks_per_second: game::TICKS_PER_SECOND,
             smooth_pictures: pixels.smooth_pictures,
+            seed: first_seed(),
+            new_seed_each_play: false,
+            steepest_slope: steepest_slope(),
         }
     }
 }
 
 impl Game {
+    /// How the game plays, kept to what the editor allows.
+    pub(crate) fn rules(&self) -> PlayRules {
+        let (least, most) = game::moving::STEEPEST_RANGE;
+        PlayRules {
+            seed: self.seed,
+            new_seed_each_play: self.new_seed_each_play,
+            steepest_slope: if self.steepest_slope.is_finite() {
+                self.steepest_slope.clamp(least, most)
+            } else {
+                game::moving::STEEPEST
+            },
+        }
+    }
+
+    /// These settings with `rules` for how the game plays.
+    pub(crate) fn with_rules(mut self, rules: PlayRules) -> Self {
+        self.seed = rules.seed;
+        self.new_seed_each_play = rules.new_seed_each_play;
+        self.steepest_slope = rules.steepest_slope;
+        self
+    }
+
     /// The game's ticks a second, kept to what the editor allows.
     pub(crate) fn ticks(&self) -> u32 {
         game::ticks_a_second(self.ticks_per_second)

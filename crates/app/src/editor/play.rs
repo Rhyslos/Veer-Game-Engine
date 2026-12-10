@@ -133,8 +133,20 @@ impl Editor {
         let clips = self.project_clips();
         let things = self.things(&checked);
         self.play.checked = Some(checked.clone());
+        let seed = if self.rules.new_seed_each_play {
+            let seed = new_seed();
+            self.console.add(
+                super::console::Level::Info,
+                &format!("Playing with the random seed {seed}"),
+            );
+            seed
+        } else {
+            self.rules.seed
+        };
+        self.world.set_steepest_slope(self.rules.steepest_slope);
         match crate::code::ready(
             &checked,
+            seed,
             &self.world,
             &input.actions,
             clips,
@@ -571,3 +583,12 @@ pub(super) fn stopped_clock() -> game::Clock {
 #[cfg(test)]
 #[path = "play_tests.rs"]
 mod tests;
+
+/// A seed for a Play that takes a new one each time: from the clock, as
+/// small as a person can type back into Random seed to play it again.
+fn new_seed() -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    (now % 1_000_000) as u64 + 1
+}

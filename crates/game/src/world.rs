@@ -238,6 +238,10 @@ pub struct World {
     pub(crate) moves: crate::moving::Moves,
     /// The cameras' shakes going on, while the game runs; never saved.
     pub(crate) shakes: Vec<crate::cameras::Shake>,
+    /// The steepest slope a walker can walk, in degrees, if the game sets
+    /// one; [`crate::moving::STEEPEST`] otherwise. Never saved: the game's
+    /// settings give it at each Play.
+    pub(crate) steepest_slope: Option<f32>,
     /// The level's categories, in order: names grouping entities in the
     /// editor's Level list, with no part in the game ([`Entity::category`]).
     pub categories: Vec<String>,
