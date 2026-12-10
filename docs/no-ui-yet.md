@@ -43,8 +43,6 @@ There's no button or field for these in the editor. That's often right (they hap
 
 | Tool | Set today | Where it lives | Visual way it could get |
 |---|---|---|---|
-| A line collider's points (hills and slopes) | Typed a row per point on the Collider card | `Shape::Line` (`crates/game/src/colliders.rs`); `collider_card` (`crates/app/src/editor/properties.rs`) | Handles on each point in the view to drag, add and remove points (approved, being built). |
-| A box collider's size and offset | Typed on the Collider card | `Shape::Box`; `collider_card` | Handles on the green box's edges in the view (approved, being built). |
 | A camera's dead zone | Typed on the Camera card | `Camera::dead_zone`; `camera_card` | The dead zone drawn inside the camera's frame, its edges dragged. |
 | A camera's Stays inside | Picked on the Camera card | `Camera::stay_inside` | The map's edges drawn when the camera is picked. |
 | Parallax scroll | Typed on the Parallax card | `game::parallax::Parallax`; `parallax_card`; `scene::layer_sprites` | A slider on the view that pans a pretend camera so layers can be seen drifting while stopped. |
