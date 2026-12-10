@@ -37,6 +37,10 @@ pub(crate) struct ProjectFile {
     /// code asks about.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) tags: Vec<String>,
+    /// The collision layers' names, layer 1 first: an empty one has none.
+    /// Only for people: the game and its code know layers by number.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) layers: Vec<String>,
     /// The game's input actions; none written means the ready-made Move
     /// and Jump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -353,9 +357,16 @@ impl Project {
     }
 }
 
-/// A project file's text.
+/// A project file's text. Layers with no name at the end are left out.
 pub(crate) fn write(file: &ProjectFile) -> String {
-    toml::to_string(file).unwrap_or_default()
+    let mut file = file.clone();
+    for name in &mut file.layers {
+        *name = name.trim().to_string();
+    }
+    while file.layers.last().is_some_and(String::is_empty) {
+        file.layers.pop();
+    }
+    toml::to_string(&file).unwrap_or_default()
 }
 
 /// A project file's text read, or why it can't be: damaged, newer, a
@@ -466,6 +477,7 @@ pub(crate) fn create(inside: &Path, name: &str) -> Result<Project, String> {
             main: main(),
             game: Game::default(),
             tags: Vec::new(),
+            layers: Vec::new(),
             actions: None,
         },
     };

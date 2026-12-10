@@ -29,6 +29,7 @@ pub(super) enum SettingsTab {
     General,
     Input,
     Tags,
+    Layers,
 }
 
 impl Editor {
@@ -74,6 +75,7 @@ impl Editor {
                 (SettingsTab::General, "General"),
                 (SettingsTab::Input, "Input"),
                 (SettingsTab::Tags, "Tags"),
+                (SettingsTab::Layers, "Layers"),
             ] {
                 if widgets::tab(ui, name, self.settings_tab == tab).clicked() {
                     self.settings_tab = tab;
@@ -85,6 +87,57 @@ impl Editor {
             SettingsTab::General => self.general_tab(ui),
             SettingsTab::Input => self.input_tab(ui),
             SettingsTab::Tags => self.tags_tab(ui),
+            SettingsTab::Layers => self.layers_tab(ui),
+        }
+    }
+
+    /// The collision layers' names, layer 1 first; an empty one has none.
+    pub(super) fn layer_names(&self) -> Vec<String> {
+        self.project
+            .as_ref()
+            .map(|p| p.file.layers.clone())
+            .unwrap_or_default()
+    }
+
+    /// Project settings › Layers: a name for each of the sixteen collision
+    /// layers, shown when the layer squares on a card are pointed at. Kept
+    /// in the project file once a name is typed and let go.
+    fn layers_tab(&mut self, ui: &mut Ui) {
+        let room = egui::vec2(
+            size::SETTINGS_W.min(ui.available_width()),
+            ui.available_height(),
+        );
+        let mut names = self.layer_names();
+        names.resize(game::colliders::LAYERS as usize, String::new());
+        let mut done = false;
+        ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::Min), |ui| {
+            widgets::sentence(
+                ui,
+                "Names for the collision layers, such as Ground, Player or Enemies, shown on the \
+                 cards' layer squares. Game code still knows layers by number.",
+            );
+            ui.add_space(size::CARD_GAP);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    fields::card(ui, "Layers", |ui| {
+                        for (n, name) in names.iter_mut().enumerate() {
+                            let label = (n + 1).to_string();
+                            fields::row(ui, &label, |ui| {
+                                let hint = format!("Layer {}", n + 1);
+                                let r = fields::text_box(ui, &hint, name, &hint, f32::INFINITY);
+                                done |= r.lost_focus() || (r.changed() && !r.has_focus());
+                            });
+                        }
+                    });
+                });
+        });
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        project.file.layers = names;
+        if done && let Err(why) = project.save() {
+            self.message = Some(format!("Couldn't keep the layers' names: {why}"));
         }
     }
 

@@ -440,7 +440,7 @@ fn a_line_collider_gets_and_loses_points_in_its_card() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false) {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, &[]) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -483,7 +483,7 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false) {
+        if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, &[]) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -562,7 +562,7 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
     let mut kept = Vec::new();
     let mut add = true;
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add) {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add, &[]) {
             history.commit(&world, &step);
             kept.push(step);
         }
@@ -610,7 +610,7 @@ fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
-        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false) {
+        if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false, &[]) {
             history.commit(&world, &step);
             kept.push(step);
         }

@@ -261,7 +261,7 @@ fn a_layer_turns_on_and_off_with_clicks() {
     let mut window = Window::new();
     let mut bits = 1u16;
     let mut draw = |ui: &mut Ui| {
-        layers(ui, &mut bits);
+        layers(ui, &mut bits, &[]);
     };
     window.frame(vec![], &mut draw);
     let third = window.find("Layer 3").center();
