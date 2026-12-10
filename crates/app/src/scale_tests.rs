@@ -439,7 +439,7 @@ fn scale_study_bullets() {
         time(30, || {
             black_box(game::projectiles::fly(&mut crowded, 1.0 / 60.0, 16.0).len())
         }),
-        2.5,
+        0.3,
     );
     // Making and removing: a bullet file of an entity with a look, a
     // projectile and one child (its trail), copied 20 times a tick and the
@@ -573,7 +573,7 @@ end
     within(
         "a tick with no game code running, in a level of 100,000 entities",
         ticks(&mut bridge, &mut big, 30),
-        6.0,
+        0.3,
     );
     let mut small = world(1_000, 0);
     within(

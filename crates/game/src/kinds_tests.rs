@@ -1,0 +1,58 @@
+use crate::history::History;
+use crate::kinds::Kind;
+use crate::world::{Transform, World};
+
+fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
+    world
+        .iter()
+        .filter(|(_, e)| match kind {
+            Kind::Clips => e.look.as_ref().is_some_and(|l| l.clips.is_some()),
+            Kind::Zone => e.zone.is_some(),
+            Kind::Projectile => e.projectile.is_some(),
+            Kind::Camera => e.camera.is_some(),
+        })
+        .map(|(id, _)| id)
+        .collect()
+}
+
+#[test]
+fn the_lists_follow_parts_added_removed_and_entities_taken_away_in_the_levels_order() {
+    let mut world = World::default();
+    let ids: Vec<_> = (0..10)
+        .map(|n| world.spawn(&format!("E{n}"), Transform::default()))
+        .collect();
+    assert!(world.having(Kind::Projectile).is_empty());
+    for id in [ids[7], ids[2], ids[5]] {
+        world.get_mut(id).unwrap().projectile = Some(Default::default());
+    }
+    assert_eq!(world.having(Kind::Projectile), [ids[2], ids[5], ids[7]]);
+    world.get_mut(ids[5]).unwrap().projectile = None;
+    world.get_mut(ids[3]).unwrap().camera = Some(Default::default());
+    world.despawn(ids[7]);
+    assert_eq!(world.having(Kind::Projectile), [ids[2]]);
+    assert_eq!(world.having(Kind::Camera), [ids[3]]);
+    // A slot reused by a new entity is the new one's.
+    let again = world.spawn("New", Transform::default());
+    assert_eq!(again.slot(), ids[7].slot());
+    assert_eq!(world.having(Kind::Projectile), [ids[2]]);
+    world.get_mut(again).unwrap().projectile = Some(Default::default());
+    assert_eq!(world.having(Kind::Projectile), [ids[2], again]);
+    for kind in [Kind::Clips, Kind::Zone, Kind::Projectile, Kind::Camera] {
+        assert_eq!(world.having(kind), slow(&world, kind), "{kind:?}");
+    }
+}
+
+#[test]
+fn undo_and_a_copied_world_keep_the_lists_true() {
+    let mut world = World::default();
+    let a = world.spawn("A", Transform::default());
+    assert!(world.having(Kind::Zone).is_empty());
+    let mut history = History::new(&world);
+    world.get_mut(a).unwrap().zone = Some(crate::zones::Zone::default());
+    history.commit(&world, "Zone");
+    assert_eq!(world.having(Kind::Zone), [a]);
+    let copy = world.clone();
+    history.undo(&mut world);
+    assert!(world.having(Kind::Zone).is_empty());
+    assert_eq!(copy.having(Kind::Zone), [a], "the copy keeps its own");
+}

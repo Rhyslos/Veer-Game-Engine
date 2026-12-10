@@ -392,9 +392,10 @@ impl World {
     /// `per_unit` pixels a unit (they never count, but the grid is shared).
     pub fn inside(&mut self, per_unit: f32) -> BTreeSet<(EntityId, EntityId)> {
         let zones: Vec<(EntityId, Placed, Area, u16)> = self
-            .iter()
-            .filter_map(|(id, entity)| {
-                let zone = entity.zone.as_ref()?;
+            .having(crate::kinds::Kind::Zone)
+            .into_iter()
+            .filter_map(|id| {
+                let zone = self.get(id)?.zone.as_ref()?;
                 let placed = self.world_transform(id)?;
                 let area = zone.area(&placed)?;
                 Some((id, zone.placed(&placed), area, zone.layers))

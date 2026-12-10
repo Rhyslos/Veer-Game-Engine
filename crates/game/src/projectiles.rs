@@ -113,11 +113,7 @@ fn inside_at(world: &mut World, at: [f32; 2], per_unit: f32, me: EntityId) -> Ve
 /// Moves every projectile in `world` one tick of `seconds`, a tile map's cells
 /// measured at `per_unit` pixels a unit: what each hit, and those done.
 pub fn fly(world: &mut World, seconds: f32, per_unit: f32) -> Vec<(EntityId, Flight)> {
-    let projectiles: Vec<EntityId> = world
-        .iter()
-        .filter(|(_, e)| e.projectile.is_some())
-        .map(|(id, _)| id)
-        .collect();
+    let projectiles = world.having(crate::kinds::Kind::Projectile);
     let mut flights = Vec::new();
     for id in projectiles {
         let flight = fly_one(world, id, seconds, per_unit);
