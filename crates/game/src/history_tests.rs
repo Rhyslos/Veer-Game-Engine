@@ -302,3 +302,25 @@ fn a_new_category_and_entities_put_in_it_are_one_step_undone_and_redone() {
     history.undo(&mut world);
     assert_eq!(world.categories, ["Enemies"]);
 }
+
+#[test]
+fn a_level_s_music_is_undone_and_redone() {
+    let mut world = World::default();
+    let mut history = History::new(&world);
+    world.music = Some(LevelMusic {
+        sound: "Battle".into(),
+        volume: 1.0,
+    });
+    history.commit(&world, "Play Battle as the level starts");
+    world.music.as_mut().unwrap().volume = 0.5;
+    history.commit(&world, "Change the level music's volume");
+    assert_eq!(
+        history.undo(&mut world).as_deref(),
+        Some("Change the level music's volume")
+    );
+    assert_eq!(world.music.as_ref().unwrap().volume, 1.0);
+    history.undo(&mut world);
+    assert_eq!(world.music, None);
+    history.redo(&mut world);
+    assert_eq!(world.music.as_ref().unwrap().sound, "Battle");
+}

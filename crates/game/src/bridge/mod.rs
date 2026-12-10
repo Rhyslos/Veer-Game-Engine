@@ -629,6 +629,24 @@ impl Bridge {
         }
     }
 
+    /// Starts a level's `music`, as `Sound.playMusic` would, ahead of
+    /// anything game code has asked of sound since: music its code starts
+    /// as the level does plays instead. No music leaves what plays alone.
+    pub fn start_music(&mut self, music: Option<&crate::world::LevelMusic>) {
+        let Some(music) = music else {
+            return;
+        };
+        if let Some(mut context) = self.lua.app_data_mut::<Context>() {
+            context.sounds.insert(
+                0,
+                SoundAsk::Music {
+                    sound: music.sound.clone(),
+                    volume: music.volume,
+                },
+            );
+        }
+    }
+
     /// The screens shown, and what game code set on them, to draw.
     pub fn screen_state(&self) -> ScreenState {
         self.lua

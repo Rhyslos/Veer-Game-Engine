@@ -744,3 +744,30 @@ fn text_in_the_world_is_kept_and_nonsense_refused() {
     assert!(read(&written.replace("size = 16", "size = 0")).is_err());
     assert!(read(&written.replace("size = 16", "size = 99999")).is_err());
 }
+
+#[test]
+fn a_level_s_music_is_saved_and_read_back_and_left_out_when_none() {
+    let mut world = World::default();
+    assert!(!write(&world).contains("music"));
+    world.music = Some(LevelMusic {
+        sound: "Battle".into(),
+        volume: 0.6,
+    });
+    let text = write(&world);
+    assert!(
+        text.contains("[music]\nsound = \"Battle\"\nvolume = 0.6\n"),
+        "{text}"
+    );
+    assert_eq!(read(&text).unwrap().music, world.music);
+    // The volume is 1 unless given, and kept between silent and twice as loud.
+    let read_in = read("format = 1\nmusic = { sound = \"Calm\" }\n").unwrap();
+    assert_eq!(read_in.music.unwrap().volume, 1.0);
+    let loud = read("format = 1\nmusic = { sound = \"Calm\", volume = 9 }\n").unwrap();
+    assert_eq!(loud.music.unwrap().volume, LevelMusic::LOUDEST);
+}
+
+#[test]
+fn a_level_whose_music_is_not_a_sound_s_name_is_refused_saying_why() {
+    let why = read("format = 1\nmusic = { sound = \"2 drums\" }\n").unwrap_err();
+    assert!(why.to_string().contains("isn't a sound's name"), "{why}");
+}

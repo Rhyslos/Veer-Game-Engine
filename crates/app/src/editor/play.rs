@@ -146,6 +146,7 @@ impl Editor {
                 bridge.set_pixels_per_unit(self.pixels.per_unit);
                 bridge.set_skeletons(checked.skeletons.clone());
                 bridge.show_screens(&self.world.screens);
+                bridge.start_music(self.world.music.as_ref());
                 self.game = Some(bridge);
             }
             Err(error) => self.game_code_failed(&error),
@@ -196,6 +197,7 @@ impl Editor {
         }
         crate::code::put_components(bridge, checked, &world);
         bridge.show_screens(&world.screens);
+        bridge.start_music(world.music.as_ref());
         // Its clips start now, not at the game's start.
         let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
         game::clips::start_clips_now(&mut world, ids, self.clock.time());
@@ -326,6 +328,7 @@ impl Editor {
             return;
         }
         bridge.show_screens(&world.screens);
+        bridge.start_music(world.music.as_ref());
         let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
         game::clips::start_clips_now(&mut world, ids, self.clock.time());
         self.world = world;

@@ -3516,3 +3516,57 @@ fn the_sound_example_in_docs_game_code_md_runs() {
         }]
     );
 }
+
+#[test]
+fn a_level_s_music_starts_ahead_of_what_its_code_asks() {
+    let source = r#"
+import Sound, SoundFile from "game";
+
+module Radio {
+    update {
+        Sound.playMusic(SoundFile.Theme);
+    }
+}
+end
+"#;
+    let names = Names {
+        sounds: vec!["Battle".into(), "Theme".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "radio.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let radio = world.spawn("Radio", Transform::default());
+    bridge.put_on(radio, "Radio");
+    let _ = bridge.tick(&mut world, &Frame::default(), 1);
+    bridge.start_music(None);
+    bridge.start_music(Some(&crate::world::LevelMusic {
+        sound: "Battle".into(),
+        volume: 0.6,
+    }));
+    use crate::bridge::SoundAsk;
+    // The level's music first, so the code's own music plays instead.
+    assert_eq!(
+        bridge.take_sounds(),
+        [
+            SoundAsk::Music {
+                sound: "Battle".into(),
+                volume: 0.6
+            },
+            SoundAsk::Music {
+                sound: "Theme".into(),
+                volume: 1.0
+            },
+        ]
+    );
+}

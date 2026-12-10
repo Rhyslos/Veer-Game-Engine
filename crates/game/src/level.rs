@@ -72,7 +72,9 @@
 //!
 //! The level's categories, names grouping entities in the editor's Level
 //! list, are `categories = ["Enemies", "Props"]` at the top, in order, and
-//! the screens shown as it starts `screens = ["Hud"]`; and
+//! the screens shown as it starts `screens = ["Hud"]`, its music a
+//! `[music]` section with `sound = "Battle"` (a sound's name in `SoundFile`)
+//! and `volume = 0.6` (1 unless given); and
 //! an entity with no parent in one has `category = "Enemies"`. They play no
 //! part in the game. Its tags are `tags = ["Enemy", "Flying"]`, each once.
 //!
@@ -116,6 +118,19 @@ impl std::fmt::Display for LevelError {
 
 impl std::error::Error for LevelError {}
 
+/// A level's music as saved: a `[music]` section with its sound and volume.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedMusic {
+    sound: String,
+    #[serde(default = "full_volume")]
+    volume: f32,
+}
+
+fn full_volume() -> f32 {
+    1.0
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -124,6 +139,8 @@ struct File {
     categories: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     screens: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    music: Option<SavedMusic>,
     #[serde(default, rename = "entity")]
     entities: Vec<Saved>,
 }
@@ -623,6 +640,10 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
         format: FORMAT,
         categories: world.categories.clone(),
         screens: world.screens.clone(),
+        music: world.music.as_ref().map(|m| SavedMusic {
+            sound: m.sound.clone(),
+            volume: m.volume,
+        }),
         entities,
     })
     .unwrap_or_default();
@@ -672,6 +693,21 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
         if crate::bridge::usable_action(screen) && !world.screens.contains(screen) {
             world.screens.push(screen.clone());
         }
+    }
+    if let Some(music) = &file.music {
+        if !crate::bridge::usable_action(&music.sound) {
+            return Err(LevelError(format!(
+                "its music \"{}\" isn't a sound's name",
+                music.sound
+            )));
+        }
+        if !music.volume.is_finite() {
+            return Err(LevelError("its music's volume isn't a number".into()));
+        }
+        world.music = Some(crate::world::LevelMusic {
+            sound: music.sound.clone(),
+            volume: music.volume.clamp(0.0, crate::world::LevelMusic::LOUDEST),
+        });
     }
     let mut ids = Vec::with_capacity(file.entities.len());
     for (n, saved) in file.entities.iter().enumerate() {
