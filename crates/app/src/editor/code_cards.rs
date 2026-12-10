@@ -407,6 +407,11 @@ impl Editor {
     /// The cards of the components written in code on the entity `id`,
     /// picked alone, after its other cards.
     pub(super) fn code_cards(&mut self, ui: &mut egui::Ui, id: EntityId) {
+        // While the game plays, its components show their values now.
+        if self.game.is_some() {
+            self.live_cards(ui, id);
+            return;
+        }
         let Some(entity) = self.world.get(id) else {
             return;
         };

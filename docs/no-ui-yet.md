@@ -31,13 +31,12 @@ There's no button or field for these in the editor. That's often right (they hap
 | Changing clips, looks and facing while playing | `entity.clip`, `entity.look`, `entity.facing` | `bridge/looks.rs` | Set in Properties' Look card already; nothing more needed. |
 | Reading input | `Input.isPressed`, `isHeld`, `isReleased`, `axis` | `game::input` | An input monitor while playing (what's held); Project settings › Input's test box shows one action outside play. |
 | A component's fields the editor doesn't set: arrays, grids, data blocks, other modules, entities, `Vector3`s, `Rotation`s, `bigInt`s | Their starting values in code; Properties shows them as "set in code" | `game::code::Type::Other`; `code_cards.rs` `field_row` | An entity picker for an `Entity` field (as the Camera card's Follows), and rows for a list, when a game needs them. |
-| A component's values while playing | Read and set only by the game's own code | `veer::host::Fields`, through `Hosted::fields` (not used yet) | Its card showing the values live while playing, typed values tried until Stop (approved, being built). |
 | Changing the music while playing | `Sound.playMusic`, `setMusicVolume`, `stopMusic` | `bridge/sounds.rs`; `editor/sounds.rs` plays it | A level's own music is on its Level card; changing it mid-level is the game's own choice. |
 | Sounds at a place | `Sound.play`, `Sound.playAt` (once each) | `bridge/sounds.rs` | A sound that loops at a place (a waterfall) would be a component of its own, when a game asks. |
 | Flashing a look | `entity.flash` | `bridge/looks.rs` | Nothing needed: a flash is a moment while playing. |
 | Changing levels | `World.changeLevel(LevelFile.Cave)` | `bridge/things.rs`; `Bridge::take_level_wanted` | A zone's "Goes to level" option, when a game asks. |
 | Saving and loading a game | `World.saveGame`, `loadGame`, `hasSave` | `bridge/things.rs`; `Bridge::modules_on`, `load_game` | Nothing needed: when to save is the game's own choice. |
-| States and timers | Veer's states; a component's timers, heard as `TimerFinished` | `bridge/clock.rs` | A timer's time left among the live values while playing (approved, with them). |
+| States and timers | Veer's states; a component's timers, heard as `TimerFinished` | `bridge/clock.rs` | A timer's time left shows among a component's live values while playing. |
 | Making and removing entities, and reaching their components | `World.make`, `entity.remove`, `get`, `has`, `all`, `parent`, `children` | `bridge/things.rs`, `bridge/entity.rs` | Nothing needed: these happen while playing. |
 | Where the mouse points in the world | `Input.pointer()` | `bridge/bones.rs` | Nothing needed. |
 | Turning bones while playing | `entity.turnBone`, `aimBone`, `boneAt`, `boneEnd`; `Input.pointer()` | `bridge/bones.rs`; `OnEntity::turns` | Bone clips on the Skeleton page (2D bones, step 3). |

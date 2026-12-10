@@ -68,6 +68,7 @@ end
 - **An entity has one of each module.** The game's mistakes show in Problems before Play, and Play doesn't start while there are any.
 - **A `single module`** isn't a component: it's made once as the game starts.
 - **A mistake found while the game runs** (asking a bone of an entity with no skeleton, a cell of one with no tile map) stops that module's code there, and the game goes on: the Console says it in red, with the file and line, and so does the status bar. A player that stops moving has its reason there.
+- **While the game plays,** picking an entity shows each component on it as a live card (marked ● Live): every field, private ones too, with its value now, changing as the game runs. A number, a tickbox, words or a `Vector2` can be typed in to try it, as game code would set it; a value that doesn't fit changes nothing and the status bar says why. Like everything the game does, it's put back on Stop. Other values (lists, modules, timers…) are shown as words.
 - **A `.vr` file saved while playing goes into the running game** within a second or so, between two ticks: every module keeps its values, new fields get their starting values, and the top of the file doesn't run again. The Console says what changed. New code with mistakes changes nothing, and the game goes on with the code it had.
 
 ## Events

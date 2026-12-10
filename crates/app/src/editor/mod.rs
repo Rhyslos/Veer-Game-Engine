@@ -22,6 +22,7 @@ mod headless;
 mod level_panel;
 mod library_panel;
 mod links_tab;
+mod live_cards;
 mod play;
 mod problems;
 mod properties;

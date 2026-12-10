@@ -59,6 +59,9 @@ pub use screens::ScreenState;
 pub use sounds::SoundAsk;
 pub use tags::{nearest, within};
 pub use things::{MOST_MADE, Part, Thing, Things, Values};
+/// A field of a module written in game code, and a value in game code, as
+/// Veer gives them, for showing them live ([`Bridge::live_modules`]).
+pub use veer::host::{Field as CodeField, Value as CodeValue};
 
 use crate::TICKS_PER_SECOND;
 use crate::clips::Clips;
@@ -235,6 +238,16 @@ impl From<mlua::Error> for ScriptError {
             None => first.to_string(),
         })
     }
+}
+
+/// A module on an entity while the game runs: its name and its fields, each
+/// with its value now ([`Bridge::live_modules`]).
+#[derive(Clone, Debug)]
+pub struct LiveModule {
+    /// The module's name, as written.
+    pub name: String,
+    /// Its fields, in the order written, with their values now.
+    pub fields: Vec<veer::host::Field>,
 }
 
 /// Veer's side of the bridge, for game code written in Veer.
@@ -542,6 +555,52 @@ impl Bridge {
         self.lua
             .app_data_mut::<Context>()
             .and_then(|mut c| c.load_wanted.take())
+    }
+
+    /// The modules on entity `id` while the game runs, in the order they
+    /// were put on, each with its fields' values now: for Properties to
+    /// show them live. None when nothing runs.
+    pub fn live_modules(&self, id: EntityId) -> Vec<LiveModule> {
+        let Some(veer) = &self.veer else {
+            return Vec::new();
+        };
+        let fields = veer.game.fields();
+        let Ok(on) = veer.owned.call::<Vec<mlua::Table>>(to_number(id)) else {
+            return Vec::new();
+        };
+        on.into_iter()
+            .filter_map(|table| {
+                let module = veer::host::Module(table);
+                let name = module.name()?;
+                // A module destroyed by its own code has nothing to show.
+                let fields = fields.list(&module).ok()?;
+                Some(LiveModule { name, fields })
+            })
+            .collect()
+    }
+
+    /// Gives the field `field` of the `at`th module on entity `id` (in the
+    /// order [`Bridge::live_modules`] gives) `value`, while the game runs,
+    /// as game code would; or why not, in plain words. A value that doesn't
+    /// fit the field changes nothing.
+    pub fn set_live_field(
+        &mut self,
+        id: EntityId,
+        at: usize,
+        field: &str,
+        value: &veer::host::Value,
+    ) -> Result<(), String> {
+        let Some(veer) = &self.veer else {
+            return Err("the game has no Veer code running".into());
+        };
+        let on: Vec<mlua::Table> = veer.owned.call(to_number(id)).map_err(|e| e.to_string())?;
+        let Some(table) = on.into_iter().nth(at) else {
+            return Err("that component is gone".into());
+        };
+        veer.game
+            .fields()
+            .set(&veer::host::Module(table), field, value)
+            .map_err(|refused| refused.0)
     }
 
     /// Every module on each of `world`'s entities, as Veer keeps one, in
