@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:#0e0e0e;font-family:Inter,sans-serif;font-size:12px;color:#e6e6e6;overflow:hidden;position:relative}
+.mono{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.top{height:34px;display:flex;align-items:center;padding:0 12px;gap:4px}
+.tab{padding:9px 10px;color:#a6a6a6;font-size:12.5px}.tab.on{color:#fff;border-bottom:2px solid #4a8cff;background:#181818;border-radius:6px 6px 0 0}
+.ribbon{height:34px;background:#181818;border-bottom:1px solid #222;display:flex;align-items:center;padding:0 10px;gap:12px;color:#d0d0d0}
+.play{margin-left:auto;width:332px;height:34px;display:flex;align-items:center;justify-content:space-around;border-left:1px solid #262626;background:#151515;margin-right:-10px}
+.main{position:absolute;top:69px;left:0;right:0;bottom:24px;display:flex}
+.left{width:250px;background:#121212;border-right:1px solid #222}
+.center{flex:1;display:flex;flex-direction:column;background:#151515}
+.right{width:320px;background:#141414;border-left:1px solid #222}
+.doctabs{height:32px;display:flex;align-items:center;background:#0e0e0e;border-bottom:1px solid #222}
+.doctab{padding:0 14px;height:32px;display:flex;align-items:center;color:#a6a6a6}.doctab.on{background:#151515;color:#fff;border-top:2px solid #4a8cff}
+.page{flex:1;display:flex;min-height:0}
+.bones{width:200px;border-right:1px solid #222;padding:10px 8px;color:#d0d0d0}
+.bones div{padding:4px 6px;border-radius:4px}
+.drawing{flex:1;position:relative;background:#121212}
+.cardcol{width:280px;padding:10px;border-left:1px solid #222}
+.card{background:#1d1d1d;border:1px solid #2a2a2a;border-radius:8px;padding:10px;margin-bottom:10px}
+.ct{font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;height:28px}.row span:first-child{width:78px;color:#a6a6a6}
+.f{flex:1;height:22px;border:1px solid #2c2c2c;background:#121212;border-radius:4px;display:flex;align-items:center;padding:0 7px;justify-content:space-between;font-size:11.5px}
+.new{outline:1.5px dashed #4a8cff;outline-offset:3px;border-radius:6px}
+.sub{color:#8c8c8c;font-size:11px;line-height:15px;margin:4px 0 0 78px}
+.timeline{height:150px;border-top:1px solid #222;background:#131313;padding:8px 12px;position:relative}
+.tl-top{display:flex;align-items:center;gap:10px;height:26px}
+.btn{border:1px solid #333;background:#1f1f1f;border-radius:5px;padding:3px 9px}
+.note{position:absolute;background:#fff7d6;color:#4a3a00;font-size:12px;line-height:16px;padding:7px 9px;border-radius:6px;width:240px;border:1px solid #e0c060;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.note b{font-weight:600}
+.status{position:absolute;bottom:0;left:0;right:0;height:24px;display:flex;align-items:center;padding:0 12px;gap:16px;color:#a6a6a6;font-size:11px}
+</style></head><body>
+<div class="top"><div class="tab">File</div><div class="tab on">Home</div><div class="tab">Effects</div></div>
+<div class="ribbon"><span>↶</span><span style="color:#777">↷</span><span style="color:#8c8c8c">| Create</span><span>Entity</span><span>Sprite</span><span>Camera</span><span>Tile map</span><div class="play"><span>▶ Play</span><span>⏸</span><span>⏭</span></div></div>
+<div class="main">
+  <div class="left"><div style="padding:10px 12px;font-weight:600">Level</div></div>
+  <div class="center">
+    <div class="doctabs"><div class="doctab">arena ✕</div><div class="doctab on">soldier ✕</div></div>
+    <div class="page">
+      <div class="bones"><div style="font-weight:600;display:flex;justify-content:space-between">Bones <span style="color:#8c8c8c;font-weight:400">5</span></div>
+        <div>Body</div><div style="padding-left:20px">Head</div><div style="padding-left:20px">UpperArm</div><div style="padding-left:34px;background:#203252;color:#fff">LowerArm ⟶</div><div style="padding-left:20px">Gun</div>
+        <div style="margin-top:6px;color:#8c8c8c;border:1px dashed #333;display:inline-block">+ Bone</div></div>
+      <div class="drawing">
+        <svg width="100%" height="100%" viewBox="170 110 240 200">
+          <line x1="250" y1="20" x2="250" y2="400" stroke="#222"/><line x1="40" y1="330" x2="520" y2="330" stroke="#222"/>
+          <g fill="#c9a24a" stroke="#c9a24a" stroke-width="1.2" fill-opacity=".55">
+            <path d="M250 330 L245 260 L250 200 L255 260Z"/><path d="M250 200 L246 160 L250 130 L254 160Z"/>
+            <path d="M250 214 L330 236 L340 230 L250 210Z"/>
+          </g>
+          <g fill="#4a8cff" stroke="#4a8cff" stroke-width="1.2" fill-opacity=".55"><path d="M250 206 L286 248 L292 244Z"/><path d="M289 246 L340 236 L336 230Z"/></g>
+          <circle cx="250" cy="206" r="4" fill="none" stroke="#c9a24a"/><circle cx="289" cy="246" r="5" fill="none" stroke="#4a8cff" stroke-width="1.6"/>
+          <circle cx="340" cy="233" r="7" fill="none" stroke="#4fc28a" stroke-width="1.6"/><path d="M334 233h12M340 227v12" stroke="#4fc28a" stroke-width="1.4"/>
+          <path d="M289 246 Q 300 270 312 262" fill="none" stroke="#8c8c8c" stroke-dasharray="3 3"/>
+          <text x="352" y="226" fill="#4fc28a" font-size="11">grip on Gun</text>
+          <text x="262" y="282" fill="#8c8c8c" font-size="11">elbow bends down</text>
+        </svg>
+      </div>
+      <div class="cardcol">
+        <div class="card"><div class="ct">LowerArm <span style="color:#8c8c8c">⋯</span></div>
+          <div class="row"><span>Parent</span><span class="f">UpperArm ▾</span></div>
+          <div class="row"><span>Turn</span><span class="f mono">40.0°</span></div>
+          <div class="row"><span>Picture</span><span class="f">arms_blue ▾</span></div>
+          <div class="new" style="margin-top:8px;padding:4px 0">
+            <div class="row"><span>Reaches for</span><span class="f">Gun ▾</span></div>
+            <div class="row"><span>Grip</span><span class="f mono">↔ 6 px</span><span style="width:6px"></span><span class="f mono">↕ 0 px</span></div>
+            <div class="row"><span>Elbow</span><span class="f">Bends down ▾</span></div>
+            <div class="sub">This bone and UpperArm turn so its end reaches the grip, wherever the gun points.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="timeline new" style="outline-offset:-2px">
+      <div class="tl-top"><span style="font-weight:600">Clip</span><span class="f" style="flex:none;width:130px">Walk ▾</span><span class="btn">+ Clip</span><span style="color:#8c8c8c">Length</span><span class="f mono" style="flex:none;width:64px">0.8 s</span><span>☑ Loop</span><span style="margin-left:auto" class="btn">▶</span><span class="btn">◆ Key</span></div>
+      <svg width="100%" height="96" viewBox="0 0 860 96" preserveAspectRatio="none">
+        <g fill="#8c8c8c" font-size="10"><text x="0" y="12">0.0</text><text x="205" y="12">0.2</text><text x="415" y="12">0.4</text><text x="625" y="12">0.6</text><text x="830" y="12">0.8</text></g>
+        <line x1="0" y1="18" x2="860" y2="18" stroke="#2a2a2a"/>
+        <rect x="0" y="34" width="860" height="26" fill="#1a1a1a" rx="4"/>
+        <text x="8" y="51" fill="#a6a6a6" font-size="11">Poses</text>
+        <g fill="#f2c46d"><path d="M60 40l7 7-7 7-7-7z"/><path d="M270 40l7 7-7 7-7-7z"/><path d="M480 40l7 7-7 7-7-7z"/><path d="M690 40l7 7-7 7-7-7z"/></g>
+        <line x1="330" y1="20" x2="330" y2="90" stroke="#4a8cff" stroke-width="2"/><path d="M324 20h12l-6 7z" fill="#4a8cff"/>
+        <text x="8" y="84" fill="#8c8c8c" font-size="11">Turn bones in the drawing at a moment, and press Key: a pose. Between poses, bones turn smoothly.</text>
+      </svg>
+    </div>
+  </div>
+  <div class="right"><div style="padding:12px;font-weight:600">Properties</div></div>
+</div>
+<div class="status"><span style="color:#4fc28a">●</span>Ready<span style="margin-left:auto">soldier · 5 bones · 1 clip</span></div>
+<div class="note" style="top:330px;left:258px;width:184px"><b>Reaching:</b> set on the hand's bone. It and its parent (the upper arm) turn so the hand holds the grip on another bone, the elbow bending the way set. Shown in the drawing by a green cross.</div>
+<div class="note" style="top:560px;left:1150px;width:270px"><b>Bone clips:</b> a strip under the Skeleton page. A clip is poses at moments; between them every bone turns smoothly. Saved in the skeleton file, played like clips are now, and by game code.</div>
+</body></html>

@@ -6,3 +6,4 @@ Mock-ups the project lead signed off, one folder each, kept so what's built foll
 |---|---|
 | `effects-tab/` | The Effects tab: particles' own tab, in its smallest version (2026-12-10). |
 | `slim-ribbon/` | The slim ribbon: the top bar in one row, the paint tools and grid settings moved into the view (2026-12-10). |
+| `skeleton/` | Reaching and bone clips on the Skeleton page (2026-12-10). |
