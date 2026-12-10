@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "patches/triple_buffer"]
 
 [workspace.package]
 version = "0.0.1"
@@ -15,6 +15,7 @@ publish = false
 updater = { path = "crates/updater" }
 render = { path = "crates/render" }
 game = { path = "crates/game" }
+sound = { path = "crates/sound" }
 
 # The window and frame loop, drawing with wgpu.
 eframe = { version = "0.36", features = ["persistence", "wgpu"] }
@@ -44,6 +45,14 @@ sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "_ring", "platform-verifier"] }
 # Builds the logo into the Windows program file.
 winresource = { version = "0.1", default-features = false }
+# Sound: Kira for playing and mixing, without its own file readers
+# (symphonia is MPL-2.0); Veer reads WAV and Ogg itself, as Solis did.
+kira = { version = "0.12.5", default-features = false, features = ["cpal"] }
+# Reading WAV files.
+hound = "3.5"
+# Reading Ogg Vorbis files.
+lewton = "0.10"
+ogg = "0.8"
 # Gamepads, read on Windows only.
 gilrs = "0.11"
 proptest = { version = "1", default-features = false, features = ["std"] }
@@ -67,3 +76,8 @@ codegen-units = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Kira's one copyleft library (MPL-2.0), stood in for by a small permissive
+# one (patches/description.md).
+[patch.crates-io]
+triple_buffer = { path = "patches/triple_buffer" }

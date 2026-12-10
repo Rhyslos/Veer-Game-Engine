@@ -104,6 +104,9 @@ pub(crate) enum Kind {
     /// A skeleton (`.vskeleton`): bones with pictures hung on them, put on
     /// entities by its ID.
     Skeleton,
+    /// A sound (`.wav` or `.ogg`): no ID, since game code names a sound by
+    /// its name.
+    Sound,
     /// The project's own file (`.vge`).
     Project,
     /// Anything else: listed, but without an ID.
@@ -125,6 +128,7 @@ impl Kind {
             e if e == game::screens::EXTENSION => Self::Screen,
             e if e == game::skeletons::EXTENSION => Self::Skeleton,
             "vr" => Self::Code,
+            "wav" | "ogg" => Self::Sound,
             e if e == crate::project::EXTENSION => Self::Project,
             e if e == crate::level_file::EXTENSION => Self::Level,
             e if e == crate::level_file::ENTITY_EXTENSION => Self::Entity,
@@ -158,6 +162,7 @@ impl Kind {
             Self::Code => "Code",
             Self::Screen => "Screen",
             Self::Skeleton => "Skeleton",
+            Self::Sound => "Sound",
             Self::Project => "Project",
             Self::Other => "File",
         }

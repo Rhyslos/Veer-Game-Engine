@@ -24,6 +24,7 @@ serde.workspace = true
 sha2.workspace = true
 toml.workspace = true
 game.workspace = true
+sound.workspace = true
 render.workspace = true
 updater.workspace = true
 
