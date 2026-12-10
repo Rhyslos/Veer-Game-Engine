@@ -13,6 +13,7 @@ mod clock;
 pub mod code;
 pub mod colliders;
 pub mod copies;
+pub mod effects;
 pub mod grid;
 pub mod history;
 pub mod input;
@@ -54,6 +55,10 @@ mod input_script_tests;
 #[cfg(test)]
 #[path = "skeletons_tests.rs"]
 mod skeletons_tests;
+
+#[cfg(test)]
+#[path = "effects_tests.rs"]
+mod effects_tests;
 
 #[cfg(test)]
 #[path = "world_tests.rs"]
