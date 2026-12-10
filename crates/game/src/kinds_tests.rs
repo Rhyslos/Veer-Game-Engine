@@ -56,3 +56,35 @@ fn undo_and_a_copied_world_keep_the_lists_true() {
     assert!(world.having(Kind::Zone).is_empty());
     assert_eq!(copy.having(Kind::Zone), [a], "the copy keeps its own");
 }
+
+#[test]
+fn the_tag_lists_follow_tags_added_removed_and_entities_taken_away() {
+    let mut world = World::default();
+    let ids: Vec<_> = (0..6)
+        .map(|n| world.spawn(&format!("E{n}"), Transform::default()))
+        .collect();
+    assert!(world.tagged("Enemy").is_empty());
+    for id in [ids[4], ids[1]] {
+        world.get_mut(id).unwrap().tags.push("Enemy".into());
+    }
+    world.get_mut(ids[1]).unwrap().tags.push("Boss".into());
+    assert_eq!(world.tagged("Enemy"), [ids[1], ids[4]]);
+    assert_eq!(world.tagged("Boss"), [ids[1]]);
+    world.get_mut(ids[1]).unwrap().tags.retain(|t| t != "Enemy");
+    world.despawn(ids[4]);
+    assert!(world.tagged("Enemy").is_empty());
+    assert_eq!(world.tagged("Boss"), [ids[1]]);
+    // Undo puts a tag back, and the list follows.
+    let mut history = History::new(&world);
+    world.get_mut(ids[2]).unwrap().tags.push("Enemy".into());
+    history.commit(&world, "Tag");
+    assert_eq!(world.tagged("Enemy"), [ids[2]]);
+    history.undo(&mut world);
+    assert!(world.tagged("Enemy").is_empty());
+    let slow: Vec<_> = world
+        .iter()
+        .filter(|(_, e)| e.tags.iter().any(|t| t == "Boss"))
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(world.tagged("Boss"), slow);
+}

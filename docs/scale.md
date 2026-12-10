@@ -123,6 +123,7 @@ Where the time goes at big sizes, measured to choose how Veer grows (the cases n
 | The same, in a level of 1,000 | under 0.01 ms | 0.1 ms |
 | Veer arithmetic, 1,000 times round a loop | 0.05 ms | 0.3 ms |
 | Finding 1,000 tagged units | 0.35 ms | 1 ms |
+| Finding 1,000 tagged units in a level of 100,000 | 0.98 ms; 0.3 ms with lists per tag | 1 ms |
 | Reading 1,000 units' places | 1.2 ms; 1.03 ms with Veer 0.25.2 | 2 ms |
 | Reading and setting 1,000 units' places | 2.0 ms; 1.85 ms with Veer 0.25.2 | 3.5 ms |
 
@@ -134,3 +135,4 @@ What it found: game code's arithmetic is cheap, but each read or set of an entit
 
 **The guard against endless code, on demand (2026-12-10):** Luau's hook that stops a tick running past its second was asked at every call and loop round, a quarter of game code's whole cost, found by a profile of 1,000 Veer modules. A watchdog thread now puts the hook in only when a tick runs late. Veer modules moving 1,000 units went from 4.0 to 3.1 ms a tick; one module moving 1,000 units from 1.8 to 1.4 ms; reading 1,000 places from 1.0 to 0.72 ms.
 
+**Reads that only read, and lists per tag (2026-12-10):** reading an entity from game code used the same path as changing it, so it marked the entity changed and the engine rebuilt its grids for it as if it had moved; reads now only read. Game code's `World.tagged` walked the whole level to find the tagged entities: it now asks a list per tag, kept current like the lists per kind (a move leaves the tag lists alone). Finding 1,000 tagged units in a level of 100,000 went from 0.98 to 0.3 ms a tick, the same as in a level of 1,000.

@@ -106,9 +106,9 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     call!(lua, engine, "tagged", |lua, tag: String| {
         context(lua, |c| {
             c.world
-                .iter()
-                .filter(|(_, e)| e.tags.contains(&tag))
-                .map(|(id, _)| to_number(id))
+                .tagged(&tag)
+                .into_iter()
+                .map(to_number)
                 .collect::<Vec<f64>>()
         })
     });

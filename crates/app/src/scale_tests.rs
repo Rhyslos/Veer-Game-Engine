@@ -617,4 +617,17 @@ fn scale_study_where_game_code_time_goes() {
         let mut bridge = bridge_on(source, None, &ids);
         within(case, ticks(&mut bridge, &mut units, 60), budget);
     }
+    // The same 1,000 tagged units found in a level of 100,000: the tag's
+    // own list is asked, not the whole level.
+    let mut big = wide_world(100_000);
+    let tagged: Vec<_> = big.iter().map(|(id, _)| id).step_by(100).collect();
+    for id in &tagged {
+        big.get_mut(*id).unwrap().tags.push("Unit".into());
+    }
+    let mut bridge = bridge_on(cases[1].1, None, &tagged);
+    within(
+        "finding 1,000 tagged units in a level of 100,000, a tick",
+        ticks(&mut bridge, &mut big, 30),
+        1.0,
+    );
 }

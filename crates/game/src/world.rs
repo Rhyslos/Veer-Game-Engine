@@ -353,6 +353,21 @@ impl World {
             .collect()
     }
 
+    /// The entities tagged `tag`, in the order the whole level gives them,
+    /// found through lists kept current as entities change.
+    pub fn tagged(&self, tag: &str) -> Vec<EntityId> {
+        let slots = {
+            let mut kinds = self.kinds.lock();
+            kinds.tagged(tag, self.slots.len(), |slot| {
+                self.slots.get(slot)?.entity.as_ref()
+            })
+        };
+        slots
+            .into_iter()
+            .filter_map(|slot| self.at_slot(slot as usize))
+            .collect()
+    }
+
     /// The entity in `slot` now, if there is one.
     pub(crate) fn at_slot(&self, slot: usize) -> Option<EntityId> {
         let found = self.slots.get(slot)?;
