@@ -123,10 +123,12 @@ Where the time goes at big sizes, measured to choose how Veer grows (the cases n
 | The same, in a level of 1,000 | under 0.01 ms | 0.1 ms |
 | Veer arithmetic, 1,000 times round a loop | 0.05 ms | 0.3 ms |
 | Finding 1,000 tagged units | 0.35 ms | 1 ms |
-| Reading 1,000 units' places | 1.2 ms | 2.5 ms |
-| Reading and setting 1,000 units' places | 2.0 ms | 4 ms |
+| Reading 1,000 units' places | 1.2 ms; 1.03 ms with Veer 0.25.2 | 2 ms |
+| Reading and setting 1,000 units' places | 2.0 ms; 1.85 ms with Veer 0.25.2 | 3.5 ms |
 
 What it found: game code's arithmetic is cheap, but each read or set of an entity's part costs about 1 µs crossing into the engine; and the engine's own steps (clips' events, projectiles, zones) look at every entity every tick, which shows only in big levels. Luau's native code compiler, tried on the same cases, made no measurable difference. Next: a cheaper crossing, then a list per kind of part for the engine's steps.
 
 **Lists per kind of part (2026-12-10):** the engine's own steps (clips' events, zones, projectiles, cameras) now look only at the entities with their part, through lists kept current as entities change (`crates/game/src/kinds.rs`). A tick with nothing to do costs the same in a level of 100,000 entities as in one of 1,000, and 500 bullets fly in 0.07 ms among 100,000 others.
+
+**A cheaper crossing (2026-12-10):** each read of an entity's place made a vector through Veer's checked helper, which built two small lists just to check two numbers. Veer 0.25.2 lets ordinary numbers straight through, which made reading 1,000 places about 15% faster (1.2 to 1.03 ms). What's left of a read is inside Veer's stand-ins: asking whether the entity is still there and finding the field cost about 0.35 µs each time, more than the engine's own call (0.05 µs). Making those cheaper is a change to Veer's runtime, the next step for game code at large sizes.
 
