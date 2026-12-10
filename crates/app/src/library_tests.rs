@@ -465,3 +465,18 @@ fn a_code_or_table_file_changed_outside_is_noticed_though_it_has_no_id() {
     folder.write("items.vtable", b"row = 12345\n");
     assert_eq!(library.rescan().edited, vec!["items.vtable".to_string()]);
 }
+
+#[test]
+fn wav_and_ogg_files_are_sounds_with_no_id() {
+    for name in ["Step.wav", "music/Theme.OGG"] {
+        assert_eq!(Kind::of(Path::new(name)), Kind::Sound, "{name}");
+    }
+    assert_eq!(Kind::of(Path::new("Theme.mp3")), Kind::Other);
+    assert!(!Kind::Sound.has_id());
+    assert_eq!(Kind::Sound.word(), "Sound");
+    let folder = Folder::new("sounds");
+    folder.write("Step.wav", b"RIFF");
+    let library = Library::open(&folder.0);
+    let entry = library.at("Step.wav").unwrap();
+    assert_eq!((entry.kind, entry.id.clone()), (Kind::Sound, None));
+}

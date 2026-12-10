@@ -266,6 +266,9 @@ icons! {
             "M3.6 11.3l2.8-5.4",
             "M8.2 5.7l3.6 4",
         ];
+    /// A speaker with a sound wave: a sound.
+    Sound = "speaker", Line,
+        lines: ["M3 6v4h3l4 3V3L6 6z", "M12 6a3 3 0 010 4"];
     /// A rectangle: Tile painting › Rectangle.
     Rectangle = "rectangle", Line,
         lines: ["M3.5 4h9a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z"];

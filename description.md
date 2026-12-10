@@ -15,6 +15,7 @@
 | `about.toml` | Which licences Veer's libraries may have, for the notices the build writes. |
 | `branding/` | Veer's logo, and the picture and icon made from it. |
 | `crates/` | Veer's code, one crate for each job. |
+| `patches/` | Small permissive stand-ins for libraries Veer's libraries need but whose licence isn't allowed: see its `description.md`. |
 | `installer/` | The Windows installer's script. |
 | `licenses/` | Licences of what Veer ships besides its own code. |
 | `.github/` | GitHub's automatic checks and builds. |

@@ -31,6 +31,7 @@ mod search;
 mod selection;
 mod skeleton_page;
 mod snapping;
+mod sounds;
 mod steps;
 mod table_page;
 mod tags;
@@ -210,6 +211,8 @@ pub(crate) struct Editor {
     /// front of the level's, if one is.
     tables: Vec<table_page::OpenTable>,
     front_table: Option<usize>,
+    /// The sound card and the sound files read.
+    sounds: sounds::Sounds,
     /// The painting tool in hand and the tile it paints with.
     painting: tile_paint::Painting,
     /// A freeform zone's shape being drawn in the view.
@@ -317,6 +320,7 @@ impl Editor {
         let mut editor = Self::headless();
         editor.renderer = Some(renderer);
         editor.slime = Some(slime);
+        editor.sounds = sounds::Sounds::open();
         Ok(editor)
     }
 
@@ -386,6 +390,7 @@ impl Editor {
             front_settings: false,
             tables: Vec::new(),
             front_table: None,
+            sounds: sounds::Sounds::default(),
             painting: tile_paint::Painting::default(),
             zone_points: zone_points::ZonePoints::default(),
             shaping: zone_shaping::Shaping::default(),
@@ -910,6 +915,7 @@ impl Editor {
             self.follow_tile_files(&[]);
         }
         self.find_problems();
+        self.keep_sounds();
         let open = ui.ctx().animate_bool_with_time(
             egui::Id::new("bottom panel open"),
             self.drawer_open,

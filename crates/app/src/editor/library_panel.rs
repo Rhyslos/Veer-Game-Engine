@@ -484,6 +484,7 @@ impl Editor {
             Kind::Screen => self.open_screen(&entry.path),
             Kind::Code => self.open_code(&entry.path),
             Kind::Skeleton => self.open_skeleton(&entry.path),
+            Kind::Sound => self.play_sound_file(&entry.path),
             Kind::TileMap | Kind::Project | Kind::Other => {
                 // Shown in the Library, picked.
                 self.library_panel.folder = entry
@@ -547,6 +548,7 @@ impl Editor {
                     Kind::Table => Icon::Table,
                     Kind::Screen => Icon::Rectangle,
                     Kind::Skeleton => Icon::Bones,
+                    Kind::Sound => Icon::Sound,
                     Kind::Code => Icon::CodeFile,
                     Kind::Project => Icon::Properties,
                     Kind::Picture | Kind::Other => Icon::TextFile,
@@ -668,6 +670,7 @@ impl Editor {
                 Kind::Code => Some("Open code"),
                 Kind::TileMap => Some("Drag it into the level to place it"),
                 Kind::Skeleton => Some("Open the skeleton"),
+                Kind::Sound => Some("Play the sound"),
                 Kind::Project | Kind::Other => None,
             };
             if let Some(open) = open
@@ -861,6 +864,7 @@ fn kind_colour(kind: Kind) -> egui::Color32 {
         Kind::Table => colour::KIND_TABLE,
         Kind::Screen => colour::KIND_SCREEN,
         Kind::Skeleton => colour::KIND_SKELETON,
+        Kind::Sound => colour::KIND_SOUND,
         Kind::Code => colour::KIND_CODE,
         Kind::Project => colour::ACCENT,
         Kind::Other => colour::TEXT_META,

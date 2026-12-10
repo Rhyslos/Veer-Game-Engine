@@ -319,6 +319,7 @@ pub(crate) fn file_problems(
             | Kind::Folder
             | Kind::Picture
             | Kind::TileMap
+            | Kind::Sound
             | Kind::Project
             | Kind::Other => {}
         }

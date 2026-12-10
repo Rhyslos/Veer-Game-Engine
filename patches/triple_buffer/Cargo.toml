@@ -1,0 +1,17 @@
+[package]
+# Stands in for the `triple_buffer` crate (MPL-2.0), which Kira needs, so
+# every library Veer uses stays permissive. The root Cargo.toml's
+# [patch.crates-io] points Kira here. Written from the interface Kira uses,
+# for the earlier engine; no code is taken from the original.
+name = "triple_buffer"
+version = "9.0.1"
+description = "Hands the newest value from one thread to another without waiting: the part of triple_buffer's interface Kira uses, permissively licensed"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
