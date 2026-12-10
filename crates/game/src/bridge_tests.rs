@@ -2801,6 +2801,7 @@ fn soldier_skeleton() -> crate::skeletons::Skeleton {
         ..Bone::new("Arm", Some(&body))
     };
     crate::skeletons::Skeleton {
+        clips: Vec::new(),
         bones: vec![body, arm],
     }
 }
