@@ -124,6 +124,7 @@ Where the time goes at big sizes, measured to choose how Veer grows (the cases n
 | Veer arithmetic, 1,000 times round a loop | 0.05 ms | 0.3 ms |
 | Finding 1,000 tagged units | 0.35 ms | 1 ms |
 | Finding 1,000 tagged units in a level of 100,000 | 0.98 ms; 0.3 ms with lists per tag | 1 ms |
+| 100 units each asking for the nearest of 1,000 tagged, in a level of 100,000 | 77 ms; 1.7 ms with lists per tag | 5 ms |
 | Reading 1,000 units' places | 1.2 ms; 1.03 ms with Veer 0.25.2; 0.64 ms after the fixes below | 1.5 ms |
 | Reading and setting 1,000 units' places | 2.0 ms; 1.85 ms with Veer 0.25.2; 1.3 ms after the fixes below | 2.5 ms |
 
@@ -138,3 +139,5 @@ What it found: game code's arithmetic is cheap, but each read or set of an entit
 **Reads that only read, and lists per tag (2026-12-10):** reading an entity from game code used the same path as changing it, so it marked the entity changed and the engine rebuilt its grids for it as if it had moved; reads now only read. Game code's `World.tagged` walked the whole level to find the tagged entities: it now asks a list per tag, kept current like the lists per kind (a move leaves the tag lists alone). Finding 1,000 tagged units in a level of 100,000 went from 0.98 to 0.3 ms a tick, the same as in a level of 1,000.
 
 **Veer 0.25.3 (2026-12-10):** vector sums (`+`, `-`, `*`) make their answer in one step instead of through three helpers, Veer's vector maker for hosts checks its numbers in one line, and a stand-in looks for a field before anything else. Reading and setting 1,000 places went from about 1.43 to 1.3 ms a tick. After all the fixes of the study, a module on each of 1,000 units moving it costs 1.6 ms a tick (from 2.6), and one module moving them all 1.2 ms (from 2.0). What's left of a read is mostly making the vector itself (about 0.16 µs) and Veer's checks that a value isn't nothing: cutting those further means changing how Veer keeps vectors, a bigger change to its runtime.
+
+**Near things by their tag's list (2026-12-10):** game code's `World.within` and `World.nearest` walked the whole level on every call. They now look only at the entities with the tag asked for, through the same lists per tag. 100 units each asking for the nearest of 1,000 tagged units, in a level of 100,000, went from 77 ms to 1.7 ms a tick. Each call still looks at every entity with the tag: *when a game has thousands of units each asking*, the tag's entities get a grid of their own, so a call looks only near the place asked about.

@@ -630,4 +630,13 @@ fn scale_study_where_game_code_time_goes() {
         ticks(&mut bridge, &mut big, 30),
         1.0,
     );
+    // 100 of them each asking for the nearest unit: only the tagged ones
+    // are looked at.
+    let asking = "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        int n: 0;\n        loop (Entity u in World.tagged(Tag.Unit)) {\n            n +: 1;\n            is n <= 100? then { Entity near: World.nearest(u.position, Tag.Unit); }\n        }\n    }\n}\nend\n";
+    let mut bridge = bridge_on(asking, None, &tagged);
+    within(
+        "100 units each asking for the nearest of 1,000 tagged, in a level of 100,000, a tick",
+        ticks(&mut bridge, &mut big, 10),
+        5.0,
+    );
 }

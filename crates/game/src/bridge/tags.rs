@@ -55,9 +55,9 @@ return {
 /// far each is from `at` (where it is in the world).
 fn tagged_at(world: &World, tag: &str, at: [f32; 2]) -> Vec<(EntityId, f32)> {
     world
-        .iter()
-        .filter(|(_, e)| e.tags.iter().any(|t| t == tag))
-        .filter_map(|(id, _)| {
+        .tagged(tag)
+        .into_iter()
+        .filter_map(|id| {
             let place = world.world_transform(id)?.position;
             Some((id, (place[0] - at[0]).hypot(place[1] - at[1])))
         })
