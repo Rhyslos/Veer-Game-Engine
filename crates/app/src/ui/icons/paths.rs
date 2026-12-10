@@ -266,6 +266,9 @@ icons! {
             "M3.6 11.3l2.8-5.4",
             "M8.2 5.7l3.6 4",
         ];
+    /// A four-pointed spark: an effect.
+    Sparkle = "sparkle", Line,
+        lines: ["M8 1.8L9.3 6.7L14.2 8L9.3 9.3L8 14.2L6.7 9.3L1.8 8L6.7 6.7Z"];
     /// A speaker with a sound wave: a sound.
     Sound = "speaker", Line,
         lines: ["M3 6v4h3l4 3V3L6 6z", "M12 6a3 3 0 010 4"];

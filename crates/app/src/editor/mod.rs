@@ -16,6 +16,7 @@ mod console;
 mod copies;
 mod cut_picture;
 mod documents;
+mod effects_tab;
 mod input_page;
 mod project_settings;
 use project_settings::SettingsTab;
@@ -208,6 +209,10 @@ pub(crate) struct Editor {
     /// The skeleton open on its tab, and whether it's in front.
     skeleton_page: Option<skeleton_page::OpenSkeleton>,
     front_skeleton: bool,
+    /// Which top tab is in front: Home or Effects.
+    workspace: effects_tab::Workspace,
+    /// The Effects tab: the effects open and how the preview plays.
+    effects: effects_tab::EffectsTab,
     /// Whether File › Project settings is open on its tab, and in front.
     settings_open: bool,
     front_settings: bool,
@@ -393,6 +398,8 @@ impl Editor {
             front_screen: false,
             skeleton_page: None,
             front_skeleton: false,
+            workspace: effects_tab::Workspace::Home,
+            effects: effects_tab::EffectsTab::default(),
             settings_open: false,
             front_settings: false,
             tables: Vec::new(),
@@ -452,6 +459,9 @@ impl Editor {
     /// to undo and to redo.
     fn page_steps(&self) -> Option<[bool; 2]> {
         let both = |can: &dyn Fn(bool) -> bool| [can(true), can(false)];
+        if self.workspace == effects_tab::Workspace::Effects {
+            return Some(both(&|back| self.effects.can_step(back)));
+        }
         if let Some(open) = self.front_table.and_then(|at| self.tables.get(at)) {
             Some(both(&|back| open.can_step(back)))
         } else if self.front_clips
@@ -475,6 +485,10 @@ impl Editor {
 
     /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
+        if self.workspace == effects_tab::Workspace::Effects {
+            self.message = Some(self.step_effect(back));
+            return;
+        }
         if self.front_table.is_some() {
             self.message = Some(self.step_table(back));
             return;
@@ -907,6 +921,7 @@ impl Editor {
             || self.front_clips
             || self.front_screen
             || self.front_skeleton
+            || self.workspace == effects_tab::Workspace::Effects
             || self.front_table.is_some();
         let painted = !typing
             && ui.input(|input| {
@@ -934,6 +949,15 @@ impl Editor {
         let places = frame::place_folding(room, &self.sizes, open);
         self.tab_bar(ui, places.tab_bar, &mut command);
         self.ribbon(ui, places.ribbon, places.right.x_range(), &mut command);
+        if self.workspace == effects_tab::Workspace::Effects {
+            self.effects_list(ui, places.left);
+            self.slots(ui, &places);
+            let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(places.centre));
+            inside.set_clip_rect(places.centre);
+            self.effects_centre(&mut inside, places.centre);
+            self.finish_frame(ui, &places, command);
+            return;
+        }
         self.level_panel(ui, places.left, &mut command);
         self.slots(ui, &places);
         let view = self.document_strip(ui, places.centre);
@@ -985,10 +1009,16 @@ impl Editor {
             self.front_screen = false;
             self.viewport(&mut inside, gpu);
         }
+        self.finish_frame(ui, &places, command);
+    }
+
+    /// The end of each frame, whichever top tab is in front: the status
+    /// bar, the slots' lines and edges, and what was asked for.
+    fn finish_frame(&mut self, ui: &mut egui::Ui, places: &Places, command: Option<Command>) {
         self.note_said();
         self.status_bar(ui, places.status);
-        frame::lines(ui, &places);
-        frame::drag_edges(ui, &places, &mut self.sizes);
+        frame::lines(ui, places);
+        frame::drag_edges(ui, places, &mut self.sizes);
         self.keep_project_settings();
         self.cut_picture(ui.ctx());
         if let Some(command) = command.or(self.asked_command.take())
@@ -1033,7 +1063,13 @@ impl Editor {
         if settings {
             self.show_project_settings();
         }
-        widgets::tab(&mut strip, "Home", true);
+        let effects = self.workspace == effects_tab::Workspace::Effects;
+        if widgets::tab(&mut strip, "Home", !effects).clicked() {
+            self.workspace = effects_tab::Workspace::Home;
+        }
+        if widgets::tab(&mut strip, "Effects", effects).clicked() {
+            self.workspace = effects_tab::Workspace::Effects;
+        }
         let tabs_end = strip.min_rect().right();
 
         // At the right end, as Solis's: the button that folds the ribbon,
@@ -1143,31 +1179,51 @@ impl Editor {
         }
         redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
         ribbon::divider(&mut row);
-        ribbon::part_name(&mut row, "Create");
-        let entity = ribbon::row(&mut row, Icon::Empty, "Entity");
+        if self.workspace == effects_tab::Workspace::Effects {
+            self.effects_ribbon(&mut row);
+        } else {
+            self.home_ribbon(&mut row, command);
+        }
+        self.play_strip(ui, band, over_properties, command);
+    }
+
+    /// Home's part of the ribbon's row: Create's buttons.
+    fn home_ribbon(&mut self, row: &mut egui::Ui, command: &mut Option<Command>) {
+        ribbon::part_name(row, "Create");
+        let entity = ribbon::row(row, Icon::Empty, "Entity");
         if entity.clicked() {
             *command = Some(Command::AddEntity);
         }
         entity.on_hover_text(
             "Add an empty entity in the middle of the view: a place to group things under, or to mark a spot",
         );
-        let sprite = ribbon::row(&mut row, Icon::Sprite, "Sprite");
+        let sprite = ribbon::row(row, Icon::Sprite, "Sprite");
         if sprite.clicked() {
             *command = Some(Command::AddSprite);
         }
         sprite.on_hover_text("Add a sprite in the middle of the view");
-        let camera = ribbon::row(&mut row, Icon::Camera, "Camera");
+        let camera = ribbon::row(row, Icon::Camera, "Camera");
         if camera.clicked() {
             *command = Some(Command::AddCamera);
         }
         camera.on_hover_text(
             "Add a camera in the middle of the view: what the game looks through, once ticked Active",
         );
-        let map = ribbon::row(&mut row, Icon::TileMap, "Tile map");
+        let map = ribbon::row(row, Icon::TileMap, "Tile map");
         if map.clicked() {
             *command = Some(Command::AddTileMap);
         }
         map.on_hover_text("Add a tile map to paint, in the middle of the view");
+    }
+
+    /// The play strip at the ribbon's right end, over Properties.
+    fn play_strip(
+        &mut self,
+        ui: &mut egui::Ui,
+        band: Rect,
+        over_properties: egui::Rangef,
+        command: &mut Option<Command>,
+    ) {
         let running = self.running();
         let paused = self.clock.paused;
         // The play strip, over the Properties column: Play (Stop while the
@@ -1222,7 +1278,11 @@ impl Editor {
     /// The bottom panel: its bar of tabs, and for now a note of what will
     /// be there.
     fn slots(&mut self, ui: &mut egui::Ui, places: &Places) {
-        self.properties(ui, places.right);
+        if self.workspace == effects_tab::Workspace::Effects {
+            self.effects_properties(ui, places.right);
+        } else {
+            self.properties(ui, places.right);
+        }
         ui.painter().rect_filled(places.bottom, 0.0, colour::PANEL);
         let bar = Rect::from_min_size(
             places.bottom.min,

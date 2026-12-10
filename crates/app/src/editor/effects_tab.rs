@@ -1,0 +1,1121 @@
+//! The Effects tab (Alpha 1), as the mock-up the project lead approved
+//! (`docs/design/effects-tab/`): a top tab of its own beside Home, where
+//! every particle tool lives. The ribbon's row makes a new effect and sets
+//! how the preview plays (Loop, its speed, what's behind it); the left
+//! column lists the project's effects; the middle has a tab for each effect
+//! open, its preview playing over a grid (with Restart, Pause and how far
+//! through a round it is), and its emitter as a column of five cards in a
+//! fixed order (Burst, Particle, Gravity, Colour over life, Look); the
+//! picked card's settings are in Properties. Every change is saved at once
+//! and undone a field at a time. Effects are made with no game running.
+
+use super::Editor;
+use super::steps::Steps;
+use crate::library::{AssetId, Kind};
+use crate::ui::fields::{self, Number};
+use crate::ui::icons::Icon;
+use crate::ui::theme::{colour, size, text};
+use crate::ui::{frame, ribbon, widgets};
+use eframe::egui::{self, Align2, Color32, Rect, Sense, Ui, pos2, vec2};
+use game::effects::{self, Blend, ColourStop, Effect, Playing, Shape};
+
+/// The emitter column's width, in screen pixels.
+const COLUMN_W: f32 = 270.0;
+/// The preview's bar at its foot: its height.
+const BAR_H: f32 = 30.0;
+/// The grid's cell, in game pixels.
+const GRID: f32 = 16.0;
+/// The seed every preview plays from, so it looks the same each time.
+const SEED: u64 = 7;
+/// The preview's speeds, and their words.
+const SPEEDS: [(f32, &str); 4] = [
+    (0.25, "Speed: ¼×"),
+    (0.5, "Speed: ½×"),
+    (1.0, "Speed: 1×"),
+    (2.0, "Speed: 2×"),
+];
+
+/// Which of the editor's top tabs is in front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Workspace {
+    /// Home: levels and everything in them.
+    #[default]
+    Home,
+    /// Effects: particles.
+    Effects,
+}
+
+/// One of an emitter's cards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Card {
+    /// How many particles start, and when.
+    #[default]
+    Burst,
+    /// How each particle starts.
+    Particle,
+    /// The pull on them.
+    Gravity,
+    /// Their colour through their life.
+    Colour,
+    /// How they're drawn.
+    Look,
+}
+
+impl Card {
+    /// Every card, in the column's order, with the stage it's under.
+    const ALL: [(Card, &'static str); 5] = [
+        (Card::Burst, "SPAWN"),
+        (Card::Particle, "START"),
+        (Card::Gravity, "UPDATE"),
+        (Card::Colour, "UPDATE"),
+        (Card::Look, "DRAW"),
+    ];
+
+    /// Its name, as its card shows it.
+    fn name(self) -> &'static str {
+        match self {
+            Card::Burst => "Burst",
+            Card::Particle => "Particle",
+            Card::Gravity => "Gravity",
+            Card::Colour => "Colour over life",
+            Card::Look => "Look",
+        }
+    }
+}
+
+/// What's behind the preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Background {
+    /// The view's dark, with a grid.
+    #[default]
+    Grid,
+    /// Plain dark.
+    Dark,
+    /// Plain light.
+    Light,
+}
+
+/// An effect open on its tab.
+#[derive(Debug)]
+pub(crate) struct OpenEffect {
+    /// Its place in the project.
+    path: String,
+    /// Its name, as people see it.
+    name: String,
+    effect: Effect,
+    steps: Steps<Effect>,
+    /// Its preview, playing.
+    playing: Playing,
+    paused: bool,
+}
+
+/// The Effects tab: the effects open and how the preview plays.
+#[derive(Debug)]
+pub(crate) struct EffectsTab {
+    open: Vec<OpenEffect>,
+    /// The one in front, by its place in `open`.
+    front: Option<usize>,
+    /// The card picked: its settings are in Properties.
+    card: Card,
+    /// Whether the preview starts again once it has finished.
+    looping: bool,
+    /// How fast the preview plays: 1 is the game's speed.
+    speed: f32,
+    background: Background,
+}
+
+impl Default for EffectsTab {
+    fn default() -> Self {
+        Self {
+            open: Vec::new(),
+            front: None,
+            card: Card::default(),
+            looping: true,
+            speed: 1.0,
+            background: Background::default(),
+        }
+    }
+}
+
+impl EffectsTab {
+    /// The effect in front, if one is open.
+    fn front_mut(&mut self) -> Option<&mut OpenEffect> {
+        self.open.get_mut(self.front?)
+    }
+
+    /// Whether the effect in front has a change to undo (`back`) or redo.
+    pub(super) fn can_step(&self, back: bool) -> bool {
+        self.front
+            .and_then(|at| self.open.get(at))
+            .is_some_and(|open| open.steps.can(back))
+    }
+}
+
+impl Editor {
+    /// The project's effects, each by its path and name, in the Library's
+    /// order.
+    fn effect_files(&self) -> Vec<(String, String)> {
+        self.library
+            .iter()
+            .flat_map(|library| library.entries())
+            .filter(|e| e.kind == Kind::Effect)
+            .map(|e| (e.path.clone(), e.stem().to_string()))
+            .collect()
+    }
+
+    /// Opens the effect at `path` in the project on its tab, in front,
+    /// with the Effects tab in front.
+    pub(super) fn open_effect(&mut self, path: &str) {
+        self.workspace = Workspace::Effects;
+        if let Some(at) = self.effects.open.iter().position(|o| o.path == path) {
+            self.effects.front = Some(at);
+            return;
+        }
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some(entry) = library.at(path) else {
+            return;
+        };
+        let full = library.full_path(entry);
+        let name = entry.stem().to_string();
+        match crate::files::read_text(&full, effects::MAX_BYTES)
+            .and_then(|text| effects::read(&text).map_err(|e| e.0))
+        {
+            Ok(effect) => {
+                self.effects.open.push(OpenEffect {
+                    path: path.to_string(),
+                    name,
+                    effect,
+                    steps: Steps::default(),
+                    playing: Playing::new(SEED),
+                    paused: false,
+                });
+                self.effects.front = Some(self.effects.open.len() - 1);
+            }
+            Err(why) => self.message = Some(format!("Couldn't open {}: {why}", entry.name())),
+        }
+    }
+
+    /// Makes a new effect in the Library's folder, "Effect" (or "Effect2"…),
+    /// a burst of sparks, and opens it.
+    pub(super) fn new_effect_file(&mut self) {
+        let Some(library) = &mut self.library else {
+            self.message = Some("Open a project first: effects are kept in it".to_string());
+            return;
+        };
+        let folder = self.library_panel.folder.clone();
+        let extension = effects::EXTENSION;
+        let mut name = format!("Effect.{extension}");
+        let mut n = 2;
+        while library.root().join(&folder).join(&name).exists() {
+            name = format!("Effect{n}.{extension}");
+            n += 1;
+        }
+        let full = library.root().join(&folder).join(&name);
+        if let Err(why) = std::fs::write(&full, effects::write(&Effect::default())) {
+            self.message = Some(format!("Couldn't make {name}: {why}"));
+            return;
+        }
+        library.rescan();
+        let path = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}/{name}")
+        };
+        self.message = Some(format!("Made {name}"));
+        self.open_effect(&path);
+    }
+
+    /// Undoes (`back`) or redoes a change to the effect in front, saving
+    /// it; what the status bar says.
+    pub(super) fn step_effect(&mut self, back: bool) -> String {
+        let Some(open) = self.effects.front_mut() else {
+            return String::new();
+        };
+        let done = open.steps.step(back, &mut open.effect);
+        let name = open.name.clone();
+        if done {
+            self.save_effect();
+        }
+        super::steps::said(done, back, &name)
+    }
+
+    /// Saves the effect in front at once.
+    fn save_effect(&mut self) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        let Some(open) = self.effects.front.and_then(|at| self.effects.open.get(at)) else {
+            return;
+        };
+        let full = library.root().join(&open.path);
+        if let Err(why) = std::fs::write(&full, effects::write(&open.effect)) {
+            self.message = Some(format!("Couldn't save {}: {why}", open.name));
+        }
+    }
+
+    /// Notes a change to the effect in front as a step once it settles,
+    /// and saves it if it changed.
+    fn keep_effect(&mut self, ui: &Ui, before: Effect) {
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
+        let Some(open) = self.effects.front_mut() else {
+            return;
+        };
+        let changed = open.effect != before;
+        open.steps.watch(before, &open.effect, settled);
+        if changed {
+            self.save_effect();
+        }
+    }
+
+    /// The ribbon's row on the Effects tab, after Undo and Redo: New
+    /// effect, then the preview's Loop, speed and background.
+    pub(super) fn effects_ribbon(&mut self, row: &mut Ui) {
+        let new = ribbon::row(row, Icon::Sparkle, "New effect");
+        if new.clicked() {
+            self.new_effect_file();
+        }
+        new.on_hover_text("Make a new effect in the Library's open folder: a burst of sparks");
+        ribbon::divider(row);
+        ribbon::part_name(row, "Preview");
+        ribbon::check_row(row, "Loop", &mut self.effects.looping)
+            .on_hover_text("Play the preview again once it has finished");
+        let words: Vec<&str> = SPEEDS.iter().map(|(_, w)| *w).collect();
+        let mut chosen = SPEEDS
+            .iter()
+            .position(|(s, _)| *s == self.effects.speed)
+            .unwrap_or(2);
+        if fields::dropdown(row, "Preview speed", &mut chosen, &words, 110.0) {
+            self.effects.speed = SPEEDS[chosen].0;
+        }
+        let backgrounds = ["Background: Grid", "Background: Dark", "Background: Light"];
+        let mut chosen = match self.effects.background {
+            Background::Grid => 0,
+            Background::Dark => 1,
+            Background::Light => 2,
+        };
+        if fields::dropdown(row, "Preview background", &mut chosen, &backgrounds, 150.0) {
+            self.effects.background =
+                [Background::Grid, Background::Dark, Background::Light][chosen];
+        }
+    }
+
+    /// The left column on the Effects tab: the project's effects, the one
+    /// in front lit; a click opens one.
+    pub(super) fn effects_list(&mut self, ui: &mut Ui, area: Rect) {
+        let files = self.effect_files();
+        let head = frame::column_head(ui, area, "Effects", "", &files.len().to_string());
+        let mut inside =
+            ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::GAP, size::GAP))));
+        inside.spacing_mut().item_spacing.y = 0.0;
+        let front = self
+            .effects
+            .front
+            .and_then(|at| self.effects.open.get(at))
+            .map(|o| o.path.clone());
+        let mut opened = None;
+        for (path, name) in &files {
+            let (row, response) = inside.allocate_exact_size(
+                vec2(inside.available_width(), size::TREE_ROW_H),
+                Sense::click(),
+            );
+            if front.as_ref() == Some(path) {
+                inside
+                    .painter()
+                    .rect_filled(row, size::radius::SMALL, colour::SELECT_ROW);
+            } else if response.hovered() {
+                inside
+                    .painter()
+                    .rect_filled(row, size::radius::SMALL, colour::ROW_HOVER);
+            }
+            let icon = Rect::from_center_size(
+                pos2(
+                    row.left() + size::GAP + size::ICON_SMALL / 2.0,
+                    row.center().y,
+                ),
+                vec2(size::ICON_SMALL, size::ICON_SMALL),
+            );
+            crate::ui::icons::icon(inside.painter(), icon, Icon::Sparkle, colour::KIND_EFFECT);
+            let words = Rect::from_min_max(pos2(icon.right() + size::GAP, row.top()), row.max);
+            widgets::words(
+                &inside,
+                words,
+                Align2::LEFT_CENTER,
+                name,
+                text::row(),
+                colour::TEXT_PRIMARY,
+            );
+            if response.clicked() {
+                opened = Some(path.clone());
+            }
+        }
+        if files.is_empty() {
+            widgets::sentence(
+                &mut inside,
+                "No effects yet: New effect, in the ribbon, makes one in the Library's open folder.",
+            );
+        }
+        if let Some(path) = opened {
+            self.open_effect(&path);
+        }
+    }
+
+    /// The middle on the Effects tab: a tab for each effect open, then the
+    /// one in front's preview and its emitter's cards.
+    pub(super) fn effects_centre(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let strip = Rect::from_min_size(area.min, vec2(area.width(), size::DOC_TAB_H));
+        ui.painter().rect_filled(strip, 0.0, colour::APP);
+        let mut tabs = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(strip)
+                .layout(egui::Layout::left_to_right(egui::Align::Min)),
+        );
+        tabs.spacing_mut().item_spacing.x = 0.0;
+        let mut closed = None;
+        for at in 0..self.effects.open.len() {
+            let name = self.effects.open[at].name.clone();
+            let (tab, close) = frame::closable_doc_tab(
+                &mut tabs,
+                Icon::Sparkle,
+                &name,
+                self.effects.front == Some(at),
+            );
+            if close {
+                closed = Some(at);
+            } else if tab.clicked() {
+                self.effects.front = Some(at);
+            }
+        }
+        if let Some(at) = closed {
+            self.effects.open.remove(at);
+            self.effects.front = match self.effects.front {
+                _ if self.effects.open.is_empty() => None,
+                Some(front) if front > at => Some(front - 1),
+                Some(front) => Some(front.min(self.effects.open.len() - 1)),
+                None => None,
+            };
+        }
+        let room = Rect::from_min_max(pos2(area.left(), strip.bottom()), area.max);
+        let Some(at) = self
+            .effects
+            .front
+            .filter(|at| *at < self.effects.open.len())
+        else {
+            let mut words =
+                ui.new_child(egui::UiBuilder::new().max_rect(room.shrink(size::CARD_GAP * 2.0)));
+            widgets::sentence(
+                &mut words,
+                "Pick an effect on the left to open it, or make one with New effect in the ribbon. An effect plays here over a grid as you change it; it's placed in a level with + Component › Effect, or played by game code.",
+            );
+            return;
+        };
+        // A picture's look needs its picture ready to draw.
+        let look = self.effects.open[at].effect.emitters[0].look.clone();
+        let picture = if look.shape == Shape::Picture {
+            AssetId::parse(&look.picture).and_then(|id| self.full_texture(ui.ctx(), &id))
+        } else {
+            None
+        };
+        let column = Rect::from_min_max(
+            pos2((room.right() - COLUMN_W).max(room.left()), room.top()),
+            room.max,
+        );
+        let preview_room = Rect::from_min_max(room.min, pos2(column.left(), room.bottom()));
+        ui.painter().vline(
+            column.left(),
+            room.y_range(),
+            egui::Stroke::new(size::LINE, colour::LINE),
+        );
+        let before = self.effects.open[at].effect.clone();
+        let (looping, speed, background) = (
+            self.effects.looping,
+            self.effects.speed,
+            self.effects.background,
+        );
+        let open = &mut self.effects.open[at];
+        preview(ui, preview_room, open, looping, speed, background, picture);
+        emitter_column(ui, column, open, &mut self.effects.card);
+        self.keep_effect(ui, before);
+    }
+
+    /// Properties on the Effects tab: the emitter's name and whether it
+    /// plays, then the picked card's settings.
+    pub(super) fn effects_properties(&mut self, ui: &mut Ui, area: Rect) {
+        ui.painter().rect_filled(area, 0.0, colour::PANEL);
+        let card = self.effects.card;
+        let head = frame::column_head(ui, area, "Properties", card.name(), "");
+        let pictures = self.picture_choices();
+        let Some(open) = self.effects.front_mut() else {
+            let mut words =
+                ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+            widgets::sentence(
+                &mut words,
+                "Open an effect to see its cards' settings here.",
+            );
+            return;
+        };
+        let before = open.effect.clone();
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
+        egui::ScrollArea::vertical()
+            .id_salt("effect settings")
+            .auto_shrink([false, false])
+            .show(&mut side, |ui| {
+                let emitter = &mut open.effect.emitters[0];
+                fields::card(ui, "Emitter", |ui| {
+                    fields::row(ui, "Name", |ui| {
+                        fields::text_box(
+                            ui,
+                            "Emitter's name",
+                            &mut emitter.name,
+                            "Sparks",
+                            f32::INFINITY,
+                        );
+                    });
+                    fields::checkbox_row(ui, "Plays", &mut emitter.on);
+                });
+                card_settings(ui, card, emitter, &pictures);
+            });
+        if open.effect != before {
+            // The preview starts again with what changed.
+            open.playing.restart();
+        }
+        self.keep_effect(ui, before);
+    }
+}
+
+/// The preview over `area`: the effect playing over its background, from
+/// a point a little below the middle, its particle count at the top
+/// right; at its foot, Restart, Pause and how far through a round it is.
+fn preview(
+    ui: &mut Ui,
+    area: Rect,
+    open: &mut OpenEffect,
+    looping: bool,
+    speed: f32,
+    background: Background,
+    picture: Option<(egui::TextureId, [u32; 2])>,
+) {
+    let painter = ui.painter().with_clip_rect(area);
+    let (ground, lines) = match background {
+        Background::Grid => (colour::VIEWPORT, Some(colour::LINE)),
+        Background::Dark => (colour::APP, None),
+        Background::Light => (Color32::from_gray(0xd8), None),
+    };
+    painter.rect_filled(area, 0.0, ground);
+    let stage = Rect::from_min_max(
+        area.min,
+        pos2(area.right(), area.bottom() - BAR_H - size::GAP),
+    );
+    let zoom = (stage.height() / 140.0).floor().clamp(1.0, 8.0);
+    let origin = pos2(stage.center().x, stage.top() + stage.height() * 0.62);
+    if let Some(ink) = lines {
+        let step = GRID * zoom;
+        let faint = egui::Stroke::new(size::LINE, ink);
+        let mut x = origin.x - ((origin.x - stage.left()) / step).floor() * step;
+        while x <= stage.right() {
+            painter.vline(x, stage.y_range(), faint);
+            x += step;
+        }
+        let mut y = origin.y - ((origin.y - stage.top()) / step).floor() * step;
+        while y <= stage.bottom() {
+            painter.hline(stage.x_range(), y, faint);
+            y += step;
+        }
+        let strong = egui::Stroke::new(size::LINE, colour::STRONG_LINE);
+        painter.hline(stage.x_range(), origin.y, strong);
+        painter.vline(origin.x, stage.y_range(), strong);
+    }
+    // Play on, then draw.
+    if !open.paused {
+        let step = ui.input(|i| i.stable_dt).min(0.1) * speed;
+        open.playing.step(&open.effect, step);
+        if open.playing.finished(&open.effect) && looping {
+            open.playing.restart();
+        }
+        ui.ctx().request_repaint();
+    }
+    for (emitter, particles) in open.effect.emitters.iter().zip(&open.playing.particles) {
+        for p in particles {
+            let [r, g, b, a] = emitter.colour.at(p.share());
+            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let ink = match emitter.look.blend {
+                Blend::Normal => {
+                    Color32::from_rgba_unmultiplied(byte(r), byte(g), byte(b), byte(a))
+                }
+                // Light added: its colour with nothing taken from behind.
+                Blend::Add => {
+                    Color32::from_rgba_premultiplied(byte(r * a), byte(g * a), byte(b * a), 0)
+                }
+            };
+            let spot = origin + vec2(p.at[0], -p.at[1]) * zoom;
+            let side = (p.size * zoom).max(1.0);
+            match (emitter.look.shape, picture) {
+                (Shape::Square, _) => {
+                    // Square pixels land on the game's pixels.
+                    let corner = pos2(
+                        origin.x + ((spot.x - origin.x) / zoom).floor() * zoom,
+                        origin.y + ((spot.y - origin.y) / zoom).floor() * zoom,
+                    );
+                    painter.rect_filled(Rect::from_min_size(corner, vec2(side, side)), 0.0, ink);
+                }
+                (Shape::Dot, _) => {
+                    painter.circle_filled(spot, side, ink.gamma_multiply(0.25));
+                    painter.circle_filled(spot, side * 0.55, ink);
+                }
+                (Shape::Picture, Some((texture, [w, h]))) => {
+                    let tall = side * h.max(1) as f32 / w.max(1) as f32;
+                    let rect = Rect::from_center_size(spot, vec2(side, tall));
+                    painter.image(
+                        texture,
+                        rect,
+                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                        ink,
+                    );
+                }
+                (Shape::Picture, None) => {
+                    painter.rect_stroke(
+                        Rect::from_center_size(spot, vec2(side, side)),
+                        0.0,
+                        egui::Stroke::new(size::LINE, ink),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        }
+    }
+    // The count, at the top right.
+    let count = format!("{} particles", open.playing.alive());
+    let width = widgets::width_of(ui, &count, text::mono()) + size::GAP * 2.0;
+    let pill = Rect::from_min_size(
+        pos2(
+            area.right() - width - size::CARD_GAP,
+            area.top() + size::CARD_GAP,
+        ),
+        vec2(width, size::FIELD_H),
+    );
+    painter.rect_filled(pill, size::radius::SMALL, colour::PILL);
+    widgets::words(
+        ui,
+        pill,
+        Align2::CENTER_CENTER,
+        &count,
+        text::mono(),
+        colour::TEXT_BODY,
+    );
+    // The bar at its foot.
+    let bar = Rect::from_min_max(
+        pos2(
+            area.left() + size::CARD_GAP,
+            area.bottom() - BAR_H - size::GAP,
+        ),
+        pos2(area.right() - size::CARD_GAP, area.bottom() - size::GAP),
+    );
+    painter.rect_filled(bar, size::radius::SMALL, colour::PILL);
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bar.shrink2(vec2(size::GAP, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    if fields::icon_button(&mut row, Icon::Reset, "Restart the preview").clicked() {
+        open.playing.restart();
+        open.paused = false;
+    }
+    let (icon, says) = if open.paused {
+        (Icon::Play, "Play the preview")
+    } else {
+        (Icon::Pause, "Pause the preview")
+    };
+    if fields::icon_button(&mut row, icon, says).clicked() {
+        open.paused = !open.paused;
+    }
+    let length = open.effect.length();
+    let time = if open.effect.repeats() {
+        open.playing.time.rem_euclid(length)
+    } else {
+        open.playing.time.min(length)
+    };
+    let said = format!("{time:.2} / {length:.2} s");
+    let said_w = widgets::width_of(ui, &said, text::mono()) + size::GAP;
+    let track = Rect::from_min_max(
+        pos2(row.cursor().left() + size::GAP, bar.center().y - 2.0),
+        pos2(bar.right() - said_w - size::GAP * 2.0, bar.center().y + 2.0),
+    );
+    if track.width() > 8.0 {
+        painter.rect_filled(track, 2.0, colour::LINE);
+        let done = Rect::from_min_max(
+            track.min,
+            pos2(
+                track.left() + track.width() * (time / length).clamp(0.0, 1.0),
+                track.bottom(),
+            ),
+        );
+        painter.rect_filled(done, 2.0, colour::ACCENT);
+    }
+    widgets::words(
+        ui,
+        Rect::from_min_max(pos2(bar.right() - said_w - size::GAP, bar.top()), bar.max),
+        Align2::LEFT_CENTER,
+        &said,
+        text::mono(),
+        colour::TEXT_BODY,
+    );
+}
+
+/// The emitter's column: its name and whether it plays, then its five
+/// cards under their stages, each with its settings in short; a click
+/// picks one, and Properties shows its settings.
+fn emitter_column(ui: &mut Ui, area: Rect, open: &mut OpenEffect, picked: &mut Card) {
+    let count = open.effect.emitters.len().to_string();
+    let head = frame::column_head(ui, area, "Emitters", "", &count);
+    let mut inside = ui
+        .new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(size::CARD_GAP, size::GAP))));
+    let emitter = &mut open.effect.emitters[0];
+    // The emitter's bar: its name and whether it plays.
+    let (bar, _) = inside.allocate_exact_size(
+        vec2(inside.available_width(), size::FIELD_H + 8.0),
+        Sense::hover(),
+    );
+    inside
+        .painter()
+        .rect_filled(bar, size::radius::SMALL, colour::SELECT_ROW);
+    widgets::words(
+        &inside,
+        bar.shrink2(vec2(size::GAP * 1.5, 0.0)),
+        Align2::LEFT_CENTER,
+        &emitter.name,
+        text::card_title(),
+        colour::TEXT_PRIMARY,
+    );
+    let mut toggle = inside.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bar.shrink2(vec2(size::GAP, 0.0)))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    fields::checkbox(&mut toggle, "Plays", &mut emitter.on);
+    let mut stage = "";
+    for (card, under) in Card::ALL {
+        if under != stage {
+            stage = under;
+            inside.add_space(size::GAP);
+            widgets::label(&mut inside, under, text::small(), colour::TEXT_FAINT);
+        }
+        let rows = summary(card, emitter);
+        let height = size::FIELD_H + rows.len() as f32 * 18.0 + size::GAP;
+        let (rect, response) =
+            inside.allocate_exact_size(vec2(inside.available_width(), height), Sense::click());
+        let on = *picked == card;
+        inside.painter().rect(
+            rect,
+            size::radius::CONTROL,
+            colour::CARD,
+            egui::Stroke::new(
+                if on { size::LINE * 2.0 } else { size::LINE },
+                if on {
+                    colour::ACCENT
+                } else if response.hovered() {
+                    colour::STRONG_LINE
+                } else {
+                    colour::CARD_BORDER
+                },
+            ),
+            egui::StrokeKind::Inside,
+        );
+        let room = rect.shrink2(vec2(size::GAP * 1.5, size::GAP / 2.0));
+        widgets::words(
+            &inside,
+            Rect::from_min_size(room.min, vec2(room.width(), size::FIELD_H - 4.0)),
+            Align2::LEFT_CENTER,
+            card.name(),
+            text::card_title(),
+            colour::TEXT_PRIMARY,
+        );
+        if card == Card::Colour {
+            let strip = Rect::from_min_size(
+                pos2(room.left(), room.top() + size::FIELD_H - 2.0),
+                vec2(room.width(), 10.0),
+            );
+            gradient(inside.painter(), strip, &emitter.colour.stops);
+        }
+        for (n, (label, value)) in rows.iter().enumerate() {
+            let y = room.top() + size::FIELD_H - 4.0 + n as f32 * 18.0;
+            let line = Rect::from_min_size(pos2(room.left(), y), vec2(room.width(), 18.0));
+            widgets::words(
+                &inside,
+                line,
+                Align2::LEFT_CENTER,
+                label,
+                text::small(),
+                colour::TEXT_LABEL,
+            );
+            let value_room = Rect::from_min_max(pos2(room.left() + 80.0, y), line.max);
+            widgets::words(
+                &inside,
+                value_room,
+                Align2::LEFT_CENTER,
+                value,
+                text::mono(),
+                colour::TEXT_BODY,
+            );
+        }
+        if response.clicked() {
+            *picked = card;
+        }
+        inside.add_space(size::GAP / 2.0);
+    }
+}
+
+/// A card's settings in short, as its card in the column shows them.
+fn summary(card: Card, emitter: &effects::Emitter) -> Vec<(&'static str, String)> {
+    let two = |[a, b]: [f32; 2], unit: &str| {
+        if (a - b).abs() < f32::EPSILON {
+            format!("{}{unit}", short(a))
+        } else {
+            format!("{} – {}{unit}", short(a), short(b))
+        }
+    };
+    let start = &emitter.particle;
+    match card {
+        Card::Burst => vec![
+            ("Count", emitter.burst.count.to_string()),
+            (
+                "Every",
+                emitter
+                    .burst
+                    .every
+                    .map_or("once".to_string(), |e| format!("{} s", short(e))),
+            ),
+        ],
+        Card::Particle => vec![
+            ("Lifetime", two(start.lifetime, " s")),
+            ("Speed", two(start.speed, " px/s")),
+            (
+                "Direction",
+                format!(
+                    "{}, {}° spread",
+                    way_word(start.direction),
+                    short(start.spread)
+                ),
+            ),
+            ("Size", two(start.size, " px")),
+        ],
+        Card::Gravity => vec![("Pull", short(emitter.gravity.pull))],
+        Card::Colour => vec![("", String::new())],
+        Card::Look => vec![
+            (
+                "Picture",
+                match emitter.look.shape {
+                    Shape::Square => "Square".to_string(),
+                    Shape::Dot => "Soft dot".to_string(),
+                    Shape::Picture => "A picture".to_string(),
+                },
+            ),
+            (
+                "Blend",
+                match emitter.look.blend {
+                    Blend::Normal => "Normal".to_string(),
+                    Blend::Add => "Adds light".to_string(),
+                },
+            ),
+        ],
+    }
+}
+
+/// A number as short as it can be said: no trailing zeros.
+fn short(n: f32) -> String {
+    let words = format!("{n:.2}");
+    words
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
+}
+
+/// A way in words when it's one of the four, else in degrees.
+fn way_word(degrees: f32) -> String {
+    match degrees.rem_euclid(360.0).round() as i32 {
+        0 => "right".to_string(),
+        90 => "up".to_string(),
+        180 => "left".to_string(),
+        270 => "down".to_string(),
+        _ => format!("{}°", short(degrees)),
+    }
+}
+
+/// A colour over life's stops drawn as a strip, over a checker so
+/// see-through shows.
+fn gradient(painter: &egui::Painter, strip: Rect, stops: &[ColourStop]) {
+    let cells = (strip.width() / 5.0).ceil() as usize;
+    for n in 0..cells {
+        let x = strip.left() + n as f32 * 5.0;
+        for row in 0..2 {
+            let shade = if (n + row) % 2 == 0 { 0x55 } else { 0x33 };
+            let cell = Rect::from_min_size(
+                pos2(x, strip.top() + row as f32 * strip.height() / 2.0),
+                vec2(5.0, strip.height() / 2.0),
+            )
+            .intersect(strip);
+            painter.rect_filled(cell, 0.0, Color32::from_gray(shade));
+        }
+    }
+    let colours = game::effects::ColourOverLife {
+        stops: stops.to_vec(),
+    };
+    let steps = (strip.width() / 2.0).ceil().max(1.0) as usize;
+    for n in 0..steps {
+        let share = n as f32 / steps as f32;
+        let [r, g, b, a] = colours.at(share);
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let x = strip.left() + share * strip.width();
+        let slice = Rect::from_min_max(
+            pos2(x, strip.top()),
+            pos2((x + 2.5).min(strip.right()), strip.bottom()),
+        );
+        painter.rect_filled(
+            slice,
+            0.0,
+            Color32::from_rgba_unmultiplied(byte(r), byte(g), byte(b), byte(a)),
+        );
+    }
+}
+
+/// The picked card's settings, in Properties.
+fn card_settings(
+    ui: &mut Ui,
+    card: Card,
+    emitter: &mut effects::Emitter,
+    pictures: &[(String, String)],
+) {
+    let seconds = Number {
+        range: 0.0..=f64::from(effects::LONGEST),
+        decimals: 2,
+        speed: 0.01,
+        ..Number::default()
+    }
+    .unit(" s");
+    let fast = f64::from(effects::FASTEST);
+    match card {
+        Card::Burst => fields::card(ui, "Burst", |ui| {
+            fields::row(ui, "Count", |ui| {
+                let number = Number::whole(0.0, f64::from(effects::MOST_IN_A_BURST));
+                fields::number_box(
+                    ui,
+                    "Count",
+                    &mut emitter.burst.count,
+                    &number,
+                    f32::INFINITY,
+                );
+            });
+            fields::row(ui, "Every", |ui| {
+                let words = ["Once", "Again and again"];
+                let mut chosen = usize::from(emitter.burst.every.is_some());
+                if fields::dropdown(ui, "Every", &mut chosen, &words, f32::INFINITY) {
+                    emitter.burst.every =
+                        (chosen == 1).then_some(emitter.burst.every.unwrap_or(0.5));
+                }
+            });
+            if let Some(every) = &mut emitter.burst.every {
+                fields::row(ui, "Wait", |ui| {
+                    let number = Number {
+                        range: f64::from(effects::SHORTEST_WAIT)..=f64::from(effects::LONGEST),
+                        ..seconds.clone()
+                    };
+                    fields::number_box(ui, "Wait between bursts", every, &number, f32::INFINITY);
+                });
+            }
+            fields::tip_line(
+                ui,
+                "How many particles start at once: as the effect starts, or again every so many seconds.",
+            );
+        }),
+        Card::Particle => fields::card(ui, "Particle", |ui| {
+            let start = &mut emitter.particle;
+            let pair = |ui: &mut Ui, name: &str, ends: &mut [f32; 2], number: &Number| {
+                fields::row(ui, name, |ui| {
+                    let width = fields::share_of(ui, 2);
+                    fields::number_box(ui, &format!("{name} from"), &mut ends[0], number, width);
+                    fields::number_box(ui, &format!("{name} to"), &mut ends[1], number, width);
+                });
+            };
+            pair(ui, "Lifetime", &mut start.lifetime, &seconds);
+            pair(
+                ui,
+                "Speed",
+                &mut start.speed,
+                &Number::whole(-fast, fast).unit(" px/s"),
+            );
+            fields::row(ui, "Direction", |ui| {
+                let number = Number::whole(-360.0, 360.0).unit("°");
+                fields::number_box(
+                    ui,
+                    "Direction",
+                    &mut start.direction,
+                    &number,
+                    f32::INFINITY,
+                );
+            });
+            fields::row(ui, "Spread", |ui| {
+                let number = Number::whole(0.0, 360.0).unit("°");
+                fields::number_box(ui, "Spread", &mut start.spread, &number, f32::INFINITY);
+            });
+            pair(
+                ui,
+                "Size",
+                &mut start.size,
+                &Number::whole(0.0, f64::from(effects::BIGGEST)).unit(" px"),
+            );
+            fields::tip_line(
+                ui,
+                "Each particle picks its own between the two ends. Direction is from right, anticlockwise: 90° is up.",
+            );
+        }),
+        Card::Gravity => fields::card(ui, "Gravity", |ui| {
+            fields::row(ui, "Pull", |ui| {
+                let number = Number::whole(-fast, fast).unit(" px/s²");
+                fields::number_box(
+                    ui,
+                    "Pull",
+                    &mut emitter.gravity.pull,
+                    &number,
+                    f32::INFINITY,
+                );
+            });
+            fields::tip_line(
+                ui,
+                "Below 0 pulls the particles down, above 0 lifts them, as smoke rises.",
+            );
+        }),
+        Card::Colour => fields::card(ui, "Colour over life", |ui| {
+            let (strip, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+            gradient(ui.painter(), strip, &emitter.colour.stops);
+            let stops = &mut emitter.colour.stops;
+            let mut remove = None;
+            for (n, stop) in stops.iter_mut().enumerate() {
+                ui.add_space(size::GAP / 2.0);
+                fields::row(ui, "Stop at", |ui| {
+                    let mut percent = stop.at * 100.0;
+                    let number = Number::whole(0.0, 100.0).unit("%");
+                    let width = ui.available_width() - size::ICON_BUTTON - size::GAP;
+                    if fields::number_box(
+                        ui,
+                        &format!("Stop {} at", n + 1),
+                        &mut percent,
+                        &number,
+                        width,
+                    )
+                    .changed()
+                    {
+                        stop.at = (percent / 100.0).clamp(0.0, 1.0);
+                    }
+                    if fields::icon_button(ui, Icon::Trash, "Remove the stop").clicked() {
+                        remove = Some(n);
+                    }
+                });
+                fields::row(ui, "Colour", |ui| {
+                    fields::colour_box(
+                        ui,
+                        &format!("Stop {} colour", n + 1),
+                        &mut stop.colour,
+                        false,
+                    );
+                });
+            }
+            if let Some(n) = remove {
+                stops.remove(n);
+            }
+            // Stops stay in order of where they are.
+            stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+            ui.add_space(size::GAP);
+            if stops.len() < effects::MOST_STOPS && widgets::dashed_button(ui, "+ Stop").clicked() {
+                let colour = game::effects::ColourOverLife {
+                    stops: stops.clone(),
+                }
+                .at(0.5);
+                stops.push(ColourStop { at: 0.5, colour });
+                stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+            }
+            fields::tip_line(
+                ui,
+                "A particle's colour from its birth (0%) to its death (100%), blended between the stops. A see-through colour fades it out.",
+            );
+        }),
+        Card::Look => fields::card(ui, "Look", |ui| {
+            let look = &mut emitter.look;
+            fields::row(ui, "Shape", |ui| {
+                let words = ["Square pixels", "Soft dot", "A picture"];
+                let mut chosen = match look.shape {
+                    Shape::Square => 0,
+                    Shape::Dot => 1,
+                    Shape::Picture => 2,
+                };
+                if fields::dropdown(ui, "Shape", &mut chosen, &words, f32::INFINITY) {
+                    look.shape = [Shape::Square, Shape::Dot, Shape::Picture][chosen];
+                }
+            });
+            if look.shape == Shape::Picture {
+                fields::row(ui, "Picture", |ui| {
+                    let mut chosen = pictures
+                        .iter()
+                        .position(|(key, _)| *key == look.picture)
+                        .unwrap_or(0);
+                    let words: Vec<&str> = pictures.iter().map(|(_, name)| name.as_str()).collect();
+                    if fields::dropdown(ui, "Picture", &mut chosen, &words, f32::INFINITY)
+                        && let Some((key, _)) = pictures.get(chosen)
+                    {
+                        look.picture = if key == game::world::NO_PICTURE {
+                            String::new()
+                        } else {
+                            key.clone()
+                        };
+                    }
+                });
+            }
+            fields::row(ui, "Blend", |ui| {
+                let words = ["Normal", "Adds light"];
+                let mut chosen = usize::from(look.blend == Blend::Add);
+                if fields::dropdown(ui, "Blend", &mut chosen, &words, f32::INFINITY) {
+                    look.blend = if chosen == 1 {
+                        Blend::Add
+                    } else {
+                        Blend::Normal
+                    };
+                }
+            });
+            fields::tip_line(
+                ui,
+                "Square pixels stay crisp, for pixel art. Adds light makes sparks and fire glow over what's behind.",
+            );
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_said_short() {
+        assert_eq!(short(2.0), "2");
+        assert_eq!(short(0.35), "0.35");
+        assert_eq!(short(-120.0), "-120");
+    }
+
+    #[test]
+    fn the_four_ways_are_words() {
+        assert_eq!(way_word(90.0), "up");
+        assert_eq!(way_word(-90.0), "down");
+        assert_eq!(way_word(45.0), "45°");
+    }
+
+    #[test]
+    fn a_cards_summary_says_its_settings() {
+        let emitter = effects::Emitter::default();
+        let burst = summary(Card::Burst, &emitter);
+        assert_eq!(burst[0], ("Count", "20".to_string()));
+        assert_eq!(burst[1], ("Every", "once".to_string()));
+        let start = summary(Card::Particle, &emitter);
+        assert_eq!(start[0].1, "0.3 – 0.6 s");
+        assert_eq!(start[2].1, "up, 70° spread");
+    }
+}
