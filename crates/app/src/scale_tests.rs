@@ -605,12 +605,12 @@ fn scale_study_where_game_code_time_goes() {
         (
             "reading each one's place, a tick",
             "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        float x: 0;\n        loop (Entity u in World.tagged(Tag.Unit)) { x +: u.position.x; }\n    }\n}\nend\n",
-            2.5,
+            2.0,
         ),
         (
             "reading and setting each one's place, a tick",
             "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        loop (Entity u in World.tagged(Tag.Unit)) { u.position +: [1, 0] * delta; }\n    }\n}\nend\n",
-            4.0,
+            3.5,
         ),
     ];
     for (case, source, budget) in cases {
