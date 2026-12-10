@@ -6,4 +6,4 @@ A small game engine for making 2D games, written in Rust, with its own scripting
 
 Veer Game Engine (Veer for short) is built one small feature at a time. [PLAN.md](PLAN.md) says what it's for and how work is done, and [CLAUDE.md](CLAUDE.md) holds the rules for working on it.
 
-**Where it's up to:** [docs/rebuild.md](docs/rebuild.md), the roadmap, with every step done, being built and to come. What game code can use is in [docs/game-code.md](docs/game-code.md).
+**Where it's up to:** [docs/alpha-1.md](docs/alpha-1.md), the roadmap from Firefight to the farming and life game, each feature with why it's there; [docs/rebuild.md](docs/rebuild.md) is the first roadmap, Roadmap alpha, with everything built before it. What game code can use is in [docs/game-code.md](docs/game-code.md).
