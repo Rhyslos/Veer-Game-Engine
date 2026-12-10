@@ -1085,8 +1085,8 @@ impl Editor {
         }
     }
 
-    /// Home's ribbon: Edit (Undo, Redo) and Create (a slime), and the Play
-    /// group at the right end.
+    /// Home's ribbon, in one row: Undo and Redo, Create's buttons, and
+    /// the play strip at the right end, over Properties.
     fn ribbon(
         &mut self,
         ui: &mut egui::Ui,
@@ -1100,81 +1100,74 @@ impl Editor {
         ui.painter().rect_filled(band, 0.0, colour::RIBBON);
         // The groups stop where the play strip, over Properties, starts.
         let groups = Rect::from_min_max(band.min, pos2(over_properties.min, band.bottom()));
+        // One row: Undo and Redo, then Create's buttons.
         let mut row = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(groups)
-                .layout(egui::Layout::left_to_right(egui::Align::Min)),
+                .max_rect(groups.shrink2(vec2(size::RIBBON_GROUP_PAD, 0.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         row.set_clip_rect(groups);
-        row.spacing_mut().item_spacing.x = 0.0;
+        row.spacing_mut().item_spacing.x = size::RIBBON_GAP;
         let bring_back = self.review.can_bring_back(self.history.steps_made());
-        ribbon::group(&mut row, "Edit", |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                // A file's own page in front undoes on that file.
-                let page = self.page_steps();
-                let undo = ui
-                    .add_enabled_ui(
-                        page.map_or(
-                            bring_back.is_some()
-                                || (self.history.next_undo().is_some() && !self.running()),
-                            |[back, _]| back,
-                        ),
-                        |ui| ribbon::row(ui, Icon::Undo, "Undo"),
-                    )
-                    .inner;
-                if undo.clicked() {
-                    *command = Some(Command::Undo);
-                }
-                let undoes = bring_back.map(|name| format!("bringing back {name}"));
-                undo.on_hover_text(hint(
-                    "Undo",
-                    undoes.as_deref().or(self.history.next_undo()),
-                    "Ctrl + Z",
-                ));
-                let redo = ui
-                    .add_enabled_ui(
-                        page.map_or(
-                            self.history.next_redo().is_some() && !self.running(),
-                            |[_, on]| on,
-                        ),
-                        |ui| ribbon::row(ui, Icon::Redo, "Redo"),
-                    )
-                    .inner;
-                if redo.clicked() {
-                    *command = Some(Command::Redo);
-                }
-                redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
-            });
-        });
-        ribbon::group(&mut row, "Create", |ui| {
-            let entity = ribbon::big(ui, Icon::Empty, "Entity", false);
-            if entity.clicked() {
-                *command = Some(Command::AddEntity);
-            }
-            entity.on_hover_text(
-                "Add an empty entity in the middle of the view: a place to group things under, or to mark a spot",
-            );
-            let sprite = ribbon::big(ui, Icon::Sprite, "Sprite", false);
-            if sprite.clicked() {
-                *command = Some(Command::AddSprite);
-            }
-            sprite.on_hover_text("Add a sprite in the middle of the view");
-            let camera = ribbon::big(ui, Icon::Camera, "Camera", false);
-            if camera.clicked() {
-                *command = Some(Command::AddCamera);
-            }
-            camera.on_hover_text(
-                "Add a camera in the middle of the view: what the game looks through, once ticked Active",
-            );
-            let map = ribbon::big(ui, Icon::TileMap, "Tile map", false);
-            if map.clicked() {
-                *command = Some(Command::AddTileMap);
-            }
-            map.on_hover_text("Add a tile map to paint, in the middle of the view");
-        });
-        self.paint_group(&mut row);
-        self.snapping_group(&mut row);
+        // A file's own page in front undoes on that file.
+        let page = self.page_steps();
+        let undo = row
+            .add_enabled_ui(
+                page.map_or(
+                    bring_back.is_some() || (self.history.next_undo().is_some() && !self.running()),
+                    |[back, _]| back,
+                ),
+                |ui| ribbon::icon_row(ui, Icon::Undo, "Undo"),
+            )
+            .inner;
+        if undo.clicked() {
+            *command = Some(Command::Undo);
+        }
+        let undoes = bring_back.map(|name| format!("bringing back {name}"));
+        undo.on_hover_text(hint(
+            "Undo",
+            undoes.as_deref().or(self.history.next_undo()),
+            "Ctrl + Z",
+        ));
+        let redo = row
+            .add_enabled_ui(
+                page.map_or(
+                    self.history.next_redo().is_some() && !self.running(),
+                    |[_, on]| on,
+                ),
+                |ui| ribbon::icon_row(ui, Icon::Redo, "Redo"),
+            )
+            .inner;
+        if redo.clicked() {
+            *command = Some(Command::Redo);
+        }
+        redo.on_hover_text(hint("Redo", self.history.next_redo(), "Ctrl + Y"));
+        ribbon::divider(&mut row);
+        ribbon::part_name(&mut row, "Create");
+        let entity = ribbon::row(&mut row, Icon::Empty, "Entity");
+        if entity.clicked() {
+            *command = Some(Command::AddEntity);
+        }
+        entity.on_hover_text(
+            "Add an empty entity in the middle of the view: a place to group things under, or to mark a spot",
+        );
+        let sprite = ribbon::row(&mut row, Icon::Sprite, "Sprite");
+        if sprite.clicked() {
+            *command = Some(Command::AddSprite);
+        }
+        sprite.on_hover_text("Add a sprite in the middle of the view");
+        let camera = ribbon::row(&mut row, Icon::Camera, "Camera");
+        if camera.clicked() {
+            *command = Some(Command::AddCamera);
+        }
+        camera.on_hover_text(
+            "Add a camera in the middle of the view: what the game looks through, once ticked Active",
+        );
+        let map = ribbon::row(&mut row, Icon::TileMap, "Tile map");
+        if map.clicked() {
+            *command = Some(Command::AddTileMap);
+        }
+        map.on_hover_text("Add a tile map to paint, in the middle of the view");
         let running = self.running();
         let paused = self.clock.paused;
         // The play strip, over the Properties column: Play (Stop while the

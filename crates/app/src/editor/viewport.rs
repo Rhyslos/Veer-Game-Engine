@@ -193,8 +193,9 @@ impl Editor {
         self.paint_outline(ui, &view);
         self.view_pills(ui, area);
         let tool_bar = self.tool_bar(ui, area);
+        let paint_bar = self.paint_bar(ui, area, tool_bar.top());
         self.snapping_pills(ui, area, tool_bar);
-        self.broken_bar(ui, area, tool_bar.top());
+        self.broken_bar(ui, area, paint_bar.unwrap_or(tool_bar).top());
     }
 
     /// The entities seen within `seen`, found through the level's grid of
