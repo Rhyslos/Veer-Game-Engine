@@ -42,6 +42,7 @@ mod host;
 mod input;
 mod library;
 mod looks;
+mod particles;
 mod projectiles;
 mod screens;
 mod sounds;
@@ -55,6 +56,7 @@ pub use library::{
     LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
 };
 pub use looks::ClipNames;
+pub use particles::EffectAsk;
 pub use screens::ScreenState;
 pub use sounds::SoundAsk;
 pub use tags::{nearest, within};
@@ -164,6 +166,8 @@ pub const CALLS: &[&str] = &[
     "play_music",
     "set_music_volume",
     "stop_music",
+    // Effects: played once at a place, by the editor.
+    "play_effect",
     // Text in the world: its words, size and colour.
     "text_words",
     "text_size",
@@ -747,6 +751,15 @@ impl Bridge {
             .unwrap_or_default()
     }
 
+    /// The effects game code asked for since this was last taken, in
+    /// order: the editor plays them. None is drawn here.
+    pub fn take_effects(&mut self) -> Vec<EffectAsk> {
+        self.lua
+            .app_data_mut::<Context>()
+            .map(|mut c| std::mem::take(&mut c.effects))
+            .unwrap_or_default()
+    }
+
     /// The level game code asked to go to, by name, once its tick has run:
     /// the caller reads it and calls [`Bridge::leave_level`].
     pub fn take_level_wanted(&mut self) -> Option<String> {
@@ -948,6 +961,7 @@ impl Bridge {
             save_wanted: None,
             load_wanted: None,
             sounds: Vec::new(),
+            effects: Vec::new(),
         });
         // Game code that never ends is stopped after `TIME_LIMIT`.
         let guard = guard::Guard::on(&lua);

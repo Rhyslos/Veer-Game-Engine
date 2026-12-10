@@ -229,6 +229,19 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let effects = self.effect_choices();
+                            let kept = effect_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                &effects,
+                                adding.effect,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept = parallax_card(
                                 ui,
                                 &mut self.world,
@@ -456,6 +469,7 @@ pub(super) fn entity_cards(
     let has_zone = first.zone.is_some();
     let has_projectile = first.projectile.is_some();
     let has_skeleton = first.skeleton.is_some();
+    let has_effect = first.effect.is_some();
     let has_text = first.text.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
@@ -473,6 +487,8 @@ pub(super) fn entity_cards(
             Icon::Sprite
         } else if has_skeleton {
             Icon::Bones
+        } else if has_effect {
+            Icon::Sparkle
         } else {
             Icon::Empty
         };
@@ -488,6 +504,8 @@ pub(super) fn entity_cards(
             "Sprite"
         } else if has_skeleton {
             "Skeleton"
+        } else if has_effect {
+            "Effect"
         } else if has_text {
             "Text"
         } else if has_zone {
@@ -506,6 +524,7 @@ pub(super) fn entity_cards(
             let can_zone = !many && !has_zone;
             let can_shoot = !many && !has_projectile;
             let can_bone = !many && !has_skeleton;
+            let can_spark = !many && !has_effect;
             let can_write = !many && !has_text;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
@@ -514,6 +533,7 @@ pub(super) fn entity_cards(
                     || can_zone
                     || can_shoot
                     || can_bone
+                    || can_spark
                     || can_write
                     || can_film
                     || can_layer
@@ -546,6 +566,10 @@ pub(super) fn entity_cards(
                 }
                 if can_bone && widgets::menu_row(ui, "Skeleton", "").clicked() {
                     adding.skeleton = true;
+                    ui.close();
+                }
+                if can_spark && widgets::menu_row(ui, "Effect", "").clicked() {
+                    adding.effect = true;
                     ui.close();
                 }
                 if can_write && widgets::menu_row(ui, "Text", "").clicked() {
@@ -888,6 +912,7 @@ pub(super) struct Adding {
     pub(super) zone: bool,
     pub(super) projectile: bool,
     pub(super) skeleton: bool,
+    pub(super) effect: bool,
     pub(super) text: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
@@ -1970,6 +1995,83 @@ pub(super) fn skeleton_card(
     }
     if skeleton != before {
         world.get_mut(id)?.skeleton = skeleton;
+    }
+    pending.step.take()
+}
+
+/// The Effect card of the entity `id`, if it has an effect (or one is
+/// being added): which effect, from `files` (their IDs and names). A new
+/// one takes the first there is. Gives back the step's name when
+/// something changed.
+pub(super) fn effect_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    files: &[(String, String)],
+    add: bool,
+) -> Option<String> {
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.effect.clone();
+    let mut effect = before.clone();
+    match &mut effect {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Effect",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the effect", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    fields::row(ui, "File", |ui| {
+                        let mut names: Vec<&str> = vec!["None"];
+                        names.extend(files.iter().map(|(_, n)| n.as_str()));
+                        let at = files
+                            .iter()
+                            .position(|(key, _)| key == shown)
+                            .map_or(0, |at| at + 1);
+                        let mut chosen = at;
+                        if fields::dropdown(ui, "Effect file", &mut chosen, &names, f32::INFINITY)
+                            && chosen != at
+                        {
+                            *shown = chosen
+                                .checked_sub(1)
+                                .and_then(|at| files.get(at))
+                                .map(|(key, _)| key.clone())
+                                .unwrap_or_default();
+                            pending.step = Some(format!("Change {name}'s effect"));
+                        }
+                    });
+                    widgets::sentence(
+                        ui,
+                        "It plays where the entity stands while the game runs, starting again as each round ends: a torch, smoke from a chimney. Effects are made on the Effects tab; game code plays one once with Effects.play.",
+                    );
+                },
+            );
+            if remove_asked.get() {
+                effect = None;
+                pending.step = Some(format!("Remove {name}'s effect"));
+            }
+        }
+        None => {
+            if add {
+                effect = Some(
+                    files
+                        .first()
+                        .map(|(key, _)| key.clone())
+                        .unwrap_or_default(),
+                );
+                pending.step = Some(format!("Give {name} an effect"));
+            }
+        }
+    }
+    if effect != before {
+        world.get_mut(id)?.effect = effect;
     }
     pending.step.take()
 }

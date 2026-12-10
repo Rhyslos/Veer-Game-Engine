@@ -49,11 +49,12 @@ fn named_files(
 
 /// The states naming the project's files in game code, by the kind of file
 /// each names.
-const FILE_STATES: [(crate::library::Kind, &str, &str); 4] = [
+const FILE_STATES: [(crate::library::Kind, &str, &str); 5] = [
     (crate::library::Kind::Entity, "EntityFile", "saved entities"),
     (crate::library::Kind::Level, "LevelFile", "levels"),
     (crate::library::Kind::Clips, "ClipsFile", "clips files"),
     (crate::library::Kind::Sound, "SoundFile", "sounds"),
+    (crate::library::Kind::Effect, "EffectFile", "effects"),
 ];
 
 /// Files whose names in game code clash with another's of their kind (`arena`
@@ -126,6 +127,14 @@ pub(super) fn screen_files(library: &crate::library::Library) -> Vec<(String, St
         }
     }
     found
+}
+
+/// The project's effects game code can play, each by its name (as
+/// `EffectFile` names it) and its file's ID.
+pub(super) fn effect_files(library: &crate::library::Library) -> Vec<(String, String)> {
+    named_files(library, crate::library::Kind::Effect, |e| {
+        Some(e.id.as_ref()?.as_str().to_string())
+    })
 }
 
 /// The project's skeletons, each by its name (as `Bone` groups them, so
@@ -212,6 +221,10 @@ impl Editor {
                 bone_clips: Vec::new(),
                 pieces: picture_pieces(library),
                 clips_files: clips_files(library),
+                effects: effect_files(library)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect(),
                 sounds: sound_files(library)
                     .into_iter()
                     .map(|(name, _)| name)

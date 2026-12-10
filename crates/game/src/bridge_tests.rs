@@ -2222,6 +2222,7 @@ end
             pieces: Vec::new(),
             clips_files: Vec::new(),
             sounds: Vec::new(),
+            effects: Vec::new(),
             saves: None,
         },
         &[],
@@ -2267,6 +2268,7 @@ end
                 pieces: Vec::new(),
                 clips_files: Vec::new(),
                 sounds: Vec::new(),
+                effects: Vec::new(),
                 saves: None,
             },
             &[],
@@ -2334,6 +2336,7 @@ fn the_tags_example_in_the_docs_is_veer_the_engine_reads() {
             pieces: Vec::new(),
             clips_files: Vec::new(),
             sounds: Vec::new(),
+            effects: Vec::new(),
             saves: None,
         },
         &[],
@@ -2429,6 +2432,7 @@ end
         pieces: Vec::new(),
         clips_files: Vec::new(),
         sounds: Vec::new(),
+        effects: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2496,6 +2500,7 @@ end
         pieces: Vec::new(),
         clips_files: Vec::new(),
         sounds: Vec::new(),
+        effects: Vec::new(),
         saves: None,
     };
     let mut bridge = Bridge::veer_with_tables(
@@ -2613,6 +2618,7 @@ end
         pieces: Vec::new(),
         clips_files: Vec::new(),
         sounds: Vec::new(),
+        effects: Vec::new(),
         saves: None,
     };
     let mut meadow = World::default();
@@ -3855,4 +3861,47 @@ end
     let why = bridge.take_printed().join("\n");
     assert!(why.contains("wears the skeleton Soldier"), "{why}");
     assert!(why.contains("BoneClip.Soldier.Wave"), "{why}");
+}
+
+#[test]
+fn game_code_asks_for_effects_the_editor_plays() {
+    let source = r#"
+import EffectFile, Effects from "game";
+
+module Gun {
+    update {
+        Effects.play(EffectFile.Sparks, [1, 2]);
+    }
+}
+end
+"#;
+    let names = Names {
+        effects: vec!["Sparks".into()],
+        ..Names::default()
+    };
+    let mut bridge = Bridge::veer_with_tables(
+        source,
+        "gun.vr",
+        1,
+        &[],
+        BTreeMap::new(),
+        &[],
+        &names,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let mut world = World::default();
+    let gun = world.spawn("Gun", Transform::default());
+    bridge.put_on(gun, "Gun");
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert_eq!(
+        bridge.take_effects(),
+        [crate::bridge::EffectAsk {
+            effect: "Sparks".to_string(),
+            at: [1.0, 2.0],
+        }]
+    );
+    // Taken once.
+    assert!(bridge.take_effects().is_empty());
 }

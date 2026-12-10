@@ -57,6 +57,8 @@ pub(super) struct Context {
     pub(super) load_wanted: Option<String>,
     /// What game code asked of sound since the editor last took it.
     pub(super) sounds: Vec<super::sounds::SoundAsk>,
+    /// The effects game code asked for since the editor last took them.
+    pub(super) effects: Vec<super::particles::EffectAsk>,
 }
 
 impl Context {

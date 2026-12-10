@@ -1,0 +1,79 @@
+//! Effects in game code: the state `EffectFile` (the project's effects, by
+//! name) and the single module `Effects`, whose `play` asks for an effect
+//! at a place in the world, played once. The engine draws no particles
+//! itself: what game code asks for this tick is taken by the editor
+//! ([`super::Bridge::take_effects`]) and played there. Effects are
+//! decoration, so a game runs the same without them.
+
+use super::context::{context, real};
+use super::library::options;
+use veer::mlua::{self, Lua};
+
+/// An effect game code asked for: by its name in `EffectFile`, at a place
+/// in the world.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectAsk {
+    /// The effect's name.
+    pub effect: String,
+    /// Where in the world, in units.
+    pub at: [f32; 2],
+}
+
+/// The option standing in when the game has no effects.
+const NO_EFFECTS: &str = "NoEffectsYet";
+
+/// Its state and module in game code's library: `effects` are the
+/// project's effects' names.
+pub(super) fn library(effects: &[String]) -> String {
+    format!(
+        "-- The game's effects, as named in the Library.
+export state EffectFile = [{}];
+
+-- Effects: particles played once at a place, as made on the Effects tab.
+export single module Effects {{
+    method play(EffectFile effect, Vector2 at) {{ }}
+}}
+",
+        options(effects, NO_EFFECTS)
+    )
+}
+
+/// Its side of game code's library in Luau.
+pub(super) const LUAU: &str = r#"
+local V, E = ...
+local named = E.named
+local EFFECTS = "effects, like `EffectFile.Sparks`"
+
+return {
+	hosted = {
+		Effects = {
+			play = function(_, effect, at)
+				local tool = "Effects.play( … )"
+				if at == nil then
+					V.stop(tool .. " was given nothing for where: give it a place, like `entity.position`.")
+				end
+				engine.play_effect(named(effect, tool, EFFECTS), at.x, at.y)
+			end,
+		},
+	},
+}
+"#;
+
+/// Adds this area's calls to the `engine` table.
+pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
+    call!(lua, engine, "play_effect", |lua,
+                                       (effect, x, y): (
+        String,
+        f64,
+        f64
+    )| {
+        let [x, y] = real("Effects.play", [x, y])?;
+        context(lua, |c| {
+            c.effects.push(EffectAsk {
+                effect,
+                at: [x as f32, y as f32],
+            });
+        })
+    });
+    Ok(())
+}

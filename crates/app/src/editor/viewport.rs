@@ -162,7 +162,20 @@ impl Editor {
         let (Some(target), Some(renderer)) = (&self.shown, &mut self.renderer) else {
             return;
         };
-        let sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
+        let mut sprites: Vec<_> = shown.into_iter().map(|(_, sprite)| sprite).collect();
+        if let (Some(square), Some(dot)) = (self.square, self.dot) {
+            let pictures = &self.pictures;
+            sprites.extend(self.particles.sprites(
+                &self.world,
+                self.pixels.per_unit,
+                square,
+                dot,
+                |key| {
+                    let picture = pictures.get(key).and_then(|(picture, _)| *picture)?;
+                    Some((picture, renderer.picture_size(picture)?))
+                },
+            ));
+        }
         renderer.set_smooth_pictures(self.pixels.smooth_pictures);
         renderer.draw(
             &gpu.device,

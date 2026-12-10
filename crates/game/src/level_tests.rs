@@ -792,3 +792,15 @@ fn a_level_whose_music_is_not_a_sound_s_name_is_refused_saying_why() {
     let why = read("format = 1\nmusic = { sound = \"2 drums\" }\n").unwrap_err();
     assert!(why.to_string().contains("isn't a sound's name"), "{why}");
 }
+
+#[test]
+fn an_effect_is_kept_by_its_files_key() {
+    let mut world = World::default();
+    let id = world.spawn("Torch", Transform::default());
+    world.get_mut(id).unwrap().effect = Some("e1f2".to_string());
+    let text = write(&world);
+    assert!(text.contains("[entity.effect]"), "{text}");
+    let back = read(&text).unwrap();
+    let (_, entity) = back.iter().next().unwrap();
+    assert_eq!(entity.effect.as_deref(), Some("e1f2"));
+}
