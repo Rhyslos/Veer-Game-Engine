@@ -132,3 +132,5 @@ What it found: game code's arithmetic is cheap, but each read or set of an entit
 
 **A cheaper crossing (2026-12-10):** each read of an entity's place made a vector through Veer's checked helper, which built two small lists just to check two numbers. Veer 0.25.2 lets ordinary numbers straight through, which made reading 1,000 places about 15% faster (1.2 to 1.03 ms). What's left of a read is inside Veer's stand-ins: asking whether the entity is still there and finding the field cost about 0.35 µs each time, more than the engine's own call (0.05 µs). Making those cheaper is a change to Veer's runtime, the next step for game code at large sizes.
 
+**The guard against endless code, on demand (2026-12-10):** Luau's hook that stops a tick running past its second was asked at every call and loop round, a quarter of game code's whole cost, found by a profile of 1,000 Veer modules. A watchdog thread now puts the hook in only when a tick runs late. Veer modules moving 1,000 units went from 4.0 to 3.1 ms a tick; one module moving 1,000 units from 1.8 to 1.4 ms; reading 1,000 places from 1.0 to 0.72 ms.
+

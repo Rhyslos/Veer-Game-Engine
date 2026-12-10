@@ -37,6 +37,7 @@ mod colliders;
 mod context;
 mod entity;
 mod given;
+mod guard;
 mod host;
 mod input;
 mod library;
@@ -66,11 +67,11 @@ use crate::random::Random;
 use crate::world::{EntityId, World};
 use clock::Chance;
 use context::{Context, to_number};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
-use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Table, Value, VmState};
+use std::time::Duration;
+use veer::mlua::{self, Function, Lua, LuaOptions, StdLib, Table, Value};
 
 /// Every call game code can make, by name, in the `engine` table: this
 /// list, and nothing else. A call is added here with the feature that
@@ -199,10 +200,6 @@ const PIXELS_PER_UNIT: f32 = 16.0;
 /// loop that never ends can't freeze Veer.
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
-/// How many of Luau's stops (each call and loop round) go by between two
-/// looks at the clock for [`TIME_LIMIT`].
-const CLOCK_EVERY: u32 = 1024;
-
 /// The most memory game code may hold, in bytes.
 const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 
@@ -300,7 +297,7 @@ pub enum Reloaded {
 pub struct Bridge {
     lua: Lua,
     started: bool,
-    deadline: Rc<Cell<Option<Instant>>>,
+    guard: guard::Guard,
     /// Veer's side, for game code written in Veer.
     veer: Option<Veer>,
     /// What game code printed, and the problems it carried on past, not
@@ -510,9 +507,9 @@ impl Bridge {
             owned,
         } = bridge.timed(|lua| host::load(lua, game.helpers().clone()))?;
         // The top of the file, within the time limit.
-        bridge.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        bridge.guard.start();
         let started = game.start();
-        bridge.deadline.set(None);
+        bridge.guard.end();
         started.map_err(shown_name)?;
         bridge.veer = Some(Veer {
             game,
@@ -596,9 +593,9 @@ impl Bridge {
             for snapshot in snapshots {
                 let fields = self.lua.create_table()?;
                 fields.set("entity", veer.entity.call::<Value>(to_number(*entity))?)?;
-                self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+                self.guard.start();
                 let put = veer.game.attach_with(&snapshot.module, fields, &[]);
-                self.deadline.set(None);
+                self.guard.end();
                 let module = match put {
                     Ok(module) => module,
                     Err(stop) => {
@@ -670,11 +667,11 @@ impl Bridge {
         veer.waiting.clear();
         veer.linking.clear();
         veer.on.clear();
-        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        self.guard.start();
         let forgot = world
             .iter()
             .try_for_each(|(id, _)| veer.forget.call::<()>(to_number(id)));
-        self.deadline.set(None);
+        self.guard.end();
         forgot?;
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.inside.clear();
@@ -761,9 +758,9 @@ impl Bridge {
             &host(),
             &veer.game.reload_editing(),
         );
-        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        self.guard.start();
         let done = veer.game.reload(&built);
-        self.deadline.set(None);
+        self.guard.end();
         let names = built.names.clone();
         match done.map_err(|stop| ScriptError(stopped(&stop, &names, name)))? {
             veer::host::Reload::In { report, .. } => {
@@ -852,38 +849,14 @@ impl Bridge {
             load_wanted: None,
             sounds: Vec::new(),
         });
-        let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
-        let watch = Rc::clone(&deadline);
-        // Luau stops here at every call and loop round. Reading the clock
-        // each time cost more than the game code itself, so it's read once
-        // every `CLOCK_EVERY` stops: a loop that never ends is still stopped
-        // a hair after its second.
-        // Once the time is up, it stays up until the tick ends, so game code
-        // that catches the stop (as Veer does a problem) can't carry on.
-        let stops = Cell::new(0u32);
-        let late = Cell::new(None::<Instant>);
-        lua.set_interrupt(move |_| {
-            let Some(at) = watch.get() else {
-                return Ok(VmState::Continue);
-            };
-            let n = stops.get().wrapping_add(1);
-            stops.set(n);
-            if late.get() != Some(at) && n.is_multiple_of(CLOCK_EVERY) && Instant::now() > at {
-                late.set(Some(at));
-            }
-            if late.get() == Some(at) {
-                return Err(mlua::Error::runtime(
-                    "game code took longer than a second in one tick: does a loop never end?",
-                ));
-            }
-            Ok(VmState::Continue)
-        });
+        // Game code that never ends is stopped after `TIME_LIMIT`.
+        let guard = guard::Guard::on(&lua);
         // From here, the libraries and the engine table can't be changed.
         lua.sandbox(true)?;
         Ok(Self {
             lua,
             started: false,
-            deadline,
+            guard,
             veer: None,
             printed: Rc::default(),
         })
@@ -989,9 +962,9 @@ impl Bridge {
                     .iter()
                     .map(|(name, value)| (name.as_str(), value.clone()))
                     .collect();
-                self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+                self.guard.start();
                 let put = veer.game.attach_with(&module, fields, &values);
-                self.deadline.set(None);
+                self.guard.end();
                 let put = put.map_err(|stop| {
                     ScriptError(format!(
                         "putting {module} on an entity: {}",
@@ -1024,7 +997,7 @@ impl Bridge {
                 .app_data_ref::<Context>()
                 .map(|c| c.told.clone())
                 .unwrap_or_default();
-            self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+            self.guard.start();
             let told = told.iter().try_for_each(|(id, t)| {
                 let (state, name, other) = match &t.carries {
                     context::Carried::Option { state, name } => {
@@ -1035,7 +1008,7 @@ impl Bridge {
                 veer.tell
                     .call::<()>((to_number(*id), t.event, state, name, other))
             });
-            self.deadline.set(None);
+            self.guard.end();
             told?;
             // Projectiles done are taken away once what they hit is heard.
             let spent: Vec<EntityId> = self
@@ -1063,9 +1036,9 @@ impl Bridge {
             .app_data_ref::<Context>()
             .map_or(1.0 / f64::from(TICKS_PER_SECOND), |c| c.delta());
         if let Some(veer) = &mut self.veer {
-            self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+            self.guard.start();
             let ran = veer.game.frame(delta);
-            self.deadline.set(None);
+            self.guard.end();
             let shown = |stop| ScriptError(stopped(&stop, &veer.names, ""));
             ran.map_err(shown)?;
             return match veer.game.status().map_err(shown)? {
@@ -1090,9 +1063,9 @@ impl Bridge {
 
     /// Runs `run` with the time limit set.
     fn timed<T>(&self, run: impl FnOnce(&Lua) -> mlua::Result<T>) -> Result<T, ScriptError> {
-        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        self.guard.start();
         let result = run(&self.lua);
-        self.deadline.set(None);
+        self.guard.end();
         Ok(result?)
     }
 }

@@ -284,6 +284,31 @@ fn a_loop_that_never_ends_is_stopped() {
 }
 
 #[test]
+fn a_tick_after_a_stopped_one_runs_in_full() {
+    // The first tick never ends and is stopped; the ones after run as
+    // usual, each with its own second, nothing left over from the first.
+    let source = "
+        local ticks = 0
+        function tick()
+            ticks += 1
+            if ticks == 1 then while true do end end
+            local n = 0
+            for i = 1, 200000 do n += i end
+            engine.set_position(engine.entities()[1], ticks, n % 7)
+        end
+    ";
+    let mut world = world_with(&["A"]);
+    let mut bridge = Bridge::new(source, "test", 1).unwrap();
+    let error = bridge.tick(&mut world, &Frame::default(), 1).unwrap_err();
+    assert!(error.0.contains("longer than a second"), "{error}");
+    for tick in 2..=4 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    let a = world.iter().next().unwrap().1;
+    assert_eq!(a.local.position[0], 4.0, "the three later ticks all ran");
+}
+
+#[test]
 fn numbers_that_aren_t_real_are_refused_by_the_call_s_name() {
     for (call, args) in [
         ("set_position", "a, 0/0, 0"),
