@@ -12,7 +12,7 @@
 
 use super::Editor;
 use game::bridge::ScriptError;
-use game::world::World;
+use game::world::{EntityId, World};
 use render::Camera;
 
 /// The level as it was when Play was pressed, while the game runs.
@@ -509,6 +509,26 @@ impl Editor {
 
     /// While playing, the view looks where the game does: through the
     /// level's active camera, shakes and all; with none, it's left alone.
+    /// Shakes camera `camera` while the game plays, `strength` units for
+    /// `seconds`, from the next tick, as game code's `Camera.shake` does.
+    pub(super) fn try_shake(&mut self, camera: EntityId, strength: f32, seconds: f32) {
+        let Some(game) = &self.game else {
+            return;
+        };
+        let ticks = (seconds.max(0.0) * self.ticks_per_second as f32).round() as u64;
+        let from = game.last_tick() + 1;
+        let name = self
+            .world
+            .get(camera)
+            .map(|e| e.name.clone())
+            .unwrap_or_default();
+        self.message = Some(if self.world.shake(Some(camera), strength, ticks, from) {
+            format!("Shaking {name}")
+        } else {
+            format!("{name} can't shake: it isn't a camera")
+        });
+    }
+
     pub(super) fn look_through_game_camera(&mut self) {
         if !self.running() {
             return;
