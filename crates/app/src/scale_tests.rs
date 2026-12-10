@@ -531,7 +531,7 @@ end
     within(
         "a module on each of 1,000 units moving it, a tick",
         ticks(&mut bridge, &mut units, 60),
-        5.0,
+        3.0,
     );
     // One module for the whole group, moving every unit.
     let group = "
@@ -550,7 +550,7 @@ end
     within(
         "one module moving all 1,000 units, a tick",
         ticks(&mut bridge, &mut units, 60),
-        4.0,
+        2.5,
     );
     // Modules that only listen (no update), as a bullet that only hears Hit.
     let listening = "
@@ -605,12 +605,12 @@ fn scale_study_where_game_code_time_goes() {
         (
             "reading each one's place, a tick",
             "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        float x: 0;\n        loop (Entity u in World.tagged(Tag.Unit)) { x +: u.position.x; }\n    }\n}\nend\n",
-            2.0,
+            1.5,
         ),
         (
             "reading and setting each one's place, a tick",
             "import Entity, Tag, World from \"game\";\n\nexport single module Units {\n    update {\n        loop (Entity u in World.tagged(Tag.Unit)) { u.position +: [1, 0] * delta; }\n    }\n}\nend\n",
-            3.5,
+            2.5,
         ),
     ];
     for (case, source, budget) in cases {
