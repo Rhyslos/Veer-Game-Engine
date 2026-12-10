@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:#0e0e0e;font-family:Inter,sans-serif;font-size:12px;color:#e6e6e6;overflow:hidden;position:relative}
+.mono{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.top{height:34px;display:flex;align-items:center;padding:0 12px;gap:4px;background:#0e0e0e}
+.tab{padding:9px 10px;color:#a6a6a6;font-size:12.5px}
+.tab.on{color:#fff;border-bottom:2px solid #4a8cff;background:#181818;border-radius:6px 6px 0 0}
+.search{margin-left:240px;width:390px;height:24px;border:1px solid #2a2a2a;border-radius:6px;background:#141414;color:#8c8c8c;display:flex;align-items:center;padding:0 10px;justify-content:space-between}
+.path{margin-left:auto;color:#a6a6a6;margin-right:24px}.path b{color:#fff;font-weight:500}
+.ribbon{height:64px;background:#181818;display:flex;align-items:stretch;border-bottom:1px solid #222}
+.group{display:flex;flex-direction:column;justify-content:space-between;padding:6px 12px 4px;border-right:1px solid #262626}
+.group .items{display:flex;gap:14px;align-items:center;flex:1}
+.group .name{text-align:center;color:#8c8c8c;font-size:10.5px}
+.big{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:#e6e6e6}
+.big .ic{width:20px;height:18px;border:1.6px solid #d0d0d0;border-radius:4px}
+.small{display:flex;flex-direction:column;gap:4px;font-size:11px}
+.chk{display:inline-block;width:12px;height:12px;border-radius:3px;background:#4a8cff;vertical-align:-2px;margin-right:6px}
+.play{margin-left:auto;width:332px;display:flex;align-items:center;justify-content:space-around;border-left:1px solid #262626;background:#151515}
+.main{position:absolute;top:99px;left:0;right:0;bottom:24px;display:flex}
+.left{width:250px;background:#121212;border-right:1px solid #222}
+.center{flex:1;display:flex;flex-direction:column;background:#111}
+.right{width:320px;background:#141414;border-left:1px solid #222;padding:10px}
+.doctabs{height:32px;display:flex;align-items:center;background:#0e0e0e;border-bottom:1px solid #222}
+.doctab{padding:0 14px;height:32px;display:flex;align-items:center;gap:7px;color:#a6a6a6}
+.doctab.on{background:#151515;color:#fff;border-top:2px solid #4a8cff}
+.split{flex:1;display:flex;min-height:0}
+.preview{width:47%;position:relative;background:#101010;overflow:hidden;border-right:1px solid #222}
+.pill{position:absolute;background:#161616;border:1px solid #2c2c2c;border-radius:6px;padding:4px 8px;font-size:11px;color:#d0d0d0}
+.stack{flex:1;background:#151515;display:flex;flex-direction:column}
+.stackhead{height:30px;background:#0f0f0f;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#d0d0d0}
+.col{width:250px;margin:10px 12px}
+.colhead{height:32px;border-radius:7px;background:#203252;display:flex;align-items:center;padding:0 10px;justify-content:space-between;font-weight:600}
+.toggle{width:26px;height:14px;border-radius:7px;background:#4a8cff;position:relative}.toggle:after{content:"";position:absolute;right:2px;top:2px;width:10px;height:10px;border-radius:5px;background:#fff}
+.stage{font-size:10px;font-weight:600;letter-spacing:.6px;color:#8c8c8c;margin:12px 2px 6px}
+.card{background:#1f1f1f;border:1px solid #2a2a2a;border-radius:7px;padding:8px 10px;margin-bottom:8px}
+.card.sel{border-color:#4a8cff;box-shadow:0 0 0 1px #4a8cff inset;background:#1f2330}
+.ct{font-weight:600;font-size:11.5px;display:flex;justify-content:space-between;margin-bottom:5px}
+.kv{display:flex;font-size:11px;line-height:19px}.kv span:first-child{width:78px;color:#8c8c8c}
+.grad{height:12px;border-radius:3px;margin-top:4px;background:linear-gradient(90deg,#fff5d0,#f2c46d 35%,#e57f6a 70%,rgba(229,127,106,0)),repeating-conic-gradient(#3a3a3a 0 25%,#2a2a2a 0 50%) 0 0/8px 8px}
+.note{position:absolute;background:#fff7d6;color:#4a3a00;font-size:12px;line-height:16px;padding:7px 9px;border-radius:6px;width:230px;border:1px solid #e0c060;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.note b{font-weight:600}
+.status{position:absolute;bottom:0;left:0;right:0;height:24px;display:flex;align-items:center;padding:0 12px;gap:16px;color:#a6a6a6;font-size:11px;background:#0e0e0e}
+.pcard{background:#1b1b1b;border:1px solid #262626;border-radius:8px;padding:10px;margin-bottom:10px}
+.prow{display:flex;align-items:center;height:26px;font-size:11.5px}.prow span:first-child{width:90px;color:#a6a6a6}
+.field{flex:1;height:22px;border:1px solid #2c2c2c;background:#121212;border-radius:4px;display:flex;align-items:center;padding:0 7px;justify-content:space-between}
+</style></head><body>
+<div class="top">
+  <div class="tab">File</div><div class="tab">Home</div><div class="tab on">Effects</div>
+  <div class="search">Search or run a command <span>Space</span></div>
+  <div class="path">Firefight / <b>sparks</b></div>
+</div>
+<div class="ribbon">
+  <div class="group"><div class="items"><div class="big"><div class="ic"></div>Effect</div></div><div class="name">New</div></div>
+  <div class="group"><div class="items"><div class="small"><div><span class="chk"></span>Loop</div><div>Speed: 1× ▾</div></div><div class="small"><div>Background: Grid ▾</div><div style="color:#8c8c8c">&nbsp;</div></div></div><div class="name">Preview</div></div>
+  <div class="play"><span>▶ Play</span><span>⏸</span><span>⏭</span></div>
+</div>
+<div class="main">
+  <div class="left">
+    <div style="padding:10px 12px;font-weight:600;font-size:12.5px">Effects</div>
+    <div style="padding:6px 12px;background:#1c2538;display:flex;gap:8px;align-items:center"><span style="color:#f2c46d">✶</span>sparks</div>
+    <div style="padding:6px 12px;display:flex;gap:8px;align-items:center;color:#c8c8c8"><span style="color:#f2c46d">✶</span>smoke puff</div>
+    <div style="padding:6px 12px;display:flex;gap:8px;align-items:center;color:#c8c8c8"><span style="color:#f2c46d">✶</span>muzzle flash</div>
+  </div>
+  <div class="center">
+    <div class="doctabs"><div class="doctab on"><span style="color:#f2c46d">✶</span>sparks ✕</div><div class="doctab">smoke puff</div></div>
+    <div class="split">
+      <div class="preview">
+        <svg width="100%" height="100%" viewBox="0 0 410 520" preserveAspectRatio="xMidYMid slice">
+          <defs><pattern id="g" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#1d1d1d"/></pattern>
+          <radialGradient id="glow"><stop offset="0" stop-color="#f2c46d" stop-opacity=".5"/><stop offset="1" stop-color="#f2c46d" stop-opacity="0"/></radialGradient></defs>
+          <rect width="410" height="520" fill="url(#g)"/>
+          <line x1="0" y1="330" x2="410" y2="330" stroke="#2a2a2a"/><line x1="205" y1="0" x2="205" y2="520" stroke="#2a2a2a"/>
+          <circle cx="205" cy="330" r="40" fill="url(#glow)"/>
+          <g fill="#fff2c8"><rect x="203" y="326" width="4" height="4"/><rect x="216" y="314" width="3" height="3"/><rect x="190" y="310" width="3" height="3"/><rect x="228" y="296" width="3" height="3"/></g>
+          <g fill="#f2c46d"><rect x="176" y="292" width="3" height="3"/><rect x="241" y="280" width="3" height="3"/><rect x="160" y="276" width="3" height="3"/><rect x="250" y="268" width="2" height="2"/><rect x="208" y="270" width="3" height="3"/></g>
+          <g fill="#e57f6a"><rect x="146" y="272" width="2" height="2"/><rect x="266" y="272" width="2" height="2"/><rect x="138" y="286" width="2" height="2"/><rect x="274" y="290" width="2" height="2"/><rect x="190" y="252" width="2" height="2"/></g>
+          <g fill="#e57f6a" opacity=".5"><rect x="128" y="306" width="2" height="2"/><rect x="284" y="314" width="2" height="2"/><rect x="232" y="250" width="2" height="2"/></g>
+        </svg>
+        <div class="pill mono" style="top:10px;right:10px">38 particles</div>
+        <div class="pill" style="bottom:12px;left:12px;right:12px;display:flex;align-items:center;gap:12px;padding:6px 10px"><span>↻</span><span>⏸</span><span style="flex:1;height:4px;border-radius:2px;background:#333;position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:38%;background:#4a8cff;border-radius:2px"></span></span><span class="mono">0.23 / 0.6 s</span></div>
+      </div>
+      <div class="stack">
+        <div class="stackhead"><span>Emitters <span style="color:#8c8c8c">1</span></span><span style="color:#8c8c8c">Runs top to bottom</span></div>
+        <div style="display:flex">
+        <div class="col">
+          <div class="colhead"><span>Sparks</span><span class="toggle"></span></div>
+          <div class="stage">SPAWN</div>
+          <div class="card"><div class="ct">Burst</div><div class="kv"><span>Count</span><span class="mono">20</span></div><div class="kv"><span>Every</span><span class="mono">once</span></div></div>
+          <div class="stage">START</div>
+          <div class="card"><div class="ct">Particle</div>
+            <div class="kv"><span>Lifetime</span><span class="mono">0.3 – 0.6 s</span></div>
+            <div class="kv"><span>Speed</span><span class="mono">4 – 8</span></div>
+            <div class="kv"><span>Direction</span><span class="mono">up, 70° spread</span></div>
+            <div class="kv"><span>Size</span><span class="mono">2 – 3 px</span></div></div>
+          <div class="stage">UPDATE</div>
+          <div class="card"><div class="ct">Gravity</div><div class="kv"><span>Pull</span><span class="mono">-20</span></div></div>
+          <div class="card sel"><div class="ct">Colour over life</div><div class="grad"></div></div>
+          <div class="stage">DRAW</div>
+          <div class="card"><div class="ct">Look</div><div class="kv"><span>Picture</span><span class="mono">Square</span></div><div class="kv"><span>Blend</span><span class="mono">Normal</span></div></div>
+        </div>
+        <div style="flex:1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="right">
+    <div style="display:flex;gap:14px;padding:2px 4px 10px;color:#a6a6a6"><span style="color:#fff;font-weight:600">Properties</span><span>Colour over life</span></div>
+    <div class="pcard"><div style="font-weight:600;margin-bottom:8px">Colour over life</div>
+      <div style="height:22px;border-radius:4px;border:1px solid #333;background:linear-gradient(90deg,#fff5d0,#f2c46d 35%,#e57f6a 70%,rgba(229,127,106,0)),repeating-conic-gradient(#3a3a3a 0 25%,#2a2a2a 0 50%) 0 0/10px 10px"></div>
+      <div style="position:relative;height:16px;margin-top:2px"><span style="position:absolute;left:-4px;color:#fff5d0">◆</span><span style="position:absolute;left:33%;color:#f2c46d">◆</span><span style="position:absolute;left:68%;color:#e57f6a">◆</span><span style="position:absolute;right:-4px;color:#888">◆</span></div>
+      <div class="prow"><span>Stop at</span><span class="field mono">35%</span></div>
+      <div class="prow"><span>Colour</span><span class="field"><span style="width:28px;height:14px;background:#f2c46d;border-radius:3px"></span><span class="mono">#F2C46D</span></span></div>
+    </div>
+    <div style="color:#8c8c8c;font-size:11px;line-height:16px;padding:0 4px">The picked card's settings, as Properties shows an entity's. Values typed on a card's rows work too.</div>
+  </div>
+</div>
+<div class="status"><span style="color:#4fc28a">●</span>Ready<span>Saved</span><span style="margin-left:auto">sparks · 1 emitter · looping</span><span>v0.0.1</span></div>
+
+<div class="note" style="top:250px;left:10px"><b>Effects</b>, a tab of its own beside Home: every particle tool lives here from now on.</div>
+<div class="note" style="top:104px;left:870px;width:250px"><b>Now:</b> one emitter, five cards in a fixed order. <b>Later</b> in this same layout: more emitter columns, + Module, curves, flipbooks, trails, a performance panel.</div>
+<div class="note" style="top:640px;left:260px;width:250px">The preview plays the effect over a grid, looping, with Restart and Pause. Effects are made with no game running.</div>
+<div class="note" style="top:640px;left:1110px;width:300px">An effect is a file in the Library (<b>.veffect</b>). It's placed in a level with <b>+ Component › Effect</b> on the Home tab, or played by game code: <span class="mono">Effects.play(EffectFile.Sparks, at)</span>.</div>
+</body></html>

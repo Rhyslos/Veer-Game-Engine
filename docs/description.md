@@ -4,6 +4,7 @@ Notes about building Veer.
 
 | File | What it's for |
 | --- | --- |
+| `design/` | Mock-ups the project lead signed off, one folder each (`design/description.md`). |
 | `alpha-1.md` | The roadmap from 2026-12-10 (Alpha 1): four milestones from Firefight to the farming and life game, each feature with why a game needs it. |
 | `rebuild.md` | Roadmap alpha, the first roadmap, kept as it ended (pull request 205): the order Veer was rebuilt in, feature by feature; its open items moved to `alpha-1.md`. |
 | `parts-bin.md` | Where each part comes from in the earlier engine, Solis, and whether to copy it, cut it down, rebuild it or leave it behind. |

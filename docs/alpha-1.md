@@ -30,7 +30,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 2. ⬜ **Reaching (two-bone IK):** an arm's two bones reaching for a grip on another bone, the elbow bending as set. *Why:* a soldier's arms follow the gun when it aims.
 3. ⬜ **Bone clips:** poses keyed on a timeline on the Skeleton page (a walk, a reload), played like clips. *Why:* soldiers walk and reload without drawing every frame; later characters use them too.
 4. ⬜ **Code and clips together:** game code turning one bone while a clip plays the rest. *Why:* shooting while walking.
-5. ⬜ **Particles:** many small pictures thrown out, fading and falling (sparks, smoke, shells), a component with its numbers. *Why:* hits and shots read at a glance. Grows later for rain and snow.
+5. ⬜ **The Effects tab and the first emitter** ([mock-up](design/effects-tab/description.md), signed off 2026-12-10): Effects as a tab of its own beside Home, where every particle tool lives from now on, in its smallest version. An effect file (`.veffect`) with one emitter of five cards (Burst, Particle, Gravity, Colour over life, Look: square pixels, soft dots or a project picture), a looping preview, placed with + Component › Effect or played by game code (`Effects.play(EffectFile.Sparks, at)`). *Why:* hits and shots read at a glance. More emitters, modules, curves and trails slot into the same tab later; rain and snow use it in the farming game.
 6. ⬜ **Firefight played through:** its game code in Veer, played from start to end, what's found fixed. *Why:* the milestone's proof.
 
 **Ends with:** Firefight played through in the editor, a scale check, and a review.
