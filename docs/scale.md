@@ -103,3 +103,28 @@ None of these hold up making a game today. Each says when it's likely to matter;
 10. **Veer game code costs about 4 µs a module a tick:** 1,000 units moving take about 4 ms of a tick's 16.7 ms, where plain Luau takes 0.3 ms. Most of it is Veer's own care for each module's `update` (catching a problem so the rest carry on, code that waits), the rest reaching the entity through the engine's calls. Fine for the games on the "done" list; *when a game has hundreds of units* (the strategy target), Veer's runtime gets a faster path for an `update` that can't wait or fail partway, and entities' parts are read once a tick instead of at every use.
 11. **The editor still walks the whole level each frame to find which pictures and clips files its looks need** (`load_pictures`, `load_clips`), though it draws only what's in view. Fine at today's thousands. *Before levels hold tens of thousands of entities:* the pictures a level needs are kept as entities change, from the same marks the grid uses.
 
+### The scale study (2026-12-10)
+
+Where the time goes at big sizes, measured to choose how Veer grows (the cases named `scale_study_*`). Each case now has a budget, a margin over what it measured: it fails if it goes over, so a slower change is caught, and the budget comes down as fixes land.
+
+| What | Time | Budget |
+| --- | --- | --- |
+| An entity's record | 840 bytes | |
+| Walking 100,000 entities, reading each one's place | 0.45 to 0.75 ms | 1.5 ms |
+| The same places in one packed list | 0.05 ms | 0.2 ms |
+| Walking 100,000 entities to find the projectiles | 0.6 to 1.0 ms | 1.5 ms |
+| 500 bullets flying in an empty level, a tick | 0.06 ms | 0.2 ms |
+| 500 bullets flying among 100,000 other entities, a tick | 0.7 to 1.2 ms | 2.5 ms |
+| Making 20 bullets with a child each and removing 20, a tick | 0.01 ms | 0.1 ms |
+| A module on each of 1,000 units moving it, a tick | 2.6 ms | 5 ms |
+| One module moving all 1,000 units, a tick | 2.0 ms | 4 ms |
+| 1,000 modules that only listen, a tick | under 0.01 ms | 0.1 ms |
+| A tick with no game code, in a level of 100,000 | 2.3 to 3.8 ms | 6 ms |
+| The same, in a level of 1,000 | under 0.01 ms | 0.1 ms |
+| Veer arithmetic, 1,000 times round a loop | 0.05 ms | 0.3 ms |
+| Finding 1,000 tagged units | 0.35 ms | 1 ms |
+| Reading 1,000 units' places | 1.2 ms | 2.5 ms |
+| Reading and setting 1,000 units' places | 2.0 ms | 4 ms |
+
+What it found: game code's arithmetic is cheap, but each read or set of an entity's part costs about 1 µs crossing into the engine; and the engine's own steps (clips' events, projectiles, zones) look at every entity every tick, which shows only in big levels. Luau's native code compiler, tried on the same cases, made no measurable difference. Next: a cheaper crossing, then a list per kind of part for the engine's steps.
+
