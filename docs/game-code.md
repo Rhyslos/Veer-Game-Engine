@@ -249,6 +249,27 @@ method swung(Clip clip) {
 - `Clip`, `Look` and `FrameEvent` hold the names in the game's own clips files, so a misspelt one is a mistake before the game runs, as with `Action`. A name Veer can't use is left out, with a note saying so.
 - An entity whose look plays no clips has no clip: reading gives `nothing`, and setting changes nothing. A clip that isn't in the entity's own clips file shows the placeholder slime.
 
+
+### Hitboxes
+
+A clip can have **hitboxes**: boxes on chosen frames that strike what they overlap, so a sword's hit lands on the right frame. Each has a name (game code's `Hitbox` state), a size and offset (upright, mirroring with the entity), the frames it's on, and the layers whose colliders it strikes.
+
+```
+import Entity, Hitbox from "game";
+
+module Knight {
+    link entity.Struck: struck;
+    method struck(Entity what, Hitbox with) {
+        Health health: what.get(Health);
+        is health != nothing? then { health.hurt(1); }
+    }
+}
+```
+
+- **`entity.Struck(Entity what, Hitbox with)`**: sent by the one whose hitbox struck, carrying what it struck and the hitbox; **`entity.StruckBy(Entity attacker, Hitbox with)`**: sent by what was struck.
+- **Once a swing:** a hitbox strikes each thing once from when it comes on until it goes off, however many frames it's on; on again (the clip looping), it's a new swing.
+- It strikes box colliders on its layers overlapping it by more than touching, never its own family's (its parents and children, as zones). Heard at the start of a tick with the clips' frame events.
+- **Not in the editor yet:** hitboxes are drawn on frames once the mock-up is signed off (`docs/no-ui-yet.md`); a clips file can hold them as `[[clip.hitbox]]`.
 ## Tiles
 
 An entity with a tile map reads and paints its cells by the game's own tile names, brought in with `import Tile from "game";`:

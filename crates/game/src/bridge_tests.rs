@@ -4045,3 +4045,49 @@ end
     bridge.tick(&mut world, &frame, 3).unwrap();
     assert_eq!(bridge.take_printed(), ["now in 10.0"]);
 }
+
+#[test]
+fn a_hitbox_strikes_once_a_swing_and_both_sides_hear_it() {
+    let source = r#"
+import Entity, Hitbox from "game";
+
+module Hero {
+    link entity.Struck: struck;
+    method struck(Entity what, Hitbox with) {
+        print("struck {what.position.x} with {with}");
+    }
+}
+
+module Goblin {
+    link entity.StruckBy: hurt;
+    method hurt(Entity attacker, Hitbox with) {
+        print("ouch");
+    }
+}
+end
+"#;
+    let (mut world, hero, goblin) = crate::hitboxes_tests::duel([1.5, 0.0]);
+    let mut bridge = Bridge::veer_with_clips(
+        source,
+        "duel.vr",
+        1,
+        &[],
+        crate::hitboxes_tests::slash_clips(),
+    )
+    .unwrap();
+    bridge.put_on(hero, "Hero");
+    bridge.put_on(goblin, "Goblin");
+    // 0.8 s: two swings of the looping slash, each on for two frames.
+    for tick in 1..=48 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(
+        bridge.take_printed(),
+        [
+            "struck 1.5 with Blade",
+            "ouch",
+            "struck 1.5 with Blade",
+            "ouch"
+        ]
+    );
+}

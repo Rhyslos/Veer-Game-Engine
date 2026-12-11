@@ -16,6 +16,7 @@ pub mod copies;
 pub mod effects;
 pub mod grid;
 pub mod history;
+pub mod hitboxes;
 pub mod input;
 pub mod input_script;
 pub mod kinds;
@@ -70,6 +71,10 @@ mod recipes_tests;
 #[cfg(test)]
 #[path = "paths_tests.rs"]
 mod paths_tests;
+
+#[cfg(test)]
+#[path = "hitboxes_tests.rs"]
+mod hitboxes_tests;
 
 #[cfg(test)]
 #[path = "world_tests.rs"]

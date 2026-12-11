@@ -25,6 +25,8 @@ pub struct ClipNames {
     pub looks: Vec<String>,
     /// Every frame event's name.
     pub events: Vec<String>,
+    /// Every hitbox's name.
+    pub hitboxes: Vec<String>,
 }
 
 impl ClipNames {
@@ -33,10 +35,12 @@ impl ClipNames {
         let mut clips = BTreeSet::new();
         let mut looks = BTreeSet::new();
         let mut events = BTreeSet::new();
+        let mut hitboxes = BTreeSet::new();
         for file in files {
             for clip in &file.clips {
                 clips.insert(clip.name.clone());
                 events.extend(clip.events.iter().map(|e| e.name.clone()));
+                hitboxes.extend(clip.hitboxes.iter().map(|h| h.name.clone()));
             }
             looks.extend(file.looks.iter().map(|l| l.name.clone()));
         }
@@ -44,6 +48,7 @@ impl ClipNames {
             clips: clips.into_iter().collect(),
             looks: looks.into_iter().collect(),
             events: events.into_iter().collect(),
+            hitboxes: hitboxes.into_iter().collect(),
         }
     }
 }
@@ -76,6 +81,7 @@ fn playing_mut(e: &mut crate::world::Entity) -> Option<&mut crate::clips::Playin
 const NO_CLIPS: &str = "NoClipsYet";
 const NO_LOOKS: &str = "NoLooksYet";
 const NO_EVENTS: &str = "NoFrameEventsYet";
+const NO_HITBOXES: &str = "NoHitboxesYet";
 const NO_PIECES: &str = "NoPiecesYet";
 const NO_CLIPS_FILES: &str = "NoClipsFilesYet";
 
@@ -112,11 +118,13 @@ pub(super) fn library(clips: &ClipNames) -> String {
 -- its clips files, and the ways a clip can face.
 export {}export state Look = [{}];
 export state FrameEvent = [{}];
+export state Hitbox = [{}];
 export state Facing = [{}];
 ",
         clip_state(clips),
         options(&clips.looks, NO_LOOKS),
         options(&clips.events, NO_EVENTS),
+        options(&clips.hitboxes, NO_HITBOXES),
         facings.join(", "),
     )
 }
@@ -137,6 +145,8 @@ pub(super) const ENTITY_FIELDS: &str = "        Clip clip: nothing;
 /// played once comes to its end.
 pub(super) const ENTITY_EVENTS: &str = "    event Frame(FrameEvent frameEvent);
     event ClipEnded(Clip clip);
+    event Struck(Entity what, Hitbox with);
+    event StruckBy(Entity attacker, Hitbox with);
 ";
 
 /// Its side of game code's library in Luau: the clip, look and facing as
@@ -458,6 +468,57 @@ impl Context {
                 });
             }
             self.told.extend(told.into_iter().map(|t| (id, t)));
+        }
+    }
+}
+
+impl Context {
+    /// Finds what each hitbox on this tick strikes, telling game code each
+    /// once a swing: `Struck` by the one whose hitbox it is, then
+    /// `StruckBy` by what it struck, each carrying the other and the
+    /// hitbox. A hitbox gone off starts a new swing when it comes on again.
+    pub(super) fn strike(&mut self) {
+        let now = self.time();
+        let on = self.world.hitboxes_on(&self.clips, now);
+        if on.is_empty() && self.swings.is_empty() {
+            return;
+        }
+        let strikes = self.world.strikes(&on, self.per_unit);
+        let on: BTreeSet<(crate::world::EntityId, String)> = on
+            .into_iter()
+            .map(|(id, hitbox, _)| (id, hitbox.name))
+            .collect();
+        self.swings.retain(|key, _| on.contains(key));
+        for strike in strikes {
+            let swing = self
+                .swings
+                .entry((strike.by, strike.hitbox.clone()))
+                .or_default();
+            if !swing.insert(strike.what) {
+                continue;
+            }
+            self.told.push((
+                strike.by,
+                Told {
+                    event: "Struck",
+                    carries: Carried::EntityAnd {
+                        entity: strike.what,
+                        state: "Hitbox",
+                        name: strike.hitbox.clone(),
+                    },
+                },
+            ));
+            self.told.push((
+                strike.what,
+                Told {
+                    event: "StruckBy",
+                    carries: Carried::EntityAnd {
+                        entity: strike.by,
+                        state: "Hitbox",
+                        name: strike.hitbox,
+                    },
+                },
+            ));
         }
     }
 }

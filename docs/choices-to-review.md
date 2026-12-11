@@ -811,3 +811,8 @@ Still to decide: what clicks and keys do in the view while the game runs. The pr
 3. **Adds light is drawn normally in the game for now:** the renderer blends one way only. The preview shows it glowing. *Alternative:* a second way of drawing in the renderer, when a game needs glowing sparks.
 4. **Particles are drawn in front of what stands beside them,** on the entities' layer. *Alternative:* a layer setting per effect.
 
+## Hitboxes (Alpha 1, Milestone 2)
+
+1. **The events are `Struck(Entity what, Hitbox with)` and `StruckBy(Entity attacker, Hitbox with)`**, not `Hit(Entity what, Hitbox which)` as the mock-up shows: `Hit(Entity what)` is already a projectile's event, and one event name can't carry two different things. *Alternative:* projectiles' `Hit` renamed, so both use `Hit`.
+2. **Once a swing:** a hitbox strikes each thing once from when it comes on until it goes off. *Alternative:* once each frame it's on.
+

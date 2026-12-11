@@ -992,6 +992,7 @@ impl Bridge {
             sounds: Vec::new(),
             effects: Vec::new(),
             traces: None,
+            swings: std::collections::BTreeMap::new(),
         });
         // Game code that never ends is stopped after `TIME_LIMIT`.
         let guard = guard::Guard::on(&lua);
@@ -1081,6 +1082,7 @@ impl Bridge {
             context.tick = tick;
             context.changed.clear();
             context.hear();
+            context.strike();
             context.notice();
             context.fly();
             context.travel();
@@ -1151,6 +1153,11 @@ impl Bridge {
                     }
                     context::Carried::Entity(other) => (None, None, Some(to_number(*other))),
                     context::Carried::Nothing => (None, None, None),
+                    context::Carried::EntityAnd {
+                        entity,
+                        state,
+                        name,
+                    } => (Some(*state), Some(name.as_str()), Some(to_number(*entity))),
                 };
                 veer.tell
                     .call::<()>((to_number(*id), t.event, state, name, other))
