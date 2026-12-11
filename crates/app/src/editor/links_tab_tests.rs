@@ -154,6 +154,7 @@ fn what_an_entity_points_at_is_marked_when_it_s_gone() {
     world.get_mut(cam).unwrap().camera = Some(game::cameras::Camera {
         follows: Some(hero),
         stay_inside: Some(ground),
+        areas: false,
         ..game::cameras::Camera::default()
     });
     world.get_mut(hero).unwrap().look = Some(game::world::Look::new("a1"));

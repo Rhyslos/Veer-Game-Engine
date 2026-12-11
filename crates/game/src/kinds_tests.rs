@@ -11,6 +11,7 @@ fn slow(world: &World, kind: Kind) -> Vec<crate::world::EntityId> {
             Kind::Projectile => e.projectile.is_some(),
             Kind::Camera => e.camera.is_some(),
             Kind::Follows => e.follows.is_some(),
+            Kind::CameraArea => e.camera_area.is_some(),
         })
         .map(|(id, _)| id)
         .collect()
@@ -44,6 +45,7 @@ fn the_lists_follow_parts_added_removed_and_entities_taken_away_in_the_levels_or
         Kind::Projectile,
         Kind::Camera,
         Kind::Follows,
+        Kind::CameraArea,
     ] {
         assert_eq!(world.having(kind), slow(&world, kind), "{kind:?}");
     }

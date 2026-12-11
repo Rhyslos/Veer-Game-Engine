@@ -469,6 +469,24 @@ end
 - **To feel the numbers,** pick the camera while playing: its card has **Try a shake**, a strength and seconds with a Shake button that does the same.
 - With no camera to shake, it's a problem that says how to make one.
 
+### Camera areas
+
+A platformer's rooms: each a **camera area** (a box on its own entity), and a camera with **stays inside them** following the player. The camera stays inside the area the player is in, and when the player crosses into another, it slides there (over the area's slide time) or cuts (a slide of 0). An area smaller than the view one way has the camera in its middle that way. A player in no area keeps the camera in the last.
+
+```
+import Entity from "game";
+
+module RoomMusic {
+    link entity.CameraAreaChanged: entered;   -- on the camera
+    method entered(Entity area) {
+        print("into the room at {area.position}");
+    }
+}
+```
+
+- **`entity.CameraAreaChanged(Entity area)`** is sent by the camera as it comes into another area, carrying it, on the tick after (cameras move after game code). The first area, as the game starts, is told too.
+- **Not in the editor yet:** areas are drawn, and the camera's setting ticked, once the mock-up is signed off (`docs/no-ui-yet.md`).
+
 ## Data tables
 
 A game's data (items with their prices, crops with their days to grow, enemies with their health) is kept in data tables: rows and typed columns in a table file (`items.vtable`), made with the Library's right-click › New table and edited on its own tab like a spreadsheet. Game code reads a row's value by name, brought in with `import Item from "game";`, where `Item` is what each row of the table is:

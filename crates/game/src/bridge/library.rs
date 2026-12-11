@@ -119,6 +119,7 @@ pub fn library_tagged(
         zones::ENTITY_EVENTS,
         projectiles::ENTITY_EVENTS,
         paths::ENTITY_EVENTS,
+        camera::ENTITY_EVENTS,
     ]
     .concat();
     let methods = [
