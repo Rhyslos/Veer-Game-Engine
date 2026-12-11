@@ -49,6 +49,8 @@ pub(crate) use headless::{MOST_TICKS, Played, Playing};
 #[cfg(test)]
 pub(crate) use problems::code_problems;
 pub(crate) use unsaved::Leaving;
+mod path_cards;
+mod path_points;
 mod viewport;
 mod zone_points;
 mod zone_shaping;
@@ -238,6 +240,7 @@ pub(crate) struct Editor {
     painting: tile_paint::Painting,
     /// A freeform zone's shape being drawn in the view.
     zone_points: zone_points::ZonePoints,
+    path_points: path_points::PathPoints,
     /// A freeform zone's shape being edited in the view: what's picked in it.
     shaping: zone_shaping::Shaping,
     /// Shaping a picked line or box collider in the view.
@@ -433,6 +436,7 @@ impl Editor {
             sounds: sounds::Sounds::default(),
             painting: tile_paint::Painting::default(),
             zone_points: zone_points::ZonePoints::default(),
+            path_points: path_points::PathPoints::default(),
             shaping: zone_shaping::Shaping::default(),
             collider_shaping: collider_shaping::ColliderShaping::default(),
             play: play::PlayState::default(),
@@ -581,6 +585,7 @@ impl Editor {
             (Command::AddCamera, _) => self.add_camera(self.camera.centre),
             (Command::AddSprite, _) => self.add_sprite(self.camera.centre),
             (Command::AddTileMap, _) => self.add_tile_map(),
+            (Command::AddPath, _) => self.add_path(self.camera.centre),
             (Command::Play, _) => self.play(),
             (Command::Stop, _) => self.stop(),
             (Command::Pause, _) => self.pause(),
@@ -851,6 +856,20 @@ impl Editor {
         self.selection.only(camera);
     }
 
+    /// Adds a path at `place`, with no points yet, picked so its points are
+    /// drawn next in the view (`path_points.rs`); one undo step.
+    fn add_path(&mut self, place: [f32; 2]) {
+        let name = free_name(&self.world, "Path");
+        let path = self.world.spawn(&name, Transform::at(place));
+        if let Some(entity) = self.world.get_mut(path) {
+            entity.path = Some(game::paths::Path::default());
+        }
+        self.put_under_the_top(path);
+        self.commit("Add a path");
+        self.selection.only(path);
+        self.message = Some("Click in the view to place the path's points; Enter ends it, the first point closes it".into());
+    }
+
     /// Adds an empty entity at `place`, with only a name and a place: to
     /// group things under, or to mark a spot. Picked; one undo step.
     fn add_entity(&mut self, place: [f32; 2]) {
@@ -951,7 +970,8 @@ impl Editor {
             || self.front_table.is_some();
         let painted = !typing
             && ui.input(|input| {
-                self.shape_keys(input)
+                self.path_keys(input)
+                    || self.shape_keys(input)
                     || self.collider_keys(input)
                     || self.zone_keys(input)
                     || self.paint_keys(input)
@@ -1240,6 +1260,13 @@ impl Editor {
             *command = Some(Command::AddTileMap);
         }
         map.on_hover_text("Add a tile map to paint, in the middle of the view");
+        let path = ribbon::row(row, Icon::Route, "Path");
+        if path.clicked() {
+            *command = Some(Command::AddPath);
+        }
+        path.on_hover_text(
+            "Add a path, then click its points in the view: a route for platforms and patrols to follow",
+        );
     }
 
     /// The play strip at the ribbon's right end, over Properties.
@@ -2023,6 +2050,8 @@ enum Command {
     AddCamera,
     AddSprite,
     AddTileMap,
+    /// Adds a path in the middle of the view, to draw its points.
+    AddPath,
     Play,
     Stop,
     Pause,

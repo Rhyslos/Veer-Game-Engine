@@ -740,7 +740,8 @@ module Lift {
 - Asked of an entity following no path, either is a mistake that says how to give it one.
 - **A saved game keeps where each follower is,** paused or not, so a lift that went up once is still at the top when the game is loaded.
 - **A follower can't follow its own path, or a child's:** the path would move with it and carry it away for ever. Put the path on another entity (a brother or sister is fine); a level file that does it says so as it's opened.
-- **Not in the editor yet:** paths are drawn, and followers set, once the mock-up is signed off (`docs/no-ui-yet.md`).
+- **Making a path:** Create › Path (or + Component › Path on an entity), then click its points in the view; `Enter` ends it, clicking the first point ends it going round. Drag a point to move it, click the + between two to add one, and `Delete` takes the picked one away. Its card sets it open or round.
+- **Not in the editor yet:** setting a follower; its card comes next (`docs/no-ui-yet.md`).
 
 ## Projectiles
 

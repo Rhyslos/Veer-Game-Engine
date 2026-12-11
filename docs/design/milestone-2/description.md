@@ -1,6 +1,6 @@
-# Milestone 2's mock-ups, waiting for sign-off
+# Milestone 2's mock-ups, signed off
 
-Drawn on 2026-12-11 for Alpha 1's Milestone 2, for the project lead to approve before their UI is built. The yellow notes explain the pictures; they aren't part of the design. Each `.png` is drawn from the `.html` beside it.
+Drawn on 2026-12-11 for Alpha 1's Milestone 2, for the project lead to approve before their UI was built. The yellow notes explain the pictures; they aren't part of the design. Each `.png` is drawn from the `.html` beside it.
 
 | Files | What it shows |
 |---|---|
@@ -9,4 +9,4 @@ Drawn on 2026-12-11 for Alpha 1's Milestone 2, for the project lead to approve b
 | `camera-areas.png`, `camera-areas.html` | Rooms as camera areas, orange boxes in the view; the Camera area card, and the Camera card's "stays inside them". |
 | `hitboxes.png`, `hitboxes.html` | A hitbox drawn on a clip's frame on the Clips page, a strip under the frames to turn it on per frame, and the Hitbox card. |
 
-The engine side of each is built first; its UI is built once its mock-up is signed off.
+The engine side of each was built first; the project lead signed off all four on 2026-12-11, and each UI is built from its picture.

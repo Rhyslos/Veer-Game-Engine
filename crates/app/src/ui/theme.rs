@@ -94,6 +94,8 @@ pub(crate) mod colour {
     /// A trigger zone, outlined in the view: Solis's teal, apart from the
     /// colliders' green.
     pub(crate) const ZONE: Color32 = Color32::from_rgb(0x4f, 0xc2, 0xa8);
+    /// A path, drawn in the view: purple, apart from zones and colliders.
+    pub(crate) const PATH: Color32 = Color32::from_rgb(0xc7, 0x8b, 0xff);
     /// The small letters before numbers along an axis: across (red), up
     /// (green).
     pub(crate) const AXIS_X_TEXT: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x84);
