@@ -120,9 +120,14 @@ local function move(e, by)
 end
 
 -- `entity.isOnGround()`, `entity.hitWall()`, `entity.hitCeiling()`: what its last move
--- touched; false before it has moved.
+-- touched; false before it has moved. A character that's on answers from its own moves.
 local function toucher(what: string)
 	return function(e)
+		-- A character that's on moves itself: what its own moves touched.
+		local ground, wall, ceiling = engine.character_touched(ids[e])
+		if ground ~= nil then
+			return ({ ground = ground, wall = wall, ceiling = ceiling })[what]
+		end
 		local last = touched[e]
 		return last ~= nil and last[what]
 	end

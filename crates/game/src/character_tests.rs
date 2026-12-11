@@ -1,0 +1,407 @@
+use crate::character::*;
+use crate::colliders::{Collider, NEW_BOX, Shape};
+use crate::input::{Actions, Devices, Frame};
+use crate::tiles::TileMap;
+use crate::world::{EntityId, Transform, World};
+
+const PER_UNIT: f32 = 16.0;
+const TICK: f32 = 1.0 / 60.0;
+
+/// Ground from -10 to 10 across, its top at 0, with a wall at x = 5 two
+/// cells high, and a character standing on it at `at` with `settings`.
+fn level(at: [f32; 2], settings: Character) -> (World, EntityId) {
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for x in -10..=10 {
+        map.set((x, -1), Some("Grass"));
+    }
+    map.set((5, 0), Some("Grass"));
+    map.set((5, 1), Some("Grass"));
+    let entity = world.get_mut(ground).unwrap();
+    entity.tiles = Some(map);
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+    let hero = world.spawn("Hero", Transform::at(at));
+    let entity = world.get_mut(hero).unwrap();
+    entity.collider = Some(Collider::solid(NEW_BOX));
+    entity.character = Some(settings);
+    (world, hero)
+}
+
+/// The keyboard, sampled a tick at a time with some keys held.
+struct Keys {
+    devices: Devices,
+    actions: Actions,
+}
+
+impl Keys {
+    fn new() -> Self {
+        Self {
+            devices: Devices::default(),
+            actions: Actions::default(),
+        }
+    }
+
+    fn frame(&mut self, down: &[&str]) -> Frame {
+        for key in ["A", "D", "S", "Space"] {
+            self.devices.set(key, down.contains(&key));
+        }
+        self.devices.sample(&self.actions)
+    }
+}
+
+fn at(world: &World, id: EntityId) -> [f32; 2] {
+    world.world_transform(id).unwrap().position
+}
+
+fn state(world: &World, id: EntityId) -> &Character {
+    world.get(id).unwrap().character.as_ref().unwrap()
+}
+
+/// Plays `ticks` ticks with `down` held, giving what it did, by tick.
+fn play(world: &mut World, keys: &mut Keys, down: &[&str], ticks: usize) -> Vec<(usize, Did)> {
+    let mut did = Vec::new();
+    for tick in 0..ticks {
+        let frame = keys.frame(down);
+        for (_, what) in world.run_characters(&frame, TICK, PER_UNIT).1 {
+            did.push((tick, what));
+        }
+    }
+    did
+}
+
+#[test]
+fn it_falls_and_lands_once() {
+    let (mut world, hero) = level([0.0, 4.0], Character::default());
+    let mut keys = Keys::new();
+    let did = play(&mut world, &mut keys, &[], 120);
+    assert_eq!(
+        did.iter().filter(|(_, d)| *d == Did::Landed).count(),
+        1,
+        "{did:?}"
+    );
+    assert!(at(&world, hero)[1].abs() < 1e-3);
+    assert!(state(&world, hero).touched.unwrap().ground);
+    // Standing there says nothing more.
+    assert!(play(&mut world, &mut keys, &[], 60).is_empty());
+}
+
+#[test]
+fn it_runs_up_to_speed_in_its_time_and_stops_in_its_time() {
+    let settings = Character::default();
+    let (mut world, hero) = level([-8.0, 0.0], settings.clone());
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &["D"], 1);
+    play(
+        &mut world,
+        &mut keys,
+        &["D"],
+        (settings.speed_up / TICK) as usize + 1,
+    );
+    assert!((state(&world, hero).moving[0] - settings.run_speed).abs() < 1e-3);
+    play(
+        &mut world,
+        &mut keys,
+        &[],
+        (settings.slow_down / TICK) as usize + 1,
+    );
+    assert_eq!(state(&world, hero).moving[0], 0.0);
+    // Left runs the other way.
+    play(&mut world, &mut keys, &["A"], 30);
+    assert!(state(&world, hero).moving[0] < 0.0);
+}
+
+#[test]
+fn a_held_jump_reaches_its_height_and_comes_back_down() {
+    let settings = Character::default();
+    let (mut world, hero) = level([0.0, 0.0], settings.clone());
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &[], 1);
+    let mut highest: f32 = 0.0;
+    let mut did = Vec::new();
+    for _ in 0..120 {
+        did.extend(
+            play(&mut world, &mut keys, &["Space"], 1)
+                .into_iter()
+                .map(|(_, d)| d),
+        );
+        highest = highest.max(at(&world, hero)[1]);
+    }
+    assert!(did.contains(&Did::Jumped), "{did:?}");
+    assert!(did.contains(&Did::Landed), "{did:?}");
+    assert!(
+        (highest - settings.jump_height).abs() < 0.15,
+        "{highest} against {}",
+        settings.jump_height
+    );
+}
+
+#[test]
+fn letting_go_early_makes_a_lower_jump() {
+    let settings = Character::default();
+    let (mut world, hero) = level([0.0, 0.0], settings.clone());
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &[], 1);
+    play(&mut world, &mut keys, &["Space"], 4);
+    let mut highest: f32 = 0.0;
+    for _ in 0..90 {
+        play(&mut world, &mut keys, &[], 1);
+        highest = highest.max(at(&world, hero)[1]);
+    }
+    assert!(
+        highest > 0.2 && highest < settings.jump_height * 0.6,
+        "{highest}"
+    );
+    // Turned off, letting go doesn't cut it short.
+    let (mut world, hero) = level(
+        [0.0, 0.0],
+        Character {
+            lower_jump: false,
+            ..settings.clone()
+        },
+    );
+    play(&mut world, &mut keys, &[], 1);
+    play(&mut world, &mut keys, &["Space"], 4);
+    let mut highest: f32 = 0.0;
+    for _ in 0..90 {
+        play(&mut world, &mut keys, &[], 1);
+        highest = highest.max(at(&world, hero)[1]);
+    }
+    assert!((highest - settings.jump_height).abs() < 0.15, "{highest}");
+}
+
+#[test]
+fn holding_jump_doesnt_jump_again_on_landing() {
+    let (mut world, _) = level([0.0, 0.0], Character::default());
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &[], 1);
+    let did = play(&mut world, &mut keys, &["Space"], 240);
+    assert_eq!(
+        did.iter().filter(|(_, d)| *d == Did::Jumped).count(),
+        1,
+        "{did:?}"
+    );
+}
+
+/// Ticks from running right off the ground's right end at x = 10 (with no
+/// wall in the way) until it's in the air.
+fn run_off_edge() -> (World, EntityId, Keys) {
+    let (mut world, hero) = level([7.0, 0.0], Character::default());
+    let mut keys = Keys::new();
+    for _ in 0..240 {
+        play(&mut world, &mut keys, &["D"], 1);
+        if !state(&world, hero).touched.unwrap().ground {
+            return (world, hero, keys);
+        }
+    }
+    panic!("never ran off the edge");
+}
+
+#[test]
+fn a_jump_just_after_running_off_an_edge_still_jumps() {
+    // The wall at x = 5 is two cells high: start past it.
+    let (mut world, _, mut keys) = run_off_edge();
+    play(&mut world, &mut keys, &["D"], 2);
+    let did = play(&mut world, &mut keys, &["D", "Space"], 1);
+    assert_eq!(did, vec![(0, Did::Jumped)]);
+}
+
+#[test]
+fn a_jump_long_after_running_off_an_edge_doesnt() {
+    let (mut world, _, mut keys) = run_off_edge();
+    play(&mut world, &mut keys, &["D"], 12);
+    let did = play(&mut world, &mut keys, &["D", "Space"], 1);
+    assert!(did.is_empty(), "{did:?}");
+}
+
+#[test]
+fn a_jump_pressed_just_before_landing_jumps_on_landing() {
+    // When it lands, falling from 4 units up.
+    let (mut world, _) = level([0.0, 4.0], Character::default());
+    let mut keys = Keys::new();
+    let landed = play(&mut world, &mut keys, &[], 120)
+        .into_iter()
+        .find(|(_, d)| *d == Did::Landed)
+        .unwrap()
+        .0;
+    // Again, pressing jump 3 ticks before.
+    let (mut world, _) = level([0.0, 4.0], Character::default());
+    play(&mut world, &mut keys, &[], landed - 3);
+    let did = play(&mut world, &mut keys, &["Space"], 6);
+    assert!(did.iter().any(|(_, d)| *d == Did::Jumped), "{did:?}");
+    // Pressed long before, it doesn't.
+    let (mut world, _) = level([0.0, 4.0], Character::default());
+    play(&mut world, &mut keys, &[], landed - 20);
+    play(&mut world, &mut keys, &["Space"], 1);
+    let did = play(&mut world, &mut keys, &[], 30);
+    assert!(!did.iter().any(|(_, d)| *d == Did::Jumped), "{did:?}");
+}
+
+#[test]
+fn a_wall_stops_it() {
+    let (mut world, hero) = level([2.0, 0.0], Character::default());
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &["D"], 120);
+    let x = at(&world, hero)[0];
+    assert!(x < 5.0 && x > 4.0, "{x}");
+    assert!(state(&world, hero).touched.unwrap().wall);
+}
+
+#[test]
+fn down_and_jump_drop_it_through_a_one_way_platform() {
+    let (mut world, hero) = level([0.0, 3.0], Character::default());
+    let shelf = world.spawn("Shelf", Transform::at([0.0, 2.0]));
+    world.get_mut(shelf).unwrap().collider = Some(Collider {
+        one_way: true,
+        ..Collider::solid(Shape::Box {
+            size: [4.0, 0.25],
+            offset: [0.0, -0.125],
+        })
+    });
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &[], 60);
+    assert!((at(&world, hero)[1] - 2.0).abs() < 1e-3);
+    let did = play(&mut world, &mut keys, &["S", "Space"], 1);
+    assert!(!did.iter().any(|(_, d)| *d == Did::Jumped));
+    play(&mut world, &mut keys, &[], 60);
+    assert!(at(&world, hero)[1].abs() < 1e-3);
+}
+
+#[test]
+fn turned_off_it_stays_still() {
+    let (mut world, hero) = level(
+        [0.0, 4.0],
+        Character {
+            on: false,
+            ..Character::default()
+        },
+    );
+    let mut keys = Keys::new();
+    assert!(play(&mut world, &mut keys, &["D", "Space"], 30).is_empty());
+    assert_eq!(at(&world, hero), [0.0, 4.0]);
+}
+
+#[test]
+fn odd_settings_never_make_nonsense() {
+    let odd = [
+        Character {
+            speed_up: 0.0,
+            slow_down: 0.0,
+            grace: 0.0,
+            early_press: 0.0,
+            ..Character::default()
+        },
+        Character {
+            run_speed: 0.0,
+            jump_height: 0.0,
+            fastest_fall: 0.0,
+            ..Character::default()
+        },
+        Character {
+            time_up: 0.01,
+            jump_height: 1000.0,
+            run_speed: 1000.0,
+            fastest_fall: 1000.0,
+            ..Character::default()
+        },
+        Character {
+            moves: "Nothing".to_string(),
+            jump: String::new(),
+            ..Character::default()
+        },
+    ];
+    for settings in odd {
+        assert_eq!(character_problem(&settings), None, "{settings:?}");
+        let (mut world, hero) = level([0.0, 1.0], settings);
+        let mut keys = Keys::new();
+        for (i, down) in [&["D", "Space"][..], &["A"], &["S", "Space"], &[]]
+            .iter()
+            .enumerate()
+        {
+            play(&mut world, &mut keys, down, 30 + i);
+            let p = at(&world, hero);
+            assert!(p[0].is_finite() && p[1].is_finite(), "{p:?}");
+            // Running off the ground's ends is fine; through it isn't.
+            if p[0].abs() < 9.0 {
+                assert!(p[1] > -0.01, "fell through the ground: {p:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn settings_out_of_range_are_problems() {
+    for bad in [
+        Character {
+            run_speed: f32::NAN,
+            ..Character::default()
+        },
+        Character {
+            jump_height: -1.0,
+            ..Character::default()
+        },
+        Character {
+            time_up: 0.0,
+            ..Character::default()
+        },
+        Character {
+            grace: f32::INFINITY,
+            ..Character::default()
+        },
+        Character {
+            jump: "J".repeat(65),
+            ..Character::default()
+        },
+    ] {
+        assert!(character_problem(&bad).is_some(), "{bad:?}");
+    }
+}
+
+#[test]
+fn characters_are_saved_in_a_level_and_read_back() {
+    let settings = Character {
+        run_speed: 9.0,
+        jump_height: 4.5,
+        lower_jump: false,
+        moves: "Walk".to_string(),
+        on: false,
+        ..Character::default()
+    };
+    let (world, _) = level([0.0, 0.0], settings.clone());
+    let text = crate::level::write(&world);
+    assert!(text.contains("[entity.character]"), "{text}");
+    let back = crate::level::read(&text).unwrap();
+    let (_, hero) = back.iter().find(|(_, e)| e.name == "Hero").unwrap();
+    assert_eq!(
+        hero.character.as_ref().unwrap().settings(),
+        settings.settings()
+    );
+    // Settings out of range are refused, not read.
+    let bad = text.replace("run_speed = 9.0", "run_speed = -9.0");
+    assert!(bad != text && crate::level::read(&bad).is_err());
+}
+
+#[test]
+fn a_thousand_characters_run_quickly() {
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    world.get_mut(ground).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [4000.0, 1.0],
+        offset: [0.0, -0.5],
+    }));
+    for i in 0..1000 {
+        let id = world.spawn("Hero", Transform::at([i as f32 * 2.0 - 1000.0, 1.0]));
+        let entity = world.get_mut(id).unwrap();
+        entity.collider = Some(Collider::solid(NEW_BOX));
+        entity.character = Some(Character::default());
+    }
+    let mut keys = Keys::new();
+    play(&mut world, &mut keys, &["D"], 30);
+    let start = std::time::Instant::now();
+    play(&mut world, &mut keys, &["D", "Space"], 60);
+    let each = start.elapsed().as_secs_f64() * 1000.0 / 60.0;
+    eprintln!("1,000 characters: {each:.3} ms a tick");
+    if !cfg!(debug_assertions) {
+        assert!(each < 4.0, "{each} ms a tick");
+    }
+}

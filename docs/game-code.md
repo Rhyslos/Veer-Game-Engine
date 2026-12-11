@@ -390,6 +390,42 @@ is entity.isOnGround() && Input.isPressed(Action.Jump)? then {
 - **Something it's already inside doesn't hold it,** so it can always get out (after being moved by hand, say).
 - **Lines (hills and slopes):** a line is met by the middle of the entity's feet. It walks along a line up and down slopes as steep as the game's **Steepest slope** (File › Project settings, 50° as made), staying on the ground, so `isOnGround()` stays `true` going downhill. A steeper slope stops it like a wall while it walks (`hitWall()`); from the air it lands on any slope. Like a one-way platform, a line lets it jump up through from below, and `dropDown()` drops through it.
 
+## The ready-made character
+
+A character (+ Component › Character) walks, jumps and falls by itself, the way a platformer's hero does, so a game doesn't have to write the code above. Its card sets how it feels:
+
+- **Run speed**, and how long it takes to **speed up** to it and **slow down** from it.
+- **Jump height** and **time up** (how long it takes to reach the top). How hard it falls is worked out from them, so the jump always reaches its height.
+- **Lower jump when let go:** letting go of jump early makes a lower jump.
+- **Grace after an edge:** a jump pressed a moment after running off a ledge still jumps.
+- **Early press:** a jump pressed a moment before landing jumps as it lands.
+- **Fastest fall.**
+- **Its actions:** it runs with an axis (Move, as a new project has it), jumps with a button (Jump), and drops through a one-way platform with down and jump together.
+
+It moves each tick before game code, so code sees where it got to.
+
+```
+module Hero {
+    link entity.Jumped: jumped;
+    link entity.Landed: landed;
+    method jumped() {
+        print("hup");                     -- a jump's sound
+    }
+    method landed() {
+        print("thud");                    -- a landing's dust
+    }
+    method ride() {
+        entity.characterOn: false;        -- stops, for code to move it
+    }
+}
+end
+```
+
+- **`entity.Jumped()`** is sent as it jumps; **`entity.Landed()`** and **`entity.HitWall()`** as its own moves land or start touching a wall, as code's `move` sends them.
+- **`entity.isOnGround()`**, **`hitWall()`** and **`hitCeiling()`** say what its own last move touched while it's on.
+- **`entity.characterOn`** turns it off (`false`: it stops where it is, for code to move it, on a ladder, say) and on again. Asked of an entity with no character, it's a mistake that says how to give it one.
+- **Not in the editor yet:** the Character card comes once the mock-up is signed off (`docs/no-ui-yet.md`).
+
 ## Line traces
 
 A line trace follows a line from one point to another and gives back the first collider it meets, brought in with `import Colliders, Hit, TraceOneWay from "game";`:

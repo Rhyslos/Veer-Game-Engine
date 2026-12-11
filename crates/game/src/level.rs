@@ -193,6 +193,8 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera_area: Option<SavedCameraArea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    character: Option<SavedCharacter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<SavedText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
@@ -367,6 +369,25 @@ struct SavedCamera {
     stay_inside: Option<usize>,
     #[serde(default, skip_serializing_if = "is_false")]
     areas: bool,
+}
+
+/// A ready-made character as written: its card's settings.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCharacter {
+    run_speed: f64,
+    speed_up: f64,
+    slow_down: f64,
+    jump_height: f64,
+    time_up: f64,
+    lower_jump: bool,
+    grace: f64,
+    early_press: f64,
+    fastest_fall: f64,
+    moves: String,
+    jump: String,
+    #[serde(default = "yes")]
+    on: bool,
 }
 
 /// A camera area as written.
@@ -688,6 +709,20 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 smoothing: written(camera.smoothing),
                 stay_inside: camera.stay_inside.and_then(|m| number.get(&m).copied()),
                 areas: camera.areas,
+            }),
+            character: entity.character.as_ref().map(|c| SavedCharacter {
+                run_speed: written(c.run_speed),
+                speed_up: written(c.speed_up),
+                slow_down: written(c.slow_down),
+                jump_height: written(c.jump_height),
+                time_up: written(c.time_up),
+                lower_jump: c.lower_jump,
+                grace: written(c.grace),
+                early_press: written(c.early_press),
+                fastest_fall: written(c.fastest_fall),
+                moves: c.moves.clone(),
+                jump: c.jump.clone(),
+                on: c.on,
             }),
             camera_area: entity.camera_area.map(|area| SavedCameraArea {
                 size: area.size.map(written),
@@ -1077,6 +1112,33 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.effect = Some(effect.file.clone());
         }
     }
+    // Ready-made characters.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(c) = &saved.character else {
+            continue;
+        };
+        let read = crate::character::Character {
+            run_speed: c.run_speed as f32,
+            speed_up: c.speed_up as f32,
+            slow_down: c.slow_down as f32,
+            jump_height: c.jump_height as f32,
+            time_up: c.time_up as f32,
+            lower_jump: c.lower_jump,
+            grace: c.grace as f32,
+            early_press: c.early_press as f32,
+            fastest_fall: c.fastest_fall as f32,
+            moves: c.moves.clone(),
+            jump: c.jump.clone(),
+            on: c.on,
+            ..crate::character::Character::default()
+        };
+        if let Some(why) = crate::character::character_problem(&read) {
+            return Err(LevelError(format!("entity {n}'s character: {why}")));
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.character = Some(read);
+        }
+    }
     // Camera areas.
     for (n, saved) in file.entities.iter().enumerate() {
         let Some(area) = &saved.camera_area else {
@@ -1334,6 +1396,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Effect) {
         kept.effect = None;
+    }
+    if !own(Part::Character) {
+        kept.character = None;
     }
     if !own(Part::CameraArea) {
         kept.camera_area = None;

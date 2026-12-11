@@ -168,6 +168,8 @@ pub struct Entity {
     /// The effect it plays, by its file's key: particles where it stands,
     /// started as the game starts and played again as each round ends.
     pub effect: Option<String>,
+    /// Its ready-made character: walking, jumping and falling by itself.
+    pub character: Option<crate::character::Character>,
     /// Its camera area: a room the camera stays inside.
     pub camera_area: Option<crate::cameras::CameraArea>,
     /// Its path: points another entity can follow.
@@ -310,6 +312,7 @@ impl World {
             path: None,
             follows: None,
             camera_area: None,
+            character: None,
             text: None,
             links: Vec::new(),
             link: None,

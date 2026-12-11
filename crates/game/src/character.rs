@@ -1,0 +1,276 @@
+//! The ready-made character (Alpha 1): a part that walks, jumps and falls
+//! well, set on its card, so a platformer needn't write it. Each tick,
+//! before game code, every character on reads its input actions and moves
+//! against colliders itself ([`World::run_characters`]):
+//!
+//! - **Moving:** it speeds up to its run speed and slows to a stop over
+//!   the times set.
+//! - **Jumping:** to a height in a time (gravity worked out from them);
+//!   still jumping a moment after leaving an edge, and a press a moment
+//!   before landing still counting; letting go early lowers the jump.
+//! - **Falling:** no faster than its fastest fall.
+//! - **Dropping through** one-way platforms with down and jump together.
+//!
+//! It moves with an axis action (Move, as a new project has it: across to
+//! run, down with jump to drop through) and jumps with a button (Jump).
+//!
+//! What it touched is kept, so game code's `isOnGround` reads it, and it
+//! tells game code as it jumps and lands.
+
+use crate::input::Frame;
+use crate::moving::Touched;
+use crate::world::{EntityId, World};
+
+/// The fastest a character may run or fall, in units a second.
+pub const FASTEST: f32 = 1_000.0;
+/// The highest it may jump, in units.
+pub const HIGHEST: f32 = 1_000.0;
+/// The longest any of its times may be, in seconds.
+pub const LONGEST: f32 = 10.0;
+
+/// A character: its settings, and how it's moving while the game runs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Character {
+    /// Its top speed across, in units a second.
+    pub run_speed: f32,
+    /// Seconds from standing to its top speed: 0 at once.
+    pub speed_up: f32,
+    /// Seconds from its top speed to a stop: 0 at once.
+    pub slow_down: f32,
+    /// How high a jump goes, in units.
+    pub jump_height: f32,
+    /// Seconds a jump takes to its top.
+    pub time_up: f32,
+    /// Letting go of jump while rising lowers the jump.
+    pub lower_jump: bool,
+    /// Seconds after leaving an edge it can still jump.
+    pub grace: f32,
+    /// Seconds before landing a jump press still counts.
+    pub early_press: f32,
+    /// Its fastest fall, in units a second.
+    pub fastest_fall: f32,
+    /// The input action it moves with, by name: an axis, across for
+    /// running (a stick part way runs part speed), held down with jump
+    /// pressed to drop through one-way platforms.
+    pub moves: String,
+    /// The input action it jumps with, by name.
+    pub jump: String,
+    /// On: it moves itself. Off: it stays still for game code to move.
+    pub on: bool,
+    /// How fast it's moving, across and up, while the game runs.
+    pub moving: [f32; 2],
+    /// Seconds since it last stood on the ground.
+    pub since_ground: f32,
+    /// Seconds since jump was last pressed.
+    pub since_press: f32,
+    /// Rising from a jump, jump still held.
+    pub rising: bool,
+    /// What its last move touched; none before it has moved.
+    pub touched: Option<Touched>,
+}
+
+impl Default for Character {
+    fn default() -> Self {
+        Self {
+            run_speed: 6.0,
+            speed_up: 0.08,
+            slow_down: 0.05,
+            jump_height: 3.0,
+            time_up: 0.35,
+            lower_jump: true,
+            grace: 0.1,
+            early_press: 0.1,
+            fastest_fall: 20.0,
+            moves: "Move".to_string(),
+            jump: "Jump".to_string(),
+            on: true,
+            moving: [0.0, 0.0],
+            since_ground: f32::INFINITY,
+            since_press: f32::INFINITY,
+            rising: false,
+            touched: None,
+        }
+    }
+}
+
+impl Character {
+    /// It as set on its card, with nothing of a game's run.
+    pub fn settings(&self) -> Self {
+        Self {
+            run_speed: self.run_speed,
+            speed_up: self.speed_up,
+            slow_down: self.slow_down,
+            jump_height: self.jump_height,
+            time_up: self.time_up,
+            lower_jump: self.lower_jump,
+            grace: self.grace,
+            early_press: self.early_press,
+            fastest_fall: self.fastest_fall,
+            moves: self.moves.clone(),
+            jump: self.jump.clone(),
+            on: self.on,
+            ..Self::default()
+        }
+    }
+
+    /// Its pull down, in units a second each second: what makes a jump
+    /// reach its height in its time.
+    pub fn gravity(&self) -> f32 {
+        2.0 * self.jump_height / self.time_up.max(0.01).powi(2)
+    }
+
+    /// How fast a jump starts, up, in units a second.
+    pub fn jump_speed(&self) -> f32 {
+        2.0 * self.jump_height / self.time_up.max(0.01)
+    }
+
+    /// How far a jump goes across at full run, in units: up and back down
+    /// to where it started.
+    pub fn jump_across(&self) -> f32 {
+        self.run_speed * self.time_up * 2.0
+    }
+}
+
+/// What a character did this tick, for game code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Did {
+    /// It jumped.
+    Jumped,
+    /// It came down onto the ground.
+    Landed,
+    /// It started touching a wall.
+    HitWall,
+}
+
+/// Moves `speed` toward `target` by `rate` a second for `seconds`.
+fn toward(speed: f32, target: f32, rate: f32, seconds: f32) -> f32 {
+    let step = rate * seconds;
+    if (target - speed).abs() <= step {
+        target
+    } else {
+        speed + step * (target - speed).signum()
+    }
+}
+
+impl World {
+    /// Runs every character that's on for a tick `seconds` long, on the
+    /// input `frame`: moving, jumping, falling and dropping through as
+    /// its card says, against colliders at `per_unit` pixels a unit.
+    /// Gives the characters moved, and what each did for game code.
+    pub fn run_characters(
+        &mut self,
+        frame: &Frame,
+        seconds: f32,
+        per_unit: f32,
+    ) -> (Vec<EntityId>, Vec<(EntityId, Did)>) {
+        let mut moved = Vec::new();
+        let mut did = Vec::new();
+        for id in self.having(crate::kinds::Kind::Character) {
+            let Some(mut c) = self.get(id).and_then(|e| e.character.clone()) else {
+                continue;
+            };
+            if !c.on {
+                continue;
+            }
+            let axis = frame.get(&c.moves).axis;
+            let across = axis[0].clamp(-1.0, 1.0);
+            let down = axis[1] < -0.5;
+            let jump = frame.get(&c.jump);
+            let grounded = c.touched.is_some_and(|t| t.ground);
+            c.since_ground = if grounded {
+                0.0
+            } else {
+                c.since_ground + seconds
+            };
+            c.since_press = if jump.pressed {
+                0.0
+            } else {
+                c.since_press + seconds
+            };
+
+            // Across: up to speed, or down to a stop, over the times set.
+            let target = across * c.run_speed;
+            let faster = target.abs() > c.moving[0].abs()
+                && target.signum() == c.moving[0].signum()
+                || c.moving[0] == 0.0;
+            let time = if faster { c.speed_up } else { c.slow_down };
+            let rate = if time <= 0.0 {
+                f32::INFINITY
+            } else {
+                c.run_speed / time
+            };
+            c.moving[0] = toward(c.moving[0], target, rate, seconds);
+
+            // Dropping through, or jumping.
+            if down && jump.pressed && grounded {
+                if self.drop_down(id, per_unit) {
+                    c.since_press = f32::INFINITY;
+                }
+            } else if c.since_press <= c.early_press && c.since_ground <= c.grace {
+                c.moving[1] = c.jump_speed();
+                c.rising = true;
+                c.since_press = f32::INFINITY;
+                c.since_ground = f32::INFINITY;
+                did.push((id, Did::Jumped));
+            }
+            if c.rising && (c.moving[1] <= 0.0 || !jump.held) {
+                if c.lower_jump && c.moving[1] > 0.0 {
+                    c.moving[1] *= 0.5;
+                }
+                c.rising = false;
+            }
+            c.moving[1] = (c.moving[1] - c.gravity() * seconds).max(-c.fastest_fall);
+
+            let by = [c.moving[0] * seconds, c.moving[1] * seconds];
+            let Some(touched) = self.move_by(id, by, per_unit) else {
+                continue;
+            };
+            if touched.ground && c.touched.is_some_and(|t| !t.ground) {
+                did.push((id, Did::Landed));
+            }
+            if touched.wall && c.touched.is_none_or(|t| !t.wall) {
+                did.push((id, Did::HitWall));
+            }
+            if touched.ground && c.moving[1] < 0.0 {
+                c.moving[1] = 0.0;
+            }
+            if touched.ceiling && c.moving[1] > 0.0 {
+                c.moving[1] = 0.0;
+                c.rising = false;
+            }
+            if touched.wall {
+                c.moving[0] = 0.0;
+            }
+            c.touched = Some(touched);
+            if let Some(entity) = self.get_mut(id) {
+                entity.character = Some(c);
+                moved.push(id);
+            }
+        }
+        (moved, did)
+    }
+}
+
+/// What's wrong with a character's settings, if anything.
+pub fn character_problem(c: &Character) -> Option<String> {
+    let fine = |v: f32, high: f32| v.is_finite() && (0.0..=high).contains(&v);
+    if !fine(c.run_speed, FASTEST) || !fine(c.fastest_fall, FASTEST) {
+        return Some(format!("its speeds can be 0 to {FASTEST} units a second"));
+    }
+    if !fine(c.jump_height, HIGHEST) {
+        return Some(format!("its jump can be 0 to {HIGHEST} units high"));
+    }
+    if ![c.speed_up, c.slow_down, c.time_up, c.grace, c.early_press]
+        .iter()
+        .all(|t| fine(*t, LONGEST))
+        || c.time_up < 0.01
+    {
+        return Some(format!(
+            "its times can be 0 to {LONGEST} seconds, its jump's time up at least 0.01"
+        ));
+    }
+    if [&c.moves, &c.jump].iter().any(|a| a.chars().count() > 64) {
+        return Some("an action's name is too long: up to 64 letters".to_string());
+    }
+    None
+}

@@ -32,6 +32,7 @@ macro_rules! call {
 
 mod bones;
 mod camera;
+mod character;
 mod clock;
 mod colliders;
 mod context;
@@ -170,6 +171,10 @@ pub const CALLS: &[&str] = &[
     "stop_music",
     // Effects: played once at a place, by the editor.
     "play_effect",
+    // The ready-made character: on or off, and what it touched.
+    "character_on",
+    "set_character_on",
+    "character_touched",
     // Paths: a follower stopped or jumped along.
     "path_paused",
     "set_path_paused",
@@ -1086,6 +1091,7 @@ impl Bridge {
             context.notice();
             context.fly();
             context.travel();
+            context.walk();
             context.rooms();
         }
         let ran = self.run_tick();
