@@ -126,6 +126,12 @@ impl World {
             .into_iter()
             .filter_map(|id| Some((id, self.get(id)?.camera?)))
             .collect();
+        // Rooms of cameras removed are forgotten.
+        if self.rooms.len() > cameras.len() {
+            let kept: std::collections::BTreeSet<EntityId> =
+                cameras.iter().map(|(id, _)| *id).collect();
+            self.rooms.retain(|id, _| kept.contains(id));
+        }
         let mut moved = Vec::new();
         for (id, camera) in cameras {
             let Some(placed) = self.world_transform(id) else {

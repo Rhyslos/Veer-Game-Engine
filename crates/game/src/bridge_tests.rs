@@ -4178,3 +4178,94 @@ end
     assert!(said.contains("Plain has no character"), "{said}");
     assert!(said.contains("+ Component › Character"), "{said}");
 }
+
+#[test]
+fn a_hitbox_always_on_strikes_again_each_round_and_each_time_its_clip_is_played() {
+    let source = r#"
+import Entity, Hitbox from "game";
+
+module Hero {
+    link entity.Struck: struck;
+    method struck(Entity what, Hitbox with) {
+        print("struck");
+    }
+}
+end
+"#;
+    // The slash with its blade on every frame: 0.4 s a round.
+    let mut clips = crate::hitboxes_tests::slash_clips();
+    let file = clips.get_mut("hero").unwrap();
+    file.clips[0].hitboxes[0].frames = vec![1, 2, 3, 4];
+    let (mut world, hero, _) = crate::hitboxes_tests::duel([1.5, 0.0]);
+    let mut bridge = Bridge::veer_with_clips(source, "duel.vr", 1, &[], clips).unwrap();
+    bridge.put_on(hero, "Hero");
+    // 0.75 s: two rounds started.
+    for tick in 1..=45 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.take_printed(), ["struck", "struck"]);
+    // Played again from its start mid-round (a combo's next swing), the
+    // blade still on: a new swing.
+    let playing = world
+        .get_mut(hero)
+        .unwrap()
+        .look
+        .as_mut()
+        .unwrap()
+        .clips
+        .as_mut()
+        .unwrap();
+    playing.started = 46.0 / 60.0;
+    for tick in 46..=49 {
+        bridge.tick(&mut world, &Frame::default(), tick).unwrap();
+    }
+    assert_eq!(bridge.take_printed(), ["struck"]);
+}
+
+#[test]
+fn a_character_turned_on_again_in_the_air_cant_jump_there() {
+    use crate::character::Character;
+    use crate::colliders::{Collider, NEW_BOX, Shape};
+    use crate::input::{Actions, Devices};
+    let source = r#"
+module Hero {
+    has {
+        int ticks: 0;
+    }
+    link entity.Jumped: jumped;
+    method jumped() {
+        print("jumped at {ticks}");
+    }
+    update {
+        ticks +: 1;
+        is ticks == 5? then {
+            entity.characterOn: false;
+            entity.position: [0, 6];
+            entity.characterOn: true;
+        }
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    world.get_mut(ground).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [20.0, 1.0],
+        offset: [0.0, -0.5],
+    }));
+    let hero = world.spawn("Hero", Transform::default());
+    let entity = world.get_mut(hero).unwrap();
+    entity.collider = Some(Collider::solid(NEW_BOX));
+    entity.character = Some(Character::default());
+    let mut bridge = Bridge::veer(source, "hero.vr", 1, &action_names()).unwrap();
+    bridge.put_on(hero, "Hero");
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    for tick in 1..=8 {
+        // Jump pressed just after it's put up in the air.
+        devices.set("Space", tick == 6);
+        let frame = devices.sample(&actions);
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    assert!(bridge.take_printed().is_empty());
+}

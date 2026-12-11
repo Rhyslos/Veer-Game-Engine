@@ -86,6 +86,28 @@ Run after pull requests 209 to 218 (the slim ribbon, reaching, bone clips, the E
 
 **Found, written down:** drawing a view of 100,000 units through the grid takes 0.53 ms, where step 27 measured 0.01 ms, and the 1,000-moving case 0.83 ms against 0.21 ms. The code from before this milestone measures the same (0.61 and 0.80 ms), so it came in between step 27 and Alpha 1. It's well inside a frame, and matters once a level of 100,000 entities is played: the strategy games in PLAN.md. **Posing 1,000 skeletons (2.35 ms)** is the biggest share of the engine's 4 ms: it matters for a strategy game with 1,000 boned units, and the first step would be bones finding their parents by place instead of by name.
 
+### Alpha 1's Milestone 2, its engine parts (2026-12-11)
+
+Run after pull requests 221 to 226 (line traces shown, recipes, and the engine side of paths, camera areas, hitboxes and the ready-made character). Every budget holds. New cases, each with a budget:
+
+| What | Time | Budget |
+| --- | --- | --- |
+| 1,000 platforms following paths (8 points each, half round, half back and forth, waiting at points), a tick | 0.23 ms | 1.5 ms |
+| 1,000 ready-made characters running and jumping on a tile map, a tick | 0.73 ms | 2 ms |
+| A camera following a runner through 1,000 camera areas, a tick | under 0.01 ms | 0.5 ms |
+| 500 swordsmen's hitboxes and what they strike among 1,000 goblins, a tick | 0.13 ms | 2 ms |
+
+A camera looks through every area only when what it follows leaves the one it's in, so a thousand rooms cost nothing most ticks.
+
+**The robustness review** (one reviewer over pull requests 221 to 226, each finding checked against the code), fixed in the same pull request as these numbers:
+
+- A copy of a saved entity whose follower follows a path inside it followed whatever level entity had the file's number. It now follows the copy's own path, as its camera already did; "Use the file's" for Follows keeps its own path.
+- Saving and loading a game put every follower back at its start (a lift gone up once went up again). A saved game now keeps where each is, paused or not.
+- A hitbox on through a whole looping clip, or on at the end of one clip and the start of the next, struck once and never again. A swing is now one play of a clip: played again, another clip, or a loop come round is a new swing.
+- A follower following its own path, or a child's, ran away for ever. A level that does it is refused as it's read, saying why.
+- Smaller: what each swing struck is forgotten on a level change and a load; a character turned back on in mid-air can't jump there; cameras removed have their rooms forgotten.
+- **Written down, not fixed:** a follower works out its path's marks twice a tick and looks for its next point from the start. That's fine at 0.23 ms for 1,000, and is worth fixing for paths of hundreds of points. A very slow follower on a path thousands of units long can stop for lack of precision (about 0.06 units a second on 10,000 units). The earlier cases measure as before: drawing a view of 100,000 is 0.47 ms (the older drift noted above), posing 1,000 skeletons 2.18 ms.
+
 ### The transform study (2026-12-11)
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):

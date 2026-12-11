@@ -823,6 +823,7 @@ impl Bridge {
         if let Some(mut context) = self.lua.app_data_mut::<Context>() {
             context.inside.clear();
             context.told.clear();
+            context.swings.clear();
         }
         Ok(())
     }

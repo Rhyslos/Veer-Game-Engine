@@ -90,6 +90,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     if !on {
                         character.moving = [0.0, 0.0];
                         character.rising = false;
+                        // Turned on again, it finds where it stands afresh,
+                        // so it can't jump from the air.
+                        character.touched = None;
+                        character.since_ground = f32::INFINITY;
                     }
                 }
                 None

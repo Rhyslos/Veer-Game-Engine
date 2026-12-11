@@ -208,6 +208,9 @@ impl World {
                 camera.follows = camera.follows.and_then(|f| made.get(&f).copied());
                 camera.stay_inside = camera.stay_inside.and_then(|m| made.get(&m).copied());
             }
+            if let Some(follows) = self.get_mut(*id).and_then(|e| e.follows.as_mut()) {
+                follows.path = follows.path.and_then(|p| made.get(&p).copied());
+            }
         }
         made
     }

@@ -423,7 +423,7 @@ end
 
 - **`entity.Jumped()`** is sent as it jumps; **`entity.Landed()`** and **`entity.HitWall()`** as its own moves land or start touching a wall, as code's `move` sends them.
 - **`entity.isOnGround()`**, **`hitWall()`** and **`hitCeiling()`** say what its own last move touched while it's on.
-- **`entity.characterOn`** turns it off (`false`: it stops where it is, for code to move it, on a ladder, say) and on again. Asked of an entity with no character, it's a mistake that says how to give it one.
+- **`entity.characterOn`** turns it off (`false`: it stops where it is, for code to move it, on a ladder, say) and on again. Turned on again, it finds where it stands afresh, so it can't jump from mid-air. Asked of an entity with no character, it's a mistake that says how to give it one.
 - **Not in the editor yet:** the Character card comes once the mock-up is signed off (`docs/no-ui-yet.md`).
 
 ## Line traces
@@ -738,6 +738,8 @@ module Lift {
 - **`entity.pathAt`** is how far along it is, 0 (the start) to 1 (the end); set it to jump there. A follower that went once and ended can go again after a jump.
 - **`entity.PathEnded()`** is sent once by a follower going once, as it comes to the end.
 - Asked of an entity following no path, either is a mistake that says how to give it one.
+- **A saved game keeps where each follower is,** paused or not, so a lift that went up once is still at the top when the game is loaded.
+- **A follower can't follow its own path, or a child's:** the path would move with it and carry it away for ever. Put the path on another entity (a brother or sister is fine); a level file that does it says so as it's opened.
 - **Not in the editor yet:** paths are drawn, and followers set, once the mock-up is signed off (`docs/no-ui-yet.md`).
 
 ## Projectiles

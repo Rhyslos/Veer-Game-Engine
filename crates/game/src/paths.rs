@@ -348,5 +348,14 @@ pub fn follows_problem(follows: &Follows) -> Option<String> {
     if !fine(follows.wait, 0.0, LONGEST_WAIT) {
         return Some(format!("its wait can be 0 to {LONGEST_WAIT} seconds"));
     }
+    // Where a saved game left it.
+    if follows
+        .along
+        .is_some_and(|a| !fine(a, 0.0, FURTHEST * MOST_POINTS as f32 * 2.0))
+        || !fine(follows.waiting, 0.0, LONGEST_WAIT)
+        || follows.last_point.is_some_and(|p| p > MOST_POINTS)
+    {
+        return Some("where a saved game left it doesn't fit its path".to_string());
+    }
     None
 }

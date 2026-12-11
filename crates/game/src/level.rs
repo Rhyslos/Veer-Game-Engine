@@ -287,6 +287,20 @@ struct SavedFollows {
     start: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     wait: f64,
+    // Where it is while the game plays, kept in a saved game: written only
+    // once the game has moved it, so a level saved in the editor has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    along: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    paused: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    backwards: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    waiting: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    ended: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_point: Option<usize>,
 }
 
 /// An effect as written: its file's key.
@@ -696,6 +710,12 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 goes: f.goes.word().to_string(),
                 start: written(f.start),
                 wait: written(f.wait),
+                along: f.along.map(written),
+                paused: f.paused,
+                backwards: f.backwards,
+                waiting: written(f.waiting),
+                ended: f.ended,
+                last_point: f.last_point,
             }),
             text: entity.text.as_ref().map(|text| SavedText {
                 words: text.words.clone(),
@@ -1204,10 +1224,31 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 goes,
                 start: follows.start as f32,
                 wait: follows.wait as f32,
-                ..crate::paths::Follows::default()
+                along: follows.along.map(|a| a as f32),
+                paused: follows.paused,
+                backwards: follows.backwards,
+                waiting: follows.waiting as f32,
+                ended: follows.ended,
+                last_point: follows.last_point,
             };
             if let Some(why) = crate::paths::follows_problem(&read) {
                 return Err(LevelError(format!("entity {n}'s path following: {why}")));
+            }
+            // A path that moves with its follower would carry it away for
+            // ever.
+            // (Parents are set later, so the file's own numbers are walked,
+            // no further than there are entities, in case they go round.)
+            let mut up = follows.path;
+            for _ in 0..=file.entities.len() {
+                let Some(m) = up else {
+                    break;
+                };
+                if m == n {
+                    return Err(LevelError(format!(
+                        "entity {n} follows its own path, or one of its children's: a path that moves with its follower would carry it away; put the path on another entity"
+                    )));
+                }
+                up = file.entities.get(m).and_then(|e| e.parent);
             }
             if let Some(entity) = world.get_mut(ids[n]) {
                 entity.follows = Some(read);
