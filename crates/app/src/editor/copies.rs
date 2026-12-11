@@ -150,6 +150,15 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
             Part::Effect => mine.effect != theirs.effect,
             Part::Path => mine.path != theirs.path,
             Part::CameraArea => mine.camera_area != theirs.camera_area,
+            Part::Character => {
+                mine.character
+                    .as_ref()
+                    .map(game::character::Character::settings)
+                    != theirs
+                        .character
+                        .as_ref()
+                        .map(game::character::Character::settings)
+            }
             Part::Follows => {
                 mine.follows.as_ref().map(game::paths::Follows::settings)
                     != theirs.follows.as_ref().map(game::paths::Follows::settings)
@@ -175,6 +184,7 @@ fn part_name(part: Part) -> &'static str {
         Part::Path => "Path",
         Part::Follows => "Follows a path",
         Part::CameraArea => "Camera area",
+        Part::Character => "Character",
         Part::Text => "Text",
         Part::Code => "Code",
     }
@@ -301,6 +311,7 @@ impl Editor {
                     Part::Path => mine.path.clone_from(&theirs.path),
                     Part::Follows => mine.follows.clone_from(&theirs.follows),
                     Part::CameraArea => mine.camera_area = theirs.camera_area,
+                    Part::Character => mine.character.clone_from(&theirs.character),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }

@@ -4091,3 +4091,90 @@ end
         ]
     );
 }
+
+#[test]
+fn game_code_hears_a_character_jump_and_land_and_turns_it_off() {
+    use crate::character::Character;
+    use crate::colliders::{Collider, NEW_BOX, Shape};
+    use crate::input::{Actions, Devices};
+    let source = r#"
+module Hero {
+    has {
+        int ticks: 0;
+    }
+    link entity.Jumped: jumped;
+    link entity.Landed: landed;
+    link entity.HitWall: walled;
+    method jumped() {
+        print("jumped at {ticks}");
+    }
+    method landed() {
+        print("landed at {ticks} {entity.isOnGround()}");
+    }
+    method walled() {
+        print("wall at {ticks}");
+    }
+    update {
+        ticks +: 1;
+        is ticks == 100? then {
+            entity.characterOn: false;
+            print("on {entity.characterOn}");
+        }
+    }
+}
+
+module Plain {
+    update {
+        print(entity.characterOn);
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let ground = world.spawn("Ground", Transform::default());
+    world.get_mut(ground).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [20.0, 1.0],
+        offset: [0.0, -0.5],
+    }));
+    let wall = world.spawn("Wall", Transform::at([-3.0, 0.0]));
+    world.get_mut(wall).unwrap().collider = Some(Collider::solid(Shape::Box {
+        size: [1.0, 4.0],
+        offset: [0.0, 2.0],
+    }));
+    let hero = world.spawn("Hero", Transform::at([0.0, 0.0]));
+    let entity = world.get_mut(hero).unwrap();
+    entity.collider = Some(Collider::solid(NEW_BOX));
+    entity.character = Some(Character::default());
+    let mut bridge = Bridge::veer(source, "hero.vr", 1, &action_names()).unwrap();
+    bridge.put_on(hero, "Hero");
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    for tick in 1..=120 {
+        // Jump on tick 3, then hold left from tick 60 into the wall.
+        devices.set("Space", (3..=40).contains(&tick));
+        devices.set("A", tick >= 60);
+        let frame = devices.sample(&actions);
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    assert!(printed[0].starts_with("jumped at 2"), "{printed:?}");
+    assert!(
+        printed[1].starts_with("landed at") && printed[1].ends_with("true"),
+        "{printed:?}"
+    );
+    assert!(printed[2].starts_with("wall at"), "{printed:?}");
+    assert_eq!(printed[3], "on false", "{printed:?}");
+    assert_eq!(printed.len(), 4, "{printed:?}");
+    // Turned off, it stays where it stopped.
+    let stopped = world.world_transform(hero).unwrap().position;
+    let frame = devices.sample(&actions);
+    bridge.tick(&mut world, &frame, 121).unwrap();
+    assert_eq!(world.world_transform(hero).unwrap().position, stopped);
+    // Asked of something with no character, it says how to give it one.
+    let plain = world.spawn("Plain", Transform::default());
+    bridge.put_on(plain, "Plain");
+    let _ = bridge.tick(&mut world, &frame, 122);
+    let said = bridge.take_printed().join("\n");
+    assert!(said.contains("Plain has no character"), "{said}");
+    assert!(said.contains("+ Component › Character"), "{said}");
+}

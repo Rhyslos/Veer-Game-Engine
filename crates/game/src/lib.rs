@@ -8,6 +8,7 @@
 
 pub mod bridge;
 pub mod cameras;
+pub mod character;
 pub mod clips;
 mod clock;
 pub mod code;
@@ -75,6 +76,10 @@ mod paths_tests;
 #[cfg(test)]
 #[path = "hitboxes_tests.rs"]
 mod hitboxes_tests;
+
+#[cfg(test)]
+#[path = "character_tests.rs"]
+mod character_tests;
 
 #[cfg(test)]
 #[path = "world_tests.rs"]

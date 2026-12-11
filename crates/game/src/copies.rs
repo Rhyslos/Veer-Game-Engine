@@ -39,6 +39,8 @@ pub enum Part {
     Follows,
     /// Its camera area.
     CameraArea,
+    /// Its ready-made character.
+    Character,
     /// Its text in the world.
     Text,
     /// Its components written in code, with their values, as one part.
@@ -47,7 +49,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 14] = [
+    pub const ALL: [Part; 15] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -60,6 +62,7 @@ impl Part {
         Part::Path,
         Part::Follows,
         Part::CameraArea,
+        Part::Character,
         Part::Text,
         Part::Code,
     ];
@@ -79,6 +82,7 @@ impl Part {
             Part::Path => "path",
             Part::Follows => "follows",
             Part::CameraArea => "camera area",
+            Part::Character => "character",
             Part::Text => "text",
             Part::Code => "code",
         }
@@ -160,6 +164,9 @@ impl World {
             if !own.contains(&Part::CameraArea) {
                 copy.camera_area = top.camera_area;
             }
+            if !own.contains(&Part::Character) {
+                copy.character.clone_from(&top.character);
+            }
             if !own.contains(&Part::Text) {
                 copy.text.clone_from(&top.text);
             }
@@ -187,6 +194,7 @@ impl World {
                 copy.path.clone_from(&entity.path);
                 copy.follows.clone_from(&entity.follows);
                 copy.camera_area = entity.camera_area;
+                copy.character.clone_from(&entity.character);
                 copy.text.clone_from(&entity.text);
                 copy.link.clone_from(&entity.link);
                 copy.in_copy = true;
