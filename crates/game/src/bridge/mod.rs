@@ -52,6 +52,7 @@ mod things;
 mod tiles;
 mod zones;
 
+pub use colliders::TraceSeen;
 pub use library::{
     LIBRARY, Names, host, library, library_tagged, library_with_tables, usable_action,
 };
@@ -751,6 +752,28 @@ impl Bridge {
             .unwrap_or_default()
     }
 
+    /// Starts (`on`) or stops noting the line traces game code makes, for
+    /// the editor to draw them (Show › Line traces). Off, nothing is kept.
+    pub fn note_traces(&mut self, on: bool) {
+        if let Some(mut c) = self.lua.app_data_mut::<Context>() {
+            match (on, c.traces.is_some()) {
+                (true, false) => c.traces = Some(Vec::new()),
+                (false, true) => c.traces = None,
+                _ => {}
+            }
+        }
+    }
+
+    /// The line traces game code made since this was last taken, in
+    /// order, while they're being noted; at most
+    /// 4,096, the rest left out.
+    pub fn take_traces(&mut self) -> Vec<TraceSeen> {
+        self.lua
+            .app_data_mut::<Context>()
+            .and_then(|mut c| c.traces.as_mut().map(std::mem::take))
+            .unwrap_or_default()
+    }
+
     /// The effects game code asked for since this was last taken, in
     /// order: the editor plays them. None is drawn here.
     pub fn take_effects(&mut self) -> Vec<EffectAsk> {
@@ -962,6 +985,7 @@ impl Bridge {
             load_wanted: None,
             sounds: Vec::new(),
             effects: Vec::new(),
+            traces: None,
         });
         // Game code that never ends is stopped after `TIME_LIMIT`.
         let guard = guard::Guard::on(&lua);

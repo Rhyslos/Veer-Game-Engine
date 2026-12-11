@@ -59,6 +59,9 @@ pub(super) struct Context {
     pub(super) sounds: Vec<super::sounds::SoundAsk>,
     /// The effects game code asked for since the editor last took them.
     pub(super) effects: Vec<super::particles::EffectAsk>,
+    /// The line traces game code made since the editor last took them,
+    /// while it's noting them (Show › Line traces): none while it isn't.
+    pub(super) traces: Option<Vec<super::colliders::TraceSeen>>,
 }
 
 impl Context {

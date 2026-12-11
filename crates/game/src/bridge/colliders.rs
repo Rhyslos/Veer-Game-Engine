@@ -291,6 +291,23 @@ return {
 }
 "#;
 
+/// A line trace game code made, as the editor draws it while noting them:
+/// from where to where, and where it hit and which way the surface there
+/// faces, if it hit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TraceSeen {
+    /// Where it started, in the world.
+    pub from: [f32; 2],
+    /// Where it was asked to end.
+    pub to: [f32; 2],
+    /// Where it hit, and the surface's facing there.
+    pub hit: Option<([f32; 2], [f32; 2])>,
+}
+
+/// The most line traces kept between the editor's looks: a game tracing
+/// more each tick has the rest left out of the drawing, not its play.
+pub(super) const MOST_TRACES_NOTED: usize = 4_096;
+
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     // Colliders. A tile map's cells are measured at the game's pixels a
@@ -460,7 +477,17 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                 caster,
                 infinite,
             };
-            c.world.ray(ray, c.per_unit).map(|hit| {
+            let hit = c.world.ray(ray, c.per_unit);
+            if let Some(traces) = &mut c.traces
+                && traces.len() < MOST_TRACES_NOTED
+            {
+                traces.push(TraceSeen {
+                    from: ray.from,
+                    to: ray.to,
+                    hit: hit.as_ref().map(|h| (h.point, h.normal)),
+                });
+            }
+            hit.map(|hit| {
                 (
                     to_number(hit.entity),
                     hit.point.map(f64::from),

@@ -1244,6 +1244,42 @@ end
 }
 
 #[test]
+fn line_traces_are_noted_for_the_editor_only_while_asked() {
+    use crate::colliders::{Collider, NEW_BOX};
+    let source = r#"import Colliders, Hit from "game";
+
+module Looker {
+    update {
+        Hit down: entity.lineTrace(entity.position, entity.position + [0, -10]);
+        Hit clear: Colliders.lineTrace([0.5, 7], [0.5, 8]);
+    }
+}
+end
+"#;
+    let mut world = ledge();
+    let looker = world.spawn("Looker", Transform::at([2.5, 5.0]));
+    world.get_mut(looker).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    let mut bridge = Bridge::veer(source, "looker.vr", 1, &action_names()).unwrap();
+    bridge.put_on(looker, "Looker");
+    // Not asked: nothing kept.
+    bridge.tick(&mut world, &Frame::default(), 1).unwrap();
+    assert!(bridge.take_traces().is_empty());
+    bridge.note_traces(true);
+    bridge.tick(&mut world, &Frame::default(), 2).unwrap();
+    let traces = bridge.take_traces();
+    assert_eq!(traces.len(), 2);
+    assert_eq!(traces[0].from, [2.5, 5.0]);
+    assert_eq!(traces[0].hit, Some(([2.5, 3.125], [0.0, 1.0])));
+    assert_eq!(traces[1].hit, None);
+    assert_eq!(traces[1].to, [0.5, 8.0]);
+    // Taken once; then off again.
+    assert!(bridge.take_traces().is_empty());
+    bridge.note_traces(false);
+    bridge.tick(&mut world, &Frame::default(), 3).unwrap();
+    assert!(bridge.take_traces().is_empty());
+}
+
+#[test]
 fn game_code_shakes_the_camera_and_without_one_says_how_to_make_it() {
     let source = r#"import Camera from "game";
 
