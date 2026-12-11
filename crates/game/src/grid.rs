@@ -11,6 +11,31 @@
 
 use crate::world::{Entity, EntityId, Transform, World};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// A quick hash for a cell's two numbers: the standard one guards against
+/// crafted keys, which a cell's place can't be, at many times the cost.
+#[derive(Default)]
+pub(crate) struct Quick(u64);
+
+impl Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_u64(u64::from(*b));
+        }
+    }
+    fn write_i32(&mut self, n: i32) {
+        self.write_u64(u64::from(n as u32));
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type Cells = HashMap<(i32, i32), Vec<EntityId>, BuildHasherDefault<Quick>>;
 
 /// A box of the world, in units: its least corner, then its most.
 pub type Area = [[f32; 2]; 2];
@@ -37,7 +62,7 @@ type Placed = (EntityId, Area, Option<[i32; 4]>);
 /// The grid: each entity's box, found by where it is.
 #[derive(Debug, Clone, Default)]
 pub struct Grid {
-    cells: HashMap<(i32, i32), Vec<EntityId>>,
+    cells: Cells,
     /// Entries too big for the cells.
     big: Vec<EntityId>,
     /// Each slot's entry, if it has one.
@@ -80,10 +105,11 @@ pub fn around(placed: &Transform, local: Area) -> Area {
 impl Grid {
     /// Puts `id` in the grid with the box `area`, in place of what its slot
     /// held. A box that isn't real (a number that isn't) leaves it out, so
-    /// it's never found.
+    /// it's never found. Moved within the cells it was in, only its box
+    /// changes: the cells' lists aren't touched.
     pub fn set(&mut self, id: EntityId, area: Area) {
-        self.remove(id);
         if !real(&area) {
+            self.remove(id);
             return;
         }
         let reach = [
@@ -92,6 +118,14 @@ impl Grid {
             cell(area[1][0]),
             cell(area[1][1]),
         ];
+        if let Some(Some((was, kept, cells))) = self.placed.get_mut(id.slot())
+            && *was == id
+            && *cells == Some(reach)
+        {
+            *kept = area;
+            return;
+        }
+        self.remove(id);
         let many = (i64::from(reach[2]) - i64::from(reach[0]) + 1)
             * (i64::from(reach[3]) - i64::from(reach[1]) + 1);
         let cells = if many > BIG {
@@ -227,6 +261,9 @@ pub(crate) struct Kept {
     /// What the boxes were worked out with, from whoever asks; none until
     /// the grid is first made.
     stamp: Option<u64>,
+    /// Which update each slot was last placed in, so each is placed once.
+    placed_at: Vec<u64>,
+    done: u64,
 }
 
 impl Clone for Kept {
@@ -261,27 +298,26 @@ impl Kept {
         stamp: u64,
         mut area_of: impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
     ) {
-        let mut place = |grid: &mut Grid, id: EntityId, entity: &Entity| {
-            let area = world
-                .world_transform(id)
-                .and_then(|placed| area_of(id, entity, &placed));
-            match area {
+        let mut place =
+            |grid: &mut Grid, id: EntityId, entity: &Entity, placed: &Transform| match area_of(
+                id, entity, placed,
+            ) {
                 Some(area) => grid.set(id, area),
                 None => grid.remove(id),
-            }
-        };
+            };
         if self.stamp != Some(stamp) {
             self.grid.clear();
             self.waiting.clear();
             self.marked.clear();
             self.stamp = Some(stamp);
             for (id, entity) in world.iter() {
-                place(&mut self.grid, id, entity);
+                if let Some(placed) = world.world_transform(id) {
+                    place(&mut self.grid, id, entity, &placed);
+                }
             }
             return;
         }
-        let mut done = std::collections::HashSet::new();
-        let mut going: Vec<EntityId> = Vec::new();
+        let mut going: Vec<(EntityId, Option<Transform>)> = Vec::new();
         for slot in std::mem::take(&mut self.waiting) {
             let slot = slot as usize;
             if let Some(m) = self.marked.get_mut(slot) {
@@ -295,19 +331,35 @@ impl Kept {
                         self.grid.remove(was);
                     }
                 }
-                Some(id) => going.push(id),
+                Some(id) => going.push((id, None)),
             }
         }
-        // Each marked entity, and its children's children, once.
-        while let Some(id) = going.pop() {
-            if !done.insert(id) {
+        // Each marked entity, and its children's children, once: a child's
+        // place worked out from its parent's, carried down, not by walking
+        // up to its root again.
+        self.done += 1;
+        let done = self.done;
+        while let Some((id, from)) = going.pop() {
+            let slot = id.slot();
+            if self.placed_at.len() <= slot {
+                self.placed_at.resize(slot + 1, 0);
+            }
+            if self.placed_at[slot] == done {
                 continue;
             }
+            self.placed_at[slot] = done;
             let Some(entity) = world.get(id) else {
                 continue;
             };
-            place(&mut self.grid, id, entity);
-            going.extend_from_slice(entity.children());
+            let placed = match from {
+                Some(parent) => parent.then(&entity.local),
+                None => match world.world_transform(id) {
+                    Some(placed) => placed,
+                    None => continue,
+                },
+            };
+            place(&mut self.grid, id, entity, &placed);
+            going.extend(entity.children().iter().map(|c| (*c, Some(placed))));
         }
     }
 }
