@@ -542,7 +542,7 @@ module RoomMusic {
 ```
 
 - **`entity.CameraAreaChanged(Entity area)`** is sent by the camera as it comes into another area, carrying it, on the tick after (cameras move after game code). The first area, as the game starts, is told too.
-- **Not in the editor yet:** areas are drawn, and the camera's setting ticked, once the mock-up is signed off (`docs/no-ui-yet.md`).
+- **In the editor:** + Component › Camera area on an entity makes it a room, an orange box in the view; drag the squares on its edges to size it, or type its size and offset on its card, and choose whether the camera slides in (over how long) or cuts. The active camera's card shows under it: tick **Stays inside its camera areas** there, or on the Camera card. A click on an area's edge picks it.
 
 ## Data tables
 

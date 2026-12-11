@@ -73,7 +73,7 @@ pub(super) fn path_card(
     if path != before {
         world.get_mut(id)?.path = path;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// The Path card's rows. `elsewhere` when it's shown for a follower: its
@@ -291,19 +291,15 @@ pub(super) fn follows_card(
     {
         collider.carries = on;
     }
-    // This card's change waits aside while the path's card is drawn, so
-    // each keeps its own step; one still held keeps waiting.
-    let kept = pending.step.take();
-    let mut path_step = None;
+    let kept = pending.take();
+    // The path it follows, under its card.
     if let Some(path) = follows.and_then(|f| f.path).filter(|p| *p != id) {
         let on = world.get(path).map(|e| e.name.clone()).unwrap_or_default();
-        path_step = path_card(ui, world, pending, path, false, Some(&on));
+        if let Some(step) = path_card(ui, world, pending, path, false, Some(&on)) {
+            return Some(step);
+        }
     }
-    if holding {
-        pending.step = kept;
-        return path_step;
-    }
-    kept.or(path_step)
+    kept
 }
 
 #[cfg(test)]

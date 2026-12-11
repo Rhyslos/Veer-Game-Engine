@@ -378,7 +378,7 @@ pub(super) fn middles(screen: &[egui::Pos2]) -> Vec<egui::Pos2> {
 }
 
 /// A box's edge handles on the screen: the middle of each edge.
-fn box_handles(
+pub(super) fn box_handles(
     view: &View,
     placed: &Transform,
     size: [f32; 2],
