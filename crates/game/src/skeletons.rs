@@ -366,6 +366,38 @@ impl Skeleton {
         ])
     }
 
+    /// The furthest any bone can reach from the entity, in any pose, in
+    /// pixels: each bone's joint as far as its parent's can be, plus the
+    /// furthest the bone itself reaches from its joint, `extent` (its
+    /// length, or its picture's furthest corner from its pin). However the
+    /// bones turn, by clip, code or reaching, nothing goes past it.
+    pub fn furthest(&self, extent: impl Fn(&Bone) -> f32) -> f32 {
+        let mut joints: Vec<Option<f32>> = vec![None; self.bones.len()];
+        let mut most: f32 = 0.0;
+        for at in 0..self.bones.len() {
+            let joint = self.joint_reach(at, &mut joints, 0);
+            most = most.max(joint + extent(&self.bones[at]).max(self.bones[at].length));
+        }
+        most
+    }
+
+    /// How far the joint of the bone at `at` can be from the entity.
+    fn joint_reach(&self, at: usize, joints: &mut [Option<f32>], depth: usize) -> f32 {
+        if let Some(done) = joints[at] {
+            return done;
+        }
+        let bone = &self.bones[at];
+        let parent = bone
+            .parent
+            .as_deref()
+            .and_then(|name| self.find(name))
+            .filter(|_| depth < self.bones.len());
+        let from = parent.map_or(0.0, |p| self.joint_reach(p, joints, depth + 1));
+        let reach = from + (bone.joint[0].powi(2) + bone.joint[1].powi(2)).sqrt();
+        joints[at] = Some(reach);
+        reach
+    }
+
     fn placed(&self, turns: &HashMap<String, f32>) -> Vec<Placed> {
         let mut placed: Vec<Option<Placed>> = vec![None; self.bones.len()];
         for at in 0..self.bones.len() {

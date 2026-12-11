@@ -72,6 +72,20 @@ Colliders have a grid of their own, kept the same way. 1,000 units with box coll
 
 A first try took 15 ms: each question over the tile map looked at all of its 4,000 chunks to find its bounds. Now only the cells under the question are looked at.
 
+### End of Alpha 1's Milestone 1 (2026-12-11)
+
+Run after pull requests 209 to 218 (the slim ribbon, reaching, bone clips, the Effects tab). Every budget holds. New cases for what the milestone brought:
+
+| What | Time |
+| --- | --- |
+| Posing 1,000 walking soldiers (9 bones, two arms reaching), a frame | 2.35 ms |
+| The boxes of 1,000 walking soldiers whose code aims each tick, a tick | 13.71 ms; **0.13 ms** after the fix below |
+| 10,000 particles stepped and drawn, a tick | 0.11 ms |
+
+**A moving skeleton's box (fixed in the milestone's review):** the view's grid asks for an entity's box again whenever it changes, and game code turning a bone (aiming) changes it every tick. With bone clips, the box went round every pose of the clip, posing the skeleton five times or more for each soldier each tick. A skeleton that moves now gets the box of the furthest it can reach in any pose, worked out without posing it: a little bigger than it needs, which only means a soldier at the screen's edge is drawn a moment early.
+
+**Found, written down:** drawing a view of 100,000 units through the grid takes 0.53 ms, where step 27 measured 0.01 ms, and the 1,000-moving case 0.83 ms against 0.21 ms. The code from before this milestone measures the same (0.61 and 0.80 ms), so it came in between step 27 and Alpha 1. It's well inside a frame, and matters once a level of 100,000 entities is played: the strategy games in PLAN.md. **Posing 1,000 skeletons (2.35 ms)** is the biggest share of the engine's 4 ms: it matters for a strategy game with 1,000 boned units, and the first step would be bones finding their parents by place instead of by name.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.

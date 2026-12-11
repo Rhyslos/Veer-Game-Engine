@@ -220,6 +220,7 @@ impl Editor {
         let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
         game::clips::start_clips_now(&mut world, ids, self.clock.time());
         self.world = world;
+        self.particles.left_level();
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(name.to_string());
         self.message = Some(format!(
@@ -350,6 +351,7 @@ impl Editor {
         let ids: Vec<_> = world.iter().map(|(id, _)| id).collect();
         game::clips::start_clips_now(&mut world, ids, self.clock.time());
         self.world = world;
+        self.particles.left_level();
         self.selection.keep_in(&self.world);
         self.play.elsewhere = Some(save.level.clone());
         self.console.add(

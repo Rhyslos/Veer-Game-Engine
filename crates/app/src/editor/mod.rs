@@ -25,7 +25,7 @@ mod level_panel;
 mod library_panel;
 mod links_tab;
 mod live_cards;
-mod particles;
+pub(crate) mod particles;
 mod play;
 mod problems;
 mod properties;
@@ -2225,4 +2225,12 @@ pub(super) fn under_the_top(world: &mut game::World, id: game::world::EntityId) 
     {
         entity.local.position = parent.into_local(at);
     }
+}
+
+/// Particles playing `effect` (as the file `torch`), for the scale check.
+#[cfg(test)]
+pub(crate) fn particles_for_scale(effect: game::effects::Effect) -> particles::Particles {
+    let mut particles = particles::Particles::default();
+    particles.start(vec![("Torch".to_string(), "torch".to_string(), effect)]);
+    particles
 }

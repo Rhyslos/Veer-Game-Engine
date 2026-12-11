@@ -641,3 +641,149 @@ fn scale_study_where_game_code_time_goes() {
         5.0,
     );
 }
+
+/// A soldier's skeleton: a body, a head, two legs, a gun and two arms of
+/// two bones each, the forearms reaching for the gun, and a walk clip of
+/// four poses.
+fn soldier_skeleton() -> game::skeletons::Skeleton {
+    use game::skeletons::{Bend, Bone, BoneClip, Pose, Reach, Skeleton};
+    let bone = |name: &str, parent: Option<&str>, turn: f32| Bone {
+        parent: parent.map(str::to_string),
+        turn,
+        length: 6.0,
+        picture: "part".to_string(),
+        ..Bone::new(name, None)
+    };
+    let mut bones = vec![
+        bone("Body", None, 90.0),
+        bone("Head", Some("Body"), 0.0),
+        bone("LegA", Some("Body"), 180.0),
+        bone("LegB", Some("Body"), 170.0),
+        Bone {
+            length: 12.0,
+            joint: [4.0, -6.0],
+            ..bone("Gun", Some("Body"), -90.0)
+        },
+    ];
+    for side in ["A", "B"] {
+        bones.push(bone(&format!("Upper{side}"), Some("Body"), -120.0));
+        bones.push(Bone {
+            reach: Some(Reach {
+                bone: "Gun".to_string(),
+                grip: [if side == "A" { 2.0 } else { 8.0 }, 0.0],
+                bend: Bend::Down,
+            }),
+            ..bone(&format!("Fore{side}"), Some(&format!("Upper{side}")), 0.0)
+        });
+    }
+    let mut walk = BoneClip::new("Walk");
+    for (n, swing) in [-25.0, 0.0, 25.0, 0.0].into_iter().enumerate() {
+        walk.key(Pose {
+            at: n as f32 * 0.25,
+            turns: [
+                ("LegA".to_string(), 180.0 + swing),
+                ("LegB".to_string(), 180.0 - swing),
+            ]
+            .into(),
+        });
+    }
+    Skeleton {
+        bones,
+        clips: vec![walk],
+    }
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_posing_1000_skeletons() {
+    let skeleton = soldier_skeleton();
+    let on = game::skeletons::OnEntity {
+        file: "soldier".to_string(),
+        clip: Some("Walk".to_string()),
+        turns: [("Gun".to_string(), -60.0)].into(),
+        ..Default::default()
+    };
+    let placed = Transform::default();
+    let mut tick = 0.0;
+    report(
+        "posing 1,000 walking soldiers (9 bones, two arms reaching), a frame",
+        time(30, || {
+            tick += 1.0 / 60.0;
+            let mut sprites = 0;
+            for _ in 0..1_000 {
+                sprites += scene::skeleton_sprites(
+                    &skeleton,
+                    &on,
+                    &placed,
+                    16.0,
+                    tick,
+                    |_, _| Some((PictureId::nth(0), None)),
+                    |_| Some([8, 8]),
+                )
+                .len();
+            }
+            sprites
+        }),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_10000_particles() {
+    use game::effects::{Burst, Effect, Start};
+    let mut effect = Effect::default();
+    effect.emitters[0].burst = Burst {
+        count: 200,
+        every: Some(0.1),
+    };
+    effect.emitters[0].particle = Start {
+        lifetime: [1.0, 1.0],
+        ..Start::default()
+    };
+    let mut particles = crate::editor::particles_for_scale(effect);
+    let mut world = World::default();
+    for n in 0..5 {
+        let id = world.spawn(&format!("Torch {n}"), Transform::at([n as f32 * 4.0, 0.0]));
+        world.get_mut(id).unwrap().effect = Some("torch".to_string());
+    }
+    // Played for two seconds: each torch keeps about 2,000 alive.
+    for _ in 0..120 {
+        particles.step(&world, Vec::new(), 1.0 / 60.0);
+    }
+    let alive = particles
+        .sprites(&world, 16.0, PictureId::nth(0), PictureId::nth(1), |_| None)
+        .len();
+    assert!(alive > 9_000, "only {alive} particles");
+    report(
+        "10,000 particles stepped and drawn, a tick",
+        time(30, || {
+            particles.step(&world, Vec::new(), 1.0 / 60.0);
+            particles
+                .sprites(&world, 16.0, PictureId::nth(0), PictureId::nth(1), |_| None)
+                .len()
+        }),
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_boxing_1000_aiming_skeletons() {
+    let skeleton = soldier_skeleton();
+    let on = game::skeletons::OnEntity {
+        file: "soldier".to_string(),
+        clip: Some("Walk".to_string()),
+        turns: [("Gun".to_string(), -60.0)].into(),
+        ..Default::default()
+    };
+    let placed = Transform::default();
+    report(
+        "the boxes of 1,000 walking soldiers whose code aims each tick, a tick",
+        time(30, || {
+            (0..1_000)
+                .filter_map(|_| {
+                    scene::skeleton_area(&skeleton, &on, &placed, 16.0, |_| Some([8.0, 8.0]))
+                })
+                .count()
+        }),
+    );
+}

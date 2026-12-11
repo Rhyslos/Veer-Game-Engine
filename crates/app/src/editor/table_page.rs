@@ -128,11 +128,7 @@ impl OpenTable {
     /// Follows its file moved or renamed from `from` to `to` (a folder's
     /// move carries it too).
     pub(super) fn moved(&mut self, from: &str, to: &str) {
-        if self.path == from {
-            self.path = to.to_string();
-        } else if let Some(rest) = self.path.strip_prefix(&format!("{from}/")) {
-            self.path = format!("{to}/{rest}");
-        }
+        follow_path(&mut self.path, from, to);
     }
 
     /// How many places a row has: its ID and each column.
@@ -731,6 +727,14 @@ impl Editor {
         for table in &mut self.tables {
             table.moved(from, to);
         }
+        // The pages open on a file follow it too, so they save where it is.
+        if let Some(page) = &mut self.clips_page {
+            follow_path(&mut page.path, from, to);
+        }
+        if let Some(page) = &mut self.skeleton_page {
+            page.moved(from, to);
+        }
+        self.effects.moved(from, to);
     }
 
     /// Closes the table on tab `at` (it's saved already).
@@ -1678,6 +1682,16 @@ fn typing_keys(ui: &mut Ui, open: &mut OpenTable, out: &mut Out) {
             ui.memory_mut(|m| m.request_focus(grid_id()));
         }
         Err(why) => out.said = Some(why),
+    }
+}
+
+/// Makes `path`, a file's place in the project, follow a move of `from`
+/// to `to`: the file itself, or a folder it's in.
+pub(super) fn follow_path(path: &mut String, from: &str, to: &str) {
+    if path == from {
+        *path = to.to_string();
+    } else if let Some(rest) = path.strip_prefix(&format!("{from}/")) {
+        *path = format!("{to}/{rest}");
     }
 }
 

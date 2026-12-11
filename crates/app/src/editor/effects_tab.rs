@@ -138,6 +138,14 @@ impl Default for EffectsTab {
 }
 
 impl EffectsTab {
+    /// Follows a file's move from `from` to `to` (or its folder's), so
+    /// an effect open there is saved where it is.
+    pub(super) fn moved(&mut self, from: &str, to: &str) {
+        for open in &mut self.open {
+            super::table_page::follow_path(&mut open.path, from, to);
+        }
+    }
+
     /// The effect in front, if one is open.
     fn front_mut(&mut self) -> Option<&mut OpenEffect> {
         self.open.get_mut(self.front?)
@@ -446,7 +454,12 @@ impl Editor {
         ui.painter().rect_filled(area, 0.0, colour::PANEL);
         let card = self.effects.card;
         let head = frame::column_head(ui, area, "Properties", card.name(), "");
-        let pictures = self.picture_choices();
+        // Only the Look card picks a picture.
+        let pictures = if card == Card::Look {
+            self.picture_choices()
+        } else {
+            Vec::new()
+        };
         let Some(open) = self.effects.front_mut() else {
             let mut words =
                 ui.new_child(egui::UiBuilder::new().max_rect(head.shrink(size::CARD_GAP)));
@@ -1093,6 +1106,37 @@ fn card_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_effect_follows_its_file_or_folder_moved() {
+        let open = |path: &str| OpenEffect {
+            path: path.to_string(),
+            name: String::new(),
+            effect: Effect::default(),
+            steps: Steps::default(),
+            playing: Playing::new(1),
+            paused: false,
+        };
+        let mut tab = EffectsTab {
+            open: vec![
+                open("sparks.veffect"),
+                open("fx/smoke.veffect"),
+                open("fxa/x.veffect"),
+            ],
+            ..EffectsTab::default()
+        };
+        tab.moved("sparks.veffect", "fx/sparks.veffect");
+        tab.moved("fx", "art/fx");
+        let paths: Vec<&str> = tab.open.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "art/fx/sparks.veffect",
+                "art/fx/smoke.veffect",
+                "fxa/x.veffect"
+            ]
+        );
+    }
 
     #[test]
     fn numbers_are_said_short() {

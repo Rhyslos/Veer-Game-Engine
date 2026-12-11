@@ -157,6 +157,9 @@ impl Editor {
         self.sights_stamp += 1;
         self.clips_page = None;
         self.skeleton_page = None;
+        // Another project's effects aren't this one's.
+        self.effects = super::effects_tab::EffectsTab::default();
+        self.workspace = super::effects_tab::Workspace::Home;
         self.front_clips = false;
         self.front_game = false;
         self.front_skeleton = false;
