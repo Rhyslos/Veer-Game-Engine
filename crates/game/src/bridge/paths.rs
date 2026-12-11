@@ -128,7 +128,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
                     let total = length(c, id).unwrap_or(0.0);
                     let follows = c.world.get(id).and_then(|e| e.follows.as_ref());
                     let along = follows
-                        .map(|f| f.along.unwrap_or(f.start * total))
+                        .map(|f| f.along.unwrap_or(f64::from(f.start * total)) as f32)
                         .unwrap_or(0.0);
                     let at = if total > f32::EPSILON {
                         along / total
@@ -155,7 +155,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             }
             let total = length(c, id).unwrap_or(0.0);
             if let Some(f) = c.world.get_mut(id).and_then(|e| e.follows.as_mut()) {
-                f.along = Some(at as f32 * total);
+                f.along = Some(at * f64::from(total));
                 f.waiting = 0.0;
                 // Jumped back from the end, it can go again.
                 f.ended = false;

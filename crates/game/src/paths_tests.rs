@@ -309,3 +309,94 @@ fn a_follower_s_start_and_how_far_along_it_is() {
     assert_eq!(world.follower_start(lift), None);
     assert_eq!(world.follower_share(lift), None);
 }
+
+/// A follower on a straight path of `points` points `step` apart, along
+/// the ground from 0.
+fn long_path(points: usize, step: f32, speed: f32) -> (World, EntityId) {
+    let mut world = World::default();
+    let route = world.spawn("Route", Transform::default());
+    world.get_mut(route).unwrap().path = Some(Path {
+        points: (0..points).map(|n| [n as f32 * step, 0.0]).collect(),
+        closed: false,
+    });
+    let follower = world.spawn("Snail", Transform::default());
+    world.get_mut(follower).unwrap().follows = Some(Follows {
+        path: Some(route),
+        speed,
+        goes: Goes::Once,
+        ..Follows::default()
+    });
+    (world, follower)
+}
+
+#[test]
+fn a_slow_follower_far_along_a_long_path_still_moves() {
+    // 10,000 units long, 0.06 units a second, starting 9,000 along: a
+    // tick's step is far smaller than a 32-bit number's precision there.
+    let (mut world, snail) = long_path(2, 10_000.0, 0.06);
+    world
+        .get_mut(snail)
+        .unwrap()
+        .follows
+        .as_mut()
+        .unwrap()
+        .start = 0.9;
+    play(&mut world, 1.0 / 60.0);
+    let from = world
+        .get(snail)
+        .unwrap()
+        .follows
+        .as_ref()
+        .unwrap()
+        .along
+        .unwrap();
+    for _ in 0..600 {
+        play(&mut world, 1.0 / 60.0);
+    }
+    let to = world
+        .get(snail)
+        .unwrap()
+        .follows
+        .as_ref()
+        .unwrap()
+        .along
+        .unwrap();
+    assert!((to - from - 0.6).abs() < 1e-3, "{from} to {to}");
+}
+
+#[test]
+fn a_fast_follower_on_a_path_of_the_most_points_is_quick_and_right() {
+    // Every point a hair apart, the follower crossing hundreds a tick.
+    let (mut world, racer) = long_path(MOST_POINTS, 0.01, 500.0);
+    let start = std::time::Instant::now();
+    let mut ended = 0;
+    for _ in 0..60 {
+        ended += play(&mut world, 1.0 / 60.0);
+    }
+    let took = start.elapsed().as_secs_f64() * 1000.0;
+    let end = (MOST_POINTS - 1) as f32 * 0.01;
+    assert!(
+        near(at(&world, racer), [end, 0.0]),
+        "{:?}",
+        at(&world, racer)
+    );
+    assert_eq!(ended, 1);
+    if !cfg!(debug_assertions) {
+        assert!(took < 20.0, "{took} ms for a second of it");
+    }
+}
+
+#[test]
+fn a_place_along_is_found_by_halving_as_by_looking() {
+    let points = [[0.0, 0.0], [2.0, 0.0], [2.0, 0.0], [2.0, 3.0], [0.0, 3.0]];
+    for (along, want) in [
+        (-1.0, [0.0, 0.0]),
+        (1.0, [1.0, 0.0]),
+        (2.0, [2.0, 0.0]),
+        (3.5, [2.0, 1.5]),
+        (6.0, [1.0, 3.0]),
+        (99.0, [0.0, 3.0]),
+    ] {
+        assert!(near(place_along(&points, along).unwrap(), want), "{along}");
+    }
+}

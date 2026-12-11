@@ -518,8 +518,21 @@ impl Editor {
         }
     }
 
+    /// Lets go of every drag in the view and on the Clips page, as an undo
+    /// or redo comes, so it isn't written over by the drag going on.
+    fn let_go_of_drags(&mut self) {
+        self.path_points.let_go();
+        self.area_shaping.let_go();
+        self.shaping.let_go();
+        self.collider_shaping.let_go();
+        if let Some(page) = &mut self.clips_page {
+            page.hitboxes.let_go();
+        }
+    }
+
     /// Undoes or redoes the last step, saying which.
     fn step(&mut self, back: bool) {
+        self.let_go_of_drags();
         if self.workspace == effects_tab::Workspace::Effects {
             self.message = Some(self.step_effect(back));
             return;

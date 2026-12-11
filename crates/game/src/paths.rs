@@ -80,8 +80,10 @@ pub struct Follows {
     pub wait: f32,
     /// Stopped where it is, by game code (`entity.pathPaused`).
     pub paused: bool,
-    /// How far along it is, in units, once the game has moved it.
-    pub along: Option<f32>,
+    /// How far along it is, in units, once the game has moved it: kept in
+    /// 64 bits, so a slow follower on a long path never stalls for lack of
+    /// precision.
+    pub along: Option<f64>,
     /// Going from the end back to the start.
     pub backwards: bool,
     /// How long it still waits where it is.
@@ -158,22 +160,28 @@ fn marks(points: &[[f32; 2]]) -> Vec<f32> {
 
 /// The place `along` units along `points` (held to its ends).
 pub fn place_along(points: &[[f32; 2]], along: f32) -> Option<[f32; 2]> {
+    place_at(points, &marks(points), f64::from(along))
+}
+
+/// The place `along` units along `points`, each `marks` along it (held to
+/// its ends): the stretch it's on found by halving.
+fn place_at(points: &[[f32; 2]], marks: &[f32], along: f64) -> Option<[f32; 2]> {
     let first = *points.first()?;
-    let marks = marks(points);
-    let along = along.clamp(0.0, *marks.last()?);
-    for n in 1..points.len() {
-        if along <= marks[n] {
-            let length = marks[n] - marks[n - 1];
-            let share = if length > f32::EPSILON {
-                (along - marks[n - 1]) / length
-            } else {
-                0.0
-            };
-            let (a, b) = (points[n - 1], points[n]);
-            return Some([a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]);
-        }
+    let along = along.clamp(0.0, f64::from(*marks.last()?));
+    // The first point at or past it; the stretch ends there.
+    let n = marks.partition_point(|m| f64::from(*m) < along);
+    if n == 0 || n >= points.len() {
+        return Some(if n == 0 { first } else { *points.last()? });
     }
-    Some(first)
+    let (from, to) = (f64::from(marks[n - 1]), f64::from(marks[n]));
+    let length = to - from;
+    let share = if length > f64::from(f32::EPSILON) {
+        ((along - from) / length) as f32
+    } else {
+        0.0
+    };
+    let (a, b) = (points[n - 1], points[n]);
+    Some([a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share])
 }
 
 /// Moves `follows` along a path through `points` (each `marks` along it)
@@ -184,26 +192,31 @@ fn step(follows: &mut Follows, marks: &[f32], seconds: f32) -> bool {
     let Some(&total) = marks.last() else {
         return false;
     };
+    let total = f64::from(total);
+    let hair = f64::from(HAIR);
     let mut along = follows
         .along
-        .unwrap_or(follows.start.clamp(0.0, 1.0) * total)
+        .unwrap_or(f64::from(follows.start.clamp(0.0, 1.0)) * total)
         .clamp(0.0, total);
     if follows.along.is_none() {
         follows.along = Some(along);
         // Starting on a point isn't coming to it.
-        follows.last_point = marks.iter().position(|m| (m - along).abs() < HAIR);
+        follows.last_point = marks
+            .iter()
+            .position(|m| (f64::from(*m) - along).abs() < hair);
     }
-    if follows.paused || follows.ended || total <= f32::EPSILON || follows.speed <= 0.0 {
+    if follows.paused || follows.ended || total <= f64::from(f32::EPSILON) || follows.speed <= 0.0 {
         return false;
     }
-    let mut time = seconds.max(0.0);
+    let speed = f64::from(follows.speed);
+    let mut time = f64::from(seconds.max(0.0));
     let mut ended = false;
     // Each round of this comes to a point or runs out of time; a cap keeps
     // a path of points on top of each other from going on for ever.
     for _ in 0..(marks.len() * 4 + 8) {
         if follows.waiting > 0.0 {
-            let w = follows.waiting.min(time);
-            follows.waiting -= w;
+            let w = f64::from(follows.waiting).min(time);
+            follows.waiting = (f64::from(follows.waiting) - w).max(0.0) as f32;
             time -= w;
         }
         if time <= 0.0 {
@@ -212,32 +225,39 @@ fn step(follows: &mut Follows, marks: &[f32], seconds: f32) -> bool {
         // The next point it comes to, its way: one within a hair ahead
         // counts, so adding up small steps never slips past a point, and
         // the one it last came to doesn't.
+        // Found by halving: the first ahead, past the one it last came to.
         let last = follows.last_point;
-        let ahead = |(n, m): &(usize, &f32)| {
-            Some(*n) != last
-                && if follows.backwards {
-                    **m < along + HAIR
-                } else {
-                    **m > along - HAIR
-                }
-        };
         let found = if follows.backwards {
-            marks.iter().enumerate().rev().find(|p| ahead(p))
+            let mut n = marks.partition_point(|m| f64::from(*m) < along + hair);
+            loop {
+                if n == 0 {
+                    break None;
+                }
+                n -= 1;
+                if Some(n) != last {
+                    break Some(n);
+                }
+            }
         } else {
-            marks.iter().enumerate().find(|p| ahead(p))
+            let mut n = marks.partition_point(|m| f64::from(*m) <= along - hair);
+            while n < marks.len() && Some(n) == last {
+                n += 1;
+            }
+            (n < marks.len()).then_some(n)
         };
-        let Some((point, &next)) = found else {
+        let Some(point) = found else {
             break;
         };
+        let next = f64::from(marks[point]);
         let gap = (next - along).abs();
-        let can = follows.speed * time;
+        let can = speed * time;
         if can < gap {
             along += if follows.backwards { -can } else { can };
             break;
         }
         along = next;
         follows.last_point = Some(point);
-        time -= gap / follows.speed;
+        time -= gap / speed;
         let at_end = if follows.backwards {
             along <= 0.0
         } else {
@@ -296,7 +316,7 @@ impl World {
             if step(&mut follows, &marks, seconds) {
                 ended.push(id);
             }
-            let Some(at) = place_along(&points, follows.along.unwrap_or(0.0)) else {
+            let Some(at) = place_at(&points, &marks, follows.along.unwrap_or(0.0)) else {
                 continue;
             };
             let parent = self.get(id).and_then(|e| e.parent());
@@ -341,7 +361,7 @@ impl World {
         let total = *marks(&points).last()?;
         let along = follows.along?;
         Some(if total > f32::EPSILON {
-            (along / total).clamp(0.0, 1.0)
+            (along / f64::from(total)).clamp(0.0, 1.0) as f32
         } else {
             0.0
         })
@@ -383,10 +403,9 @@ pub fn follows_problem(follows: &Follows) -> Option<String> {
         return Some(format!("its wait can be 0 to {LONGEST_WAIT} seconds"));
     }
     // Where a saved game left it.
-    if follows
-        .along
-        .is_some_and(|a| !fine(a, 0.0, FURTHEST * MOST_POINTS as f32 * 2.0))
-        || !fine(follows.waiting, 0.0, LONGEST_WAIT)
+    if follows.along.is_some_and(|a| {
+        !(a.is_finite() && (0.0..=f64::from(FURTHEST) * MOST_POINTS as f64 * 2.0).contains(&a))
+    }) || !fine(follows.waiting, 0.0, LONGEST_WAIT)
         || follows.last_point.is_some_and(|p| p > MOST_POINTS)
     {
         return Some("where a saved game left it doesn't fit its path".to_string());

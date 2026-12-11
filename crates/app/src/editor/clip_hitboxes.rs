@@ -53,6 +53,14 @@ pub(super) struct HitboxPicking {
 }
 
 impl HitboxPicking {
+    /// Lets go of a drag going on: an undo or redo in the middle of one
+    /// isn't written over as it goes on.
+    pub(super) fn let_go(&mut self) {
+        self.drag = None;
+    }
+}
+
+impl HitboxPicking {
     /// Forgets what was picked when the page shows another `clip`.
     pub(super) fn follow(&mut self, clip: usize) {
         if self.clip != clip {

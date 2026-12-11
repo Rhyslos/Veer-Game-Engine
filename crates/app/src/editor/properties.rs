@@ -1054,16 +1054,6 @@ pub(super) fn camera_card(
     let before = entity.camera;
     let mut camera = before;
     // What it can follow (anything else) and stay inside (a tile map).
-    let others: Vec<(EntityId, String)> = world
-        .iter()
-        .filter(|(other, _)| *other != id)
-        .map(|(other, e)| (other, e.name.clone()))
-        .collect();
-    let maps: Vec<(EntityId, String)> = world
-        .iter()
-        .filter(|(_, e)| e.tiles.is_some())
-        .map(|(other, e)| (other, e.name.clone()))
-        .collect();
     let mut holding = false;
     let mut remove = false;
     let whose = |what: &str| format!("Change {name}'s {what}");
@@ -1090,7 +1080,7 @@ pub(super) fn camera_card(
                             "Not looked through: tick Active to make this the game's camera."
                         },
                     );
-                    if pick_entity(ui, "Follows", &mut shown.follows, &others) {
+                    if pick_from_world(ui, "Follows", &mut shown.follows, world, |o, _| o != id) {
                         pending.step = Some(whose("camera's target"));
                     }
                     fields::row(ui, "Dead zone", |ui| {
@@ -1133,7 +1123,9 @@ pub(super) fn camera_card(
                         ui,
                         "It moves once what it follows leaves the dead zone, catching up in about that many seconds (0 at once).",
                     );
-                    if pick_entity(ui, "Stays inside", &mut shown.stay_inside, &maps) {
+                    if pick_from_world(ui, "Stays inside", &mut shown.stay_inside, world, |_, e| {
+                        e.tiles.is_some()
+                    }) {
                         pending.step = Some(whose("camera's edges"));
                     }
                     if shown.stay_inside.is_some() {
@@ -1287,26 +1279,60 @@ pub(super) fn parallax_card(
 
 /// A row named `label` whose dropdown picks one of `list`'s entities (by
 /// name), or Nothing, into `chosen`: whether it changed.
-pub(super) fn pick_entity(
+/// A row picking one of `world`'s entities that `fits` (or Nothing), as
+/// `pick_entity`, the list of them made only while it's open: closed, only
+/// the chosen one's name is looked up, so a big level costs nothing a
+/// frame.
+pub(super) fn pick_from_world(
+    ui: &mut egui::Ui,
+    label: &str,
+    chosen: &mut Option<EntityId>,
+    world: &World,
+    fits: impl Fn(EntityId, &game::world::Entity) -> bool,
+) -> bool {
+    let mut changed = false;
+    fields::row(ui, label, |ui| {
+        // The dropdown is the next thing drawn: its list is open if egui
+        // says so for its id. Only then are the entities listed.
+        let open = egui::Popup::is_id_open(ui.ctx(), ui.next_auto_id().with("list"));
+        let list: Vec<(EntityId, String)> = if open {
+            world
+                .iter()
+                .filter(|(id, e)| fits(*id, e))
+                .map(|(id, e)| (id, e.name.clone()))
+                .collect()
+        } else {
+            chosen
+                .and_then(|c| Some((c, world.get(c)?)))
+                .filter(|(c, e)| fits(*c, e))
+                .map(|(c, e)| (c, e.name.clone()))
+                .into_iter()
+                .collect()
+        };
+        changed = entity_dropdown(ui, label, chosen, &list);
+    });
+    changed
+}
+
+/// The dropdown of `list` (with Nothing first) choosing `chosen`; whether
+/// it changed.
+fn entity_dropdown(
     ui: &mut egui::Ui,
     label: &str,
     chosen: &mut Option<EntityId>,
     list: &[(EntityId, String)],
 ) -> bool {
-    let mut changed = false;
-    fields::row(ui, label, |ui| {
-        let mut names: Vec<&str> = vec!["Nothing"];
-        names.extend(list.iter().map(|(_, n)| n.as_str()));
-        let at = chosen
-            .and_then(|c| list.iter().position(|(o, _)| *o == c))
-            .map_or(0, |n| n + 1);
-        let mut picked = at;
-        if fields::dropdown(ui, label, &mut picked, &names, f32::INFINITY) && picked != at {
-            *chosen = picked.checked_sub(1).map(|n| list[n].0);
-            changed = true;
-        }
-    });
-    changed
+    let mut names: Vec<&str> = vec!["Nothing"];
+    names.extend(list.iter().map(|(_, n)| n.as_str()));
+    let at = chosen
+        .and_then(|c| list.iter().position(|(o, _)| *o == c))
+        .map_or(0, |n| n + 1);
+    let mut picked = at;
+    if fields::dropdown(ui, label, &mut picked, &names, f32::INFINITY) && picked != at {
+        *chosen = picked.checked_sub(1).map(|n| list[n].0);
+        return true;
+    }
+    false
 }
 
 /// The collider's shapes, in the dropdown's order; its tiles only for an

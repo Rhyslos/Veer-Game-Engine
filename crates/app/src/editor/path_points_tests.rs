@@ -146,3 +146,30 @@ fn only_a_path_picked_alone_is_drawn_or_edited() {
     editor.selection.add(other);
     assert_eq!(editor.path_to_edit(), None);
 }
+
+#[test]
+fn an_undo_in_the_middle_of_a_drag_lets_go_of_it() {
+    let (mut editor, id) = drawing(&[[1.0, 1.0], [4.0, 1.0]]);
+    editor.end_path(false);
+    let before = editor.world.get(id).unwrap().path.clone().unwrap().points;
+    editor.path_points.drag = Some(PointDrag {
+        index: 1,
+        added: false,
+        before: before.clone(),
+    });
+    editor.step(true);
+    assert!(editor.path_points.drag.is_none());
+    // Undone, the path waits to be drawn again: the drag doesn't put its
+    // points back.
+    assert!(
+        editor
+            .world
+            .get(id)
+            .unwrap()
+            .path
+            .as_ref()
+            .unwrap()
+            .points
+            .is_empty()
+    );
+}

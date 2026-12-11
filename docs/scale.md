@@ -106,7 +106,7 @@ A camera looks through every area only when what it follows leaves the one it's 
 - A hitbox on through a whole looping clip, or on at the end of one clip and the start of the next, struck once and never again. A swing is now one play of a clip: played again, another clip, or a loop come round is a new swing.
 - A follower following its own path, or a child's, ran away for ever. A level that does it is refused as it's read, saying why.
 - Smaller: what each swing struck is forgotten on a level change and a load; a character turned back on in mid-air can't jump there; cameras removed have their rooms forgotten.
-- **Written down, not fixed:** a follower works out its path's marks twice a tick and looks for its next point from the start. That's fine at 0.23 ms for 1,000, and is worth fixing for paths of hundreds of points. A very slow follower on a path thousands of units long can stop for lack of precision (about 0.06 units a second on 10,000 units). The earlier cases measure as before: drawing a view of 100,000 is 0.47 ms (the older drift noted above), posing 1,000 skeletons 2.18 ms.
+- **Fixed afterwards** (pull request 235): a follower works out its path's marks once a tick and finds its next point and its place by halving, so a path of the most points costs little; where it is along is kept in 64 bits, so a slow follower on a long path never stalls (a test runs one at 0.06 units a second, 9,000 units along).
 
 ### End of Alpha 1's Milestone 2 (2026-12-11)
 
@@ -118,6 +118,7 @@ Run again after the editor parts (pull requests 228 to 233) and the sample platf
 - A hitbox's drag on the Clips page saved the file and made an undo step every frame. A change there is now one step, saved as the drag or the typing ends (and before the page closes).
 - A click on a follower drawn on its path picked the path, and a click near a path or a camera area's edge took the click from a zone being drawn. Those picks now come last, and only where there's nothing drawn to pick.
 - Smaller: a path or camera from a copy's file, shown under another card, is shown and not changed; a loaded jump time too short is only raised when it's changed; a point or hitbox name left stale by an undo is put right; paths are drawn looking only at entities that are paths.
+- **Fixed afterwards** (pull request 235): the pickers on the Camera, Camera area and Follows a path cards list the level's entities only while their dropdown is open, not every frame; and an undo or redo in the middle of a drag (a path's point, a camera area's or collider's edge, a zone's point, a hitbox's edge) lets go of it, so the drag doesn't write over it.
 
 ### The transform study (2026-12-11)
 
