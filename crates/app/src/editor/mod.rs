@@ -11,6 +11,7 @@
 mod camera_areas;
 mod changes_panel;
 mod character_card;
+mod clip_hitboxes;
 mod clips_page;
 mod code_cards;
 mod collider_shaping;
