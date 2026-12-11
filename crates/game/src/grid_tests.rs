@@ -228,3 +228,274 @@ mod random {
         }
     }
 }
+
+/// A box of `size` (from the number at the end of its name) round its
+/// place, as an entity standing at `placed` sees it.
+fn sized(_: EntityId, entity: &Entity, placed: &Transform) -> Option<Area> {
+    let size: f32 = entity.name.rsplit(' ').next()?.parse().ok()?;
+    Some(around(placed, [[-size / 2.0, 0.0], [size / 2.0, size]]))
+}
+
+/// What's in `area`, found by looking at every entity: what the kept
+/// grid must answer.
+fn every_one_in(world: &World, area: Area) -> Vec<EntityId> {
+    let mut found: Vec<EntityId> = world
+        .iter()
+        .filter(|(id, e)| {
+            world
+                .world_transform(*id)
+                .and_then(|placed| sized(*id, e, &placed))
+                .is_some_and(|a| meet(&a, &area))
+        })
+        .map(|(id, _)| id)
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+/// A number that looks random, from `n`.
+fn mixed(n: u64) -> u64 {
+    let mut x = n.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    x ^= x >> 31;
+    x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^ (x >> 29)
+}
+
+#[test]
+fn branches_kept_find_exactly_what_looking_at_every_one_finds() {
+    for seed in 0..80u64 {
+        let mut world = World::default();
+        let mut n = seed * 1_000_003;
+        let mut next = |below: u64| {
+            n += 1;
+            mixed(n) % below.max(1)
+        };
+        let mut ids: Vec<EntityId> = Vec::new();
+        // A parent holding many things far apart, so its branch is split.
+        let level = world.spawn("Level 1", Transform::default());
+        ids.push(level);
+        for k in 0..120 {
+            let at = [next(200) as f32 - 100.0, next(200) as f32 - 100.0];
+            let parent = if k % 3 == 0 {
+                Some(level)
+            } else if !ids.is_empty() && next(2) == 0 {
+                Some(ids[next(ids.len() as u64) as usize])
+            } else {
+                None
+            };
+            let name = format!("Thing {}", next(4) + 1);
+            let local = Transform::at(if parent.is_some() {
+                [at[0] / 20.0, at[1] / 20.0]
+            } else {
+                at
+            });
+            let id = match parent {
+                Some(p) => world.spawn_child(p, &name, local),
+                None => world.spawn(&name, local),
+            };
+            ids.push(id);
+        }
+        let views = [
+            [[-10.0, -10.0], [10.0, 10.0]],
+            [[-100.0, -100.0], [100.0, 100.0]],
+            [[30.0, -40.0], [55.0, -20.0]],
+            [[-200.0, 5.0], [200.0, 6.0]],
+        ];
+        let mut log: Vec<String> = Vec::new();
+        for tick in 0..60 {
+            for _ in 0..25 {
+                let live: Vec<EntityId> = world.iter().map(|(id, _)| id).collect();
+                let id = live[next(live.len() as u64) as usize];
+                let what = next(9);
+                log.push(format!("t{tick} op{what} on {}", id.slot()));
+                match what {
+                    0 | 1 => {
+                        if let Some(local) = world.place_mut(id) {
+                            local.position[0] += next(9) as f32 - 4.0;
+                            local.position[1] += next(9) as f32 - 4.0;
+                        }
+                    }
+                    2 => {
+                        if let Some(local) = world.place_mut(id) {
+                            local.rotation += next(7) as f32 * 0.3;
+                        }
+                    }
+                    3 => {
+                        if let Some(local) = world.place_mut(id) {
+                            local.scale = [0.5, 1.0, 2.0, 3.0][next(4) as usize];
+                            local.flip_x = next(2) == 0;
+                        }
+                    }
+                    4 => {
+                        if let Some(e) = world.get_mut(id) {
+                            e.name = format!("Thing {}", next(6) + 1);
+                        }
+                    }
+                    5 => {
+                        let other = live[next(live.len() as u64) as usize];
+                        let _ = world.set_parent(id, if next(3) == 0 { None } else { Some(other) });
+                    }
+                    6 => {
+                        if id != level && next(3) == 0 {
+                            world.despawn(id);
+                        }
+                    }
+                    7 => {
+                        let at = Transform::at([next(40) as f32 - 20.0, next(40) as f32 - 20.0]);
+                        let name = format!("New {}", next(4) + 1);
+                        if next(2) == 0 {
+                            world.spawn_child(id, &name, at);
+                        } else {
+                            world.spawn(&name, at);
+                        }
+                    }
+                    _ => {
+                        // Nothing seen of its own: its children still are.
+                        if let Some(e) = world.get_mut(id) {
+                            e.name = "Hollow".to_string();
+                        }
+                    }
+                }
+            }
+            for view in views {
+                let mut kept = world.seen_in(view, 1, sized);
+                kept.sort_unstable();
+                let every = every_one_in(&world, view);
+                if kept != every {
+                    for missing in every.iter().filter(|e| !kept.contains(e)) {
+                        let mut chain = Vec::new();
+                        let mut up = Some(*missing);
+                        while let Some(at) = up {
+                            let e = world.get(at).unwrap();
+                            chain.push(format!("{} {:?} {}", at.slot(), e.local, e.name));
+                            up = e.parent();
+                        }
+                        eprintln!("missing {}: {:#?}", missing.slot(), chain);
+                    }
+                    let tail: Vec<&String> = log.iter().rev().take(40).collect();
+                    eprintln!("last ops: {tail:#?}");
+                }
+                assert_eq!(
+                    kept,
+                    every_one_in(&world, view),
+                    "seed {seed}, tick {tick}, view {view:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn colliders_kept_as_branches_block_exactly_what_every_one_blocks() {
+    use crate::colliders::{Collider, Shape};
+    for seed in 0..100u64 {
+        let mut world = World::default();
+        let mut n = seed * 7_919;
+        let mut next = |below: u64| {
+            n += 1;
+            mixed(n) % below.max(1)
+        };
+        let mut ids = Vec::new();
+        for _ in 0..80 {
+            let at = Transform::at([next(60) as f32 - 30.0, next(60) as f32 - 30.0]);
+            let id = match ids.len() {
+                0 => world.spawn("Wall", at),
+                len => {
+                    if next(2) == 0 {
+                        world.spawn_child(
+                            ids[next(len as u64) as usize],
+                            "Part",
+                            Transform::at([next(5) as f32, 1.0]),
+                        )
+                    } else {
+                        world.spawn("Wall", at)
+                    }
+                }
+            };
+            let shape = if next(4) == 0 {
+                Shape::Line {
+                    points: vec![
+                        [0.0, 0.0],
+                        [next(4) as f32, 1.0],
+                        [next(3) as f32 - 3.0, 2.0],
+                    ],
+                }
+            } else {
+                Shape::Box {
+                    size: [1.0 + next(4) as f32, 1.0 + next(3) as f32],
+                    offset: [next(3) as f32 - 1.0, 0.5],
+                }
+            };
+            world.get_mut(id).unwrap().collider = Some(Collider::solid(shape));
+            ids.push(id);
+        }
+        for tick in 0..40 {
+            for _ in 0..10 {
+                let id = ids[next(ids.len() as u64) as usize];
+                match next(5) {
+                    0 => {
+                        let other = ids[next(ids.len() as u64) as usize];
+                        let _ = world.set_parent(id, if next(2) == 0 { None } else { Some(other) });
+                    }
+                    1 => {
+                        if let Some(local) = world.place_mut(id) {
+                            local.scale = [0.5, 1.0, 2.0][next(3) as usize];
+                            local.flip_x = next(2) == 0;
+                        }
+                    }
+                    _ => {
+                        if let Some(local) = world.place_mut(id) {
+                            local.position[0] += next(5) as f32 - 2.0;
+                            local.rotation += next(3) as f32 * 0.4;
+                        }
+                    }
+                }
+            }
+            let area = [[-12.0, -12.0], [12.0, 12.0]];
+            let mut kept: Vec<EntityId> = world
+                .blocks_in(area, 16.0)
+                .iter()
+                .map(|b| b.entity)
+                .collect();
+            kept.sort_unstable();
+            kept.dedup();
+            // Every collider asked in turn, as exactly as the grid's answer.
+            let mut blocks = Vec::new();
+            for (id, e) in world.iter() {
+                if let Some(placed) = world.world_transform(id) {
+                    crate::colliders::blocks(id, e, &placed, area, 16.0, &mut blocks);
+                }
+            }
+            let mut every: Vec<EntityId> = blocks.iter().map(|b| b.entity).collect();
+            every.sort_unstable();
+            every.dedup();
+            if kept != every {
+                for missing in every.iter().filter(|e| !kept.contains(e)) {
+                    let mut up = Some(*missing);
+                    while let Some(at) = up {
+                        let e = world.get(at).unwrap();
+                        eprintln!(
+                            "CHAIN {} {:?} {:?} world {:?}",
+                            at.slot(),
+                            e.local,
+                            e.collider.as_ref().map(|c| c.shape.clone()),
+                            world.world_transform(at).map(|t| t.position)
+                        );
+                        let k = world.kept_colliders();
+                        let slot = at.slot();
+                        eprintln!(
+                            "KEPT {slot} entry {:?} own {:?} reach {:?} subs {:?} grid {:?}",
+                            k.entry_of.get(slot),
+                            k.own.get(slot),
+                            k.reach.get(slot),
+                            k.subs.get(slot),
+                            k.grid.area(at)
+                        );
+                        up = e.parent();
+                    }
+                }
+            }
+            assert_eq!(kept, every, "seed {seed}, tick {tick}");
+        }
+    }
+}

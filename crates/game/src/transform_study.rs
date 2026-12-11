@@ -116,9 +116,10 @@ trait Method {
     fn in_view(&mut self, view: Area) -> Vec<EntityId>;
 }
 
-/// Today's way: the world's own entities, `get_mut` marking each that
-/// moves, and the world's grid placing every marked one and its children
-/// again, each worked out by walking up to its root.
+/// The engine's own way, as it is now: the world's own entities,
+/// `place_mut` marking each that moves, and the world's kept grid (since
+/// the speed update, branches with their reach, method 5's way). Before
+/// the speed update this was 0.69, 1.16, 0.16 and 2.75 ms (docs/scale.md).
 struct Today {
     world: World,
 }
@@ -129,16 +130,16 @@ fn box_of(_: EntityId, _: &crate::world::Entity, placed: &Transform) -> Option<A
 
 impl Method for Today {
     fn name(&self) -> &'static str {
-        "today: walk to the root, grid re-placed"
+        "the engine now"
     }
 
     fn tick(&mut self, moving: &[(EntityId, Moves)], tick: u32) {
         let d = step(tick);
         for (id, how) in moving {
-            if let Some(e) = self.world.get_mut(*id) {
+            if let Some(local) = self.world.place_mut(*id) {
                 match how {
-                    Moves::Slides => e.local.position[0] += d,
-                    Moves::Turns => e.local.rotation += d,
+                    Moves::Slides => local.position[0] += d,
+                    Moves::Turns => local.rotation += d,
                 }
             }
         }
@@ -1064,5 +1065,48 @@ fn transform_study_where_branches_time_goes() {
             took.sort_by(f64::total_cmp);
             println!("study | {case} | {what} | {:.4} ms", took[took.len() / 2]);
         }
+    }
+}
+
+/// The engine's tick split into its three parts: moving, the grid kept
+/// current, and asking what's in view.
+#[test]
+#[ignore = "the transform study, run by hand"]
+fn transform_study_engine_split() {
+    for (case, level) in cases() {
+        let mut today = Today {
+            world: level.world.clone(),
+        };
+        today.tick(&level.moving, 0);
+        black_box(today.in_view(VIEW));
+        let (mut moving, mut updating, mut finding) = (Vec::new(), Vec::new(), Vec::new());
+        for tick in 1..=200 {
+            let a = Instant::now();
+            today.tick(&level.moving, tick);
+            let b = Instant::now();
+            // An empty view: only the update.
+            black_box(
+                today
+                    .world
+                    .seen_in([[-9e5, -9e5], [-9e5 + 0.1, -9e5 + 0.1]], 1, box_of),
+            );
+            let c = Instant::now();
+            black_box(today.in_view(VIEW));
+            let d = Instant::now();
+            moving.push((b - a).as_secs_f64() * 1000.0);
+            updating.push((c - b).as_secs_f64() * 1000.0);
+            finding.push((d - c).as_secs_f64() * 1000.0);
+        }
+        let mid = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        let seen = today.in_view(VIEW).len();
+        println!(
+            "split | {case} | {seen} seen | moving {:.4} | updating {:.4} | finding {:.4}",
+            mid(&mut moving),
+            mid(&mut updating),
+            mid(&mut finding)
+        );
     }
 }

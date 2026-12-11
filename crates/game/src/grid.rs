@@ -70,9 +70,26 @@ pub struct Grid {
     count: usize,
 }
 
-/// The cell a point is in, one way.
+/// The cell a point is in, one way. (Rounded down by hand: `floor` is a
+/// call into the maths library on many machines, and this is asked for
+/// every box placed.)
 fn cell(v: f32) -> i32 {
-    (v / CELL).floor().clamp(-FARTHEST, FARTHEST) as i32
+    let at = (v / CELL).clamp(-FARTHEST, FARTHEST);
+    let whole = at as i32;
+    if (whole as f32) > at {
+        whole - 1
+    } else {
+        whole
+    }
+}
+
+/// Whether `area` lies within the cells `reach` (least across, least up,
+/// most across, most up): four comparisons, no rounding.
+fn within(area: &Area, reach: [i32; 4]) -> bool {
+    area[0][0] >= reach[0] as f32 * CELL
+        && area[0][1] >= reach[1] as f32 * CELL
+        && area[1][0] < (reach[2] + 1) as f32 * CELL
+        && area[1][1] < (reach[3] + 1) as f32 * CELL
 }
 
 /// Whether `area` is a real box: every number real, least below most.
@@ -92,8 +109,14 @@ pub fn meet(a: &Area, b: &Area) -> bool {
 /// however it's moved, turned, grown or mirrored.
 pub fn around(placed: &Transform, local: Area) -> Area {
     let [[x0, y0], [x1, y1]] = local;
-    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]
-        .map(|corner| placed.then(&Transform::at(corner)).position);
+    // As [`Transform::then`] places a point, its turn worked out once.
+    let (sin, cos) = crate::world::turn(placed.rotation);
+    let mirror = if placed.flip_x { -1.0 } else { 1.0 };
+    let [px, py] = placed.position;
+    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(|[cx, cy]| {
+        let (x, y) = (cx * mirror * placed.scale, cy * placed.scale);
+        [px + x * cos - y * sin, py + x * sin + y * cos]
+    });
     let fold =
         |n: usize, f: fn(f32, f32) -> f32| corners.iter().map(|c| c[n]).reduce(f).unwrap_or(0.0);
     [
@@ -110,6 +133,17 @@ impl Grid {
     pub fn set(&mut self, id: EntityId, area: Area) {
         if !real(&area) {
             self.remove(id);
+            return;
+        }
+        // Still within the cells it was listed in: only its box changes.
+        // (One that shrank stays listed in a cell or two it no longer
+        // reaches until it moves out: asking checks each box, so it's
+        // never wrongly found.)
+        if let Some(Some((was, kept, Some(cells)))) = self.placed.get_mut(id.slot())
+            && *was == id
+            && within(&area, *cells)
+        {
+            *kept = area;
             return;
         }
         let reach = [
@@ -171,6 +205,14 @@ impl Grid {
         }
     }
 
+    /// Takes whatever `slot` holds out of the grid, whoever it was.
+    pub(crate) fn remove_slot(&mut self, slot: usize) {
+        if let Some(Some((was, _, _))) = self.placed.get(slot) {
+            let was = *was;
+            self.remove(was);
+        }
+    }
+
     /// Empties it.
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -212,8 +254,18 @@ impl Grid {
     /// their numbers: the same on every computer, however they were added.
     pub fn find(&self, area: Area) -> Vec<EntityId> {
         let mut found = Vec::new();
+        self.candidates(area, &mut found);
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// The entities whose box meets `area`, added to `found` as they're
+    /// come to: an entry in several cells comes more than once, and the
+    /// order is the grid's own.
+    pub(crate) fn candidates(&self, area: Area, found: &mut Vec<EntityId>) {
         if !real(&area) {
-            return found;
+            return;
         }
         let reach = [
             cell(area[0][0]),
@@ -242,28 +294,76 @@ impl Grid {
             }
         }
         found.extend(self.big.iter().filter(|id| fits(id)));
-        found.sort_unstable();
-        found.dedup();
-        found
     }
 }
 
-/// A grid kept current with a world: the world marks each entity that
-/// may have changed, and [`Kept::update`] places only those again, with
-/// their children. Copying a world doesn't copy its grids: the copy's are
-/// made whole the first time they're asked.
+/// No slot.
+const NONE: u32 = u32::MAX;
+
+/// A branch reaching further than this from its root, in units, is split:
+/// its root kept alone, each child the root of an entry of its own. So a
+/// parent holding a whole level's things never makes every look at the
+/// grid work out everything under it.
+const SPLIT: f32 = 2.0 * CELL;
+
+/// How a slot was marked: moved only (its place, as set), or changed in
+/// any way.
+const MOVED: u8 = 1;
+const CHANGED: u8 = 2;
+
+/// A grid kept current with a world, holding branches, not single
+/// entities (the transform study's method 5): an entry is an entity and
+/// everything under it, its box round the furthest any part of it could
+/// reach, however its parts turn. So a branch moving as one is one entry
+/// moving, and a part turning inside it touches nothing at all.
+///
+/// The world marks each slot that changed: moved only
+/// ([`crate::world::World::place_mut`]), or changed in any way. At the
+/// next question, [`Kept::update`] measures again only the branches with a
+/// part that changed, and boxes again those that moved, touching the
+/// grid's cells only when a box leaves the cells it was in. Asking
+/// ([`Kept::find`]) works out the places of the parts of each branch whose
+/// box meets the question, and checks each, so the answer is exact.
+///
+/// Copying a world doesn't copy its grids: the copy's are made whole the
+/// first time they're asked.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pub(crate) grid: Grid,
-    /// Slots marked since the last update, each once.
+    /// Slots marked since the last update, each once, with how.
     waiting: Vec<u32>,
-    marked: Vec<bool>,
+    marked: Vec<u8>,
     /// What the boxes were worked out with, from whoever asks; none until
     /// the grid is first made.
     stamp: Option<u64>,
-    /// Which update each slot was last placed in, so each is placed once.
-    placed_at: Vec<u64>,
+    /// Each slot's entry: the slot of its branch's root (itself for a
+    /// root), or none.
+    entry_of: Vec<u32>,
+    /// Each slot's own reach: how far its box goes from its place, at its
+    /// own size; below 0 for nothing seen, not a number until measured.
+    own: Vec<f32>,
+    /// Each root's reach, in its own units: how far any part of its branch
+    /// could reach from its place; below 0 for nothing seen.
+    reach: Vec<f32>,
+    /// Each root's branches inside it that are entries of their own.
+    subs: Vec<Vec<u32>>,
+    /// Which update each slot was last measured in, and last boxed in or
+    /// looked at by a question (each counts once a time).
+    measured_at: Vec<u64>,
+    boxed_at: Vec<u64>,
     done: u64,
+    /// Each part's offset length and size as last measured: a part moved
+    /// with neither changed only turned, which never changes its branch's
+    /// reach.
+    shape: Vec<[f32; 2]>,
+    /// Each part's box as last worked out, with the place it stood at: used
+    /// again while it hasn't changed and stands there still (a tile map's
+    /// box walks its chunks, too dear to work out for every question).
+    boxes: Vec<Option<(Transform, Option<Area>)>>,
+    /// Lists kept between calls, so a branch moved doesn't make new ones.
+    slots_going: Vec<usize>,
+    roots_found: Vec<EntityId>,
+    parts_going: Vec<(EntityId, f32, f32)>,
 }
 
 impl Clone for Kept {
@@ -272,95 +372,448 @@ impl Clone for Kept {
     }
 }
 
+/// How far `area`, measured standing still, can reach from its place
+/// however the thing it belongs to turns: the distance to its middle, then
+/// half its diagonal. That holds for a box that turns whole (a sprite) and
+/// for one that stays upright while its middle turns with it (a collider's
+/// box), which a box's furthest corner alone wouldn't.
+fn furthest(area: &Area) -> f32 {
+    let [[x0, y0], [x1, y1]] = *area;
+    let middle = ((x0 + x1) / 2.0).hypot((y0 + y1) / 2.0);
+    middle + ((x1 - x0) / 2.0).hypot((y1 - y0) / 2.0)
+}
+
 impl Kept {
-    /// Marks the entity in `slot` to be placed again.
+    /// Marks the entity in `slot` as changed in any way.
     pub(crate) fn mark(&mut self, slot: usize) {
+        self.mark_as(slot, CHANGED);
+    }
+
+    /// Marks the entity in `slot` as moved only: its place as set, not
+    /// what it is.
+    pub(crate) fn mark_moved(&mut self, slot: usize) {
+        self.mark_as(slot, MOVED);
+    }
+
+    fn mark_as(&mut self, slot: usize, how: u8) {
         if self.stamp.is_none() {
             return;
         }
         if self.marked.len() <= slot {
-            self.marked.resize(slot + 1, false);
+            self.marked.resize(slot + 1, 0);
         }
-        if !self.marked[slot] {
-            self.marked[slot] = true;
+        if self.marked[slot] == 0 {
             self.waiting.push(slot as u32);
+        }
+        self.marked[slot] = self.marked[slot].max(how);
+    }
+
+    /// Makes room for `slot` in the lists by slot.
+    fn room(&mut self, slot: usize) {
+        if self.entry_of.len() <= slot {
+            let n = slot + 1;
+            self.entry_of.resize(n, NONE);
+            self.own.resize(n, f32::NAN);
+            self.reach.resize(n, -1.0);
+            self.subs.resize(n, Vec::new());
+            self.measured_at.resize(n, 0);
+            self.boxed_at.resize(n, 0);
+            self.shape.resize(n, [f32::NAN; 2]);
+            self.boxes.resize(n, None);
         }
     }
 
-    /// Brings the grid up to date with `world`: each marked entity, and
-    /// its children, placed again with the box `area_of` gives (none
-    /// leaves it out). A `stamp` other than last time's means the boxes
-    /// are worked out differently now (a picture loaded, say), so every
-    /// entity is placed again.
+    /// Brings the grid up to date with `world`: the branches with a part
+    /// changed measured again, those moved boxed again, each box from what
+    /// `area_of` gives (none for one not seen). A `stamp` other than last
+    /// time's means the boxes are worked out differently now (a picture
+    /// loaded, say), so every branch is measured again.
     pub(crate) fn update(
         &mut self,
         world: &World,
         stamp: u64,
         mut area_of: impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
     ) {
-        let mut place =
-            |grid: &mut Grid, id: EntityId, entity: &Entity, placed: &Transform| match area_of(
-                id, entity, placed,
-            ) {
-                Some(area) => grid.set(id, area),
-                None => grid.remove(id),
-            };
+        self.done += 1;
         if self.stamp != Some(stamp) {
-            self.grid.clear();
-            self.waiting.clear();
-            self.marked.clear();
-            self.stamp = Some(stamp);
+            let done = self.done;
+            *self = Self {
+                stamp: Some(stamp),
+                done,
+                ..Self::default()
+            };
             for (id, entity) in world.iter() {
-                if let Some(placed) = world.world_transform(id) {
-                    place(&mut self.grid, id, entity, &placed);
+                if entity.parent().is_none() {
+                    let slot = id.slot();
+                    self.room(slot);
+                    self.entry_of[slot] = slot as u32;
+                    self.measure(world, slot, &mut area_of);
+                    self.rebox(world, slot, &mut area_of);
                 }
             }
             return;
         }
-        let mut going: Vec<(EntityId, Option<Transform>)> = Vec::new();
+        let mut measure: Vec<usize> = Vec::new();
+        let mut rebox: Vec<usize> = Vec::new();
         for slot in std::mem::take(&mut self.waiting) {
             let slot = slot as usize;
-            if let Some(m) = self.marked.get_mut(slot) {
-                *m = false;
-            }
-            match world.at_slot(slot) {
-                None => {
-                    // Removed: whatever the slot held goes.
-                    if let Some(Some((was, _, _))) = self.grid.placed.get(slot) {
-                        let was = *was;
-                        self.grid.remove(was);
-                    }
+            let how = std::mem::take(&mut self.marked[slot]);
+            self.room(slot);
+            let Some(id) = world.at_slot(slot) else {
+                // Removed: an entry it was the root of goes.
+                if self.entry_of[slot] == slot as u32 {
+                    self.grid.remove_slot(slot);
                 }
-                Some(id) => going.push((id, None)),
+                self.entry_of[slot] = NONE;
+                self.own[slot] = f32::NAN;
+                self.subs[slot].clear();
+                self.boxes[slot] = None;
+                continue;
+            };
+            if how == CHANGED {
+                self.own[slot] = f32::NAN;
+                self.boxes[slot] = None;
             }
-        }
-        // Each marked entity, and its children's children, once: a child's
-        // place worked out from its parent's, carried down, not by walking
-        // up to its root again.
-        self.done += 1;
-        let done = self.done;
-        while let Some((id, from)) = going.pop() {
-            let slot = id.slot();
-            if self.placed_at.len() <= slot {
-                self.placed_at.resize(slot + 1, 0);
+            let entry = self.entry_of[slot];
+            if how == MOVED
+                && entry != slot as u32
+                && self.subs.get(entry as usize).is_some_and(Vec::is_empty)
+            {
+                // A part that only turned leaves its branch's reach as it
+                // was, and its root where it was: nothing to do. (Not when
+                // the branch has entries of their own inside it: turning
+                // the part may carry one of them.)
+                let local = world.get(id).map(|e| e.local);
+                if let Some(local) = local
+                    && self.shape[slot] == [local.position[0].hypot(local.position[1]), local.scale]
+                {
+                    continue;
+                }
             }
-            if self.placed_at[slot] == done {
+            let alone = world.get(id).is_some_and(|e| e.children().is_empty());
+            if self.entry_of[slot] == slot as u32
+                && self.subs[slot].is_empty()
+                && (how == MOVED || alone)
+            {
+                // A root that only moved, with no entries inside it, or one
+                // with nothing under it at all (boxed exactly, so nothing to
+                // measure): boxed again where it stands, at once.
+                self.box_one(world, id, slot, &mut area_of);
                 continue;
             }
-            self.placed_at[slot] = done;
+            let entry = self.entry_for(world, id);
+            if how == MOVED && entry == slot {
+                rebox.push(entry);
+            } else {
+                measure.push(entry);
+            }
+        }
+        for entry in measure {
+            if self.entry_of[entry] == entry as u32 && self.measured_at[entry] != self.done {
+                self.measure(world, entry, &mut area_of);
+                rebox.push(entry);
+            }
+        }
+        for entry in rebox {
+            self.rebox(world, entry, &mut area_of);
+        }
+    }
+
+    /// The root of the branch `id` is in: the nearest of it and the
+    /// entities above it that's a root. One with no parent is always a
+    /// root, made one if it wasn't.
+    fn entry_for(&mut self, world: &World, id: EntityId) -> usize {
+        let mut at = id;
+        loop {
+            let slot = at.slot();
+            self.room(slot);
+            if self.entry_of[slot] == slot as u32 {
+                return slot;
+            }
+            match world.get(at).and_then(Entity::parent) {
+                Some(up) => at = up,
+                None => {
+                    self.entry_of[slot] = slot as u32;
+                    return slot;
+                }
+            }
+        }
+    }
+
+    /// A part's own reach: how far its box goes from its place, standing
+    /// still at its own size, worked out once until it changes.
+    fn own_of(
+        &mut self,
+        id: EntityId,
+        entity: &Entity,
+        area_of: &mut impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
+    ) -> f32 {
+        let slot = id.slot();
+        if self.own[slot].is_nan() {
+            self.own[slot] = match area_of(id, entity, &Transform::default()) {
+                Some(area) if real(&area) => furthest(&area),
+                _ => -1.0,
+            };
+        }
+        self.own[slot]
+    }
+
+    /// Measures the branch rooted at `root` again: how far any of its parts
+    /// could reach from its place, however they turn (the length of the
+    /// offsets down to each, then its own reach, at the sizes on the way;
+    /// never less than 1, so a box that keeps its size counts too). Parts
+    /// that are entries of their own are noted, not measured. A branch
+    /// reaching too far is split: each of its root's children becomes an
+    /// entry, measured in turn.
+    fn measure(
+        &mut self,
+        world: &World,
+        root: usize,
+        area_of: &mut impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
+    ) {
+        let Some(root_id) = world.at_slot(root) else {
+            return;
+        };
+        let Some(root_entity) = world.get(root_id) else {
+            return;
+        };
+        self.measured_at[root] = self.done;
+        // Measured again, it's boxed again, even if a quick move boxed it
+        // already this time with the reach it had.
+        self.boxed_at[root] = 0;
+        if root_entity.children().is_empty() {
+            // Nothing under it: it's boxed exactly, so no reach is needed.
+            self.subs[root].clear();
+            return;
+        }
+        let mut reach = self.own_of(root_id, root_entity, area_of);
+        let mut subs = std::mem::take(&mut self.subs[root]);
+        subs.clear();
+        let mut going = std::mem::take(&mut self.parts_going);
+        going.clear();
+        going.extend(root_entity.children().iter().map(|c| (*c, 0.0, 1.0)));
+        while let Some((id, length, size)) = going.pop() {
+            let slot = id.slot();
+            self.room(slot);
             let Some(entity) = world.get(id) else {
                 continue;
             };
-            let placed = match from {
-                Some(parent) => parent.then(&entity.local),
-                None => match world.world_transform(id) {
-                    Some(placed) => placed,
-                    None => continue,
-                },
-            };
-            place(&mut self.grid, id, entity, &placed);
-            going.extend(entity.children().iter().map(|c| (*c, Some(placed))));
+            if self.entry_of[slot] == slot as u32 {
+                subs.push(slot as u32);
+                continue;
+            }
+            self.entry_of[slot] = root as u32;
+            let local = entity.local;
+            self.shape[slot] = [local.position[0].hypot(local.position[1]), local.scale];
+            let length = length + local.position[0].hypot(local.position[1]) * size;
+            let size = size * local.scale.abs();
+            // A part with nothing of its own seen adds nothing; what's under
+            // it still counts, through its offset.
+            let own = self.own_of(id, entity, area_of);
+            if own >= 0.0 {
+                reach = reach.max(length + own * size.max(1.0));
+            }
+            going.extend(entity.children().iter().map(|c| (*c, length, size)));
         }
+        self.parts_going = going;
+        self.reach[root] = reach;
+        if reach > SPLIT && !root_entity.children().is_empty() {
+            let parts: Vec<EntityId> = root_entity
+                .children()
+                .iter()
+                .copied()
+                .filter(|c| self.entry_of.get(c.slot()) != Some(&(c.slot() as u32)))
+                .collect();
+            if !parts.is_empty() {
+                for part in &parts {
+                    let slot = part.slot();
+                    self.entry_of[slot] = slot as u32;
+                    self.measure(world, slot, area_of);
+                    subs.push(slot as u32);
+                }
+                self.reach[root] = self.own[root];
+            }
+        }
+        self.subs[root] = subs;
+    }
+
+    /// Boxes the branch rooted at `root` again where it stands, and the
+    /// branches inside it that are entries of their own: the grid's cells
+    /// are touched only for one that left the cells it was in.
+    fn rebox(
+        &mut self,
+        world: &World,
+        root: usize,
+        area_of: &mut impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
+    ) {
+        let mut going = std::mem::take(&mut self.slots_going);
+        going.clear();
+        going.push(root);
+        while let Some(slot) = going.pop() {
+            if self.boxed_at.get(slot) == Some(&self.done) {
+                continue;
+            }
+            let Some(id) = world.at_slot(slot) else {
+                continue;
+            };
+            if self.entry_of.get(slot) != Some(&(slot as u32)) {
+                continue;
+            }
+            self.box_one(world, id, slot, area_of);
+            going.extend(self.subs[slot].iter().map(|s| *s as usize));
+        }
+        self.slots_going = going;
+    }
+
+    /// Boxes the root `id`, in `slot`, again where it stands. One with no
+    /// parts under it (most things) is boxed exactly, as `area_of` gives,
+    /// and the box is kept for asking; a branch, by its reach round its
+    /// place, at its size if it's grown.
+    fn box_one(
+        &mut self,
+        world: &World,
+        id: EntityId,
+        slot: usize,
+        area_of: &mut impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
+    ) {
+        self.boxed_at[slot] = self.done;
+        let Some(entity) = world.get(id) else {
+            self.grid.remove(id);
+            return;
+        };
+        let placed = if entity.parent().is_none() {
+            Some(entity.local)
+        } else {
+            world.world_transform(id)
+        };
+        let Some(placed) = placed else {
+            self.grid.remove(id);
+            return;
+        };
+        if entity.children().is_empty() {
+            let seen = area_of(id, entity, &placed);
+            self.boxes[slot] = Some((placed, seen));
+            match seen {
+                Some(area) => self.grid.set(id, area),
+                None => self.grid.remove(id),
+            }
+            return;
+        }
+        let reach = self.reach[slot];
+        if reach >= 0.0 {
+            let r = reach * placed.scale.abs().max(1.0);
+            let [x, y] = placed.position;
+            self.grid.set(id, [[x - r, y - r], [x + r, y + r]]);
+        } else {
+            self.grid.remove(id);
+        }
+    }
+
+    /// Every part of each branch whose box meets `area`, with where it
+    /// stands in the world, in the order of their numbers: for a question
+    /// that checks each part exactly itself (what blocks), so no box is
+    /// worked out twice.
+    pub(crate) fn parts_near(&mut self, world: &World, area: Area) -> Vec<(EntityId, Transform)> {
+        let mut roots = std::mem::take(&mut self.roots_found);
+        roots.clear();
+        self.grid.candidates(area, &mut roots);
+        self.done += 1;
+        let mut found = Vec::new();
+        for &root in &roots {
+            let slot = root.slot();
+            self.room(slot);
+            if self.boxed_at[slot] == self.done {
+                continue;
+            }
+            self.boxed_at[slot] = self.done;
+            let Some(placed) = world.world_transform(root) else {
+                continue;
+            };
+            let start = found.len();
+            found.push((root, placed));
+            let mut at = start;
+            while at < found.len() {
+                let (id, placed) = found[at];
+                at += 1;
+                let Some(entity) = world.get(id) else {
+                    continue;
+                };
+                for child in entity.children() {
+                    let slot = child.slot();
+                    if self.entry_of.get(slot) == Some(&(slot as u32)) {
+                        continue;
+                    }
+                    if let Some(part) = world.get(*child) {
+                        found.push((*child, placed.then(&part.local)));
+                    }
+                }
+            }
+        }
+        self.roots_found = roots;
+        found.sort_unstable_by_key(|(id, _)| id.slot());
+        found
+    }
+
+    /// The entities whose box, from `area_of` as each stands in the world,
+    /// meets `area`, in the order of their numbers: each branch whose box
+    /// meets it has its parts placed from its root down and checked.
+    pub(crate) fn find(
+        &mut self,
+        world: &World,
+        area: Area,
+        mut area_of: impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
+    ) -> Vec<EntityId> {
+        let mut roots = std::mem::take(&mut self.roots_found);
+        roots.clear();
+        self.grid.candidates(area, &mut roots);
+        self.done += 1;
+        let mut found = Vec::new();
+        let mut going = Vec::new();
+        for &root in &roots {
+            // An entry in several cells comes more than once: looked at once.
+            let slot = root.slot();
+            self.room(slot);
+            if self.boxed_at[slot] == self.done {
+                continue;
+            }
+            self.boxed_at[slot] = self.done;
+            let Some(placed) = world.world_transform(root) else {
+                continue;
+            };
+            going.push((root, placed));
+            while let Some((id, placed)) = going.pop() {
+                let Some(entity) = world.get(id) else {
+                    continue;
+                };
+                let slot = id.slot();
+                self.room(slot);
+                let seen = match &self.boxes[slot] {
+                    Some((at, seen)) if *at == placed => *seen,
+                    _ => {
+                        let seen = area_of(id, entity, &placed);
+                        self.boxes[slot] = Some((placed, seen));
+                        seen
+                    }
+                };
+                if seen.is_some_and(|a| meet(&a, &area)) {
+                    found.push(id);
+                }
+                for child in entity.children() {
+                    let slot = child.slot();
+                    if self.entry_of.get(slot) == Some(&(slot as u32)) {
+                        continue;
+                    }
+                    if let Some(part) = world.get(*child) {
+                        going.push((*child, placed.then(&part.local)));
+                    }
+                }
+            }
+        }
+        self.roots_found = roots;
+        // In the order of their numbers: a live entity's slot is its own,
+        // so the slot alone gives that order, one number to compare.
+        found.sort_unstable_by_key(EntityId::slot);
+        found
     }
 }
 

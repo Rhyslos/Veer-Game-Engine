@@ -182,8 +182,8 @@ impl World {
                     Some(parent) => parent.into_local(at),
                     None => at,
                 };
-                if let Some(entity) = self.get_mut(id) {
-                    entity.local.position = local;
+                if let Some(place) = self.place_mut(id) {
+                    place.position = local;
                     moved.push(id);
                 }
             }
