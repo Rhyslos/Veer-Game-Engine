@@ -397,6 +397,11 @@ pub(super) fn hitbox_card(
                 if r.changed() && fits {
                     hitbox.name = name.to_string();
                 }
+                // Not being typed in: it shows the name (after an undo, or
+                // a name that couldn't be taken).
+                if !r.has_focus() && typed.trim() != hitbox.name {
+                    *typed = hitbox.name.clone();
+                }
             });
             for (label, names, values, axes, low) in [
                 (

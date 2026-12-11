@@ -684,3 +684,53 @@ fn a_drag_is_one_step_with_the_cards_after_it_drawn_too() {
     window.frame(vec![], &mut draw);
     assert_eq!(kept, vec!["Change Slime's position".to_string()]);
 }
+
+#[test]
+fn a_drag_on_a_card_further_down_is_one_step_too() {
+    let (mut world, mut history, mut pending, id) = level();
+    world.get_mut(id).unwrap().projectile = Some(game::projectiles::Projectile::default());
+    let mut window = Window::high(1400.0);
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        let choices = Choices {
+            pictures: &pictures(),
+            pieces: &[],
+            clips_files: &[],
+            clips: None,
+        };
+        // The first cards, drawn before the one dragged, as the editor does.
+        let first = entity_cards(
+            ui,
+            &mut world,
+            &mut pending,
+            &[id],
+            &choices,
+            &mut Adding::default(),
+        );
+        let later = projectile_card(ui, &mut world, &mut pending, id, false, &[]);
+        for step in [first, later].into_iter().flatten() {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let speed = window.find("Projectile speed").center();
+    window.frame(press(speed), &mut draw);
+    for n in 1..=10 {
+        window.frame(
+            vec![Event::PointerMoved(speed + vec2(n as f32 * 4.0, 0.0))],
+            &mut draw,
+        );
+    }
+    window.frame(release(speed + vec2(40.0, 0.0)), &mut draw);
+    window.frame(vec![], &mut draw);
+    window.frame(vec![], &mut draw);
+    let speed_now = world.get(id).unwrap().projectile.as_ref().unwrap().speed;
+    assert_eq!(
+        kept,
+        vec!["Change Slime's projectile's speed".to_string()],
+        "speed {speed_now} pending {:?}",
+        pending.step
+    );
+}

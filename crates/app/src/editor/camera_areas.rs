@@ -167,7 +167,11 @@ pub(super) fn camera_area_card(
         && let Some(camera) = world.active_camera()
         && camera != id
     {
-        camera_step = camera_under(ui, world, pending, camera);
+        // A camera from a copy's file is the file's: shown, not changed here.
+        let from_file = world.get(camera).is_some_and(|e| e.in_copy);
+        camera_step = ui
+            .add_enabled_ui(!from_file, |ui| camera_under(ui, world, pending, camera))
+            .inner;
     }
     kept.or(camera_step)
 }
@@ -297,20 +301,12 @@ impl Editor {
                 return true;
             }
         }
-        // A click on an area's edge picks it.
-        if !started
-            && !ui.input(|i| i.modifiers.command)
-            && let Some(id) = self.area_edge_at(view, at)
-        {
-            self.selection.only(id);
-            return true;
-        }
         false
     }
 
     /// The camera area whose edge passes within reach of `at` on the
     /// screen, the last in the level's order if several do.
-    fn area_edge_at(&self, view: &View, at: egui::Pos2) -> Option<EntityId> {
+    pub(super) fn area_edge_at(&self, view: &View, at: egui::Pos2) -> Option<EntityId> {
         self.world
             .iter()
             .filter(|(id, e)| e.camera_area.is_some() && !self.selection.has(*id))

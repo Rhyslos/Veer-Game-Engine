@@ -295,8 +295,15 @@ pub(super) fn follows_card(
     // The path it follows, under its card.
     if let Some(path) = follows.and_then(|f| f.path).filter(|p| *p != id) {
         let on = world.get(path).map(|e| e.name.clone()).unwrap_or_default();
-        if let Some(step) = path_card(ui, world, pending, path, false, Some(&on)) {
-            return Some(step);
+        // A path from a copy's file is the file's: shown, not changed here.
+        let from_file = world.get(path).is_some_and(|e| e.in_copy);
+        let step = ui
+            .add_enabled_ui(!from_file, |ui| {
+                path_card(ui, world, pending, path, false, Some(&on))
+            })
+            .inner;
+        if step.is_some() {
+            return step;
         }
     }
     kept

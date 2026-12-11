@@ -1472,6 +1472,7 @@ impl Editor {
             let (tab, closed) =
                 frame::closable_doc_tab(&mut tabs, Icon::Clips, &name, self.front_clips);
             if closed {
+                self.save_clips_waiting();
                 self.clips_page = None;
                 self.front_clips = false;
                 self.front_game = false;

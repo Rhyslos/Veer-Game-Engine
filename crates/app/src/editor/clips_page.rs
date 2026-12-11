@@ -47,6 +47,9 @@ pub(super) struct OpenClips {
     picture: Option<(AssetId, egui::TextureHandle, [u32; 2], Option<SystemTime>)>,
     /// Its hitboxes' picking and dragging.
     pub(super) hitboxes: super::clip_hitboxes::HitboxPicking,
+    /// Changed since it was last saved, waiting for a drag or typing to
+    /// end.
+    unsaved: bool,
 }
 
 impl OpenClips {
@@ -67,6 +70,7 @@ impl OpenClips {
             event_name: String::new(),
             picture: None,
             hitboxes: super::clip_hitboxes::HitboxPicking::default(),
+            unsaved: false,
         }
     }
 
@@ -98,6 +102,7 @@ impl OpenClips {
 impl Editor {
     /// Opens the clips file at `path` on its page, in front.
     pub(super) fn open_clips(&mut self, path: &str) {
+        self.save_clips_waiting();
         let Some(library) = &self.library else {
             return;
         };
@@ -198,6 +203,14 @@ impl Editor {
         self.save_clips();
     }
 
+    /// Saves a change to the open clips file still waiting to settle, as
+    /// its page closes or another opens.
+    pub(super) fn save_clips_waiting(&mut self) {
+        if self.clips_page.as_ref().is_some_and(|p| p.unsaved) {
+            self.save_clips();
+        }
+    }
+
     /// Saves the open clips file as it is now.
     fn save_clips(&mut self) {
         let (Some(page), Some(library)) = (&mut self.clips_page, &self.library) else {
@@ -265,8 +278,14 @@ impl Editor {
         page.hitboxes.follow(page.picked);
         playing(ui, middle, page, &pieces, picture, now, per_unit);
         clip_settings(ui, settings, page, &picture_names, &layer_names);
+        // A drag or a field being typed in is one step, saved as it ends.
+        let settled = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused();
         if page.clips != before {
-            page.before_change(before);
+            page.unsaved = true;
+        }
+        page.steps.watch(before, &page.clips, settled);
+        if page.unsaved && settled {
+            page.unsaved = false;
             self.save_clips();
         }
     }

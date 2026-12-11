@@ -108,6 +108,17 @@ A camera looks through every area only when what it follows leaves the one it's 
 - Smaller: what each swing struck is forgotten on a level change and a load; a character turned back on in mid-air can't jump there; cameras removed have their rooms forgotten.
 - **Written down, not fixed:** a follower works out its path's marks twice a tick and looks for its next point from the start. That's fine at 0.23 ms for 1,000, and is worth fixing for paths of hundreds of points. A very slow follower on a path thousands of units long can stop for lack of precision (about 0.06 units a second on 10,000 units). The earlier cases measure as before: drawing a view of 100,000 is 0.47 ms (the older drift noted above), posing 1,000 skeletons 2.18 ms.
 
+### End of Alpha 1's Milestone 2 (2026-12-11)
+
+Run again after the editor parts (pull requests 228 to 233) and the sample platformer. Every budget holds: 1,000 path followers 0.40 ms, 1,000 characters 0.85 ms, 500 swordsmen 0.15 ms, posing 1,000 skeletons 2.63 ms, Veer modules moving 1,000 units 3.85 ms. A first run went over two game-code budgets (3.95 ms against 3 ms) while a review was building the code beside it; run alone, they're inside (2.28 ms).
+
+**The editor's review** (one reviewer over pull requests 228 to 233, each finding checked), fixed in pull request 234:
+
+- A drag on any Properties card but the first was still one undo step a frame: a card drawn before the held field took its step. A field's hold now counts until the next frame's fields have been drawn; a test drags a card drawn after others.
+- A hitbox's drag on the Clips page saved the file and made an undo step every frame. A change there is now one step, saved as the drag or the typing ends (and before the page closes).
+- A click on a follower drawn on its path picked the path, and a click near a path or a camera area's edge took the click from a zone being drawn. Those picks now come last, and only where there's nothing drawn to pick.
+- Smaller: a path or camera from a copy's file, shown under another card, is shown and not changed; a loaded jump time too short is only raised when it's changed; a point or hitbox name left stale by an undo is put right; paths are drawn looking only at entities that are paths.
+
 ### The transform study (2026-12-11)
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):

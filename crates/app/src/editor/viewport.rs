@@ -366,7 +366,8 @@ impl Editor {
                 || self.camera_area_in_view(ui, &response, view, shapes)
                 || self.draw_zone_in_view(&response, view)
                 || self.shape_zone_in_view(ui, &response, view, shapes)
-                || self.shape_collider_in_view(ui, &response, view, shapes));
+                || self.shape_collider_in_view(ui, &response, view, shapes)
+                || self.pick_by_line(ui, &response, view, shapes));
         if !painting && !drawing {
             self.pick_and_move(ui, &response, view, shapes, ctrl, pointer);
         }

@@ -23,7 +23,11 @@ use game::world::{EntityId, Look, World};
 #[derive(Debug, Default)]
 pub(super) struct Pending {
     pub(super) step: Option<String>,
+    /// A field held on this frame, and last frame: a card drawn before
+    /// the held one hasn't heard from it yet this frame, so last frame's
+    /// hold counts too.
     holding: bool,
+    held_before: bool,
 }
 
 impl Pending {
@@ -38,14 +42,20 @@ impl Pending {
         held
     }
 
-    /// Starts a frame of the cards: no field holds on yet.
+    /// Starts a frame of the cards: no field holds on yet this frame.
     pub(super) fn start_frame(&mut self) {
+        self.held_before = self.holding;
         self.holding = false;
     }
 
-    /// The step to keep now, if there's one and no field holds on.
+    /// The step to keep now, if there's one and no field holds on, this
+    /// frame or the last.
     pub(super) fn take(&mut self) -> Option<String> {
-        if self.holding { None } else { self.step.take() }
+        if self.holding || self.held_before {
+            None
+        } else {
+            self.step.take()
+        }
     }
 }
 
