@@ -197,8 +197,10 @@ fn fly_one(world: &mut World, id: EntityId, seconds: f32, per_unit: f32) -> Flig
             .unwrap_or(reached),
         None => reached,
     };
-    if let Some(entity) = world.get_mut(id) {
-        entity.local.position = local;
+    if let Some(place) = world.place_mut(id) {
+        place.position = local;
+    }
+    if let Some(entity) = world.state_mut(id) {
         entity.projectile = Some(projectile);
     }
     flight

@@ -53,6 +53,16 @@ impl Default for Transform {
     }
 }
 
+/// The sine and cosine of a turn: none is the common case, worked out
+/// without the sums.
+pub(crate) fn turn(rotation: f32) -> (f32, f32) {
+    if rotation == 0.0 {
+        (0.0, 1.0)
+    } else {
+        rotation.sin_cos()
+    }
+}
+
 impl Transform {
     /// At `position`, unturned, as made, facing right.
     pub fn at(position: [f32; 2]) -> Self {
@@ -73,7 +83,7 @@ impl Transform {
             (child.position[0], child.rotation)
         };
         let (x, y) = (x * self.scale, child.position[1] * self.scale);
-        let (sin, cos) = self.rotation.sin_cos();
+        let (sin, cos) = turn(self.rotation);
         Transform {
             position: [
                 self.position[0] + x * cos - y * sin,
@@ -236,10 +246,10 @@ pub struct World {
     pub(crate) free: Vec<u32>,
     /// Where each entity is seen, kept current as entities change: what
     /// the view draws is found through it ([`World::seen_in`]).
-    sights: crate::grid::Kept,
+    sights: Option<Box<crate::grid::Kept>>,
     /// Where each collider is, kept current the same way: what blocks is
     /// found through it ([`World::blocks_in`]).
-    colliders: crate::grid::Kept,
+    colliders: Option<Box<crate::grid::Kept>>,
     /// The entities with each kind of part the engine's steps work on,
     /// kept current as entities change ([`World::having`]).
     kinds: crate::kinds::Shared,
@@ -367,11 +377,51 @@ impl World {
         self.slots.get_mut(id.index as usize)?.entity.as_mut()
     }
 
+    /// The place of the entity `id` to set, if it's in the world: marked as
+    /// moved only, so the grids of what's where box its branch again
+    /// without measuring it (cheaper than [`World::get_mut`], which marks
+    /// it changed in any way). For moving things: a step, a slide, a turn.
+    pub fn place_mut(&mut self, id: EntityId) -> Option<&mut Transform> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation != id.generation {
+            return None;
+        }
+        if let Some(kept) = self.sights.as_mut() {
+            kept.mark_moved(id.index as usize);
+        }
+        if let Some(kept) = self.colliders.as_mut() {
+            kept.mark_moved(id.index as usize);
+        }
+        self.slots
+            .get_mut(id.index as usize)?
+            .entity
+            .as_mut()
+            .map(|e| &mut e.local)
+    }
+
+    /// The entity `id` to change only its running state, which no grid or
+    /// list of parts looks at: how far a follower is along its path, a
+    /// projectile's flight, a character's speed. Marks nothing, so it's
+    /// cheap; anything else (its place, its look, its parts) is changed
+    /// through [`World::place_mut`] or [`World::get_mut`], or the grids of
+    /// what's where won't see it.
+    pub fn state_mut(&mut self, id: EntityId) -> Option<&mut Entity> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation != id.generation {
+            return None;
+        }
+        slot.entity.as_mut()
+    }
+
     /// Marks the entity in `slot` as changed, for the grids of what's
     /// where: one changed without [`World::get_mut`], as undo does.
     pub(crate) fn mark(&mut self, slot: usize) {
-        self.sights.mark(slot);
-        self.colliders.mark(slot);
+        if let Some(kept) = self.sights.as_mut() {
+            kept.mark(slot);
+        }
+        if let Some(kept) = self.colliders.as_mut() {
+            kept.mark(slot);
+        }
         self.kinds_mut().mark(slot);
     }
 
@@ -434,11 +484,20 @@ impl World {
         stamp: u64,
         area_of: impl FnMut(EntityId, &Entity, &Transform) -> Option<crate::grid::Area>,
     ) -> Vec<EntityId> {
-        let mut sights = std::mem::take(&mut self.sights);
-        sights.update(self, stamp, area_of);
-        let found = sights.grid.find(area);
-        self.sights = sights;
+        let mut area_of = area_of;
+        // Lent out of the world while it reads the world: a pointer moved,
+        // not the whole grid copied.
+        let mut sights = self.sights.take().unwrap_or_default();
+        sights.update(self, stamp, &mut area_of);
+        let found = sights.find(self, area, &mut area_of);
+        self.sights = Some(sights);
         found
+    }
+
+    /// The colliders' kept grid, for tests to look inside.
+    #[cfg(test)]
+    pub(crate) fn kept_colliders(&self) -> &crate::grid::Kept {
+        self.colliders.as_deref().expect("asked before")
     }
 
     /// How many entities there are.
@@ -476,29 +535,31 @@ impl World {
         area: crate::grid::Area,
         per_unit: f32,
     ) -> Vec<crate::colliders::Block> {
-        let mut colliders = std::mem::take(&mut self.colliders);
-        colliders.update(self, u64::from(per_unit.to_bits()), |_, entity, placed| {
+        let mut colliders = self.colliders.take().unwrap_or_default();
+        let area_of = |_: EntityId, entity: &Entity, placed: &Transform| {
             crate::colliders::area_of(entity, placed, per_unit)
-        });
+        };
+        colliders.update(self, u64::from(per_unit.to_bits()), area_of);
         let mut found = Vec::new();
-        for id in colliders.grid.find(area) {
-            if let (Some(entity), Some(placed)) = (self.get(id), self.world_transform(id)) {
+        // Each part near is checked exactly by `blocks`, once.
+        for (id, placed) in colliders.parts_near(self, area) {
+            if let Some(entity) = self.get(id) {
                 crate::colliders::blocks(id, entity, &placed, area, per_unit, &mut found);
             }
         }
-        self.colliders = colliders;
+        self.colliders = Some(colliders);
         found
     }
 
     /// The box round every collider in the world, at `per_unit` pixels a
     /// unit; nothing if there are none.
     pub fn colliders_bounds(&mut self, per_unit: f32) -> Option<crate::grid::Area> {
-        let mut colliders = std::mem::take(&mut self.colliders);
+        let mut colliders = self.colliders.take().unwrap_or_default();
         colliders.update(self, u64::from(per_unit.to_bits()), |_, entity, placed| {
             crate::colliders::area_of(entity, placed, per_unit)
         });
         let bounds = colliders.grid.bounds();
-        self.colliders = colliders;
+        self.colliders = Some(colliders);
         bounds
     }
 
@@ -550,8 +611,12 @@ impl World {
                 continue;
             }
             if let Some(entity) = slot.entity.take() {
-                self.sights.mark(at.index as usize);
-                self.colliders.mark(at.index as usize);
+                if let Some(kept) = self.sights.as_mut() {
+                    kept.mark(at.index as usize);
+                }
+                if let Some(kept) = self.colliders.as_mut() {
+                    kept.mark(at.index as usize);
+                }
                 self.kinds.get_mut().mark(at.index as usize);
                 going.extend(entity.children);
                 slot.generation = slot.generation.wrapping_add(1);

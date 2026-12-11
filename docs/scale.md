@@ -127,6 +127,13 @@ The project lead chose to put the transform study's method 5 into the engine aft
 | Step | 1,000 units | 50 groups of 100 | 100 chains | Mixed, mostly still |
 | --- | --- | --- | --- | --- |
 | 1. A move within its cells leaves the grid's lists alone; children placed from their parent's place, carried down; cells hashed quickly (pull request 236) | 0.25 ms (2.7×) | 0.39 ms (2.9×) | 0.06 ms (2.7×) | 0.68 ms (4×) |
+| 2. The grid holds branches with their reach; moves marked apart from other changes (`place_mut`); a part that only turns touches nothing; things with no parts boxed exactly; boxes kept while things stand still (pull request 237) | 0.029 ms (24×) | 0.0061 ms (190×) | 0.0084 ms (19×) | 0.066 ms (42×) |
+
+The study's own method 5, run beside it, is 2 to 4 times quicker still (0.0074, 0.0030, 0.0037, 0.0196 ms): it keeps places in packed lists, where the engine keeps each entity in a record of 1,120 bytes, and asks a cell's hash for each cell where the study counts along a list. Moving to packed lists is the step that would close that gap.
+
+**Exactly the same answers:** a random check plays 80 worlds of nested parents (a parent big enough to be split, things with nothing seen, sizes changing) for 60 ticks, moving, turning, growing, mirroring, renaming, reparenting, adding and removing, and compares what the kept grid finds with checking every entity, for four views; another does the same for colliders (boxes and lines) in 100 worlds. They found three mistakes on the way, each fixed before this went in: a branch whose part changed in the same tick its root moved kept its old reach; a turned part could carry a branch split off below it; and a collider's box stays upright while its middle turns, so a box's furthest corner standing still isn't how far it can reach (the reach is now the distance to its middle and half its diagonal, which holds for both).
+
+**The rest of the engine, the same tick:** the scale check's budgets all hold, and nothing is slower: 1,000 characters 0.58 ms (0.70 before), a view of 100,000 with 1,000 moving 0.41 ms (0.71), making the grid of 100,000 21.8 ms (25.9), colliders under 1,000 moving units 0.75 ms (0.65 to 0.90 before, the same within the machine's noise). The engine's moving code (moving, paths, cameras, projectiles, characters, and game code's position, turn and size) now marks a move as a move (`place_mut`), and keeps running state with `state_mut`, which marks nothing.
 
 ### The transform study (2026-12-11)
 

@@ -5,7 +5,9 @@
 //! `mirrored`, and the entity's family: `entity.parent`, read and set,
 //! and `entity.children()`.
 
-use super::context::{change_entity, context, from_number, on_entity, real, to_number};
+use super::context::{
+    change_entity, context, from_number, move_entity, on_entity, real, to_number,
+};
 use veer::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity` (see `library.rs`).
@@ -171,7 +173,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         f64
     )| {
         let [x, y] = real("set_position", [x, y])?;
-        change_entity(lua, id, |e| e.local.position = [x as f32, y as f32])
+        move_entity(lua, id, |place| place.position = [x as f32, y as f32])
     });
     call!(lua, engine, "rotation", |lua, id: f64| {
         on_entity(lua, id, |e| f64::from(e.local.rotation))
@@ -182,7 +184,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         "set_rotation",
         |lua, (id, turn): (f64, f64)| {
             let [turn] = real("set_rotation", [turn])?;
-            change_entity(lua, id, |e| e.local.rotation = turn as f32)
+            move_entity(lua, id, |place| place.rotation = turn as f32)
         }
     );
     call!(lua, engine, "scale", |lua, id: f64| {
@@ -190,8 +192,8 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     });
     call!(lua, engine, "set_scale", |lua, (id, scale): (f64, f64)| {
         let [scale] = real("set_scale", [scale])?;
-        change_entity(lua, id, |e| {
-            e.local.scale = (scale as f32).clamp(0.01, 100.0)
+        move_entity(lua, id, |place| {
+            place.scale = (scale as f32).clamp(0.01, 100.0)
         })
     });
     call!(lua, engine, "flipped", |lua, id: f64| on_entity(

@@ -162,6 +162,24 @@ pub(super) fn on_entity<T>(
 
 /// Changes entity `number` with `with`, noting it changed; nothing if it
 /// isn't there.
+/// Changes the place of the entity game code knows as `number` with
+/// `with`: marked as moved only ([`crate::world::World::place_mut`]), and
+/// as changed for game code.
+pub(super) fn move_entity(
+    lua: &Lua,
+    number: f64,
+    with: impl FnOnce(&mut crate::world::Transform),
+) -> mlua::Result<()> {
+    context(lua, |c| {
+        if let Some(id) = from_number(&c.world, number)
+            && let Some(place) = c.world.place_mut(id)
+        {
+            with(place);
+            c.changed.insert(id);
+        }
+    })
+}
+
 pub(super) fn change_entity(
     lua: &Lua,
     number: f64,

@@ -363,7 +363,7 @@ impl World {
                 Some(parent) => parent.into_local(to),
                 None => to,
             };
-            self.get_mut(id)?.local.position = local;
+            self.place_mut(id)?.position = local;
         }
         Some((touched, under))
     }

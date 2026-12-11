@@ -324,10 +324,12 @@ impl World {
                 Some(up) => up.into_local(at),
                 None => at,
             };
-            if let Some(entity) = self.get_mut(id) {
-                entity.local.position = local;
-                entity.follows = Some(follows);
+            if let Some(place) = self.place_mut(id) {
+                place.position = local;
                 moved.push(id);
+            }
+            if let Some(entity) = self.state_mut(id) {
+                entity.follows = Some(follows);
             }
         }
         (moved, ended)

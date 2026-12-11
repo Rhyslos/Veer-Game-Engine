@@ -242,7 +242,9 @@ impl World {
                 c.moving[0] = 0.0;
             }
             c.touched = Some(touched);
-            if let Some(entity) = self.get_mut(id) {
+            // Its speed and what it touched are its running state: its
+            // place was moved, and marked, by `move_by`.
+            if let Some(entity) = self.state_mut(id) {
                 entity.character = Some(c);
                 moved.push(id);
             }
