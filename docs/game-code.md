@@ -637,6 +637,34 @@ module Bullet {
 - File names start with a capital, as for sounds: `sparks.veffect` is `EffectFile.Sparks`.
 - **Adds light** shows in the Effects tab's preview; in the game, particles are drawn normally for now.
 
+## Paths
+
+A path is a line of points on its own entity; another entity follows it at a speed, back and forth, round and round, or once, waiting a moment at each point if asked: a moving platform, a patrol. Following is set on the follower (Follows a path): which path, its speed, how it goes, where it starts (0 to 1 of the way) and how long it waits at each point. It moves before game code each tick, so code sees where it's got to. A platform on a path carries what stands on it if its collider carries.
+
+```
+import Entity from "game";
+
+module Lift {
+    link entity.PathEnded: arrived;       -- a path it goes along once
+    method arrived() {
+        print("top floor");
+    }
+    method stop() {
+        entity.pathPaused: true;          -- stays where it is
+    }
+    method back() {
+        entity.pathAt: 0;                 -- jumps to the start
+        entity.pathPaused: false;
+    }
+}
+```
+
+- **`entity.pathPaused`** stops (`true`) or starts it where it is.
+- **`entity.pathAt`** is how far along it is, 0 (the start) to 1 (the end); set it to jump there. A follower that went once and ended can go again after a jump.
+- **`entity.PathEnded()`** is sent once by a follower going once, as it comes to the end.
+- Asked of an entity following no path, either is a mistake that says how to give it one.
+- **Not in the editor yet:** paths are drawn, and followers set, once the mock-up is signed off (`docs/no-ui-yet.md`).
+
 ## Projectiles
 
 A projectile is an entity with a Projectile (+ Component › Projectile): it flies the way it faces, at its speed, every tick, and says what it hits. A gun fires one by making a saved projectile and turning it:

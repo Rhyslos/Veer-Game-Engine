@@ -8,7 +8,7 @@ Checked against the code on 2026-12-10, after pull request 195.
 
 ## 1. Set nowhere at all
 
-Nothing now: the random seed and the steepest slope are in Project settings.
+- **Paths, and following one** (`game::paths`: `Path`, `Follows`; saved in a level as `[entity.path]` and `[entity.follows]`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/paths.png`) for the Path card, drawing points in the view and the Follows a path card. Until then a level file is the only way to set them; game code can pause and move a follower.
 
 ## 2. Only game code can do it
 
@@ -20,7 +20,6 @@ There's no button or field for these in the editor. That's often right (they hap
 | Dropping through one-way platforms | `entity.dropDown()` | `World::drop_down` | A setting on that character component ("Down and Jump drops through"). |
 | Changing collider layers while playing | `entity.layers` | `bridge/colliders.rs` `layers`/`set_layers` | Layers are set in the Collider card already; while playing, only code changes them. Layer names are in Project settings › Layers; game code uses them as `Layer.Enemies` or the numbers. |
 | What blocks at a point | `Colliders.at(point)` | `World::blocks_in` | A debug readout under the mouse while playing. |
-| Line traces | `entity.lineTrace`, `Colliders.lineTrace`, a `Hit` | `World::ray` (`crates/game/src/rays.rs`) | Show › Line traces: each tick's traces drawn in the view while playing, hits marked. |
 | Switching the active camera while playing | (none yet: Active is ticked in the editor) | `World::active_camera` | A game-code call when a game needs it. |
 | Painting tiles while playing | `entity.setTile`, `tileAt`, `cellAt` | `bridge/tiles.rs` `tile`/`set_tile`/`cell_at` | Painting is in the editor already; nothing more needed. |
 | Hearing the engine's events | `link entity.Frame`, `ClipEnded`, `Landed`, `HitWall`, and a zone's `Entered`, `Exited`, `EnteredZone`, `LeftZone` | `bridge/looks.rs` `Context::hear` (a clip's), `bridge/colliders.rs` `move` (a move's), `bridge/zones.rs` `Context::notice` (a zone's), sent by `bridge/host.rs` `tell` and `send` | Frame events are made on the clips page; a "fired" flash there while playing could show them, and an events list in the Console while playing could show them all. |

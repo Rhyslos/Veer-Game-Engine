@@ -3941,3 +3941,72 @@ end
     // Taken once.
     assert!(bridge.take_effects().is_empty());
 }
+
+#[test]
+fn game_code_pauses_and_moves_a_path_follower_and_hears_its_end() {
+    use crate::paths::{Follows, Goes, Path};
+    let source = r#"
+module Lift {
+    has {
+        int ticks: 0;
+    }
+    link entity.PathEnded: ended;
+    method ended() {
+        print("ended at {ticks}");
+    }
+    update {
+        ticks +: 1;
+        is ticks == 1? then {
+            print("at {entity.pathAt}");
+            entity.pathPaused: true;
+        }
+        is ticks == 3? then {
+            print("paused {entity.pathPaused} {entity.position.x}");
+            entity.pathPaused: false;
+            entity.pathAt: 0.9;
+        }
+    }
+}
+
+module Plain {
+    update {
+        print(entity.pathAt);
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let route = world.spawn("Route", Transform::default());
+    world.get_mut(route).unwrap().path = Some(Path {
+        points: vec![[0.0, 0.0], [6.0, 0.0]],
+        closed: false,
+    });
+    let lift = world.spawn("Lift", Transform::default());
+    world.get_mut(lift).unwrap().follows = Some(Follows {
+        path: Some(route),
+        speed: 6.0,
+        goes: Goes::Once,
+        ..Follows::default()
+    });
+    let mut bridge = Bridge::veer(source, "lift.vr", 1, &action_names()).unwrap();
+    bridge.put_on(lift, "Lift");
+    let frame = Frame::default();
+    for tick in 1..=12 {
+        bridge.tick(&mut world, &frame, tick).unwrap();
+    }
+    let printed = bridge.take_printed();
+    // A tick in (6 units a second, 60 ticks a second): a sixtieth of the way.
+    assert!(printed[0].starts_with("at 0.016666"), "{printed:?}");
+    // Paused for two ticks, it stayed; then from 0.9, 0.6 units to go: 6
+    // ticks to the end, heard once.
+    assert!(printed[1].starts_with("paused true 0.1"), "{printed:?}");
+    assert_eq!(printed.len(), 3, "{printed:?}");
+    assert!(printed[2].starts_with("ended at 9"), "{printed:?}");
+    // Asked of something following no path, it says how to give it one.
+    let plain = world.spawn("Plain", Transform::default());
+    bridge.put_on(plain, "Plain");
+    let _ = bridge.tick(&mut world, &frame, 13);
+    let said = bridge.take_printed().join("\n");
+    assert!(said.contains("Plain follows no path"), "{said}");
+    assert!(said.contains("+ Component › Follows a path"), "{said}");
+}

@@ -187,6 +187,10 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effect: Option<SavedEffect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    path: Option<SavedPath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    follows: Option<SavedFollows>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<SavedText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
@@ -255,6 +259,30 @@ struct SavedZone {
     offset: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layers: Option<Vec<i64>>,
+}
+
+/// A path as written: its points, and whether it's closed.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedPath {
+    points: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    closed: bool,
+}
+
+/// A path follower as written: the path's entity by its number in the
+/// file, as a parent is, and its settings.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedFollows {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    path: Option<usize>,
+    speed: f64,
+    goes: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    start: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    wait: f64,
 }
 
 /// An effect as written: its file's key.
@@ -622,6 +650,17 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 .effect
                 .as_ref()
                 .map(|file| SavedEffect { file: file.clone() }),
+            path: entity.path.as_ref().map(|path| SavedPath {
+                points: path.points.iter().map(|p| p.map(written)).collect(),
+                closed: path.closed,
+            }),
+            follows: entity.follows.as_ref().map(|f| SavedFollows {
+                path: f.path.and_then(|p| number.get(&p).copied()),
+                speed: written(f.speed),
+                goes: f.goes.word().to_string(),
+                start: written(f.start),
+                wait: written(f.wait),
+            }),
             text: entity.text.as_ref().map(|text| SavedText {
                 words: text.words.clone(),
                 size: written(text.size),
@@ -1017,6 +1056,51 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.effect = Some(effect.file.clone());
         }
     }
+    // Paths, and what follows them.
+    for (n, saved) in file.entities.iter().enumerate() {
+        if let Some(path) = &saved.path {
+            let read = crate::paths::Path {
+                points: path.points.iter().map(|p| p.map(|v| v as f32)).collect(),
+                closed: path.closed,
+            };
+            if let Some(why) = crate::paths::path_problem(&read) {
+                return Err(LevelError(format!("entity {n}'s path: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.path = Some(read);
+            }
+        }
+        if let Some(follows) = &saved.follows {
+            let path = match follows.path {
+                None => None,
+                Some(m) => Some(ids.get(m).copied().ok_or_else(|| {
+                    LevelError(format!(
+                        "entity {n} follows the path of entity {m}, which isn't in the level"
+                    ))
+                })?),
+            };
+            let goes = crate::paths::Goes::from_word(&follows.goes).ok_or_else(|| {
+                LevelError(format!(
+                    "entity {n} goes along its path \"{}\": it can be \"back and forth\", \"round\" or \"once\"",
+                    follows.goes
+                ))
+            })?;
+            let read = crate::paths::Follows {
+                path,
+                speed: follows.speed as f32,
+                goes,
+                start: follows.start as f32,
+                wait: follows.wait as f32,
+                ..crate::paths::Follows::default()
+            };
+            if let Some(why) = crate::paths::follows_problem(&read) {
+                return Err(LevelError(format!("entity {n}'s path following: {why}")));
+            }
+            if let Some(entity) = world.get_mut(ids[n]) {
+                entity.follows = Some(read);
+            }
+        }
+    }
     // Components written in code.
     for (n, saved) in file.entities.iter().enumerate() {
         if saved.code.is_empty() {
@@ -1198,6 +1282,12 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Effect) {
         kept.effect = None;
+    }
+    if !own(Part::Path) {
+        kept.path = None;
+    }
+    if !own(Part::Follows) {
+        kept.follows = None;
     }
     if !own(Part::Text) {
         kept.text = None;

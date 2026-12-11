@@ -168,6 +168,10 @@ pub struct Entity {
     /// The effect it plays, by its file's key: particles where it stands,
     /// started as the game starts and played again as each round ends.
     pub effect: Option<String>,
+    /// Its path: points another entity can follow.
+    pub path: Option<crate::paths::Path>,
+    /// The path it follows, and how.
+    pub follows: Option<crate::paths::Follows>,
     /// Words drawn on it in the world, if any.
     pub text: Option<crate::texts::Text>,
     /// Its components written in code, in the order they were added: a
@@ -296,6 +300,8 @@ impl World {
             projectile: None,
             skeleton: None,
             effect: None,
+            path: None,
+            follows: None,
             text: None,
             links: Vec::new(),
             link: None,
