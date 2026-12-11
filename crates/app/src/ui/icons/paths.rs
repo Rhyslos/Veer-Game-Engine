@@ -266,6 +266,15 @@ icons! {
             "M3.6 11.3l2.8-5.4",
             "M8.2 5.7l3.6 4",
         ];
+    /// Three points joined by a line that bends: a path. Drawn for Veer.
+    Route = "route", Line,
+        lines: [
+            "M1.6 12.4a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M6.6 4a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M11.6 10.4a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z",
+            "M3.6 11.1l3.5-5.8",
+            "M8.9 5.3l3.5 3.8",
+        ];
     /// A four-pointed spark: an effect.
     Sparkle = "sparkle", Line,
         lines: ["M8 1.8L9.3 6.7L14.2 8L9.3 9.3L8 14.2L6.7 9.3L1.8 8L6.7 6.7Z"];

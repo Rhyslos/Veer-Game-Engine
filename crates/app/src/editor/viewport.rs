@@ -201,6 +201,7 @@ impl Editor {
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
         self.collider_handles(ui, &view);
+        self.path_lines(ui, &view);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
@@ -358,7 +359,8 @@ impl Editor {
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let painting = self.paint_in_view(ui, &response, view);
         let drawing = !painting
-            && (self.draw_zone_in_view(&response, view)
+            && (self.path_in_view(ui, &response, view, shapes)
+                || self.draw_zone_in_view(&response, view)
                 || self.shape_zone_in_view(ui, &response, view, shapes)
                 || self.shape_collider_in_view(ui, &response, view, shapes));
         if !painting && !drawing {

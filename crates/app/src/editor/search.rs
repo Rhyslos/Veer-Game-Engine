@@ -30,6 +30,7 @@ pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::AddCamera, "Add a camera", ""),
     (Command::AddSprite, "Add a sprite", ""),
     (Command::AddTileMap, "Add a tile map", ""),
+    (Command::AddPath, "Add a path", ""),
     (Command::Duplicate, "Duplicate what's picked", "Ctrl + D"),
     (Command::Delete, "Delete what's picked", "Delete"),
     (Command::Rename, "Rename what's picked", "F2"),

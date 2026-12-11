@@ -202,6 +202,17 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept = super::path_cards::path_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.path,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept =
                                 text_card(ui, &mut self.world, &mut self.pending, id, adding.text);
                             if let Some(step) = kept {
@@ -471,6 +482,7 @@ pub(super) fn entity_cards(
     let has_skeleton = first.skeleton.is_some();
     let has_effect = first.effect.is_some();
     let has_text = first.text.is_some();
+    let has_path = first.path.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -489,6 +501,8 @@ pub(super) fn entity_cards(
             Icon::Bones
         } else if has_effect {
             Icon::Sparkle
+        } else if has_path {
+            Icon::Route
         } else {
             Icon::Empty
         };
@@ -510,6 +524,8 @@ pub(super) fn entity_cards(
             "Text"
         } else if has_zone {
             "Zone"
+        } else if has_path {
+            "Path"
         } else {
             "Entity"
         };
@@ -526,6 +542,7 @@ pub(super) fn entity_cards(
             let can_bone = !many && !has_skeleton;
             let can_spark = !many && !has_effect;
             let can_write = !many && !has_text;
+            let can_route = !many && !has_path;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -535,6 +552,7 @@ pub(super) fn entity_cards(
                     || can_bone
                     || can_spark
                     || can_write
+                    || can_route
                     || can_film
                     || can_layer
                     || can_code,
@@ -574,6 +592,10 @@ pub(super) fn entity_cards(
                 }
                 if can_write && widgets::menu_row(ui, "Text", "").clicked() {
                     adding.text = true;
+                    ui.close();
+                }
+                if can_route && widgets::menu_row(ui, "Path", "").clicked() {
+                    adding.path = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -914,6 +936,7 @@ pub(super) struct Adding {
     pub(super) skeleton: bool,
     pub(super) effect: bool,
     pub(super) text: bool,
+    pub(super) path: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
