@@ -120,6 +120,14 @@ Run again after the editor parts (pull requests 228 to 233) and the sample platf
 - Smaller: a path or camera from a copy's file, shown under another card, is shown and not changed; a loaded jump time too short is only raised when it's changed; a point or hitbox name left stale by an undo is put right; paths are drawn looking only at entities that are paths.
 - **Fixed afterwards** (pull request 235): the pickers on the Camera, Camera area and Follows a path cards list the level's entities only while their dropdown is open, not every frame; and an undo or redo in the middle of a drag (a path's point, a camera area's or collider's edge, a zone's point, a hitbox's edge) lets go of it, so the drag doesn't write over it.
 
+### The speed update (method 5 into the engine)
+
+The project lead chose to put the transform study's method 5 into the engine after Milestone 2. It's done in steps, each timed with the study's "today" (the engine's own `seen_in`) against the baseline in the study's table below (0.69, 1.16, 0.16 and 2.75 ms).
+
+| Step | 1,000 units | 50 groups of 100 | 100 chains | Mixed, mostly still |
+| --- | --- | --- | --- | --- |
+| 1. A move within its cells leaves the grid's lists alone; children placed from their parent's place, carried down; cells hashed quickly (pull request 236) | 0.25 ms (2.7×) | 0.39 ms (2.9×) | 0.06 ms (2.7×) | 0.68 ms (4×) |
+
 ### The transform study (2026-12-11)
 
 The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):
