@@ -176,6 +176,7 @@ export module Entity {{
 const LIBRARY_NAMES: &[&str] = &[
     "Bone",
     "BoneClip",
+    "Hitbox",
     "Clip",
     "Look",
     "FrameEvent",

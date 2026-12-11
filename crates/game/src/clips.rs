@@ -7,6 +7,10 @@
 //! will hear when the clip plays. Looks are other pictures cut the same
 //! way (a red knight, a blue one), any of which a clip can be shown in.
 //!
+//! A clip can have hitboxes: boxes switched on for chosen frames, telling
+//! game code what they strike (a sword's swing landing on the right
+//! frame).
+//!
 //! A look plays clips ([`Playing`]): which clip, in which look, facing
 //! which way, and since when, and [`Clips::shown`] says which piece of
 //! which picture it shows at a time.
@@ -25,6 +29,8 @@ pub const MOST_CLIPS: usize = 1000;
 pub const MOST_FRAMES: usize = 1000;
 /// The most events in a clip.
 pub const MOST_EVENTS: usize = 1000;
+/// The most hitboxes in a clip.
+pub const MOST_HITBOXES: usize = 16;
 /// The most looks in a file.
 pub const MOST_LOOKS: usize = 100;
 /// A name's most letters.
@@ -147,6 +153,35 @@ pub struct Clip {
     /// What happens on its frames.
     #[serde(default, rename = "event", skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Event>,
+    /// Its hitboxes, each on for some of its frames.
+    #[serde(default, rename = "hitbox", skip_serializing_if = "Vec::is_empty")]
+    pub hitboxes: Vec<Hitbox>,
+}
+
+/// A hitbox: a box on a clip's chosen frames that strikes what it
+/// overlaps (a sword's swing). Upright, `size` across and up at the
+/// entity's size 1, its middle `offset` from the entity's place, mirroring
+/// with the entity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hitbox {
+    /// Its name, as game code's `Hitbox` names it.
+    pub name: String,
+    /// Across and up, in units.
+    pub size: [f32; 2],
+    /// Its middle, from the entity's place.
+    #[serde(default)]
+    pub offset: [f32; 2],
+    /// The frames it's on, counted from 1.
+    pub frames: Vec<u32>,
+    /// The layers whose colliders it strikes, one bit each (layer 1 is the
+    /// lowest bit).
+    #[serde(default = "first_layer")]
+    pub layers: u16,
+}
+
+fn first_layer() -> u16 {
+    crate::colliders::FIRST_LAYER
 }
 
 fn eight() -> f32 {
@@ -171,6 +206,7 @@ impl Clip {
                 frames,
             }],
             events: Vec::new(),
+            hitboxes: Vec::new(),
         }
     }
 
@@ -461,6 +497,36 @@ pub fn read(text: &str) -> Result<Clips, ClipsError> {
         }
         for event in &clip.events {
             named(&event.name, "an event")?;
+        }
+        if clip.hitboxes.len() > MOST_HITBOXES {
+            return Err(ClipsError(format!(
+                "{} has more than {MOST_HITBOXES} hitboxes",
+                clip.name
+            )));
+        }
+        for hitbox in &clip.hitboxes {
+            named(&hitbox.name, "a hitbox")?;
+            let biggest = crate::colliders::BIGGEST;
+            let fine = |v: &f32, low: f32| v.is_finite() && (low..=biggest).contains(v);
+            if !hitbox.size.iter().all(|v| fine(v, 0.0))
+                || !hitbox.offset.iter().all(|v| fine(v, -biggest))
+            {
+                return Err(ClipsError(format!(
+                    "{}'s hitbox {} is too big or not a number: up to {biggest} units",
+                    clip.name, hitbox.name
+                )));
+            }
+            if hitbox.frames.len() > MOST_FRAMES
+                || hitbox
+                    .frames
+                    .iter()
+                    .any(|f| *f == 0 || *f as usize > MOST_FRAMES)
+            {
+                return Err(ClipsError(format!(
+                    "{}'s hitbox {} is on frames that can't be: frames count from 1",
+                    clip.name, hitbox.name
+                )));
+            }
         }
         if clip.directions.len() > 8 || clip.directions.iter().any(|d| d.frames.len() > MOST_FRAMES)
         {

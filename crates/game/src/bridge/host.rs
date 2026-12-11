@@ -259,7 +259,11 @@ local function tell(id: number, event: string, state, name, other)
 		return
 	end
 	if other ~= nil then
-		send(e, event, entity(other))
+		if state ~= nil then
+			send(e, event, entity(other), option(state, name))
+		else
+			send(e, event, entity(other))
+		end
 		return
 	end
 	if state == nil then

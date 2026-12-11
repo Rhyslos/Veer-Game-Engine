@@ -62,6 +62,9 @@ pub(super) struct Context {
     /// The line traces game code made since the editor last took them,
     /// while it's noting them (Show › Line traces): none while it isn't.
     pub(super) traces: Option<Vec<super::colliders::TraceSeen>>,
+    /// What each entity's hitbox has struck in its swing so far, by the
+    /// entity and the hitbox's name: struck once a swing.
+    pub(super) swings: std::collections::BTreeMap<(EntityId, String), BTreeSet<EntityId>>,
 }
 
 impl Context {
@@ -93,6 +96,16 @@ pub(super) enum Carried {
     Entity(EntityId),
     /// Nothing (a path's end).
     Nothing,
+    /// An entity, then one of a library state's options (what a hitbox
+    /// struck, and the hitbox).
+    EntityAnd {
+        /// The entity.
+        entity: EntityId,
+        /// The state.
+        state: &'static str,
+        /// The option's name.
+        name: String,
+    },
 }
 
 /// An entity's number as game code sees it.
