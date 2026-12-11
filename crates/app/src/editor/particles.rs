@@ -41,6 +41,14 @@ impl Particles {
         }
     }
 
+    /// Lets every particle go and starts each entity's effect afresh: the
+    /// game has gone to another level, or a saved game, whose entities
+    /// aren't these, even where their IDs are the same.
+    pub(crate) fn left_level(&mut self) {
+        self.on_entities.clear();
+        self.loose.clear();
+    }
+
     /// Lets every particle go: the game has stopped.
     pub(crate) fn stop(&mut self) {
         *self = Self::default();
@@ -276,6 +284,26 @@ mod tests {
         }
         assert_eq!(particles.alive(), 0);
         assert!(particles.loose.is_empty());
+    }
+
+    #[test]
+    fn going_to_another_level_lets_every_particle_go() {
+        let mut particles = Particles::default();
+        particles.start(vec![("Sparks".into(), "k1".into(), sparks())]);
+        let mut world = World::default();
+        let torch = world.spawn("Torch", Transform::default());
+        world.get_mut(torch).unwrap().effect = Some("k1".to_string());
+        let ask = game::bridge::EffectAsk {
+            effect: "Sparks".into(),
+            at: [0.0, 0.0],
+        };
+        particles.step(&world, vec![ask], 0.01);
+        assert_eq!(particles.alive(), 40);
+        particles.left_level();
+        assert_eq!(particles.alive(), 0);
+        // The effects are still known: the new level's play.
+        particles.step(&world, Vec::new(), 0.01);
+        assert_eq!(particles.alive(), 20);
     }
 
     #[test]

@@ -75,6 +75,11 @@ pub(crate) struct OpenSkeleton {
 }
 
 impl OpenSkeleton {
+    /// Follows its file's move from `from` to `to` (or its folder's).
+    pub(super) fn moved(&mut self, from: &str, to: &str) {
+        super::table_page::follow_path(&mut self.path, from, to);
+    }
+
     /// The turns shown in place of the file's: the clip's at the moment,
     /// with bones turned and not keyed yet over them.
     fn shown_turns(&self) -> HashMap<String, f32> {

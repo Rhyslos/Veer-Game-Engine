@@ -365,3 +365,53 @@ fn an_entity_plays_its_clip_from_when_it_started_with_codes_turns_over_it() {
     on.turns.clear();
     assert!(on.turns_at(&skeleton, 10.25).is_empty());
 }
+
+#[test]
+fn no_pose_goes_past_the_furthest_a_skeleton_reaches() {
+    let skeleton = gunner(Bend::Up);
+    let far = skeleton.furthest(|_| 0.0);
+    let mut random = crate::random::Random::new(5);
+    for _ in 0..500 {
+        let turns: HashMap<String, f32> = skeleton
+            .bones
+            .iter()
+            .map(|b| (b.name.clone(), random.float() as f32 * 720.0 - 360.0))
+            .collect();
+        for placed in skeleton.pose(&turns) {
+            for point in [placed.start, placed.end] {
+                assert!(
+                    length(point, [0.0, 0.0]) <= far + 1e-3,
+                    "{point:?} past {far}"
+                );
+            }
+        }
+    }
+    // A picture reaching past its bone is counted too.
+    assert!(skeleton.furthest(|_| 100.0) > far + 50.0);
+}
+
+#[test]
+fn a_damaged_file_is_read_or_refused_and_what_reads_poses_and_plays() {
+    let mut skeleton = gunner(Bend::Down);
+    skeleton.clips.push(walk(true));
+    let base = write(&skeleton);
+    let mut random = crate::random::Random::new(11);
+    for _ in 0..500 {
+        let mut bytes = base.clone().into_bytes();
+        for _ in 0..4 {
+            let at = random.int(0, bytes.len() as i64 - 1) as usize;
+            bytes[at] = random.int(32, 126) as u8;
+        }
+        if let Ok(read) = read(&String::from_utf8_lossy(&bytes)) {
+            let on = OnEntity {
+                clip: read.clips.first().map(|c| c.name.clone()),
+                ..OnEntity::default()
+            };
+            for time in [0.0, 0.3, 7.5] {
+                let placed = read.pose(&on.turns_at(&read, time));
+                assert_eq!(placed.len(), read.bones.len());
+            }
+            let _ = read.furthest(|_| 0.0);
+        }
+    }
+}

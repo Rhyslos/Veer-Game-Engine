@@ -498,7 +498,7 @@ pub(crate) fn skeleton_sprites(
 
 /// The box a skeleton takes on an entity `placed` so: round every bone
 /// and every picture on one, `size_of` giving a bone's picture's size in
-/// pixels.
+/// pixels. One that moves gets the box of the furthest it can reach.
 pub(crate) fn skeleton_area(
     skeleton: &Skeleton,
     on: &game::skeletons::OnEntity,
@@ -507,32 +507,33 @@ pub(crate) fn skeleton_area(
     size_of: impl Fn(&game::skeletons::Bone) -> Option<[f32; 2]>,
 ) -> Option<Seen> {
     let per_unit = per_unit.max(f32::EPSILON);
-    let rest = skeleton.rest();
-    // Round every pose its clip moves through, so the box holds the
-    // skeleton whatever moment is shown.
-    let mut poses = vec![skeleton.pose(&on.turns)];
-    if let Some(clip) = on.playing(skeleton) {
-        for pose in &clip.poses {
-            let mut turns: std::collections::HashMap<String, f32> =
-                pose.turns.iter().map(|(n, t)| (n.clone(), *t)).collect();
-            turns.extend(on.turns.iter().map(|(n, t)| (n.clone(), *t)));
-            poses.push(skeleton.pose(&turns));
-        }
+    // A skeleton that moves (a clip, code's turns, an arm reaching) gets a
+    // box holding any pose: worked out without posing it, since code
+    // turning a bone each tick asks for the box again each tick.
+    let moves = on.playing(skeleton).is_some()
+        || !on.turns.is_empty()
+        || skeleton.bones.iter().any(|b| b.reach.is_some());
+    if moves {
+        let far = skeleton.furthest(|bone| {
+            size_of(bone).map_or(0.0, |[w, h]| {
+                [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]]
+                    .iter()
+                    .map(|c| ((c[0] - bone.pin[0]).powi(2) + (c[1] - bone.pin[1]).powi(2)).sqrt())
+                    .fold(0.0, f32::max)
+            })
+        }) / per_unit;
+        return Some(game::grid::around(placed, [[-far, -far], [far, far]]));
     }
+    // Still, it stands in its own pose, every picture as drawn.
     let mut points = Vec::new();
-    for posed in &poses {
-        for ((bone, at), still) in skeleton.bones.iter().zip(posed).zip(&rest) {
-            points.extend([at.start, at.end]);
-            if let Some([w, h]) = size_of(bone) {
-                // The picture's corners, from its pin, turned as its bone
-                // turned from the skeleton's own pose.
-                for corner in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]] {
-                    let off = game::skeletons::turned(
-                        [corner[0] - bone.pin[0], bone.pin[1] - corner[1]],
-                        at.angle - still.angle,
-                    );
-                    points.push([at.start[0] + off[0], at.start[1] + off[1]]);
-                }
+    for (bone, at) in skeleton.bones.iter().zip(skeleton.rest()) {
+        points.extend([at.start, at.end]);
+        if let Some([w, h]) = size_of(bone) {
+            for corner in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]] {
+                points.push([
+                    at.start[0] + corner[0] - bone.pin[0],
+                    at.start[1] + bone.pin[1] - corner[1],
+                ]);
             }
         }
     }
