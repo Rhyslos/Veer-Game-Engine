@@ -424,7 +424,7 @@ end
 - **`entity.Jumped()`** is sent as it jumps; **`entity.Landed()`** and **`entity.HitWall()`** as its own moves land or start touching a wall, as code's `move` sends them.
 - **`entity.isOnGround()`**, **`hitWall()`** and **`hitCeiling()`** say what its own last move touched while it's on.
 - **`entity.characterOn`** turns it off (`false`: it stops where it is, for code to move it, on a ladder, say) and on again. Turned on again, it finds where it stands afresh, so it can't jump from mid-air. Asked of an entity with no character, it's a mistake that says how to give it one.
-- **Not in the editor yet:** the Character card comes once the mock-up is signed off (`docs/no-ui-yet.md`).
+- **Seeing its jump:** while a character is picked, the view draws its jump the way it faces: how high, how far across at full run, and the grace after an edge, so a level is built to fit it.
 
 ## Line traces
 

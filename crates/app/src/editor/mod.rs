@@ -9,6 +9,7 @@
 //! playing, kept or thrown away.
 
 mod changes_panel;
+mod character_card;
 mod clips_page;
 mod code_cards;
 mod collider_shaping;
