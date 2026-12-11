@@ -714,7 +714,7 @@ module Bullet {
 
 ## Paths
 
-A path is a line of points on its own entity; another entity follows it at a speed, back and forth, round and round, or once, waiting a moment at each point if asked: a moving platform, a patrol. Following is set on the follower (Follows a path): which path, its speed, how it goes, where it starts (0 to 1 of the way) and how long it waits at each point. It moves before game code each tick, so code sees where it's got to. A platform on a path carries what stands on it if its collider carries.
+A path is a line of points on its own entity; another entity follows it at a speed, back and forth, round and round, or once, waiting a moment at each point if asked: a moving platform, a patrol. Following is set on the follower (+ Component › Follows a path): which path, its speed, how it goes, where it starts (0 to 1 of the way) and how long it waits at each point. It moves before game code each tick, so code sees where it's got to. A platform on a path carries what stands on it if its collider carries.
 
 ```
 import Entity from "game";
@@ -741,7 +741,7 @@ module Lift {
 - **A saved game keeps where each follower is,** paused or not, so a lift that went up once is still at the top when the game is loaded.
 - **A follower can't follow its own path, or a child's:** the path would move with it and carry it away for ever. Put the path on another entity (a brother or sister is fine); a level file that does it says so as it's opened.
 - **Making a path:** Create › Path (or + Component › Path on an entity), then click its points in the view; `Enter` ends it, clicking the first point ends it going round. Drag a point to move it, click the + between two to add one, and `Delete` takes the picked one away. Its card sets it open or round.
-- **Not in the editor yet:** setting a follower; its card comes next (`docs/no-ui-yet.md`).
+- **Following it:** + Component › Follows a path on the platform or patrol, then pick the path on its card. While stopped, a ring in the view shows where it starts; while playing, how far along it is.
 
 ## Projectiles
 

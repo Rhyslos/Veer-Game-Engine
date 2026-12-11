@@ -314,6 +314,40 @@ impl World {
     }
 }
 
+impl World {
+    /// The world points of the path `id` follows, going round as it goes,
+    /// if it follows one that has points.
+    fn followed_points(&self, id: EntityId) -> Option<(Follows, Vec<[f32; 2]>)> {
+        let follows = self.get(id)?.follows.clone()?;
+        let path_id = follows.path?;
+        let path = self.get(path_id)?.path.as_ref()?;
+        let placed = self.world_transform(path_id)?;
+        let points = world_points(path, &placed, follows.goes == Goes::Round);
+        (!points.is_empty()).then_some((follows, points))
+    }
+
+    /// Where the follower `id` starts in the world, as Play puts it: its
+    /// start of the way along its path.
+    pub fn follower_start(&self, id: EntityId) -> Option<[f32; 2]> {
+        let (follows, points) = self.followed_points(id)?;
+        let total = *marks(&points).last()?;
+        place_along(&points, follows.start.clamp(0.0, 1.0) * total)
+    }
+
+    /// How far along its path the follower `id` is, 0 to 1 of the way,
+    /// once the game has moved it.
+    pub fn follower_share(&self, id: EntityId) -> Option<f32> {
+        let (follows, points) = self.followed_points(id)?;
+        let total = *marks(&points).last()?;
+        let along = follows.along?;
+        Some(if total > f32::EPSILON {
+            (along / total).clamp(0.0, 1.0)
+        } else {
+            0.0
+        })
+    }
+}
+
 /// What's wrong with a path, if anything: too many points, or one that
 /// isn't a real number or is too far.
 pub fn path_problem(path: &Path) -> Option<String> {

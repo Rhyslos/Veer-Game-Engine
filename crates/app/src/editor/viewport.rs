@@ -202,6 +202,7 @@ impl Editor {
         self.zone_shaping(ui, &view);
         self.collider_handles(ui, &view);
         self.path_lines(ui, &view);
+        self.follower_marks(ui, &view);
         self.outlines(ui, &view, &shapes);
         self.draw_gizmo(ui, &view, &shapes);
         self.paint_outline(ui, &view);
