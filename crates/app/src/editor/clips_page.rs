@@ -45,6 +45,8 @@ pub(super) struct OpenClips {
     /// The picture, drawn whole for its pieces: its ID, texture, size and
     /// when its file last changed.
     picture: Option<(AssetId, egui::TextureHandle, [u32; 2], Option<SystemTime>)>,
+    /// Its hitboxes' picking and dragging.
+    pub(super) hitboxes: super::clip_hitboxes::HitboxPicking,
 }
 
 impl OpenClips {
@@ -64,6 +66,7 @@ impl OpenClips {
             event_frame: 1,
             event_name: String::new(),
             picture: None,
+            hitboxes: super::clip_hitboxes::HitboxPicking::default(),
         }
     }
 
@@ -224,6 +227,8 @@ impl Editor {
         let now = ui.input(|i| i.time);
         self.picture_for_clips(ui.ctx());
         let picture_names = self.picture_choices();
+        let layer_names = self.layer_names();
+        let per_unit = self.pixels.per_unit;
         let Some(page) = &mut self.clips_page else {
             return;
         };
@@ -257,8 +262,9 @@ impl Editor {
             })
             .unwrap_or_default();
         let picture = page.picture.as_ref().map(|(_, t, size, _)| (t.id(), *size));
-        playing(ui, middle, page, &pieces, picture, now);
-        clip_settings(ui, settings, page, &picture_names);
+        page.hitboxes.follow(page.picked);
+        playing(ui, middle, page, &pieces, picture, now, per_unit);
+        clip_settings(ui, settings, page, &picture_names, &layer_names);
         if page.clips != before {
             page.before_change(before);
             self.save_clips();
@@ -426,7 +432,9 @@ fn playing(
     pieces: &[Piece],
     picture: Option<(egui::TextureId, [u32; 2])>,
     now: f64,
+    per_unit: f32,
 ) {
+    use super::clip_hitboxes::{self as hitboxes, BAR_ROW, OnFrame};
     let Some(clip) = page.clips.clips.get(page.picked).cloned() else {
         frame::empty_note(
             ui,
@@ -469,6 +477,16 @@ fn playing(
             page.facing = facings[chosen];
         }
     }
+    // + Hitbox, at the bar's right end.
+    let add_hitbox = top
+        .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let can = clip.hitboxes.len() < clips::MOST_HITBOXES;
+            ui.add_enabled_ui(can, |ui| widgets::plain(ui, "+ Hitbox"))
+                .inner
+                .on_hover_text("A box on the frames you choose, telling game code what it strikes")
+                .clicked()
+        })
+        .inner;
     let frames = clip.frames(page.facing).to_vec();
     let shown = page
         .paused_at
@@ -482,10 +500,18 @@ fn playing(
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs_f64(next.clamp(0.001, 1.0)));
     }
+    if add_hitbox
+        && let Some(editing) = page.clips.clips.get_mut(page.picked)
+        && let Ok(n) = hitboxes::add_hitbox(editing, shown)
+    {
+        page.hitboxes.picked = Some(n);
+    }
+    // The strip grows a row of bars for each hitbox.
+    let strip_h = size::CLIP_STRIP_H + clip.hitboxes.len() as f32 * BAR_ROW;
     // The frame playing, as large as fits.
     let stage = Rect::from_min_max(
         pos2(room.left(), bar.bottom() + size::GAP),
-        pos2(room.right(), room.bottom() - size::CLIP_STRIP_H - size::GAP),
+        pos2(room.right(), room.bottom() - strip_h - size::GAP),
     );
     ui.painter().rect_filled(
         stage,
@@ -507,14 +533,22 @@ fn playing(
     );
     if let (Some(name), Some((texture, size))) = (frames.get(shown), picture) {
         match pieces.iter().find(|p| p.name == *name) {
-            Some(piece) => paint_piece(
-                ui,
-                stage.shrink(size::ROW_PAD * 2.0),
-                texture,
-                size,
-                piece.rect(),
-                true,
-            ),
+            Some(piece) => {
+                let (shown_at, fit) = paint_piece(
+                    ui,
+                    stage.shrink(size::ROW_PAD * 2.0),
+                    texture,
+                    size,
+                    piece.rect(),
+                    true,
+                );
+                // Its entity stands at the middle of the picture's bottom.
+                let on = OnFrame {
+                    feet: shown_at.center_bottom(),
+                    per_unit: fit * per_unit,
+                };
+                hitboxes::on_the_frame(ui, stage, page, page.picked, shown, on);
+            }
             None => widgets::words(
                 ui,
                 stage,
@@ -535,10 +569,8 @@ fn playing(
         );
     }
     // The strip of frames.
-    let strip = Rect::from_min_max(
-        pos2(room.left(), room.bottom() - size::CLIP_STRIP_H),
-        room.max,
-    );
+    let strip = Rect::from_min_max(pos2(room.left(), room.bottom() - strip_h), room.max);
+    let rows = clip.hitboxes.len() as f32 * BAR_ROW;
     let mut row = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(strip)
@@ -552,10 +584,19 @@ fn playing(
         .show(&mut row, |ui| {
             ui.horizontal(|ui| {
                 for (n, name) in frames.iter().enumerate() {
-                    let (tile, response) = ui.allocate_exact_size(
-                        vec2(size::CLIP_FRAME, size::CLIP_STRIP_H - 16.0),
-                        Sense::click(),
+                    let (whole, _) = ui.allocate_exact_size(
+                        vec2(size::CLIP_FRAME, size::CLIP_STRIP_H - 16.0 + rows),
+                        Sense::hover(),
                     );
+                    let tile = Rect::from_min_size(
+                        whole.min,
+                        vec2(size::CLIP_FRAME, size::CLIP_STRIP_H - 16.0),
+                    );
+                    let response =
+                        ui.interact(tile, ui.id().with(("clip frame", n)), Sense::click());
+                    if let Some(editing) = page.clips.clips.get_mut(page.picked) {
+                        hitboxes::bars_under(ui, tile, n, editing, &mut page.hitboxes.picked);
+                    }
                     let square =
                         Rect::from_min_size(tile.min, vec2(size::CLIP_FRAME, size::CLIP_FRAME));
                     let lit = n == shown;
@@ -628,6 +669,13 @@ fn playing(
                     },
                 );
                 let response = response.on_hover_text("Add a frame");
+                if let Some(editing) = page.clips.clips.get(page.picked) {
+                    let at = pos2(
+                        tile.right() + size::GAP,
+                        tile.top() + size::CLIP_STRIP_H - 16.0,
+                    );
+                    hitboxes::names_after(ui, at, editing);
+                }
                 egui::Popup::menu(&response).show(|ui| {
                     ui.set_width(size::FILE_MENU_W);
                     if pieces.is_empty() {
@@ -688,6 +736,7 @@ fn clip_settings(
     rect: Rect,
     page: &mut OpenClips,
     pictures: &[(String, String)],
+    layer_names: &[String],
 ) {
     let under = frame::column_head(
         ui,
@@ -802,6 +851,7 @@ fn clip_settings(
                     });
                 });
             }
+            super::clip_hitboxes::hitbox_card(ui, page, page.picked, layer_names);
             fields::card(ui, "Looks", |ui| {
                 widgets::sentence(
                     ui,
@@ -858,7 +908,7 @@ fn paint_piece(
     size: [u32; 2],
     part: [u32; 4],
     whole_steps: bool,
-) {
+) -> (Rect, f32) {
     let [x, y, w, h] = render::shown_part(Some(part), size);
     let (w, h) = (w.max(1) as f32, h.max(1) as f32);
     let fit = (room.width() / w).min(room.height() / h);
@@ -876,6 +926,7 @@ fn paint_piece(
     egui::Image::new((texture, shown.size()))
         .uv(uv)
         .paint_at(ui, shown);
+    (shown, fit)
 }
 
 /// The widths of the clip list and the settings on a page `width` wide.

@@ -269,7 +269,7 @@ module Knight {
 - **`entity.Struck(Entity what, Hitbox with)`**: sent by the one whose hitbox struck, carrying what it struck and the hitbox; **`entity.StruckBy(Entity attacker, Hitbox with)`**: sent by what was struck.
 - **Once a swing:** a hitbox strikes each thing once from when it comes on until it goes off, however many frames it's on; on again (the clip looping), it's a new swing.
 - It strikes box colliders on its layers overlapping it by more than touching, never its own family's (its parents and children, as zones). Heard at the start of a tick with the clips' frame events.
-- **Not in the editor yet:** hitboxes are drawn on frames once the mock-up is signed off (`docs/no-ui-yet.md`); a clips file can hold them as `[[clip.hitbox]]`.
+- **Making one:** on the Clips page, **+ Hitbox** adds one to the clip shown, on the frame shown. Drag its edges on the frame (it's placed from where its entity stands, the middle of the picture's bottom), and click its strip under the frames to turn it on or off for each. Its card sets its name, size, offset and the layers it hits. A clips file keeps them as `[[clip.hitbox]]`.
 ## Tiles
 
 An entity with a tile map reads and paints its cells by the game's own tile names, brought in with `import Tile from "game";`:

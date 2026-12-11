@@ -42,7 +42,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 1. ✅ **Paths** (pull requests 223, 228 and 229): a line of points drawn in the view, and something that follows it (back and forth, round, or once) at a speed. *Why:* platforms and patrols move along routes without code; villagers walk paths later.
 2. ✅ **A ready-made character** (pull requests 226 and 230): a component that walks, jumps and falls well (jump height, a short grace after leaving an edge, an early jump press still counting, dropping through), set on its card. *Why:* every platformer writes this, and it's fiddly to get right. Grows a top-down kind for the farming game.
 3. ✅ **Camera areas** (pull requests 224 and 231): the camera kept inside an area, moving to the next as the player crosses into it. *Why:* a platformer's rooms; later the farming game's houses.
-4. ⬜ **Hitboxes on frames** (the engine and game code in pull request 225; its UI waits on the mock-up's sign-off): a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
+4. ✅ **Hitboxes on frames** (pull requests 225 and 232): a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
 5. ✅ **Line traces shown while playing** (Show › Line traces; pull request 221). *Why:* checking ground checks, aim and sight lines without guessing.
 6. ✅ **Recipes in the manual** (`docs/recipes.md`, pull request 222): checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
 7. ⬜ **The sample platformer played through.** *Why:* the milestone's proof.
