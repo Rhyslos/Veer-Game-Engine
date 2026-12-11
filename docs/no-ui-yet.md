@@ -8,6 +8,7 @@ Checked against the code on 2026-12-10, after pull request 195.
 
 ## 1. Set nowhere at all
 
+- **Camera areas** (`game::cameras::CameraArea`, a camera's `areas`; saved as `[entity.camera_area]` and the camera's `areas = true`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/camera-areas.png`) for the Camera area card, its box drawn in the view and the Camera card's "stays inside them". Until then a level file is the only way to set them.
 - **Paths, and following one** (`game::paths`: `Path`, `Follows`; saved in a level as `[entity.path]` and `[entity.follows]`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/paths.png`) for the Path card, drawing points in the view and the Follows a path card. Until then a level file is the only way to set them; game code can pause and move a follower.
 
 ## 2. Only game code can do it

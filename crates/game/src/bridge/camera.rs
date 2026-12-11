@@ -1,6 +1,8 @@
-//! Cameras: shaking one. In game code, `Camera.shake`.
+//! Cameras: shaking one, and hearing one come into another camera area.
+//! In game code, `Camera.shake`, and the camera's event
+//! `CameraAreaChanged(Entity area)`.
 
-use super::context::{context, from_number, real};
+use super::context::{Carried, Context, Told, context, from_number, real};
 use veer::mlua::{self, Lua};
 
 /// Its module in game code's library.
@@ -33,6 +35,26 @@ return {
 	},
 }
 "#;
+
+/// Its events in game code's `Entity`, sent by a camera.
+pub(super) const ENTITY_EVENTS: &str = "    event CameraAreaChanged(Entity area);
+";
+
+impl Context {
+    /// Tells each camera that came into another camera area since the last
+    /// tick (cameras move after game code), carrying the area.
+    pub(super) fn rooms(&mut self) {
+        for (camera, area) in self.world.take_area_changes() {
+            self.told.push((
+                camera,
+                Told {
+                    event: "CameraAreaChanged",
+                    carries: Carried::Entity(area),
+                },
+            ));
+        }
+    }
+}
 
 /// Adds this area's calls to the `engine` table.
 pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {

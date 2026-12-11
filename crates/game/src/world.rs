@@ -168,6 +168,8 @@ pub struct Entity {
     /// The effect it plays, by its file's key: particles where it stands,
     /// started as the game starts and played again as each round ends.
     pub effect: Option<String>,
+    /// Its camera area: a room the camera stays inside.
+    pub camera_area: Option<crate::cameras::CameraArea>,
     /// Its path: points another entity can follow.
     pub path: Option<crate::paths::Path>,
     /// The path it follows, and how.
@@ -245,6 +247,11 @@ pub struct World {
     pub(crate) moves: crate::moving::Moves,
     /// The cameras' shakes going on, while the game runs; never saved.
     pub(crate) shakes: Vec<crate::cameras::Shake>,
+    /// Each camera's room (its camera area) while the game runs; never
+    /// saved.
+    pub(crate) rooms: std::collections::BTreeMap<EntityId, crate::cameras::Room>,
+    /// Cameras that came into another area, not yet told to game code.
+    pub(crate) area_changes: Vec<(EntityId, EntityId)>,
     /// The steepest slope a walker can walk, in degrees, if the game sets
     /// one; [`crate::moving::STEEPEST`] otherwise. Never saved: the game's
     /// settings give it at each Play.
@@ -302,6 +309,7 @@ impl World {
             effect: None,
             path: None,
             follows: None,
+            camera_area: None,
             text: None,
             links: Vec::new(),
             link: None,

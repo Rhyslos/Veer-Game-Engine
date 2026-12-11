@@ -191,6 +191,8 @@ struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follows: Option<SavedFollows>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera_area: Option<SavedCameraArea>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<SavedText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<SavedComponent>,
@@ -363,6 +365,19 @@ struct SavedCamera {
     smoothing: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stay_inside: Option<usize>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    areas: bool,
+}
+
+/// A camera area as written.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCameraArea {
+    size: [f64; 2],
+    #[serde(default)]
+    offset: [f64; 2],
+    #[serde(default)]
+    slide: f64,
 }
 
 /// A collider as written: a box's size and offset, or its tile map's
@@ -672,6 +687,12 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 dead_zone: camera.dead_zone.map(written),
                 smoothing: written(camera.smoothing),
                 stay_inside: camera.stay_inside.and_then(|m| number.get(&m).copied()),
+                areas: camera.areas,
+            }),
+            camera_area: entity.camera_area.map(|area| SavedCameraArea {
+                size: area.size.map(written),
+                offset: area.offset.map(written),
+                slide: written(area.slide),
             }),
             tiles: entity.tiles.as_ref().map(|map| {
                 if !map.file.is_empty() {
@@ -1056,6 +1077,36 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
             entity.effect = Some(effect.file.clone());
         }
     }
+    // Camera areas.
+    for (n, saved) in file.entities.iter().enumerate() {
+        let Some(area) = &saved.camera_area else {
+            continue;
+        };
+        let fine = |v: f64, low: f32, high: f32| {
+            v.is_finite() && (f64::from(low)..=f64::from(high)).contains(&v)
+        };
+        let biggest = crate::colliders::BIGGEST;
+        if !area.size.iter().all(|v| fine(*v, 0.0, biggest))
+            || !area.offset.iter().all(|v| fine(*v, -biggest, biggest))
+        {
+            return Err(LevelError(format!(
+                "entity {n}'s camera area is too big or not a number: up to {biggest} units"
+            )));
+        }
+        if !fine(area.slide, 0.0, crate::cameras::LONGEST_SLIDE) {
+            return Err(LevelError(format!(
+                "entity {n}'s camera area slides in for 0 to {} seconds",
+                crate::cameras::LONGEST_SLIDE
+            )));
+        }
+        if let Some(entity) = world.get_mut(ids[n]) {
+            entity.camera_area = Some(crate::cameras::CameraArea {
+                size: area.size.map(|v| v as f32),
+                offset: area.offset.map(|v| v as f32),
+                slide: area.slide as f32,
+            });
+        }
+    }
     // Paths, and what follows them.
     for (n, saved) in file.entities.iter().enumerate() {
         if let Some(path) = &saved.path {
@@ -1224,6 +1275,7 @@ pub fn read_numbered(text: &str) -> Result<(World, Vec<EntityId>), LevelError> {
                 "smoothing",
             )?,
             stay_inside: named(camera.stay_inside, "stays inside")?,
+            areas: camera.areas,
         };
         if let Some(entity) = world.get_mut(ids[n]) {
             entity.camera = Some(read);
@@ -1282,6 +1334,9 @@ fn as_saved(entity: &crate::world::Entity) -> std::borrow::Cow<'_, crate::world:
     }
     if !own(Part::Effect) {
         kept.effect = None;
+    }
+    if !own(Part::CameraArea) {
+        kept.camera_area = None;
     }
     if !own(Part::Path) {
         kept.path = None;

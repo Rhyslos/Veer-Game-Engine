@@ -1084,6 +1084,7 @@ impl Bridge {
             context.notice();
             context.fly();
             context.travel();
+            context.rooms();
         }
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {

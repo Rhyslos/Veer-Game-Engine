@@ -450,6 +450,7 @@ fn cameras_are_saved_with_what_they_follow_and_stay_inside_by_number() {
         dead_zone: [1.5, 0.5],
         smoothing: 0.25,
         stay_inside: Some(ground),
+        areas: false,
     });
     let text = write(&world);
     assert!(

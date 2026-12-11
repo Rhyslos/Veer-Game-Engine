@@ -4010,3 +4010,38 @@ end
     assert!(said.contains("Plain follows no path"), "{said}");
     assert!(said.contains("+ Component › Follows a path"), "{said}");
 }
+
+#[test]
+fn game_code_hears_the_camera_come_into_another_area() {
+    use crate::cameras::{Camera, CameraArea};
+    let source = r#"
+import Entity from "game";
+
+module Watcher {
+    link entity.CameraAreaChanged: moved;
+    method moved(Entity area) {
+        print("now in {area.position.x}");
+    }
+}
+end
+"#;
+    let mut world = World::default();
+    let room = world.spawn("Room", Transform::at([10.0, 6.0]));
+    world.get_mut(room).unwrap().camera_area = Some(CameraArea::default());
+    let player = world.spawn("Player", Transform::at([9.0, 6.0]));
+    let camera = world.spawn("Camera", Transform::default());
+    world.get_mut(camera).unwrap().camera = Some(Camera {
+        follows: Some(player),
+        areas: true,
+        ..Camera::default()
+    });
+    let mut bridge = Bridge::veer(source, "watch.vr", 1, &action_names()).unwrap();
+    bridge.put_on(camera, "Watcher");
+    let frame = Frame::default();
+    bridge.tick(&mut world, &frame, 1).unwrap();
+    // Cameras move after game code; it's heard on the next tick.
+    world.follow_cameras(1.0 / 60.0, [20.0, 11.25], 16.0);
+    bridge.tick(&mut world, &frame, 2).unwrap();
+    bridge.tick(&mut world, &frame, 3).unwrap();
+    assert_eq!(bridge.take_printed(), ["now in 10.0"]);
+}

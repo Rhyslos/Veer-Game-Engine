@@ -31,6 +31,45 @@ pub struct Camera {
     pub smoothing: f32,
     /// A tile map entity whose edges it never shows past, if any.
     pub stay_inside: Option<EntityId>,
+    /// Kept inside the camera area what it follows is in (a platformer's
+    /// rooms), moving to the next as that crosses into it.
+    pub areas: bool,
+}
+
+/// A camera area: a room the camera stays inside while what it follows is
+/// in it. A box, upright however its entity is turned, `size` across and
+/// up (at the entity's size 1), its middle `offset` from the entity's
+/// place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraArea {
+    /// Across and up, in units.
+    pub size: [f32; 2],
+    /// Its middle, from the entity's place.
+    pub offset: [f32; 2],
+    /// How long the camera takes to slide into it, in seconds: 0 cuts.
+    pub slide: f32,
+}
+
+impl Default for CameraArea {
+    fn default() -> Self {
+        Self {
+            size: [20.0, 11.25],
+            offset: [0.0, 0.0],
+            slide: 0.4,
+        }
+    }
+}
+
+/// The longest a camera may take to slide into an area, in seconds.
+pub const LONGEST_SLIDE: f32 = 10.0;
+
+/// A camera's room while the game runs: the area it's in, and its slide
+/// into it, if sliding. Never saved.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct Room {
+    area: Option<EntityId>,
+    /// Where it slid from, how long it's slid, and for how long.
+    slide: Option<([f32; 2], f32, f32)>,
 }
 
 impl Default for Camera {
@@ -41,6 +80,7 @@ impl Default for Camera {
             dead_zone: [1.0, 0.75],
             smoothing: 0.2,
             stay_inside: None,
+            areas: false,
         }
     }
 }
@@ -109,6 +149,9 @@ impl World {
                     }
                 }
             }
+            if camera.areas {
+                at = self.keep_in_room(id, at, placed.position, camera.follows, seconds, view);
+            }
             if let Some(bounds) = camera
                 .stay_inside
                 .and_then(|m| self.get(m))
@@ -140,6 +183,89 @@ impl World {
             }
         }
         moved
+    }
+
+    /// The box of the camera area on `id`, in the world.
+    pub fn camera_area_box(&self, id: EntityId) -> Option<crate::grid::Area> {
+        let area = self.get(id)?.camera_area?;
+        let placed = self.world_transform(id)?;
+        Some(crate::colliders::box_area(&placed, area.size, area.offset))
+    }
+
+    /// Where `camera`, wanting to be at `at` (it was at `was`), may be:
+    /// inside the camera area what it follows (itself, for nothing) is in.
+    /// Keeps the area it's in while that's still inside it, and stays in
+    /// the last one when it's in none. Coming into another, it slides or
+    /// cuts there, and game code is told on the next tick.
+    fn keep_in_room(
+        &mut self,
+        camera: EntityId,
+        at: [f32; 2],
+        was: [f32; 2],
+        follows: Option<EntityId>,
+        seconds: f32,
+        view: [f32; 2],
+    ) -> [f32; 2] {
+        let point = follows
+            .and_then(|t| self.world_transform(t))
+            .map_or(at, |t| t.position);
+        let inside = |b: &crate::grid::Area| {
+            point[0] >= b[0][0] && point[0] <= b[1][0] && point[1] >= b[0][1] && point[1] <= b[1][1]
+        };
+        let mut room = self.rooms.get(&camera).copied().unwrap_or_default();
+        let still = room
+            .area
+            .and_then(|a| self.camera_area_box(a))
+            .is_some_and(|b| inside(&b));
+        if !still {
+            let found = self
+                .having(crate::kinds::Kind::CameraArea)
+                .into_iter()
+                .find(|a| self.camera_area_box(*a).is_some_and(|b| inside(&b)));
+            if let Some(area) = found {
+                let slide = self
+                    .get(area)
+                    .and_then(|e| e.camera_area)
+                    .map_or(0.0, |a| a.slide);
+                // The first room as the game starts is simply where it is.
+                room.slide = (room.area.is_some() && slide > 0.0).then_some((was, 0.0, slide));
+                room.area = Some(area);
+                self.area_changes.push((camera, area));
+            }
+        }
+        let Some(bounds) = room.area.and_then(|a| self.camera_area_box(a)) else {
+            self.rooms.insert(camera, room);
+            return at;
+        };
+        let mut goal = at;
+        for axis in 0..2 {
+            let half = view[axis] / 2.0;
+            let (low, high) = (bounds[0][axis] + half, bounds[1][axis] - half);
+            goal[axis] = if low > high {
+                (bounds[0][axis] + bounds[1][axis]) / 2.0
+            } else {
+                goal[axis].clamp(low, high)
+            };
+        }
+        if let Some((from, gone, length)) = room.slide {
+            let gone = gone + seconds;
+            let share = (gone / length.max(f32::EPSILON)).clamp(0.0, 1.0);
+            // Easing in and out, so a slide starts and ends gently.
+            let eased = share * share * (3.0 - 2.0 * share);
+            goal = [
+                from[0] + (goal[0] - from[0]) * eased,
+                from[1] + (goal[1] - from[1]) * eased,
+            ];
+            room.slide = (share < 1.0).then_some((from, gone, length));
+        }
+        self.rooms.insert(camera, room);
+        goal
+    }
+
+    /// The cameras that came into another area since this was last asked,
+    /// each with the area, for game code's `CameraAreaChanged`.
+    pub fn take_area_changes(&mut self) -> Vec<(EntityId, EntityId)> {
+        std::mem::take(&mut self.area_changes)
     }
 
     /// Shakes `camera` (the active one if nothing) by up to `intensity`
