@@ -1,0 +1,28 @@
+format = 1
+name = "Platformer"
+main = "level.vlevel"
+tags = ["Player"]
+
+[game]
+resolution = [320, 180]
+per_unit = 16.0
+scaling = "pixel-perfect"
+ticks_per_second = 60
+
+[[actions]]
+name = "Move"
+kind = "axis"
+left = ["A", "Left"]
+right = ["D", "Right"]
+down = ["S", "Down"]
+up = ["W", "Up"]
+
+[[actions]]
+name = "Jump"
+kind = "button"
+inputs = ["Space"]
+
+[[actions]]
+name = "Attack"
+kind = "button"
+inputs = ["J", "Mouse Left"]

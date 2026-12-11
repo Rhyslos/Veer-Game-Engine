@@ -1,0 +1,45 @@
+format = 1
+picture = "6db4a6124c116061"
+
+[[clip]]
+name = "Idle"
+fps = 2.0
+loop = true
+
+[[clip.direction]]
+facing = "Right"
+frames = ["Idle1", "Idle2"]
+
+[[clip]]
+name = "Run"
+fps = 10.0
+loop = true
+
+[[clip.direction]]
+facing = "Right"
+frames = ["Run1", "Run2", "Run3", "Run4"]
+
+[[clip]]
+name = "Jump"
+fps = 1.0
+loop = true
+
+[[clip.direction]]
+facing = "Right"
+frames = ["Jump"]
+
+[[clip]]
+name = "Slash"
+fps = 16.0
+loop = false
+
+[[clip.direction]]
+facing = "Right"
+frames = ["Slash1", "Slash2", "Slash3", "Slash4"]
+
+[[clip.hitbox]]
+name = "Sword"
+size = [1.0, 0.8]
+offset = [1.0, 0.75]
+frames = [2, 3]
+layers = 2

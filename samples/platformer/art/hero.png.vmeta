@@ -1,0 +1,79 @@
+id = "6db4a6124c116061"
+hash = "13a8b94ca681f9d09725aa2877083f909671bcb9c2bee14535b01199dcc47110"
+
+[[piece]]
+name = "Idle1"
+x = 0
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Idle2"
+x = 33
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Run1"
+x = 66
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Run2"
+x = 99
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Run3"
+x = 132
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Run4"
+x = 165
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Jump"
+x = 198
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Slash1"
+x = 231
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Slash2"
+x = 264
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Slash3"
+x = 297
+y = 0
+w = 32
+h = 24
+
+[[piece]]
+name = "Slash4"
+x = 330
+y = 0
+w = 32
+h = 24

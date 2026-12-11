@@ -145,7 +145,7 @@ module Coin {
     }
 }
 
-single module Purse {
+export single module Purse {
     has {
         int coins: 0;
     }

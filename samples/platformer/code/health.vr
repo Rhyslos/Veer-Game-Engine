@@ -1,0 +1,40 @@
+-- From docs/recipes.md, unchanged but for where it imports from.
+-- health.vr
+import Entity from "game";
+
+export event Died(Entity who);
+
+export module Health {
+    has {
+        int most: 3 (1..20, "How much it can take");
+        float safeFor: 1 (0..5, "Seconds it can't be hurt after a hit");
+        private int left: 0;
+        private float safe: 0;
+    }
+    init {
+        left: most;
+    }
+    update {
+        is safe > 0? then {
+            safe -: delta;
+        }
+    }
+    method hurt(int amount) {
+        is safe > 0 || left <= 0? then {
+            return;
+        }
+        left -: amount;
+        safe: safeFor;
+        is left <= 0? then {
+            send Died(entity);
+        }
+    }
+    method heal() {
+        left: most;
+        safe: safeFor;                    -- a moment's safety, as after a hit
+    }
+    method int remaining() {
+        return left;
+    }
+}
+end

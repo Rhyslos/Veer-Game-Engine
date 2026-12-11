@@ -1,0 +1,19 @@
+-- The goal: the hero reaching it ends the level, saying how many coins
+-- it found.
+
+import Entity, Tag from "game";
+import Purse from "code/coin";
+
+module Goal {
+    has {
+        bool reached: false;
+    }
+    link entity.Entered: arrived;
+    method arrived(Entity who) {
+        is who.hasTag(Tag.Player) && not reached? then {
+            reached: true;
+            print("level complete with {Purse.coins} coins");
+        }
+    }
+}
+end

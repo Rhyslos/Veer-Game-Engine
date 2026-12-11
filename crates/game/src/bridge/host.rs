@@ -257,7 +257,9 @@ V.hosted = hosted
 -- the state leaves out.
 local function tell(id: number, event: string, state, name, other)
 	local e = made[id]
-	if e == nil then
+	-- Gone already (removed by code that heard an earlier event this tick):
+	-- what it was to send is dropped.
+	if e == nil or not engine.exists(id) then
 		return
 	end
 	if other ~= nil then
