@@ -19,4 +19,5 @@
 | `installer/` | The Windows installer's script. |
 | `licenses/` | Licences of what Veer ships besides its own code. |
 | `.github/` | GitHub's automatic checks and builds. |
+| `samples/` | Small games made with Veer's own tools, each played through by a test: the proof of a roadmap milestone, and examples to learn from. |
 | `docs/` | Notes about building Veer: the roadmap, game code's library, choices to review, tools without a UI yet, where parts come from in the earlier engine, and the scale numbers. |

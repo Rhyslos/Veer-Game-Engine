@@ -45,7 +45,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 4. ✅ **Hitboxes on frames** (pull requests 225 and 232): a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
 5. ✅ **Line traces shown while playing** (Show › Line traces; pull request 221). *Why:* checking ground checks, aim and sight lines without guessing.
 6. ✅ **Recipes in the manual** (`docs/recipes.md`, pull request 222): checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
-7. ⬜ **The sample platformer played through.** *Why:* the milestone's proof.
+7. ✅ **The sample platformer played through** (`samples/platformer`, pull request 233). *Why:* the milestone's proof. *Done:* two rooms made with Veer's own tools and played from start to end by a script and a test: the pit jumped, the slime cut down with the sword's hitbox, the lift ridden up for the key, the door opened, the goal reached with all 3 coins. Playing it found one engine bug, fixed: an event for something game code had just removed stopped the game.
 
 **Ends with:** the sample platformer played through, a scale check, and a review.
 

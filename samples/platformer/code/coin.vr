@@ -1,0 +1,29 @@
+-- From docs/recipes.md, unchanged but for where it imports from.
+-- coin.vr
+import Entity, Tag from "game";
+
+export event Collected(int worth);
+
+module Coin {
+    has {
+        int worth: 1 (1..100, "What it's worth");
+    }
+    link entity.Entered: touched;
+    method touched(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            send Collected(worth);
+            entity.remove();
+        }
+    }
+}
+
+export single module Purse {
+    has {
+        int coins: 0;
+    }
+    link Collected: add;
+    method add(int worth) {
+        coins +: worth;
+    }
+}
+end

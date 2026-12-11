@@ -1,0 +1,16 @@
+id = "ee99c598de46773d"
+hash = "8dcd0f4618f13925a4b0769dd3bd3a1a5ab32ef0c43055bd53ace8c8890b8dd8"
+
+[[piece]]
+name = "Slime1"
+x = 0
+y = 0
+w = 16
+h = 12
+
+[[piece]]
+name = "Slime2"
+x = 17
+y = 0
+w = 16
+h = 12

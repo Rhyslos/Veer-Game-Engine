@@ -1,0 +1,33 @@
+-- From docs/recipes.md, unchanged but for where it imports from.
+-- checkpoint.vr
+import Entity, Tag from "game";
+import Health, Died from "code/health";
+
+single module Respawn {
+    has {
+        Vector2 point: [0, 0];
+    }
+}
+
+module Checkpoint {
+    link entity.Entered: reached;
+    method reached(Entity who) {
+        is who.hasTag(Tag.Player)? then {
+            Respawn.point: entity.position;
+        }
+    }
+}
+
+module Player {
+    link Died: died;
+    init {
+        Respawn.point: entity.position;   -- where it started, until a checkpoint
+    }
+    method died(Entity who) {
+        is who == entity? then {
+            entity.position: Respawn.point;
+            entity.get(Health).heal();
+        }
+    }
+}
+end

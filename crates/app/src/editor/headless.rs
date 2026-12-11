@@ -371,4 +371,76 @@ mod tests {
                 .ends_with("doesn't check out: 1 error and 2 warnings.\n")
         );
     }
+
+    /// A copy of the sample platformer (samples/platformer), to play
+    /// without writing into the repository.
+    fn sample_platformer() -> std::path::PathBuf {
+        fn copy(from: &Path, to: &Path) {
+            std::fs::create_dir_all(to).expect("a folder");
+            for entry in std::fs::read_dir(from).expect("the sample's folder") {
+                let entry = entry.expect("a file");
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with('.') {
+                    continue;
+                }
+                let path = entry.path();
+                if path.is_dir() {
+                    copy(&path, &to.join(&name));
+                } else {
+                    std::fs::copy(&path, to.join(&name)).expect("copied");
+                }
+            }
+        }
+        static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let to = std::env::temp_dir().join(format!("veer-sample-{}-{made}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&to);
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/platformer");
+        copy(&from, &to);
+        to
+    }
+
+    #[test]
+    fn the_sample_platformer_checks_out() {
+        let root = sample_platformer();
+        let report = Editor::check_project(&root).expect("it opens");
+        assert_eq!(report.errors(), 0, "{}", report.text());
+    }
+
+    #[test]
+    fn the_sample_platformer_plays_from_start_to_end() {
+        let root = sample_platformer();
+        let text = std::fs::read_to_string(root.join("playthrough.txt")).expect("its script");
+        let playing = Playing {
+            script: Script::read(&text).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(
+            (played.errors, played.warnings, played.stopped),
+            (0, 0, false),
+            "{said:?}"
+        );
+        let has = |words: &str| said.iter().any(|l| l.ends_with(words));
+        assert!(has("the slime is cut down"), "{said:?}");
+        assert!(has("level complete with 3 coins"), "{said:?}");
+    }
+
+    #[test]
+    fn in_the_sample_platformer_the_door_holds_without_its_key() {
+        // Running straight past the lift, missing the key on its ledge.
+        let root = sample_platformer();
+        let script = "1 press D\n74 press Space\n94 release Space\n150 press J\n152 release J\n";
+        let playing = Playing {
+            ticks: Some(900),
+            script: Script::read(script).expect("a script"),
+            ..Playing::default()
+        };
+        let (played, said) = play(&root, &playing);
+        assert_eq!(played.errors, 0, "{said:?}");
+        assert!(
+            !said.iter().any(|l| l.contains("level complete")),
+            "{said:?}"
+        );
+    }
 }

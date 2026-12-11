@@ -1,0 +1,17 @@
+-- A slime on patrol: it follows its path (Follows a path, in
+-- Properties), hurts the hero with its Hazard, and goes when its Health
+-- runs out.
+
+import Entity from "game";
+import Died from "code/health";
+
+module Slime {
+    link Died: died;
+    method died(Entity who) {
+        is who == entity? then {
+            print("the slime is cut down");
+            entity.remove();
+        }
+    }
+}
+end

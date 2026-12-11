@@ -4269,3 +4269,46 @@ end
     }
     assert!(bridge.take_printed().is_empty());
 }
+
+#[test]
+fn an_event_for_something_removed_earlier_in_the_tick_is_dropped() {
+    // The hero's strike removes the goblin, before the goblin's own
+    // StruckBy would be heard: it's dropped, and the game goes on.
+    let source = r#"
+import Entity, Hitbox from "game";
+
+module Hero {
+    link entity.Struck: struck;
+    method struck(Entity what, Hitbox with) {
+        what.remove();
+        print("cut");
+    }
+}
+
+module Goblin {
+    link entity.StruckBy: hurt;
+    method hurt(Entity attacker, Hitbox with) {
+        print("ouch");
+    }
+}
+end
+"#;
+    let (mut world, hero, goblin) = crate::hitboxes_tests::duel([1.5, 0.0]);
+    let mut bridge = Bridge::veer_with_clips(
+        source,
+        "duel.vr",
+        1,
+        &[],
+        crate::hitboxes_tests::slash_clips(),
+    )
+    .unwrap();
+    bridge.put_on(hero, "Hero");
+    bridge.put_on(goblin, "Goblin");
+    for tick in 1..=24 {
+        bridge
+            .tick(&mut world, &Frame::default(), tick)
+            .unwrap_or_else(|e| panic!("tick {tick}: {e}"));
+    }
+    assert_eq!(bridge.take_printed(), ["cut"]);
+    assert!(world.get(goblin).is_none());
+}

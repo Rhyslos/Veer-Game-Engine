@@ -1,0 +1,7 @@
+# samples
+
+Small games made with Veer's own tools, as anyone would make them: each is a project the editor opens (File › Open, or `veer-game-engine samples/<name>`), and each is played from start to end by a test, so a change to the engine that breaks one fails the checks. They're examples, never part of the engine.
+
+| Folder | What it is |
+| --- | --- |
+| `platformer/` | Alpha 1's Milestone 2: two rooms to run and jump through with a sword. Its hero uses the ready-made character; a platform and a slime follow paths; the rooms are camera areas; the sword's hitbox is on its swing's frames; spikes, a checkpoint, coins, a key and its door come from the manual's recipes. |
