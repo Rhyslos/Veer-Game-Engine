@@ -61,6 +61,9 @@ mod skeletons_tests;
 mod effects_tests;
 
 #[cfg(test)]
+mod transform_study;
+
+#[cfg(test)]
 #[path = "world_tests.rs"]
 mod world_tests;
 
