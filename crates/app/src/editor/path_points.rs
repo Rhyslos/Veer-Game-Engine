@@ -124,6 +124,14 @@ impl Editor {
         let id = id?;
         let placed = self.world.world_transform(id)?;
         let path = self.world.get(id)?.path.clone()?;
+        // An undo can take the picked point away.
+        if self
+            .path_points
+            .picked
+            .is_some_and(|p| p >= path.points.len())
+        {
+            self.path_points.picked = None;
+        }
         Some((id, placed, path))
     }
 
@@ -306,18 +314,43 @@ impl Editor {
                 self.path_points.picked = None;
             }
         }
-        // A click on a path's line picks it.
-        if response.clicked_by(egui::PointerButton::Primary)
-            && !ui.input(|i| i.modifiers.command)
-            && let Some(at) = response
-                .interact_pointer_pos()
-                .filter(|at| view.picture.contains(*at))
-            && let Some(id) = self.path_at(view, at)
-        {
-            self.selection.only(id);
-            return true;
-        }
         false
+    }
+
+    /// A click on a path's line, or on a camera area's edge, picks it,
+    /// when there's nothing drawn under the click to pick instead: the
+    /// last of the view's own picks, after every tool. Whether it took the
+    /// click.
+    pub(super) fn pick_by_line(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        view: &View,
+        shapes: &[(EntityId, Quad)],
+    ) -> bool {
+        if self.running()
+            || !response.clicked_by(egui::PointerButton::Primary)
+            || ui.input(|i| i.modifiers.command)
+        {
+            return false;
+        }
+        let Some(at) = response
+            .interact_pointer_pos()
+            .filter(|at| view.picture.contains(*at))
+        else {
+            return false;
+        };
+        if super::selection::pick(shapes, view.world_at(at)).is_some() {
+            return false;
+        }
+        let Some(id) = self
+            .path_at(view, at)
+            .or_else(|| self.area_edge_at(view, at))
+        else {
+            return false;
+        };
+        self.selection.only(id);
+        true
     }
 
     /// The path whose line passes within reach of `at` on the screen, the
@@ -325,6 +358,7 @@ impl Editor {
     fn path_at(&self, view: &View, at: egui::Pos2) -> Option<EntityId> {
         self.world
             .iter()
+            .filter(|(_, e)| e.path.is_some())
             .filter_map(|(id, e)| Some((id, e.path.as_ref()?, self.world.world_transform(id)?)))
             .filter(|(_, path, placed)| {
                 let screen = path_on_screen(view, placed, path);
@@ -403,8 +437,10 @@ impl Editor {
         let painter = ui.painter().with_clip_rect(view.picture);
         let editing = self.path_to_edit();
         for (id, entity) in self.world.iter() {
-            let (Some(path), Some(placed)) = (entity.path.as_ref(), self.world.world_transform(id))
-            else {
+            let Some(path) = entity.path.as_ref() else {
+                continue;
+            };
+            let Some(placed) = self.world.world_transform(id) else {
                 continue;
             };
             let screen = path_on_screen(view, &placed, path);

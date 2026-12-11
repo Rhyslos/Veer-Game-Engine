@@ -11,13 +11,23 @@ use eframe::egui::{
 pub(crate) struct Window {
     ctx: Context,
     time: f64,
+    height: f32,
 }
 
 impl Window {
     pub(crate) fn new() -> Self {
+        Self::high(400.0)
+    }
+
+    /// A window `height` points high, for cards further down.
+    pub(crate) fn high(height: f32) -> Self {
         let ctx = Context::default();
         super::theme::apply(&ctx);
-        let mut window = Self { ctx, time: 0.0 };
+        let mut window = Self {
+            ctx,
+            time: 0.0,
+            height,
+        };
         // The fonts are taken in on the first frame.
         window.frame(vec![], |_| {});
         window
@@ -27,7 +37,7 @@ impl Window {
     pub(crate) fn frame(&mut self, events: Vec<Event>, mut draw: impl FnMut(&mut Ui)) {
         self.time += 0.1;
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, self.height))),
             time: Some(self.time),
             focused: true,
             events,

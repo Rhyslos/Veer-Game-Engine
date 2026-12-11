@@ -130,6 +130,7 @@ pub(super) fn character_card(
                         " units",
                         "jump height",
                     );
+                    let was = shown.time_up;
                     number(
                         ui,
                         pending,
@@ -140,7 +141,8 @@ pub(super) fn character_card(
                         " s",
                         "jump's time up",
                     );
-                    if shown.time_up < 0.01 {
+                    // A jump takes some time to rise: changed to less, it's the least.
+                    if shown.time_up != was && shown.time_up < 0.01 {
                         shown.time_up = 0.01;
                     }
                     let r =
