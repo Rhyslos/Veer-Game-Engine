@@ -9,7 +9,6 @@ Checked against the code on 2026-12-10, after pull request 195.
 ## 1. Set nowhere at all
 
 - **Hitboxes on frames** (`game::clips::Hitbox`, in a clips file as `[[clip.hitbox]]`; `game::hitboxes`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/hitboxes.png`) for drawing a hitbox on a frame and turning it on per frame on the Clips page. Until then a clips file is the only way to set them.
-- **Camera areas** (`game::cameras::CameraArea`, a camera's `areas`; saved as `[entity.camera_area]` and the camera's `areas = true`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/camera-areas.png`) for the Camera area card, its box drawn in the view and the Camera card's "stays inside them". Until then a level file is the only way to set them.
 
 ## 2. Only game code can do it
 

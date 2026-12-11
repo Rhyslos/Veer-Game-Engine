@@ -508,7 +508,7 @@ fn component_cards(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// What a card's ⋯ menu asked for.

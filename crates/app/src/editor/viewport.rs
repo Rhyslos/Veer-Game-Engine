@@ -201,6 +201,7 @@ impl Editor {
         self.zone_drawing(ui, &view);
         self.zone_shaping(ui, &view);
         self.collider_handles(ui, &view);
+        self.camera_area_boxes(ui, &view);
         self.path_lines(ui, &view);
         self.follower_marks(ui, &view);
         self.jump_arc(ui, &view);
@@ -362,6 +363,7 @@ impl Editor {
         let painting = self.paint_in_view(ui, &response, view);
         let drawing = !painting
             && (self.path_in_view(ui, &response, view, shapes)
+                || self.camera_area_in_view(ui, &response, view, shapes)
                 || self.draw_zone_in_view(&response, view)
                 || self.shape_zone_in_view(ui, &response, view, shapes)
                 || self.shape_collider_in_view(ui, &response, view, shapes));

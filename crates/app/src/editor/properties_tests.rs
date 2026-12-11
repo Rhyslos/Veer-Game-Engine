@@ -44,6 +44,7 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = cards(
             ui,
             &mut world,
@@ -87,6 +88,7 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = cards(
             ui,
             &mut world,
@@ -129,6 +131,7 @@ fn removing_a_look_and_adding_one_back_are_steps() {
     let (mut world, mut history, mut pending, id) = level();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         cards(
             ui,
             &mut world,
@@ -259,6 +262,7 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
             pieces: &[],
@@ -312,6 +316,7 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
     let mut pending = Pending::default();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
             pieces: &[],
@@ -401,6 +406,7 @@ fn with_several_picked_their_looks_are_removed_together_and_only_theirs() {
     let mut window = Window::new();
     let pieces = vec!["slime 1".to_string()];
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         let choices = Choices {
             pictures: &pictures(),
             pieces: &pieces,
@@ -440,6 +446,7 @@ fn a_line_collider_gets_and_loses_points_in_its_card() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, &[]) {
             history.commit(&world, &step);
             kept.push(step);
@@ -483,6 +490,7 @@ fn a_collider_is_changed_in_its_card_one_step_at_a_time() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = collider_card(ui, &mut world, &mut pending, id, false, &[]) {
             history.commit(&world, &step);
             kept.push(step);
@@ -540,6 +548,7 @@ fn ticking_a_camera_active_unticks_the_others_in_one_step() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = camera_card(ui, &mut world, &mut pending, id, false, None) {
             history.commit(&world, &step);
             kept.push(step);
@@ -562,6 +571,7 @@ fn a_zone_is_added_changed_and_removed_in_its_card() {
     let mut kept = Vec::new();
     let mut add = true;
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = zone_card(ui, &mut world, &mut pending, id, add, &[], None) {
             history.commit(&world, &step);
             kept.push(step);
@@ -610,6 +620,7 @@ fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
     let mut window = Window::new();
     let mut kept = Vec::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         if let Some(step) = zone_card(ui, &mut world, &mut pending, id, false, &[], None) {
             history.commit(&world, &step);
             kept.push(step);
@@ -630,4 +641,46 @@ fn a_zone_s_shape_is_chosen_on_its_card_a_circle_with_a_radius() {
         world.get(id).unwrap().zone,
         Some(game::zones::Zone::default())
     );
+}
+
+#[test]
+fn a_drag_is_one_step_with_the_cards_after_it_drawn_too() {
+    let (mut world, mut history, mut pending, id) = level();
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
+        let choices = Choices {
+            pictures: &pictures(),
+            pieces: &[],
+            clips_files: &[],
+            clips: None,
+        };
+        let first = entity_cards(
+            ui,
+            &mut world,
+            &mut pending,
+            &[id],
+            &choices,
+            &mut Adding::default(),
+        );
+        // A card further down, of something the entity hasn't got.
+        let later = text_card(ui, &mut world, &mut pending, id, false);
+        for step in [first, later].into_iter().flatten() {
+            history.commit(&world, &step);
+            kept.push(step);
+        }
+    };
+    window.frame(vec![], &mut draw);
+    let across = window.find("Across").center();
+    window.frame(press(across), &mut draw);
+    for n in 1..=10 {
+        window.frame(
+            vec![Event::PointerMoved(across + vec2(n as f32 * 4.0, 0.0))],
+            &mut draw,
+        );
+    }
+    window.frame(release(across + vec2(40.0, 0.0)), &mut draw);
+    window.frame(vec![], &mut draw);
+    assert_eq!(kept, vec!["Change Slime's position".to_string()]);
 }

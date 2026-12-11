@@ -229,7 +229,7 @@ pub(super) fn character_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// A jump's points from its feet, across and up in units, at full run:

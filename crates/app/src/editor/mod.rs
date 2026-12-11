@@ -8,6 +8,7 @@
 //! test scene, and every change can be undone and redone, or, made while
 //! playing, kept or thrown away.
 
+mod camera_areas;
 mod changes_panel;
 mod character_card;
 mod clips_page;
@@ -242,6 +243,7 @@ pub(crate) struct Editor {
     /// A freeform zone's shape being drawn in the view.
     zone_points: zone_points::ZonePoints,
     path_points: path_points::PathPoints,
+    area_shaping: camera_areas::AreaShaping,
     /// A freeform zone's shape being edited in the view: what's picked in it.
     shaping: zone_shaping::Shaping,
     /// Shaping a picked line or box collider in the view.
@@ -438,6 +440,7 @@ impl Editor {
             painting: tile_paint::Painting::default(),
             zone_points: zone_points::ZonePoints::default(),
             path_points: path_points::PathPoints::default(),
+            area_shaping: camera_areas::AreaShaping::default(),
             shaping: zone_shaping::Shaping::default(),
             collider_shaping: collider_shaping::ColliderShaping::default(),
             play: play::PlayState::default(),

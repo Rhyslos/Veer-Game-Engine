@@ -17,10 +17,13 @@ use eframe::egui::{self, Rect, Response, vec2};
 use game::world::{EntityId, Look, World};
 
 /// A change made in Properties and not yet an undo step: its name, kept
-/// until the field that made it lets go.
+/// until the field that made it lets go. While any field holds on this
+/// frame, no card takes it, so a drag on one card isn't kept, a frame at a
+/// time, by a card drawn after it.
 #[derive(Debug, Default)]
 pub(super) struct Pending {
     pub(super) step: Option<String>,
+    holding: bool,
 }
 
 impl Pending {
@@ -30,13 +33,26 @@ impl Pending {
         if response.changed() {
             self.step = Some(step());
         }
-        response.dragged() || response.has_focus()
+        let held = response.dragged() || response.has_focus();
+        self.holding |= held;
+        held
+    }
+
+    /// Starts a frame of the cards: no field holds on yet.
+    pub(super) fn start_frame(&mut self) {
+        self.holding = false;
+    }
+
+    /// The step to keep now, if there's one and no field holds on.
+    pub(super) fn take(&mut self) -> Option<String> {
+        if self.holding { None } else { self.step.take() }
     }
 }
 
 impl Editor {
     /// Draws the Properties slot over `slot`.
     pub(super) fn properties(&mut self, ui: &mut egui::Ui, slot: Rect) {
+        self.pending.start_frame();
         let picked = self.selection.ids().first().copied();
         let name = picked
             .and_then(|id| self.world.get(id))
@@ -288,6 +304,17 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept = super::camera_areas::camera_area_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.camera_area,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let mut live = self.game.is_some().then(Live::default);
                             let kept = camera_card(
                                 ui,
@@ -352,7 +379,7 @@ impl Editor {
                         self.play_sound_file(&path);
                     }
                     if !music_rows.holding
-                        && let Some(step) = self.pending.step.take()
+                        && let Some(step) = self.pending.take()
                     {
                         self.commit(&step);
                         self.message = Some(step);
@@ -509,6 +536,7 @@ pub(super) fn entity_cards(
     let has_path = first.path.is_some();
     let has_follows = first.follows.is_some();
     let has_character = first.character.is_some();
+    let has_room = first.camera_area.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -571,6 +599,7 @@ pub(super) fn entity_cards(
             let can_route = !many && !has_path;
             let can_follow = !many && !has_follows;
             let can_run = !many && !has_character;
+            let can_room = !many && !has_room;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -583,6 +612,7 @@ pub(super) fn entity_cards(
                     || can_route
                     || can_follow
                     || can_run
+                    || can_room
                     || can_film
                     || can_layer
                     || can_code,
@@ -638,6 +668,10 @@ pub(super) fn entity_cards(
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
                     adding.camera = true;
+                    ui.close();
+                }
+                if can_room && widgets::menu_row(ui, "Camera area", "").clicked() {
+                    adding.camera_area = true;
                     ui.close();
                 }
                 if can_layer && widgets::menu_row(ui, "Parallax", "").clicked() {
@@ -928,7 +962,7 @@ pub(super) fn entity_cards(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// The Game code rows of the + Component menu, as Solis's: a line, a quiet
@@ -977,6 +1011,7 @@ pub(super) struct Adding {
     pub(super) path: bool,
     pub(super) follows: bool,
     pub(super) character: bool,
+    pub(super) camera_area: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
@@ -1094,6 +1129,15 @@ pub(super) fn camera_card(
                     if shown.stay_inside.is_some() {
                         widgets::sentence(ui, "It never shows past this tile map's edges.");
                     }
+                    let r =
+                        fields::checkbox_row(ui, "Stays inside its camera areas", &mut shown.areas);
+                    pending.note(&r, || whose("camera areas"));
+                    if shown.areas {
+                        widgets::sentence(
+                            ui,
+                            "It keeps to the camera area what it follows is in (+ Component › Camera area on an entity), moving to the next as it crosses.",
+                        );
+                    }
                     if let Some(live) = live {
                         try_shake_row(ui, live);
                     }
@@ -1136,7 +1180,7 @@ pub(super) fn camera_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// The Parallax card of the entity `id`, picked alone: its Scroll across
@@ -1228,7 +1272,7 @@ pub(super) fn parallax_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// A row named `label` whose dropdown picks one of `list`'s entities (by
@@ -1453,7 +1497,7 @@ pub(super) fn collider_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// The Zone card of the entity `id`, picked alone: its Shape (a box, a
@@ -1606,7 +1650,7 @@ pub(super) fn zone_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// A box's or circle's Offset row on the Zone card: whether a number is
@@ -2059,7 +2103,7 @@ pub(super) fn skeleton_card(
     if skeleton != before {
         world.get_mut(id)?.skeleton = skeleton;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// The Effect card of the entity `id`, if it has an effect (or one is
@@ -2136,7 +2180,7 @@ pub(super) fn effect_card(
     if effect != before {
         world.get_mut(id)?.effect = effect;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// The Text card of the entity `id`, if it has text in the world (or text
@@ -2225,7 +2269,7 @@ pub(super) fn text_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 pub(super) fn projectile_card(
@@ -2359,7 +2403,7 @@ pub(super) fn projectile_card(
     if holding {
         return None;
     }
-    pending.step.take()
+    pending.take()
 }
 
 /// What the Level card's music rows asked for.

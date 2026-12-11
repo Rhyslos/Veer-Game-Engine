@@ -46,6 +46,7 @@ fn the_slider_sets_a_field_s_value_as_one_undo_step() {
     let mut kept = Vec::new();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         let mut asked = None;
         if let Some(step) =
             component_cards(ui, &mut world, &mut pending, id, Some(&checked), &mut asked)
@@ -80,6 +81,7 @@ fn a_value_kept_from_before_is_forgotten_when_asked() {
     let mut kept = Vec::new();
     let mut window = Window::new();
     let mut draw = |ui: &mut egui::Ui| {
+        pending.start_frame();
         let mut asked = None;
         if let Some(step) =
             component_cards(ui, &mut world, &mut pending, id, Some(&checked), &mut asked)
