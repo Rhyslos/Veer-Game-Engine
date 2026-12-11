@@ -787,3 +787,171 @@ fn scale_boxing_1000_aiming_skeletons() {
         }),
     );
 }
+
+/// Alpha 1's Milestone 2: ground for its cases, a solid tile map 2,000
+/// cells across with its top at 0.
+fn milestone_2_ground(world: &mut World) {
+    use game::colliders::{Collider, Shape};
+    let ground = world.spawn("Ground", Transform::default());
+    let mut map = TileMap::new("tiles", [16, 16]);
+    for x in -1_000..1_000 {
+        map.set((x, -1), Some("grass"));
+    }
+    let entity = world.get_mut(ground).unwrap();
+    entity.tiles = Some(map);
+    entity.collider = Some(Collider::solid(Shape::Tiles));
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_path_followers() {
+    use game::paths::{Follows, Goes, Path};
+    let mut world = World::default();
+    for n in 0..1_000 {
+        let at = [(n % 40) as f32 * 10.0, (n / 40) as f32 * 10.0];
+        let route = world.spawn(&format!("Route {n}"), Transform::at(at));
+        world.get_mut(route).unwrap().path = Some(Path {
+            points: (0..8)
+                .map(|p| {
+                    let a = p as f32 * std::f32::consts::TAU / 8.0;
+                    [a.cos() * 4.0, a.sin() * 4.0]
+                })
+                .collect(),
+            closed: true,
+        });
+        let lift = world.spawn(&format!("Lift {n}"), Transform::default());
+        world.get_mut(lift).unwrap().follows = Some(Follows {
+            path: Some(route),
+            speed: 3.0,
+            goes: if n % 2 == 0 {
+                Goes::Round
+            } else {
+                Goes::BackAndForth
+            },
+            wait: 0.2,
+            ..Follows::default()
+        });
+    }
+    world.travel(1.0 / 60.0);
+    within(
+        "1,000 platforms following paths, a tick",
+        time(60, || world.travel(1.0 / 60.0).0.len()),
+        1.5,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_1000_ready_made_characters() {
+    use game::character::Character;
+    use game::colliders::{Collider, NEW_BOX};
+    use game::input::{Actions, Devices};
+    let mut world = World::default();
+    milestone_2_ground(&mut world);
+    for n in 0..1_000 {
+        let id = world.spawn(
+            &format!("Hero {n}"),
+            Transform::at([n as f32 * 1.5 - 750.0, 0.0]),
+        );
+        let entity = world.get_mut(id).unwrap();
+        entity.collider = Some(Collider::solid(NEW_BOX));
+        entity.character = Some(Character::default());
+    }
+    let actions = Actions::default();
+    let mut devices = Devices::default();
+    let mut tick = 0;
+    let mut play = |world: &mut World| {
+        tick += 1;
+        // Running right, jumping every half second.
+        devices.set("D", true);
+        devices.set("Space", tick % 30 < 10);
+        let frame = devices.sample(&actions);
+        world.run_characters(&frame, 1.0 / 60.0, 16.0).0.len()
+    };
+    for _ in 0..30 {
+        play(&mut world);
+    }
+    within(
+        "1,000 ready-made characters running and jumping, a tick",
+        time(60, || play(&mut world)),
+        2.0,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_camera_among_1000_areas() {
+    use game::cameras::{Camera, CameraArea};
+    let mut world = World::default();
+    for n in 0..1_000 {
+        let room = world.spawn(&format!("Room {n}"), Transform::at([n as f32 * 20.0, 0.0]));
+        world.get_mut(room).unwrap().camera_area = Some(CameraArea {
+            size: [20.0, 12.0],
+            ..CameraArea::default()
+        });
+    }
+    let hero = world.spawn("Hero", Transform::at([0.0, 0.0]));
+    let camera = world.spawn("Camera", Transform::default());
+    world.get_mut(camera).unwrap().camera = Some(Camera {
+        follows: Some(hero),
+        areas: true,
+        ..Camera::default()
+    });
+    // The hero runs across a room every 20 ticks, so the camera keeps
+    // finding the next.
+    let mut x = 0.0;
+    within(
+        "a camera following a runner through 1,000 camera areas, a tick",
+        time(200, || {
+            x += 1.0;
+            world.get_mut(hero).unwrap().local.position = [x, 0.0];
+            world.follow_cameras(1.0 / 60.0, [20.0, 11.25], 16.0).len()
+        }),
+        0.5,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_500_swordsmen_swinging_at_1000_targets() {
+    use game::clips::Playing;
+    use game::clips::{Clip, Clips, Hitbox};
+    use game::colliders::{Collider, NEW_BOX};
+    let mut clips = Clips::new("hero");
+    let mut slash = Clip::new("Slash", (1..=4).map(|n| format!("s{n}")).collect());
+    slash.fps = 10.0;
+    slash.hitboxes.push(Hitbox {
+        name: "Blade".to_string(),
+        size: [2.0, 1.0],
+        offset: [1.5, 0.5],
+        frames: vec![2, 3],
+        layers: 1,
+    });
+    clips.clips.push(slash);
+    let clips = std::collections::BTreeMap::from([("hero".to_string(), clips)]);
+    let mut world = World::default();
+    for n in 0..500 {
+        let at = [(n % 25) as f32 * 4.0, (n / 25) as f32 * 3.0];
+        let id = world.spawn(&format!("Swordsman {n}"), Transform::at(at));
+        world.get_mut(id).unwrap().look = Some(Look {
+            clips: Some(Playing::new("hero", "Slash")),
+            ..Look::new("")
+        });
+    }
+    for n in 0..1_000 {
+        let at = [(n % 50) as f32 * 2.0 + 1.5, (n / 50) as f32 * 3.0];
+        let id = world.spawn(&format!("Goblin {n}"), Transform::at(at));
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    }
+    let on = world.hitboxes_on(&clips, 0.15);
+    assert_eq!(on.len(), 500);
+    assert!(world.strikes(&on, 16.0).len() >= 500);
+    within(
+        "500 swordsmen's hitboxes on and what they strike among 1,000 goblins, a tick",
+        time(60, || {
+            let on = world.hitboxes_on(&clips, 0.15);
+            world.strikes(&on, 16.0).len()
+        }),
+        2.0,
+    );
+}

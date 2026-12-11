@@ -408,6 +408,10 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
     Ok(())
 }
 
+/// A hitbox's swing: the entity, the hitbox's name, the clip, when it
+/// started (as bits) and which time round a looping clip is on.
+pub(super) type Swing = (crate::world::EntityId, String, String, u64, u64);
+
 impl Context {
     /// Finds the engine's events from clips this tick: for each look
     /// playing a clip, the frame events of the frames it came to show after
@@ -473,6 +477,41 @@ impl Context {
 }
 
 impl Context {
+    /// The swing `id`'s hitbox `name` is in at `now`: one play of its
+    /// clip, so a clip played again, another clip, or a looping clip come
+    /// round again is a new swing that strikes afresh.
+    fn swing(&self, id: crate::world::EntityId, name: String, now: f64) -> Swing {
+        let playing = self
+            .world
+            .get(id)
+            .and_then(|e| e.look.as_ref())
+            .and_then(|l| l.clips.as_ref());
+        let Some(playing) = playing else {
+            return (id, name, String::new(), 0, 0);
+        };
+        let round = self
+            .clips
+            .get(&playing.file)
+            .and_then(|c| c.clip(&playing.clip))
+            .filter(|clip| clip.looping && clip.fps > 0.0)
+            .map_or(0, |clip| {
+                let count = clip.frames(playing.facing).len().max(1) as f64;
+                let rounds = (now - playing.started) * f64::from(clip.fps) / count;
+                if rounds.is_finite() && rounds > 0.0 {
+                    rounds.floor().min(u64::MAX as f64) as u64
+                } else {
+                    0
+                }
+            });
+        (
+            id,
+            name,
+            playing.clip.clone(),
+            playing.started.to_bits(),
+            round,
+        )
+    }
+
     /// Finds what each hitbox on this tick strikes, telling game code each
     /// once a swing: `Struck` by the one whose hitbox it is, then
     /// `StruckBy` by what it struck, each carrying the other and the
@@ -484,16 +523,14 @@ impl Context {
             return;
         }
         let strikes = self.world.strikes(&on, self.per_unit);
-        let on: BTreeSet<(crate::world::EntityId, String)> = on
+        let on: BTreeSet<Swing> = on
             .into_iter()
-            .map(|(id, hitbox, _)| (id, hitbox.name))
+            .map(|(id, hitbox, _)| self.swing(id, hitbox.name, now))
             .collect();
         self.swings.retain(|key, _| on.contains(key));
         for strike in strikes {
-            let swing = self
-                .swings
-                .entry((strike.by, strike.hitbox.clone()))
-                .or_default();
+            let key = self.swing(strike.by, strike.hitbox.clone(), now);
+            let swing = self.swings.entry(key).or_default();
             if !swing.insert(strike.what) {
                 continue;
             }

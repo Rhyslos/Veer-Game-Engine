@@ -309,7 +309,14 @@ impl Editor {
                     Part::Skeleton => mine.skeleton.clone_from(&theirs.skeleton),
                     Part::Effect => mine.effect.clone_from(&theirs.effect),
                     Part::Path => mine.path.clone_from(&theirs.path),
-                    Part::Follows => mine.follows.clone_from(&theirs.follows),
+                    // The path it follows stays one of its own entities.
+                    Part::Follows => {
+                        let kept = mine.follows.as_ref().map(|f| f.path);
+                        mine.follows = theirs.follows.clone().map(|mut f| {
+                            f.path = kept.flatten();
+                            f
+                        });
+                    }
                     Part::CameraArea => mine.camera_area = theirs.camera_area,
                     Part::Character => mine.character.clone_from(&theirs.character),
                     Part::Text => mine.text.clone_from(&theirs.text),

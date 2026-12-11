@@ -98,3 +98,32 @@ fn a_level_saves_a_copy_s_link_and_own_parts_but_not_what_comes_from_its_file() 
     let bad = text.replace("own = [\"look\"]", "own = [\"wings\"]");
     assert!(crate::level::read(&bad).unwrap_err().0.contains("wings"));
 }
+
+#[test]
+fn a_copy_s_follower_follows_the_copy_s_own_path() {
+    use crate::paths::{Follows, Path};
+    let mut file = World::default();
+    let lift = file.spawn("Lift", Transform::default());
+    let track = file.spawn_child(lift, "Track", Transform::default());
+    let platform = file.spawn_child(lift, "Platform", Transform::default());
+    file.get_mut(track).unwrap().path = Some(Path {
+        points: vec![[0.0, 0.0], [0.0, 5.0]],
+        closed: false,
+    });
+    file.get_mut(platform).unwrap().follows = Some(Follows {
+        path: Some(track),
+        ..Follows::default()
+    });
+    let mut level = World::default();
+    // Something in the level where the file's track is, by number.
+    let _ = level.spawn("Bystander", Transform::default());
+    let copy = linked(&mut level, vec![]);
+    let made = level.graft(&file, lift, copy);
+    let follows = level
+        .get(made[&platform])
+        .unwrap()
+        .follows
+        .as_ref()
+        .unwrap();
+    assert_eq!(follows.path, Some(made[&track]));
+}

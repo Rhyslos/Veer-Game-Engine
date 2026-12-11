@@ -228,3 +228,67 @@ fn a_level_with_a_path_it_cant_use_says_why() {
     };
     assert!(follows_problem(&follows).is_some());
 }
+
+#[test]
+fn a_saved_game_keeps_where_a_follower_is() {
+    let (mut world, _, lift) = lift(Goes::Once, 0.0);
+    play(&mut world, 1.0);
+    world
+        .get_mut(lift)
+        .unwrap()
+        .follows
+        .as_mut()
+        .unwrap()
+        .paused = true;
+    let was = world.get(lift).unwrap().follows.clone().unwrap();
+    let text = crate::level::write(&world);
+    let back = crate::level::read(&text).unwrap();
+    let (_, read) = back.iter().find(|(_, e)| e.name == "Lift").unwrap();
+    let read = read.follows.as_ref().unwrap();
+    assert_eq!(read.along, was.along);
+    assert!(read.paused);
+    assert_eq!(read.last_point, was.last_point);
+    // One never moved writes none of it, as a level made in the editor.
+    let (fresh, _, _) = lift_fresh();
+    assert!(!crate::level::write(&fresh).contains("along"));
+}
+
+fn lift_fresh() -> (World, EntityId, EntityId) {
+    lift(Goes::Once, 0.0)
+}
+
+#[test]
+fn following_its_own_path_or_a_child_s_is_refused() {
+    let mut world = World::default();
+    let lift = world.spawn("Lift", Transform::default());
+    let track = world.spawn_child(lift, "Track", Transform::default());
+    world.get_mut(track).unwrap().path = Some(Path {
+        points: vec![[0.0, 0.0], [5.0, 0.0]],
+        closed: false,
+    });
+    world.get_mut(lift).unwrap().follows = Some(Follows {
+        path: Some(track),
+        ..Follows::default()
+    });
+    let text = crate::level::write(&world);
+    let why = crate::level::read(&text).unwrap_err().0;
+    assert!(why.contains("its own path"), "{why}");
+    // Its own.
+    world.get_mut(lift).unwrap().path = world.get(track).unwrap().path.clone();
+    world.get_mut(lift).unwrap().follows.as_mut().unwrap().path = Some(lift);
+    assert!(crate::level::read(&crate::level::write(&world)).is_err());
+}
+
+#[test]
+fn a_saved_game_s_follower_out_of_range_is_refused() {
+    let (mut world, _, lift) = lift(Goes::Once, 0.0);
+    world.get_mut(lift).unwrap().follows.as_mut().unwrap().along = Some(3.0);
+    let text = crate::level::write(&world);
+    for bad in ["along = -3.0", "along = 1e30", "along = nan"] {
+        let changed = text.replace("along = 3.0", bad);
+        assert!(
+            changed != text && crate::level::read(&changed).is_err(),
+            "{bad}"
+        );
+    }
+}
