@@ -202,12 +202,24 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept = super::path_cards::follows_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.follows,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept = super::path_cards::path_card(
                                 ui,
                                 &mut self.world,
                                 &mut self.pending,
                                 id,
                                 adding.path,
+                                None,
                             );
                             if let Some(step) = kept {
                                 self.commit(&step);
@@ -483,6 +495,7 @@ pub(super) fn entity_cards(
     let has_effect = first.effect.is_some();
     let has_text = first.text.is_some();
     let has_path = first.path.is_some();
+    let has_follows = first.follows.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -543,6 +556,7 @@ pub(super) fn entity_cards(
             let can_spark = !many && !has_effect;
             let can_write = !many && !has_text;
             let can_route = !many && !has_path;
+            let can_follow = !many && !has_follows;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -553,6 +567,7 @@ pub(super) fn entity_cards(
                     || can_spark
                     || can_write
                     || can_route
+                    || can_follow
                     || can_film
                     || can_layer
                     || can_code,
@@ -596,6 +611,10 @@ pub(super) fn entity_cards(
                 }
                 if can_route && widgets::menu_row(ui, "Path", "").clicked() {
                     adding.path = true;
+                    ui.close();
+                }
+                if can_follow && widgets::menu_row(ui, "Follows a path", "").clicked() {
+                    adding.follows = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -937,6 +956,7 @@ pub(super) struct Adding {
     pub(super) effect: bool,
     pub(super) text: bool,
     pub(super) path: bool,
+    pub(super) follows: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,
@@ -1193,7 +1213,7 @@ pub(super) fn parallax_card(
 
 /// A row named `label` whose dropdown picks one of `list`'s entities (by
 /// name), or Nothing, into `chosen`: whether it changed.
-fn pick_entity(
+pub(super) fn pick_entity(
     ui: &mut egui::Ui,
     label: &str,
     chosen: &mut Option<EntityId>,

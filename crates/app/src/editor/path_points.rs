@@ -411,7 +411,14 @@ impl Editor {
             if screen.len() < 2 {
                 continue;
             }
-            let picked = self.selection.has(id);
+            // Solid when it's picked, or a picked entity follows it.
+            let picked = self.selection.has(id)
+                || self.selection.ids().iter().any(|f| {
+                    self.world
+                        .get(*f)
+                        .and_then(|e| e.follows.as_ref())
+                        .is_some_and(|f| f.path == Some(id))
+                });
             if picked {
                 painter.add(egui::Shape::line(
                     screen.clone(),
@@ -505,6 +512,48 @@ impl Editor {
                 egui::Stroke::NONE
             };
             painter.circle(*at, r, colour::PATH, stroke);
+        }
+    }
+}
+
+impl Editor {
+    /// The picked followers' marks: stopped, a ring where each starts (as
+    /// Play puts it) named "starts here"; playing, how far along it is,
+    /// by it.
+    pub(super) fn follower_marks(&self, ui: &egui::Ui, view: &View) {
+        let painter = ui.painter().with_clip_rect(view.picture);
+        for id in self.selection.ids() {
+            let Some(entity) = self.world.get(*id).filter(|e| e.follows.is_some()) else {
+                continue;
+            };
+            let (at, words) = if self.running() {
+                let (Some(share), Some(placed)) = (
+                    self.world.follower_share(*id),
+                    self.world.world_transform(*id),
+                ) else {
+                    continue;
+                };
+                (
+                    placed.position,
+                    format!("{}: now {:.0}% along", entity.name, share * 100.0),
+                )
+            } else {
+                let Some(start) = self.world.follower_start(*id) else {
+                    continue;
+                };
+                (start, format!("{} starts here", entity.name))
+            };
+            let spot = view.screen_of(at);
+            if !self.running() {
+                painter.circle_stroke(spot, 6.0, egui::Stroke::new(1.5, colour::PATH));
+            }
+            painter.text(
+                spot + egui::vec2(10.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                words,
+                egui::FontId::proportional(11.0),
+                colour::TEXT_EMPHASIS,
+            );
         }
     }
 }

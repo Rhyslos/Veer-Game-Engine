@@ -11,7 +11,6 @@ Checked against the code on 2026-12-10, after pull request 195.
 - **Hitboxes on frames** (`game::clips::Hitbox`, in a clips file as `[[clip.hitbox]]`; `game::hitboxes`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/hitboxes.png`) for drawing a hitbox on a frame and turning it on per frame on the Clips page. Until then a clips file is the only way to set them.
 - **Camera areas** (`game::cameras::CameraArea`, a camera's `areas`; saved as `[entity.camera_area]` and the camera's `areas = true`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/camera-areas.png`) for the Camera area card, its box drawn in the view and the Camera card's "stays inside them". Until then a level file is the only way to set them.
 - **The ready-made character** (`game::character::Character`, saved in a level as `[entity.character]`): built, waiting on its mock-up's sign-off (`docs/design/milestone-2/character.png`) for the Character card (+ Component › Character) and its jump arc drawn in the view. Until then a level file is the only way to give an entity one; game code can turn it off and on.
-- **Following a path** (`game::paths::Follows`, saved in a level as `[entity.follows]`): built, its mock-up signed off (`docs/design/milestone-2/paths.png`); the Follows a path card comes next. Until then a level file is the only way to set it; game code can pause and move a follower. Paths themselves are made in the editor (Create › Path).
 
 ## 2. Only game code can do it
 

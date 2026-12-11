@@ -292,3 +292,20 @@ fn a_saved_game_s_follower_out_of_range_is_refused() {
         );
     }
 }
+
+#[test]
+fn a_follower_s_start_and_how_far_along_it_is() {
+    // The lift's path: (100, 0) to (110, 0) to (110, 10), 20 units long.
+    let (mut world, _, lift) = lift(Goes::Once, 0.0);
+    world.get_mut(lift).unwrap().follows.as_mut().unwrap().start = 0.75;
+    assert_eq!(world.follower_start(lift), Some([110.0, 5.0]));
+    assert_eq!(world.follower_share(lift), None, "not moved yet");
+    play(&mut world, 0.2);
+    // 5 units a second for 0.2 s: from 15 to 16 of 20.
+    let share = world.follower_share(lift).unwrap();
+    assert!((share - 0.8).abs() < 1e-3, "{share}");
+    // Following nothing, it has neither.
+    world.get_mut(lift).unwrap().follows.as_mut().unwrap().path = None;
+    assert_eq!(world.follower_start(lift), None);
+    assert_eq!(world.follower_share(lift), None);
+}
