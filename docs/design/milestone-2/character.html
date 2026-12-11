@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:#0e0e0e;font-family:Inter,sans-serif;font-size:12px;color:#e6e6e6;overflow:hidden;position:relative}
+.mono{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.top{height:34px;display:flex;align-items:center;padding:0 12px;gap:4px}
+.tab{padding:9px 10px;color:#a6a6a6;font-size:12.5px}.tab.on{color:#fff;border-bottom:2px solid #4a8cff;background:#181818;border-radius:6px 6px 0 0}
+.ribbon{height:34px;background:#181818;border-bottom:1px solid #222;display:flex;align-items:center;padding:0 10px;gap:12px;color:#d0d0d0}
+.play{margin-left:auto;width:332px;height:34px;display:flex;align-items:center;justify-content:space-around;border-left:1px solid #262626;background:#151515;margin-right:-10px}
+.main{position:absolute;top:69px;left:0;right:0;bottom:24px;display:flex}
+.left{width:250px;background:#121212;border-right:1px solid #222}
+.center{flex:1;display:flex;flex-direction:column;background:#151515}
+.right{width:320px;background:#141414;border-left:1px solid #222}
+.doctabs{height:32px;display:flex;align-items:center;background:#0e0e0e;border-bottom:1px solid #222}
+.doctab{padding:0 14px;height:32px;display:flex;align-items:center;color:#a6a6a6}.doctab.on{background:#151515;color:#fff;border-top:2px solid #4a8cff}
+.page{flex:1;display:flex;min-height:0}
+.bones{width:200px;border-right:1px solid #222;padding:10px 8px;color:#d0d0d0}
+.bones div{padding:4px 6px;border-radius:4px}
+.drawing{flex:1;position:relative;background:#121212}
+.cardcol{width:280px;padding:10px;border-left:1px solid #222}
+.card{background:#1d1d1d;border:1px solid #2a2a2a;border-radius:8px;padding:10px;margin-bottom:10px}
+.ct{font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;height:28px}.row span:first-child{width:78px;color:#a6a6a6}
+.f{flex:1;height:22px;border:1px solid #2c2c2c;background:#121212;border-radius:4px;display:flex;align-items:center;padding:0 7px;justify-content:space-between;font-size:11.5px}
+.new{outline:1.5px dashed #4a8cff;outline-offset:3px;border-radius:6px}
+.sub{color:#8c8c8c;font-size:11px;line-height:15px;margin:4px 0 0 78px}
+.timeline{height:150px;border-top:1px solid #222;background:#131313;padding:8px 12px;position:relative}
+.tl-top{display:flex;align-items:center;gap:10px;height:26px}
+.btn{border:1px solid #333;background:#1f1f1f;border-radius:5px;padding:3px 9px}
+.note{position:absolute;background:#fff7d6;color:#4a3a00;font-size:12px;line-height:16px;padding:7px 9px;border-radius:6px;width:240px;border:1px solid #e0c060;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.note b{font-weight:600}
+.status{position:absolute;bottom:0;left:0;right:0;height:24px;display:flex;align-items:center;padding:0 12px;gap:16px;color:#a6a6a6;font-size:11px}
+
+.view{flex:1;position:relative;background:#101010}
+.pills{position:absolute;top:8px;left:10px;display:flex;gap:6px}.pill{background:#1f1f1f;border-radius:6px;padding:4px 9px;color:#d0d0d0}
+.game{position:absolute;left:60px;top:46px;right:60px;bottom:60px;background:linear-gradient(#6a6f9c,#a98ea0);border:1px solid #333;overflow:hidden}
+.ground{position:absolute;left:0;right:0;bottom:0;height:70px;background:#4f4b45;border-top:3px solid #8a857a}
+.sect{color:#8c8c8c;font-size:10.5px;letter-spacing:.05em;margin:8px 0 2px}
+</style></head><body>
+<div class="top"><div class="tab">File</div><div class="tab on">Home</div><div class="tab">Effects</div></div>
+<div class="ribbon"><span>↶</span><span style="color:#777">↷</span><span style="color:#8c8c8c">| Create</span><span>Entity</span><span>Sprite</span><span>Camera</span><span>Tile map</span><div class="play"><span>▶ Play</span><span>⏸</span><span>⏭</span></div></div>
+<div class="main"><div class="left"><div style="padding:10px 12px;font-weight:600">Level</div><div style="padding:4px 14px 4px 14px;color:#d0d0d0">Ground</div><div style="padding:4px 14px 4px 14px;background:#203252;color:#fff">Hero</div><div style="padding:4px 14px 4px 30px;color:#d0d0d0">Sword</div></div>
+<div class="center"><div class="doctabs"><div class="doctab on">cave ✕</div></div>
+<div class="view"><div class="pills"><span class="pill">2D · 300% ▾</span><span class="pill">Show ▾</span></div>
+<div class="game"><div class="ground"></div>
+<svg width="100%" height="100%" style="position:absolute;inset:0">
+ <rect x="150" y="300" width="26" height="40" fill="#5a86d6" stroke="#4a8cff" stroke-width="2"/>
+ <path d="M163 300 Q 260 120 357 300" fill="none" stroke="#f2c46d" stroke-width="2" stroke-dasharray="6 4"/>
+ <line x1="120" y1="210" x2="400" y2="210" stroke="#f2c46d" stroke-dasharray="2 4"/>
+ <text x="404" y="214" fill="#f2c46d" font-size="11">3 units high</text>
+ <text x="300" y="330" fill="#f2c46d" font-size="11">7.5 units across, at full run</text>
+ <path d="M520 340 h60" stroke="#8a857a" stroke-width="3"/><path d="M580 340 v-0" stroke="#fff"/>
+ <rect x="575" y="300" width="22" height="40" fill="#5a86d6" opacity=".35"/>
+ <path d="M581 300 l-20 -40" stroke="#4fc28a" stroke-dasharray="3 3"/><text x="430" y="252" fill="#4fc28a" font-size="11">still jumps 0.1 s after the edge</text>
+</svg></div>
+<div class="note" style="left:30px;top:410px;width:300px"><b>The jump is drawn while the Character card is open:</b> its height and how far it goes at full run, so the level is built to fit the jump.</div>
+</div></div>
+<div class="right"><div style="padding:10px 12px;font-weight:600">Properties</div><div style="padding:0 10px">
+ <div class="card new"><div class="ct">Character <span style="color:#8c8c8c">⋯</span></div>
+  <div class="sect">MOVING</div>
+  <div class="row"><span>Run speed</span><span class="f mono">6.0 units/s</span></div>
+  <div class="row"><span>Speeds up</span><span class="f mono">0.08 s to full</span></div>
+  <div class="row"><span>Slows down</span><span class="f mono">0.05 s to stop</span></div>
+  <div class="sect">JUMPING</div>
+  <div class="row"><span>Height</span><span class="f mono">3.0 units</span></div>
+  <div class="row"><span>Time up</span><span class="f mono">0.35 s</span></div>
+  <div class="row"><span>Let go</span><span class="f">☑ Lower jump ▾</span></div>
+  <div class="row"><span>After edge</span><span class="f mono">0.10 s grace</span></div>
+  <div class="row"><span>Early press</span><span class="f mono">0.10 s counts</span></div>
+  <div class="row"><span>Falls at</span><span class="f mono">up to 20 units/s</span></div>
+  <div class="sect">KEYS (PROJECT SETTINGS › INPUT)</div>
+  <div class="row"><span>Left, right</span><span class="f">Left ▾</span><span style="width:6px"></span><span class="f">Right ▾</span></div>
+  <div class="row"><span>Jump</span><span class="f">Jump ▾</span></div>
+  <div class="row"><span>Drop through</span><span class="f">Down + Jump ▾</span></div>
+  <div class="sub">It moves against colliders itself. Game code reads <span class="mono">isOnGround</span>, turns it off with <span class="mono">characterOn</span>, and hears <span class="mono">Jumped</span> and <span class="mono">Landed</span>.</div>
+ </div>
+</div></div></div><div class="status"><span>● Ready</span><span>Saved</span></div></body></html>

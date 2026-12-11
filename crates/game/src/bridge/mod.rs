@@ -43,6 +43,7 @@ mod input;
 mod library;
 mod looks;
 mod particles;
+mod paths;
 mod projectiles;
 mod screens;
 mod sounds;
@@ -169,6 +170,11 @@ pub const CALLS: &[&str] = &[
     "stop_music",
     // Effects: played once at a place, by the editor.
     "play_effect",
+    // Paths: a follower stopped or jumped along.
+    "path_paused",
+    "set_path_paused",
+    "path_at",
+    "set_path_at",
     // Text in the world: its words, size and colour.
     "text_words",
     "text_size",
@@ -1077,6 +1083,7 @@ impl Bridge {
             context.hear();
             context.notice();
             context.fly();
+            context.travel();
         }
         let ran = self.run_tick();
         let changed = match self.lua.app_data_mut::<Context>() {
@@ -1142,6 +1149,7 @@ impl Bridge {
                         (Some(*state), Some(name.as_str()), None)
                     }
                     context::Carried::Entity(other) => (None, None, Some(to_number(*other))),
+                    context::Carried::Nothing => (None, None, None),
                 };
                 veer.tell
                     .call::<()>((to_number(*id), t.event, state, name, other))

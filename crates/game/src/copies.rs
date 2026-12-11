@@ -33,6 +33,10 @@ pub enum Part {
     Skeleton,
     /// Its effect.
     Effect,
+    /// Its path.
+    Path,
+    /// The path it follows.
+    Follows,
     /// Its text in the world.
     Text,
     /// Its components written in code, with their values, as one part.
@@ -41,7 +45,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in order.
-    pub const ALL: [Part; 11] = [
+    pub const ALL: [Part; 13] = [
         Part::Look,
         Part::Tiles,
         Part::Collider,
@@ -51,6 +55,8 @@ impl Part {
         Part::Projectile,
         Part::Skeleton,
         Part::Effect,
+        Part::Path,
+        Part::Follows,
         Part::Text,
         Part::Code,
     ];
@@ -67,6 +73,8 @@ impl Part {
             Part::Projectile => "projectile",
             Part::Skeleton => "skeleton",
             Part::Effect => "effect",
+            Part::Path => "path",
+            Part::Follows => "follows",
             Part::Text => "text",
             Part::Code => "code",
         }
@@ -139,6 +147,12 @@ impl World {
             if !own.contains(&Part::Effect) {
                 copy.effect.clone_from(&top.effect);
             }
+            if !own.contains(&Part::Path) {
+                copy.path.clone_from(&top.path);
+            }
+            if !own.contains(&Part::Follows) {
+                copy.follows.clone_from(&top.follows);
+            }
             if !own.contains(&Part::Text) {
                 copy.text.clone_from(&top.text);
             }
@@ -163,6 +177,8 @@ impl World {
                 copy.projectile.clone_from(&entity.projectile);
                 copy.skeleton.clone_from(&entity.skeleton);
                 copy.effect.clone_from(&entity.effect);
+                copy.path.clone_from(&entity.path);
+                copy.follows.clone_from(&entity.follows);
                 copy.text.clone_from(&entity.text);
                 copy.link.clone_from(&entity.link);
                 copy.in_copy = true;

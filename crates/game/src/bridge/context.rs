@@ -91,6 +91,8 @@ pub(super) enum Carried {
     Option { state: &'static str, name: String },
     /// An entity (what came into a zone, or the zone).
     Entity(EntityId),
+    /// Nothing (a path's end).
+    Nothing,
 }
 
 /// An entity's number as game code sees it.

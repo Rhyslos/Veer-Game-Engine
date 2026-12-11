@@ -25,6 +25,7 @@ pub mod level;
 pub mod links;
 pub mod moving;
 pub mod parallax;
+pub mod paths;
 pub mod projectiles;
 pub mod random;
 pub mod rays;
@@ -65,6 +66,10 @@ mod transform_study;
 
 #[cfg(test)]
 mod recipes_tests;
+
+#[cfg(test)]
+#[path = "paths_tests.rs"]
+mod paths_tests;
 
 #[cfg(test)]
 #[path = "world_tests.rs"]

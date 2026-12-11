@@ -148,6 +148,11 @@ pub(super) fn differing(mine: &game::world::Entity, theirs: &game::world::Entity
                 mine.skeleton.as_ref().map(|s| &s.file) != theirs.skeleton.as_ref().map(|s| &s.file)
             }
             Part::Effect => mine.effect != theirs.effect,
+            Part::Path => mine.path != theirs.path,
+            Part::Follows => {
+                mine.follows.as_ref().map(game::paths::Follows::settings)
+                    != theirs.follows.as_ref().map(game::paths::Follows::settings)
+            }
             Part::Text => mine.text != theirs.text,
             Part::Code => mine.code != theirs.code,
         })
@@ -166,6 +171,8 @@ fn part_name(part: Part) -> &'static str {
         Part::Projectile => "Projectile",
         Part::Skeleton => "Skeleton",
         Part::Effect => "Effect",
+        Part::Path => "Path",
+        Part::Follows => "Follows a path",
         Part::Text => "Text",
         Part::Code => "Code",
     }
@@ -289,6 +296,8 @@ impl Editor {
                     Part::Projectile => mine.projectile.clone_from(&theirs.projectile),
                     Part::Skeleton => mine.skeleton.clone_from(&theirs.skeleton),
                     Part::Effect => mine.effect.clone_from(&theirs.effect),
+                    Part::Path => mine.path.clone_from(&theirs.path),
+                    Part::Follows => mine.follows.clone_from(&theirs.follows),
                     Part::Text => mine.text.clone_from(&theirs.text),
                     Part::Code => mine.code.clone_from(&theirs.code),
                 }

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;background:#0e0e0e;font-family:Inter,sans-serif;font-size:12px;color:#e6e6e6;overflow:hidden;position:relative}
+.mono{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.top{height:34px;display:flex;align-items:center;padding:0 12px;gap:4px}
+.tab{padding:9px 10px;color:#a6a6a6;font-size:12.5px}.tab.on{color:#fff;border-bottom:2px solid #4a8cff;background:#181818;border-radius:6px 6px 0 0}
+.ribbon{height:34px;background:#181818;border-bottom:1px solid #222;display:flex;align-items:center;padding:0 10px;gap:12px;color:#d0d0d0}
+.play{margin-left:auto;width:332px;height:34px;display:flex;align-items:center;justify-content:space-around;border-left:1px solid #262626;background:#151515;margin-right:-10px}
+.main{position:absolute;top:69px;left:0;right:0;bottom:24px;display:flex}
+.left{width:250px;background:#121212;border-right:1px solid #222}
+.center{flex:1;display:flex;flex-direction:column;background:#151515}
+.right{width:320px;background:#141414;border-left:1px solid #222}
+.doctabs{height:32px;display:flex;align-items:center;background:#0e0e0e;border-bottom:1px solid #222}
+.doctab{padding:0 14px;height:32px;display:flex;align-items:center;color:#a6a6a6}.doctab.on{background:#151515;color:#fff;border-top:2px solid #4a8cff}
+.page{flex:1;display:flex;min-height:0}
+.bones{width:200px;border-right:1px solid #222;padding:10px 8px;color:#d0d0d0}
+.bones div{padding:4px 6px;border-radius:4px}
+.drawing{flex:1;position:relative;background:#121212}
+.cardcol{width:280px;padding:10px;border-left:1px solid #222}
+.card{background:#1d1d1d;border:1px solid #2a2a2a;border-radius:8px;padding:10px;margin-bottom:10px}
+.ct{font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;height:28px}.row span:first-child{width:78px;color:#a6a6a6}
+.f{flex:1;height:22px;border:1px solid #2c2c2c;background:#121212;border-radius:4px;display:flex;align-items:center;padding:0 7px;justify-content:space-between;font-size:11.5px}
+.new{outline:1.5px dashed #4a8cff;outline-offset:3px;border-radius:6px}
+.sub{color:#8c8c8c;font-size:11px;line-height:15px;margin:4px 0 0 78px}
+.timeline{height:150px;border-top:1px solid #222;background:#131313;padding:8px 12px;position:relative}
+.tl-top{display:flex;align-items:center;gap:10px;height:26px}
+.btn{border:1px solid #333;background:#1f1f1f;border-radius:5px;padding:3px 9px}
+.note{position:absolute;background:#fff7d6;color:#4a3a00;font-size:12px;line-height:16px;padding:7px 9px;border-radius:6px;width:240px;border:1px solid #e0c060;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.note b{font-weight:600}
+.status{position:absolute;bottom:0;left:0;right:0;height:24px;display:flex;align-items:center;padding:0 12px;gap:16px;color:#a6a6a6;font-size:11px}
+
+.view{flex:1;position:relative;background:#101010}
+.pills{position:absolute;top:8px;left:10px;display:flex;gap:6px}.pill{background:#1f1f1f;border-radius:6px;padding:4px 9px;color:#d0d0d0}
+.game{position:absolute;left:60px;top:46px;right:60px;bottom:60px;background:linear-gradient(#6a6f9c,#a98ea0);border:1px solid #333;overflow:hidden}
+.ground{position:absolute;left:0;right:0;bottom:0;height:70px;background:#4f4b45;border-top:3px solid #8a857a}
+.sect{color:#8c8c8c;font-size:10.5px;letter-spacing:.05em;margin:8px 0 2px}
+</style></head><body>
+<div class="top"><div class="tab">File</div><div class="tab on">Home</div><div class="tab">Effects</div></div>
+<div class="ribbon"><span>↶</span><span style="color:#777">↷</span><span style="color:#8c8c8c">| Create</span><span>Entity</span><span>Sprite</span><span>Camera</span><span>Tile map</span><div class="play"><span>▶ Play</span><span>⏸</span><span>⏭</span></div></div>
+<div class="main"><div class="left"><div style="padding:10px 12px;font-weight:600">Level</div><div style="padding:4px 14px 4px 14px;background:#203252;color:#fff">Hero</div></div>
+<div class="center"><div class="doctabs"><div class="doctab">cave ✕</div><div class="doctab on">hero.vclips ✕</div></div>
+<div class="page"><div class="bones" style="width:180px"><div style="font-weight:600">Clips</div><div>Idle</div><div>Run</div><div style="background:#203252;color:#fff">Slash</div><div>Hurt</div></div>
+ <div class="drawing" style="display:flex;align-items:center;justify-content:center">
+  <svg width="420" height="300" viewBox="0 0 140 100">
+   <rect x="0" y="0" width="140" height="100" fill="#151515"/>
+   <rect x="40" y="36" width="20" height="40" fill="#5a86d6"/><path d="M58 46 L96 30 L98 34 L60 50Z" fill="#d8d8d8"/>
+   <rect x="62" y="24" width="40" height="30" fill="#f06a6a" fill-opacity=".18" stroke="#f06a6a" stroke-width=".8"/>
+   <text x="64" y="21" fill="#f06a6a" font-size="5">Hitbox: Slash</text>
+  </svg></div>
+ <div class="cardcol"><div class="card new"><div class="ct">Hitbox <span style="color:#8c8c8c">⋯</span></div>
+  <div class="row"><span>Name</span><span class="f">Slash</span></div>
+  <div class="row"><span>Size</span><span class="f mono">X 2.5</span><span style="width:6px"></span><span class="f mono">Y 1.9</span></div>
+  <div class="row"><span>Offset</span><span class="f mono">X 1.6</span><span style="width:6px"></span><span class="f mono">Y 0.4</span></div>
+  <div class="row"><span>On frames</span><span class="f mono">3 – 4</span></div>
+  <div class="row"><span>Hits layers</span><span class="f">2 Enemies ▾</span></div>
+  <div class="sub">While it's on, game code hears <span class="mono">entity.Hit(Entity what, Hitbox which)</span>, once for each thing it touches in the swing. Mirrors with the entity.</div>
+ </div></div>
+ </div>
+ <div class="timeline new" style="outline-offset:-2px;height:120px">
+  <div class="tl-top"><span style="font-weight:600">Frames</span><span style="color:#8c8c8c">Slash · 6 frames · 12 fps</span><span style="margin-left:auto" class="btn">+ Hitbox</span></div>
+  <div style="display:flex;gap:6px;margin-top:6px"><div style="width:62px;height:40px;border:1px solid #333;border-radius:4px;background:#1a1a1a;color:#a6a6a6;font-size:10px;padding:3px">1</div><div style="width:62px;height:40px;border:1px solid #333;border-radius:4px;background:#1a1a1a;color:#a6a6a6;font-size:10px;padding:3px">2</div><div style="width:62px;height:40px;border:1px solid #4a8cff;border-radius:4px;background:#1a1a1a;color:#a6a6a6;font-size:10px;padding:3px">3</div><div style="width:62px;height:40px;border:1px solid #333;border-radius:4px;background:#1a1a1a;color:#a6a6a6;font-size:10px;padding:3px">4</div><div style="width:62px;height:40px;border:1px solid #333;border-radius:4px;background:#1a1a1a;color:#a6a6a6;font-size:10px;padding:3px">5</div><div style="width:62px;height:40px;border:1px solid #333;border-radius:4px;background:#1a1a1a;color:#a6a6a6;font-size:10px;padding:3px">6</div></div>
+  <div style="display:flex;gap:6px;margin-top:6px;align-items:center"><div style="width:62px;height:12px;border-radius:3px;background:#222"></div><div style="width:62px;height:12px;border-radius:3px;background:#222"></div><div style="width:62px;height:12px;border-radius:3px;background:#f06a6a"></div><div style="width:62px;height:12px;border-radius:3px;background:#f06a6a"></div><div style="width:62px;height:12px;border-radius:3px;background:#222"></div><div style="width:62px;height:12px;border-radius:3px;background:#222"></div><span style="color:#f06a6a;margin-left:6px">Slash</span></div>
+ </div>
+</div></div></div>
+<div class="note" style="left:770px;top:520px;width:300px"><b>On the Clips page:</b> a hitbox drawn on the frame (dragged by its edges), and a strip under the frames where a click turns it on or off for each frame.</div><div class="status"><span>● Ready</span><span>Saved</span></div></body></html>
