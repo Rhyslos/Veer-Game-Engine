@@ -3998,10 +3998,11 @@ end
     // A tick in (6 units a second, 60 ticks a second): a sixtieth of the way.
     assert!(printed[0].starts_with("at 0.016666"), "{printed:?}");
     // Paused for two ticks, it stayed; then from 0.9, 0.6 units to go: 6
-    // ticks to the end, heard once.
+    // ticks to the end (ticks 4 to 9), heard once, at the start of tick 9
+    // before its code counts it.
     assert!(printed[1].starts_with("paused true 0.1"), "{printed:?}");
     assert_eq!(printed.len(), 3, "{printed:?}");
-    assert!(printed[2].starts_with("ended at 9"), "{printed:?}");
+    assert!(printed[2].starts_with("ended at 8"), "{printed:?}");
     // Asked of something following no path, it says how to give it one.
     let plain = world.spawn("Plain", Transform::default());
     bridge.put_on(plain, "Plain");

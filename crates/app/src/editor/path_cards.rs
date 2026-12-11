@@ -127,14 +127,10 @@ fn path_rows(
     );
 }
 
-/// The paths the entity `id` can follow: every path but its own and its
-/// children's (those move with it, and would carry it away).
-pub(super) fn paths_to_follow(world: &World, id: EntityId) -> Vec<(EntityId, String)> {
-    world
-        .iter()
-        .filter(|(other, e)| e.path.is_some() && !within(world, *other, id))
-        .map(|(other, e)| (other, e.name.clone()))
-        .collect()
+/// Whether the entity `id` can follow `other`'s path: any path but its
+/// own and its children's (those move with it, and would carry it away).
+pub(super) fn can_follow(world: &World, other: EntityId, id: EntityId) -> bool {
+    world.get(other).is_some_and(|e| e.path.is_some()) && !within(world, other, id)
 }
 
 /// Whether `id` is `top` or one of its children, grandchildren and so on.
@@ -168,7 +164,12 @@ pub(super) fn follows_card(
     let carried_before = entity.collider.as_ref().map(|c| c.carries);
     let mut follows = before.clone();
     let mut carries = carried_before;
-    let paths = paths_to_follow(world, id);
+    // Whether there's a path to follow, and the first, found without
+    // listing them all.
+    let first_path = world
+        .iter()
+        .map(|(other, _)| other)
+        .find(|other| can_follow(world, *other, id));
     let mut holding = false;
     let whose = |what: &str| format!("Change {name}'s {what}");
     match &mut follows {
@@ -184,7 +185,13 @@ pub(super) fn follows_card(
                     }
                 },
                 |ui| {
-                    if super::properties::pick_entity(ui, "Path", &mut shown.path, &paths) {
+                    if super::properties::pick_from_world(
+                        ui,
+                        "Path",
+                        &mut shown.path,
+                        world,
+                        |other, _| can_follow(world, other, id),
+                    ) {
                         pending.step = Some(whose("path"));
                     }
                     fields::row(ui, "Speed", |ui| {
@@ -259,7 +266,7 @@ pub(super) fn follows_card(
                     }
                     widgets::sentence(
                         ui,
-                        if paths.is_empty() {
+                        if first_path.is_none() {
                             "There's no path to follow yet: make one with Create › Path."
                         } else {
                             "Back and forth, round (from the last point to the first), or once. It moves along while playing, from where it starts. Game code: entity.pathPaused, pathAt, and PathEnded."
@@ -275,7 +282,7 @@ pub(super) fn follows_card(
         None => {
             if add {
                 follows = Some(Follows {
-                    path: paths.first().map(|(p, _)| *p),
+                    path: first_path,
                     ..Follows::default()
                 });
                 pending.step = Some(format!("Make {name} follow a path"));
@@ -326,16 +333,15 @@ mod tests {
             world.get_mut(id).unwrap().path = Some(Path::default());
         }
         let _ = crate_;
-        let names: Vec<String> = paths_to_follow(&world, lift)
-            .into_iter()
-            .map(|(_, n)| n)
-            .collect();
-        assert_eq!(names, ["Track"]);
+        let names = |follower| -> Vec<String> {
+            world
+                .iter()
+                .filter(|(other, _)| can_follow(&world, *other, follower))
+                .map(|(_, e)| e.name.clone())
+                .collect()
+        };
+        assert_eq!(names(lift), ["Track"]);
         // A brother or sister's is fine.
-        let names: Vec<String> = paths_to_follow(&world, own)
-            .into_iter()
-            .map(|(_, n)| n)
-            .collect();
-        assert_eq!(names, ["Lift", "Track"]);
+        assert_eq!(names(own), ["Lift", "Track"]);
     }
 }

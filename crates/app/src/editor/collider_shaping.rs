@@ -57,6 +57,14 @@ pub(super) struct ColliderShaping {
     drag: Option<ColliderDrag>,
 }
 
+impl ColliderShaping {
+    /// Lets go of a drag going on: an undo or redo in the middle of one
+    /// isn't written over as it goes on.
+    pub(super) fn let_go(&mut self) {
+        self.drag = None;
+    }
+}
+
 impl Editor {
     /// The entity whose collider can be shaped in the view: the one picked,
     /// while stopped, if its collider is a line or a box (and its zone isn't

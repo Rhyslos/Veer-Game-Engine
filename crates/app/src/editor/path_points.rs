@@ -47,6 +47,14 @@ pub(super) struct PathPoints {
     drag: Option<PointDrag>,
 }
 
+impl PathPoints {
+    /// Lets go of a drag going on: an undo or redo in the middle of one
+    /// isn't written over as it goes on.
+    pub(super) fn let_go(&mut self) {
+        self.drag = None;
+    }
+}
+
 /// What a click does while a path is drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Click {

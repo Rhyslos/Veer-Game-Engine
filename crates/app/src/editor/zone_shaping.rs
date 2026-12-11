@@ -82,6 +82,14 @@ pub(super) struct Shaping {
     drag: Option<ShapeDrag>,
 }
 
+impl Shaping {
+    /// Lets go of a drag going on: an undo or redo in the middle of one
+    /// isn't written over as it goes on.
+    pub(super) fn let_go(&mut self) {
+        self.drag = None;
+    }
+}
+
 impl Editor {
     /// The zone whose shape can be edited: the one entity picked, while
     /// stopped, if its zone is Freeform with a shape.

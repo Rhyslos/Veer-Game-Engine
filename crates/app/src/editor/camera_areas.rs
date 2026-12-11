@@ -31,6 +31,14 @@ pub(super) struct AreaShaping {
     drag: Option<(EntityId, Edge, SizeAndOffset)>,
 }
 
+impl AreaShaping {
+    /// Lets go of a drag going on: an undo or redo in the middle of one
+    /// isn't written over as it goes on.
+    pub(super) fn let_go(&mut self) {
+        self.drag = None;
+    }
+}
+
 /// The Camera area card of the entity `id`, if it has one (or one is
 /// `add`ed, asked by + Component): its Size and Offset, and how the camera
 /// Moves in (sliding over some seconds, or cutting); its ⋯ menu removes
@@ -188,13 +196,10 @@ fn camera_under(
     let name = entity.name.clone();
     let before = entity.camera?;
     let mut camera = before;
-    let others: Vec<(EntityId, String)> = world
-        .iter()
-        .filter(|(other, _)| *other != id)
-        .map(|(other, e)| (other, e.name.clone()))
-        .collect();
     fields::card_with_note(ui, "Camera", &format!("on “{name}”"), |ui| {
-        if super::properties::pick_entity(ui, "Follows", &mut camera.follows, &others) {
+        if super::properties::pick_from_world(ui, "Follows", &mut camera.follows, world, |o, _| {
+            o != id
+        }) {
             pending.step = Some(format!("Change {name}'s camera's target"));
         }
         let r = fields::checkbox_row(ui, "Stays inside its camera areas", &mut camera.areas);
