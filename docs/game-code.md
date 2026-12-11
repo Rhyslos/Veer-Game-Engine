@@ -2,6 +2,8 @@
 
 What Veer code can use in Veer Game Engine. The Veer language itself stays apart from the engine (its rulebook's section 18, "Running inside a host"): everything here is the engine's own library, added like an API, never new words in the language.
 
+Ready-made game code for what every platformer writes (health, hazards, checkpoints, things to collect, doors and keys) is in [recipes.md](recipes.md).
+
 Decided by the project lead (2026-12-02). Only what a game's first character needs so far; more is added as games ask for it, each call through the bridge's one fixed list (`crates/game/src/bridge/`).
 
 ## A module's entity

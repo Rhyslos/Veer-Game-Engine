@@ -44,7 +44,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 3. ⬜ **Camera areas:** the camera kept inside an area, moving to the next as the player crosses into it. *Why:* a platformer's rooms; later the farming game's houses.
 4. ⬜ **Hitboxes on frames:** a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
 5. ✅ **Line traces shown while playing** (Show › Line traces; pull request 221). *Why:* checking ground checks, aim and sight lines without guessing.
-6. ⬜ **Recipes in the manual:** checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
+6. ✅ **Recipes in the manual** (`docs/recipes.md`, pull request 222): checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
 7. ⬜ **The sample platformer played through.** *Why:* the milestone's proof.
 
 **Ends with:** the sample platformer played through, a scale check, and a review.

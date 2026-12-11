@@ -64,6 +64,9 @@ mod effects_tests;
 mod transform_study;
 
 #[cfg(test)]
+mod recipes_tests;
+
+#[cfg(test)]
 #[path = "world_tests.rs"]
 mod world_tests;
 
