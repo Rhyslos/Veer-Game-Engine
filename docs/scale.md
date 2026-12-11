@@ -86,6 +86,39 @@ Run after pull requests 209 to 218 (the slim ribbon, reaching, bone clips, the E
 
 **Found, written down:** drawing a view of 100,000 units through the grid takes 0.53 ms, where step 27 measured 0.01 ms, and the 1,000-moving case 0.83 ms against 0.21 ms. The code from before this milestone measures the same (0.61 and 0.80 ms), so it came in between step 27 and Alpha 1. It's well inside a frame, and matters once a level of 100,000 entities is played: the strategy games in PLAN.md. **Posing 1,000 skeletons (2.35 ms)** is the biggest share of the engine's 4 ms: it matters for a strategy game with 1,000 boned units, and the first step would be bones finding their parents by place instead of by name.
 
+### The transform study (2026-12-11)
+
+The project lead's idea, tested: a tree where moving a node moves its branch, so only what changed is worked out again; with three other ways of not redoing work, timed against today's. Asked for: a way 100 times faster than today's. In `crates/game/src/transform_study.rs` (test-only):
+
+```
+cargo test --release -p game transform_study -- --ignored --nocapture --test-threads 1
+```
+
+**What a tick does:** move what moves, then ask what's in the camera's view, as the editor asks each frame. Every method's answer is checked against today's, entity for entity, for 90 ticks (`every_method_sees_what_today_sees`). **Today's way:** a moved entity is marked; asking what's in view first places every marked entity and all its children in the grid again, each one's place worked out by walking up to its root (a sine and cosine at every step), and its box by turning four corners.
+
+| Method | 1,000 units moving on their own (+10,000 still) | 50 groups of 100 moving as one (+10,000 still) | 100 chains 8 long, a link turning (+10,000 still) | All of it, mostly still (+50,000 still) |
+| --- | --- | --- | --- | --- |
+| Today | 0.69 ms | 1.16 ms | 0.16 ms | 2.75 ms |
+| 1. The tree with dirty flags | 1.5× | 1.4× | 1.6× | 1.8× |
+| 2. Worked out only when read | 1.4× | 1.3× | 0.9× | 1.6× |
+| 3. The tree laid flat (parents before children), places as matrices | 1.8× | 1.7× | 1.9× | 2.1× |
+| 4. One box per branch, a plain grid, parts worked out only when seen | 28× | 336× | 33× | 72× |
+| **5. Method 4 in one pass, each branch's cells' edges kept** | **104×** | **442×** | **48×** | **162×** |
+
+(Each number is the middle tick of 200; today's times move by about 15% between runs.)
+
+**Why the first three barely help:** they all make working out places cheaper, but that was never the cost. Splitting a tick of the mixed level with method 3: working out places 0.022 ms, placing in the grid **1.22 ms**, asking what's in view 0.036 ms. The grid removed and added every moved entity (and every part of every moved group) in a table each tick, even when it hadn't left its cell. Sleeping (skipping what doesn't move) is already what today does: still things cost nothing per tick.
+
+**What method 5 does differently:**
+1. **The grid holds branches, not entities.** A top-level entity and everything under it is one entry, with a box round the furthest any part could reach in any turn (the skeleton trick from Milestone 1's review). A group of 100 moving is one entry moving, not 101.
+2. **Parts are worked out only when their branch is in view,** then checked one by one, so the answer is exact.
+3. **A move is one pass:** the root's place changes, and four comparisons against its cells' edges say whether it left them. Only then is the grid touched. Sliding needs no sines at all; places are matrices, so combining them needs none either.
+4. **Plain lists** for the grid's cells, and no sorting of what's found (what's seen is drawn by depth anyway).
+
+**Why chains stop at 48×:** today's chain case is already small (0.16 ms), so 100× means 1.6 µs a tick, and two costs are left that every method pays: answering what's in view (about 2 µs: 111 things are seen, each checked) and working out the 100 links' turns (1 to 2 µs, a sine and cosine each). Reaching 100× there means not answering the view's question again when nothing in it changed: sleeping applied to the camera. That's the next method to try, if wanted; the study stopped at its agreed limit (three rounds).
+
+**What it would take in the engine (not done; a choice for the project lead):** the world kept in branch order; the grids of what's seen and of colliders holding branches; game code reading a part's place worked out on asking. Two things to design carefully: a branch's reach must be measured again when a part's offset or size changes (cheap, its branch only), and a branch spread far and wide (a parent holding a whole level's things) must break into smaller entries, or every look at it works out everything under it. It's a change to the core the whole engine stands on: worth it for the strategy games' 1,000 units and for big worlds, and best made before more is built on today's way.
+
 ## What already fits
 
 - **The game moves in fixed ticks** (60 a second), apart from how fast frames are drawn. Needed for co-op: every machine steps the same.
