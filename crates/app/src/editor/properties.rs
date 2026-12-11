@@ -202,6 +202,18 @@ impl Editor {
                                 self.commit(&step);
                                 self.message = Some(step);
                             }
+                            let kept = super::character_card::character_card(
+                                ui,
+                                &mut self.world,
+                                &mut self.pending,
+                                id,
+                                adding.character,
+                                &self.actions,
+                            );
+                            if let Some(step) = kept {
+                                self.commit(&step);
+                                self.message = Some(step);
+                            }
                             let kept = super::path_cards::follows_card(
                                 ui,
                                 &mut self.world,
@@ -496,6 +508,7 @@ pub(super) fn entity_cards(
     let has_text = first.text.is_some();
     let has_path = first.path.is_some();
     let has_follows = first.follows.is_some();
+    let has_character = first.character.is_some();
     let has_look = first.look.is_some();
     let lacks_look = looks.iter().any(Option::is_none);
     ui.horizontal(|ui| {
@@ -557,6 +570,7 @@ pub(super) fn entity_cards(
             let can_write = !many && !has_text;
             let can_route = !many && !has_path;
             let can_follow = !many && !has_follows;
+            let can_run = !many && !has_character;
             let can_code = !many && !adding.offered.is_empty();
             let component = ui.add_enabled_ui(
                 lacks_look
@@ -568,6 +582,7 @@ pub(super) fn entity_cards(
                     || can_write
                     || can_route
                     || can_follow
+                    || can_run
                     || can_film
                     || can_layer
                     || can_code,
@@ -615,6 +630,10 @@ pub(super) fn entity_cards(
                 }
                 if can_follow && widgets::menu_row(ui, "Follows a path", "").clicked() {
                     adding.follows = true;
+                    ui.close();
+                }
+                if can_run && widgets::menu_row(ui, "Character", "").clicked() {
+                    adding.character = true;
                     ui.close();
                 }
                 if can_film && widgets::menu_row(ui, "Camera", "").clicked() {
@@ -957,6 +976,7 @@ pub(super) struct Adding {
     pub(super) text: bool,
     pub(super) path: bool,
     pub(super) follows: bool,
+    pub(super) character: bool,
     /// The modules written in code + Component offers (those not on the
     /// entity yet), given; the one picked, if one was.
     pub(super) offered: Vec<String>,

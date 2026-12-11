@@ -816,3 +816,8 @@ Still to decide: what clicks and keys do in the view while the game runs. The pr
 1. **The events are `Struck(Entity what, Hitbox with)` and `StruckBy(Entity attacker, Hitbox with)`**, not `Hit(Entity what, Hitbox which)` as the mock-up shows: `Hit(Entity what)` is already a projectile's event, and one event name can't carry two different things. *Alternative:* projectiles' `Hit` renamed, so both use `Hit`.
 2. **Once a swing:** a hitbox strikes each thing once from when it comes on until it goes off. *Alternative:* once each frame it's on.
 
+
+## The ready-made character (Alpha 1, Milestone 2)
+
+1. **It runs with one action, an axis (Move, as a new project has it), not with Left and Right picked apart** as the mock-up shows: a new project already has Move, so a character works with no setup, and a gamepad's stick runs it part speed. Dropping through is down on the same axis with Jump. The card picks the axis and the jump button. *Alternative:* four actions picked one by one (left, right, jump, down), each a button.
+2. **The grace after an edge is drawn as a short green stretch behind its feet** (how far it runs in that time), not as a second figure past an edge. *Alternative:* the figure, drawn at the nearest edge in the level.

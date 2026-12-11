@@ -1,0 +1,374 @@
+//! The ready-made character in the editor (Alpha 1): its card in
+//! Properties, and its jump drawn in the view while it's picked, so a
+//! level is built to fit the jump.
+
+use super::Editor;
+use super::properties::Pending;
+use super::viewport::View;
+use crate::ui::fields::{self, Number};
+use crate::ui::widgets;
+use eframe::egui;
+use game::character::{Character, FASTEST, HIGHEST, LONGEST};
+use game::input::{Action, Actions};
+use game::world::{EntityId, World};
+
+/// The jump's colour in the view: the mock-up's warm yellow.
+const ARC: egui::Color32 = egui::Color32::from_rgb(0xf0, 0xc0, 0x5a);
+
+/// The grace after an edge, in the view: green.
+const GRACE: egui::Color32 = egui::Color32::from_rgb(0x5a, 0xd0, 0x8a);
+
+/// The actions a character can move with (axes) and jump with
+/// (buttons), by name, each with `now` added if the project lacks it, so
+/// the card still says what it's set to.
+pub(super) fn action_names(actions: &Actions, axis: bool, now: &str) -> Vec<String> {
+    let mut names: Vec<String> = actions
+        .0
+        .iter()
+        .filter(|(_, a)| matches!(a, Action::Axis { .. }) == axis)
+        .map(|(n, _)| n.clone())
+        .collect();
+    if !now.is_empty() && !names.iter().any(|n| n == now) {
+        names.push(now.to_string());
+    }
+    names
+}
+
+/// The Character card of the entity `id`, if it has one (or it's `add`ed,
+/// asked by + Component): Moving (run speed, and the times to speed up
+/// and slow down), Jumping (height, time up, a lower jump when let go,
+/// the grace after an edge, an early press, the fastest fall) and its
+/// Keys (the actions it moves and jumps with, from Project settings ›
+/// Input); its ⋯ menu removes it. Gives back an undo step's name when a
+/// change is to be kept.
+pub(super) fn character_card(
+    ui: &mut egui::Ui,
+    world: &mut World,
+    pending: &mut Pending,
+    id: EntityId,
+    add: bool,
+    actions: &Actions,
+) -> Option<String> {
+    let entity = world.get(id)?;
+    let name = entity.name.clone();
+    let before = entity.character.clone();
+    let mut character = before.clone();
+    let mut holding = false;
+    let whose = |what: &str| format!("Change {name}'s {what}");
+    match &mut character {
+        Some(shown) => {
+            let remove_asked = std::cell::Cell::new(false);
+            fields::card_with_menu(
+                ui,
+                "Character",
+                |ui| {
+                    if widgets::menu_row(ui, "Remove the character", "").clicked() {
+                        remove_asked.set(true);
+                        ui.close();
+                    }
+                },
+                |ui| {
+                    let mut number = |ui: &mut egui::Ui,
+                                      pending: &mut Pending,
+                                      label: &str,
+                                      value: &mut f32,
+                                      high: f32,
+                                      decimals: usize,
+                                      unit: &'static str,
+                                      what: &str| {
+                        fields::row(ui, label, |ui| {
+                            let number = Number {
+                                range: 0.0..=f64::from(high),
+                                decimals,
+                                speed: if decimals > 1 { 0.01 } else { 0.1 },
+                                ..Number::default()
+                            }
+                            .unit(unit);
+                            let r = fields::number_box(ui, label, value, &number, f32::INFINITY);
+                            holding |= pending.note(&r, || whose(what));
+                        });
+                    };
+                    fields::group_heading(ui, "Moving");
+                    number(
+                        ui,
+                        pending,
+                        "Run speed",
+                        &mut shown.run_speed,
+                        FASTEST,
+                        1,
+                        " units/s",
+                        "run speed",
+                    );
+                    number(
+                        ui,
+                        pending,
+                        "Speeds up",
+                        &mut shown.speed_up,
+                        LONGEST,
+                        2,
+                        " s to full",
+                        "speeding up",
+                    );
+                    number(
+                        ui,
+                        pending,
+                        "Slows down",
+                        &mut shown.slow_down,
+                        LONGEST,
+                        2,
+                        " s to stop",
+                        "slowing down",
+                    );
+                    fields::group_heading(ui, "Jumping");
+                    number(
+                        ui,
+                        pending,
+                        "Height",
+                        &mut shown.jump_height,
+                        HIGHEST,
+                        1,
+                        " units",
+                        "jump height",
+                    );
+                    number(
+                        ui,
+                        pending,
+                        "Time up",
+                        &mut shown.time_up,
+                        LONGEST,
+                        2,
+                        " s",
+                        "jump's time up",
+                    );
+                    if shown.time_up < 0.01 {
+                        shown.time_up = 0.01;
+                    }
+                    let r =
+                        fields::checkbox_row(ui, "Lower jump when let go", &mut shown.lower_jump);
+                    pending.note(&r, || whose("lower jump"));
+                    number(
+                        ui,
+                        pending,
+                        "After edge",
+                        &mut shown.grace,
+                        LONGEST,
+                        2,
+                        " s grace",
+                        "grace after an edge",
+                    );
+                    number(
+                        ui,
+                        pending,
+                        "Early press",
+                        &mut shown.early_press,
+                        LONGEST,
+                        2,
+                        " s counts",
+                        "early jump press",
+                    );
+                    number(
+                        ui,
+                        pending,
+                        "Falls at",
+                        &mut shown.fastest_fall,
+                        FASTEST,
+                        1,
+                        " units/s at most",
+                        "fastest fall",
+                    );
+                    fields::group_heading(ui, "Keys (Project settings › Input)");
+                    for (label, axis, value, what) in [
+                        ("Moves with", true, &mut shown.moves, "moving keys"),
+                        ("Jump", false, &mut shown.jump, "jump key"),
+                    ] {
+                        let names = action_names(actions, axis, value);
+                        fields::row(ui, label, |ui| {
+                            let shown_names: Vec<&str> = names.iter().map(String::as_str).collect();
+                            let now = names.iter().position(|n| n == value).unwrap_or(0);
+                            let mut chosen = now;
+                            if !shown_names.is_empty()
+                                && fields::dropdown(
+                                    ui,
+                                    label,
+                                    &mut chosen,
+                                    &shown_names,
+                                    f32::INFINITY,
+                                )
+                                && chosen != now
+                            {
+                                *value = names[chosen].clone();
+                                pending.step = Some(whose(what));
+                            }
+                        });
+                    }
+                    widgets::sentence(
+                        ui,
+                        &format!(
+                            "Runs across with {moves}, jumps with {jump}, and drops through a one-way platform with down on {moves} and {jump} together. It moves against colliders itself. Game code reads isOnGround, turns it off with characterOn, and hears Jumped and Landed.",
+                            moves = shown.moves,
+                            jump = shown.jump
+                        ),
+                    );
+                },
+            );
+            if remove_asked.get() {
+                character = None;
+                pending.step = Some(format!("Remove {name}'s character"));
+            }
+        }
+        None => {
+            if add {
+                character = Some(Character::default());
+                pending.step = Some(format!("Make {name} a character"));
+            }
+        }
+    }
+    if character != before {
+        world.get_mut(id)?.character = character;
+    }
+    if holding {
+        return None;
+    }
+    pending.step.take()
+}
+
+/// A jump's points from its feet, across and up in units, at full run:
+/// up to its height and back down to where it left, `steps` of them.
+pub(super) fn jump_points(character: &Character, steps: usize) -> Vec<[f32; 2]> {
+    let up = character.jump_speed();
+    let pull = character.gravity();
+    let air = 2.0 * character.time_up.max(0.01);
+    (0..=steps)
+        .map(|n| {
+            let t = air * n as f32 / steps as f32;
+            [character.run_speed * t, up * t - pull * t * t / 2.0]
+        })
+        .collect()
+}
+
+impl Editor {
+    /// The picked character's jump, while stopped: a dashed arc from its
+    /// feet the way it faces, at full run, with how high it goes and how
+    /// far across; and the grace after an edge, a short green stretch
+    /// ahead of it.
+    pub(super) fn jump_arc(&self, ui: &egui::Ui, view: &View) {
+        if self.running() {
+            return;
+        }
+        let [id] = self.selection.ids() else {
+            return;
+        };
+        let (Some(character), Some(placed)) = (
+            self.world.get(*id).and_then(|e| e.character.as_ref()),
+            self.world.world_transform(*id),
+        ) else {
+            return;
+        };
+        let way = if placed.flip_x { -1.0 } else { 1.0 };
+        let feet = placed.position;
+        let at = |p: [f32; 2]| view.screen_of([feet[0] + p[0] * way, feet[1] + p[1]]);
+        let painter = ui.painter().with_clip_rect(view.picture);
+        let points: Vec<egui::Pos2> = jump_points(character, 32).into_iter().map(at).collect();
+        painter.extend(egui::Shape::dashed_line(
+            &points,
+            egui::Stroke::new(1.5, ARC),
+            5.0,
+            4.0,
+        ));
+        let font = egui::FontId::proportional(11.0);
+        // Its height: a dotted line at the top.
+        let height = character.jump_height;
+        let across = character.jump_across();
+        let top_left = at([-across * 0.25, height]);
+        let top_right = at([across * 0.75, height]);
+        painter.extend(egui::Shape::dotted_line(
+            &[top_left, top_right],
+            ARC,
+            6.0,
+            1.0,
+        ));
+        painter.text(
+            top_right + egui::vec2(6.0 * way, 0.0),
+            if way > 0.0 {
+                egui::Align2::LEFT_CENTER
+            } else {
+                egui::Align2::RIGHT_CENTER
+            },
+            format!("{} units high", trimmed(height)),
+            font.clone(),
+            ARC,
+        );
+        painter.text(
+            at([across, 0.0]) + egui::vec2(0.0, 12.0),
+            egui::Align2::CENTER_TOP,
+            format!("{} units across, at full run", trimmed(across)),
+            font.clone(),
+            ARC,
+        );
+        // The grace after an edge: how far it runs in that time.
+        if character.grace > 0.0 {
+            let ahead = character.run_speed * character.grace;
+            let (from, to) = (at([0.0, 0.0]), at([-ahead, 0.0]));
+            painter.line_segment([from, to], egui::Stroke::new(2.0, GRACE));
+            painter.text(
+                to + egui::vec2(-4.0 * way, -10.0),
+                if way > 0.0 {
+                    egui::Align2::RIGHT_BOTTOM
+                } else {
+                    egui::Align2::LEFT_BOTTOM
+                },
+                format!("still jumps {} s after the edge", trimmed(character.grace)),
+                font,
+                GRACE,
+            );
+        }
+    }
+}
+
+/// `value` with at most two decimals and no trailing zeros.
+fn trimmed(value: f32) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_jump_goes_up_to_its_height_and_back_down_across_its_width() {
+        let character = Character::default();
+        let points = jump_points(&character, 40);
+        let highest = points.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+        assert!((highest - character.jump_height).abs() < 1e-3, "{highest}");
+        let last = points.last().unwrap();
+        assert!(last[1].abs() < 1e-3);
+        assert!((last[0] - character.jump_across()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_jump_with_no_height_or_speed_stays_on_the_ground() {
+        let character = Character {
+            jump_height: 0.0,
+            run_speed: 0.0,
+            ..Character::default()
+        };
+        assert!(jump_points(&character, 8).iter().all(|p| p == &[0.0, 0.0]));
+    }
+
+    #[test]
+    fn the_card_offers_axes_to_move_with_and_buttons_to_jump_with() {
+        let actions = Actions::default();
+        assert_eq!(action_names(&actions, true, "Move"), ["Move"]);
+        assert_eq!(action_names(&actions, false, "Jump"), ["Jump"]);
+        // One the project lacks is still named.
+        assert_eq!(action_names(&actions, false, "Hop"), ["Jump", "Hop"]);
+    }
+
+    #[test]
+    fn numbers_are_shown_short() {
+        assert_eq!(trimmed(3.0), "3");
+        assert_eq!(trimmed(7.5), "7.5");
+        assert_eq!(trimmed(0.1), "0.1");
+    }
+}
