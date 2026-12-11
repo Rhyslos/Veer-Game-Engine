@@ -688,6 +688,9 @@ impl Editor {
             painter.add(egui::Shape::closed_line(points, stroke));
         }
         self.collider_outlines(&painter, view, shapes);
+        if self.show_traces && self.running() {
+            trace_lines(&painter, view, &self.traces, self.clock.ticks());
+        }
     }
 
     /// Each entity's text in the world, over the game's picture: centred
@@ -929,3 +932,41 @@ fn draw_markers(ui: &egui::Ui, markers: &[(EntityId, Quad, egui::Pos2)]) {
 #[cfg(test)]
 #[path = "viewport_tests.rs"]
 mod tests;
+
+/// Game code's line traces from its last few ticks, over the view (Show ›
+/// Line traces), fading with age: one that hit red up to where it hit,
+/// with a dot there and a short line the way the surface faces; one that
+/// hit nothing green to its end.
+fn trace_lines(
+    painter: &egui::Painter,
+    view: &View,
+    traces: &[(u64, game::bridge::TraceSeen)],
+    now: u64,
+) {
+    let width = 1.5;
+    for (made, trace) in traces {
+        let age = now.saturating_sub(*made) as f32 / super::play::TRACES_KEPT as f32;
+        let fade = (1.0 - age).clamp(0.2, 1.0);
+        let colour = |c: egui::Color32| c.gamma_multiply(fade);
+        let from = view.screen_of(trace.from);
+        match trace.hit {
+            Some((point, normal)) => {
+                let at = view.screen_of(point);
+                painter.line_segment([from, at], egui::Stroke::new(width, colour(colour::ERROR)));
+                painter.circle_filled(at, 3.0, colour(colour::ERROR));
+                let facing = egui::vec2(normal[0], -normal[1]) * 10.0;
+                painter.line_segment(
+                    [at, at + facing],
+                    egui::Stroke::new(width, colour(colour::WARNING)),
+                );
+            }
+            None => {
+                let to = view.screen_of(trace.to);
+                painter.line_segment(
+                    [from, to],
+                    egui::Stroke::new(width, colour(colour::SUCCESS)),
+                );
+            }
+        }
+    }
+}

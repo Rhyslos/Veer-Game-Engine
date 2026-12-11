@@ -404,6 +404,7 @@ end
 ```
 Hit projectile: entity.lineTrace(gun, gun + [1, 0], [2], TraceOneWay.Never, true);
 ```
+- **Seeing them:** while the game plays, the view's **Show › Line traces** draws every trace game code makes, for a quarter of a second each, fading: green to its end when it hit nothing, red to where it hit, with a dot there and a short orange line the way the surface faces. Ground checks, aim and sight lines can be checked by eye.
 
 ## Trigger zones
 

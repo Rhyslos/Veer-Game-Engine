@@ -169,6 +169,11 @@ pub(crate) struct Editor {
     /// Whether every collider on screen is outlined (Show), not only the
     /// picked ones'.
     show_colliders: bool,
+    /// Whether game code's line traces are drawn while playing (Show ›
+    /// Line traces), and its traces from the last few ticks, each with the
+    /// tick it was made on.
+    show_traces: bool,
+    traces: Vec<(u64, game::bridge::TraceSeen)>,
     /// A command asked for by the search or the Console, done this frame.
     asked_command: Option<Command>,
     /// Changes made while playing, to keep or throw away.
@@ -393,6 +398,8 @@ impl Editor {
             search: search::Search::default(),
             snapping: snapping::Snapping::default(),
             show_colliders: false,
+            show_traces: false,
+            traces: Vec::new(),
             asked_command: None,
             review: review::Review::default(),
             selection: selection::Selection::default(),

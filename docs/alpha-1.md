@@ -43,7 +43,7 @@ The roadmap from 2026-12-10 on. It goes from Firefight, the side-view shooter, a
 2. ⬜ **A ready-made character:** a component that walks, jumps and falls well (jump height, a short grace after leaving an edge, an early jump press still counting, dropping through), set on its card. *Why:* every platformer writes this, and it's fiddly to get right. Grows a top-down kind for the farming game.
 3. ⬜ **Camera areas:** the camera kept inside an area, moving to the next as the player crosses into it. *Why:* a platformer's rooms; later the farming game's houses.
 4. ⬜ **Hitboxes on frames:** a zone on a clip switched on for chosen frames only, telling code what it hit. *Why:* a sword's hit lands on the right frame. The mines reuse it.
-5. ⬜ **Line traces shown while playing** (Show › Line traces). *Why:* checking ground checks, aim and sight lines without guessing.
+5. ✅ **Line traces shown while playing** (Show › Line traces; pull request 221). *Why:* checking ground checks, aim and sight lines without guessing.
 6. ⬜ **Recipes in the manual:** checkpoints, hazards and health, collectables, doors and keys. *Why:* a game's own, quick to write from a recipe.
 7. ⬜ **The sample platformer played through.** *Why:* the milestone's proof.
 

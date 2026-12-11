@@ -74,6 +74,9 @@ pub(super) fn not_kept_in(level: &str) -> String {
 pub(super) const STOP_FIRST: &str =
     "Stop the game to save: changes made while playing wait in Changes";
 
+/// How many ticks a line trace stays drawn (Show › Line traces).
+pub(super) const TRACES_KEPT: u64 = 15;
+
 impl Editor {
     /// Whether the game is running: changes go to the review list.
     pub(super) fn running(&self) -> bool {
@@ -410,6 +413,7 @@ impl Editor {
         self.game = None;
         self.stop_game_sounds();
         self.particles.stop();
+        self.traces.clear();
         self.game_tab = false;
         self.front_game = false;
         if let Some(centre) = self.looked_before_play.take() {
@@ -446,6 +450,19 @@ impl Editor {
         }
         self.take_printed();
         self.play_game_sounds();
+        let noting = self.show_traces;
+        if let Some(bridge) = self.game.as_mut() {
+            bridge.note_traces(noting);
+            if ticks > 0 {
+                // Each trace stays a moment, fading, so one made on a
+                // single tick is still seen.
+                let now = self.clock.ticks();
+                self.traces
+                    .retain(|(made, _)| now.saturating_sub(*made) < TRACES_KEPT);
+                self.traces
+                    .extend(bridge.take_traces().into_iter().map(|t| (now, t)));
+            }
+        }
         if ticks > 0 {
             let asked = self
                 .game
