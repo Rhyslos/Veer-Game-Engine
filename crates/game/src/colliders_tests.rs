@@ -43,7 +43,7 @@ fn a_box_moves_grows_and_mirrors_with_its_entity_but_stays_upright() {
     let area =
         |world: &mut World| world.blocks_in([[-100.0, -100.0], [100.0, 100.0]], 16.0)[0].area;
     assert!(close(area(&mut world), [[0.0, 0.0], [2.0, 1.0]]));
-    world.get_mut(id).unwrap().local = Transform {
+    *world.parts_mut(id).unwrap().1 = Transform {
         flip_x: true,
         scale: 2.0,
         ..Transform::at([10.0, 0.0])
@@ -52,7 +52,7 @@ fn a_box_moves_grows_and_mirrors_with_its_entity_but_stays_upright() {
         close(area(&mut world), [[6.0, 0.0], [10.0, 2.0]]),
         "mirrored to the left, twice as big"
     );
-    world.get_mut(id).unwrap().local = Transform {
+    *world.parts_mut(id).unwrap().1 = Transform {
         rotation: std::f32::consts::FRAC_PI_2,
         ..Transform::at([0.0, 0.0])
     };
@@ -71,7 +71,7 @@ fn a_child_s_box_follows_its_parent() {
     world.get_mut(wheel).unwrap().collider = Some(Collider::solid(NEW_BOX));
     let here = [[29.0, 0.0], [32.0, 1.0]];
     assert!(world.blocks_in(here, 16.0).is_empty());
-    world.get_mut(parent).unwrap().local.position = [30.0, 0.0];
+    world.parts_mut(parent).unwrap().1.position = [30.0, 0.0];
     let found = world.blocks_in(here, 16.0);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].entity, wheel);
@@ -153,7 +153,7 @@ fn painting_and_moving_a_map_keep_its_cells_found() {
     let map = world.get_mut(id).unwrap().tiles.as_mut().unwrap();
     map.set((40, 0), Some("dirt"));
     assert_eq!(world.blocks_in(far, 16.0)[0].cell, Some((40, 0)));
-    world.get_mut(id).unwrap().local.position = [100.0, 0.0];
+    world.parts_mut(id).unwrap().1.position = [100.0, 0.0];
     assert!(world.blocks_in(far, 16.0).is_empty());
     assert_eq!(
         world.blocks_in([[140.5, 0.5], [140.6, 0.6]], 16.0)[0].cell,
@@ -212,7 +212,7 @@ mod random {
             world.blocks_in([[0.0, 0.0], [1.0, 1.0]], 16.0);
             for (n, x, y) in moves {
                 if let Some(id) = ids.get(n) {
-                    world.get_mut(*id).unwrap().local.position = [x, y];
+                    world.parts_mut(*id).unwrap().1.position = [x, y];
                 }
             }
             for (x, y, side) in asks {

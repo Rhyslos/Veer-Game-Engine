@@ -218,13 +218,13 @@ impl Editor {
         let starts: Vec<Start> = super::selection::tops(&self.world, &ids)
             .into_iter()
             .filter_map(|id| {
-                let entity = self.world.get(id)?;
+                let local = self.world.local(id)?;
                 Some(Start {
                     id,
-                    rotation: entity.local.rotation,
-                    scale: entity.local.scale,
+                    rotation: local.rotation,
+                    scale: local.scale,
                     seen: self.world.world_transform(id)?.position,
-                    local: entity.local.position,
+                    local: local.position,
                 })
             })
             .collect();
@@ -301,12 +301,12 @@ impl Editor {
         for (start, seen, rotation, scale) in changes {
             let by = [seen[0] - start.seen[0], seen[1] - start.seen[1]];
             let local = super::selection::into_parent(&self.world, start.id, by);
-            if let Some(entity) = self.world.get_mut(start.id) {
-                entity.local.rotation = rotation;
-                entity.local.scale = scale;
+            if let Some((_, at)) = self.world.parts_mut(start.id) {
+                at.rotation = rotation;
+                at.scale = scale;
                 let place = [start.local[0] + local[0], start.local[1] + local[1]];
                 if place.iter().all(|v| v.is_finite()) {
-                    entity.local.position = place;
+                    at.position = place;
                 }
             }
         }

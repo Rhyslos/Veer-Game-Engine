@@ -158,8 +158,8 @@ fn scale_drawing_a_view_of_a_big_world() {
         time(30, || {
             tick += 1;
             for id in &movers {
-                let entity = world.get_mut(*id).unwrap();
-                entity.local.position[0] += if tick % 2 == 0 { 0.5 } else { -0.5 };
+                let (_, place) = world.parts_mut(*id).unwrap();
+                place.position[0] += if tick % 2 == 0 { 0.5 } else { -0.5 };
             }
             black_box(frame(&mut world, seen))
         }),
@@ -200,9 +200,9 @@ fn scale_colliders_under_1000_moving_units() {
             tick += 1;
             let mut found = 0;
             for id in &units {
-                let entity = world.get_mut(*id).unwrap();
-                entity.local.position[0] += if tick % 2 == 0 { 0.5 } else { -0.5 };
-                let [x, y] = entity.local.position;
+                let (_, place) = world.parts_mut(*id).unwrap();
+                place.position[0] += if tick % 2 == 0 { 0.5 } else { -0.5 };
+                let [x, y] = place.position;
                 found += world
                     .blocks_in([[x - 0.5, y - 0.1], [x + 0.5, y]], 16.0)
                     .len();
@@ -344,14 +344,14 @@ fn scale_an_undo_step_in_a_big_world() {
     report(
         "an undo step in a world of 10,000 entities (the whole world compared)",
         time(30, || {
-            world.get_mut(first).unwrap().local.position[0] += 1.0;
+            world.parts_mut(first).unwrap().1.position[0] += 1.0;
             history.commit(&world, "Move");
         }),
     );
     report(
         "the same step, naming what changed",
         time(30, || {
-            world.get_mut(first).unwrap().local.position[0] += 1.0;
+            world.parts_mut(first).unwrap().1.position[0] += 1.0;
             history.commit_slots(&world, "Move", &[first.slot()]);
         }),
     );
@@ -390,11 +390,14 @@ fn scale_study_storage() {
     within(
         "walking 100,000 entities, reading each one's place",
         time(30, || {
-            world.iter().map(|(_, e)| e.local.position[0]).sum::<f32>()
+            world
+                .iter_placed()
+                .map(|(_, p, _)| p.position[0])
+                .sum::<f32>()
         }),
         1.5,
     );
-    let packed: Vec<[f32; 2]> = world.iter().map(|(_, e)| e.local.position).collect();
+    let packed: Vec<[f32; 2]> = world.iter_placed().map(|(_, p, _)| p.position).collect();
     within(
         "the same places kept in one packed list, walked",
         time(30, || black_box(&packed).iter().map(|p| p[0]).sum::<f32>()),
@@ -904,7 +907,7 @@ fn scale_a_camera_among_1000_areas() {
         "a camera following a runner through 1,000 camera areas, a tick",
         time(200, || {
             x += 1.0;
-            world.get_mut(hero).unwrap().local.position = [x, 0.0];
+            world.parts_mut(hero).unwrap().1.position = [x, 0.0];
             world.follow_cameras(1.0 / 60.0, [20.0, 11.25], 16.0).len()
         }),
         0.5,

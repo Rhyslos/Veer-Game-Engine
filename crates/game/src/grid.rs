@@ -523,8 +523,9 @@ impl Kept {
                 // was, and its root where it was: nothing to do. (Not when
                 // the branch has entries of their own inside it: turning
                 // the part may carry one of them.)
-                let local = world.get(id).map(|e| e.local);
-                if let Some(local) = local
+                // Its place alone, from the packed list: its record isn't
+                // touched.
+                if let Some(local) = world.places.get(slot)
                     && self.shape[slot] == [local.position[0].hypot(local.position[1]), local.scale]
                 {
                     continue;
@@ -648,7 +649,8 @@ impl Kept {
                 && let Some(entity) = world.get(part.id)
             {
                 for child in entity.children() {
-                    let Some(below) = world.get(*child) else {
+                    let (Some(below), Some(local)) = (world.get(*child), world.local(*child))
+                    else {
                         continue;
                     };
                     let slot = child.slot();
@@ -666,7 +668,6 @@ impl Kept {
                         });
                         continue;
                     }
-                    let local = below.local;
                     let length = local.position[0].hypot(local.position[1]);
                     self.shape[slot] = [length, local.scale];
                     let own = self.own_of(*child, below, area_of);
@@ -754,7 +755,7 @@ impl Kept {
                 top = Some(placed);
                 break;
             }
-            chain.push(entity.local);
+            chain.push(world.places[slot]);
             match entity.parent() {
                 Some(up) if world.get(up).is_some() => at = up,
                 _ => break,
@@ -818,7 +819,7 @@ impl Kept {
             return;
         };
         let placed = match entity.parent() {
-            None => Some(entity.local),
+            None => world.places.get(slot).copied(),
             Some(_) => self.placed_of(world, id),
         };
         self.boxed_at[slot] = self.done;
@@ -887,8 +888,8 @@ impl Kept {
                     if self.entry_of.get(slot) == Some(&(slot as u32)) {
                         continue;
                     }
-                    if let Some(part) = world.get(*child) {
-                        found.push((*child, placed.then(&part.local)));
+                    if let Some(part) = world.local(*child) {
+                        found.push((*child, placed.then(&part)));
                     }
                 }
             }
@@ -952,8 +953,8 @@ impl Kept {
                     if self.entry_of.get(slot) == Some(&(slot as u32)) {
                         continue;
                     }
-                    if let Some(part) = world.get(*child) {
-                        going.push((*child, placed.then(&part.local)));
+                    if let Some(part) = world.local(*child) {
+                        going.push((*child, placed.then(&part)));
                     }
                 }
             }

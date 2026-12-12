@@ -146,7 +146,7 @@ fn a_child_follows_the_path_in_the_world_and_moves_with_the_path() {
     let rider = world.spawn_child(holder, "Rider", Transform::default());
     let follows = world.get(lift).unwrap().follows.clone();
     world.get_mut(rider).unwrap().follows = follows;
-    world.get_mut(route).unwrap().local.position = [0.0, 50.0];
+    world.parts_mut(route).unwrap().1.position = [0.0, 50.0];
     play(&mut world, 1.0);
     assert!(
         near(at(&world, rider), [5.0, 50.0]),

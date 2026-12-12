@@ -89,7 +89,7 @@ fn staying_inside_a_map_it_never_shows_past_its_edges() {
     // The map runs from 0 to 40 across and 0 to 30 up: half the view in
     // from its left and bottom edges.
     assert_eq!(at(&world, cam), [10.0, 5.625]);
-    world.get_mut(hero).unwrap().local.position = [100.0, 100.0];
+    world.parts_mut(hero).unwrap().1.position = [100.0, 100.0];
     world.follow_cameras(TICK, VIEW, PER_UNIT);
     assert_eq!(at(&world, cam), [30.0, 24.375]);
     // A map narrower than the view: its middle, across.
@@ -197,7 +197,7 @@ fn crossing_into_the_next_room_slides_the_camera_there() {
     world.follow_cameras(1.0 / 60.0, SMALL_VIEW, 16.0);
     assert_eq!(camera_at(&world, camera), [15.0, 6.0]);
     world.take_area_changes();
-    world.get_mut(player).unwrap().local.position = [22.0, 6.0];
+    world.parts_mut(player).unwrap().1.position = [22.0, 6.0];
     world.follow_cameras(1.0 / 60.0, SMALL_VIEW, 16.0);
     let changes = world.take_area_changes();
     assert_eq!(changes.len(), 1);
@@ -216,11 +216,11 @@ fn crossing_into_the_next_room_slides_the_camera_there() {
 fn a_room_with_no_slide_cuts_and_a_player_in_no_room_keeps_the_last() {
     let (mut world, player, camera) = rooms([18.0, 6.0], 0.0);
     world.follow_cameras(1.0 / 60.0, SMALL_VIEW, 16.0);
-    world.get_mut(player).unwrap().local.position = [22.0, 6.0];
+    world.parts_mut(player).unwrap().1.position = [22.0, 6.0];
     world.follow_cameras(1.0 / 60.0, SMALL_VIEW, 16.0);
     assert_eq!(camera_at(&world, camera), [25.0, 6.0]);
     // Fallen out of every room: the camera stays in the last.
-    world.get_mut(player).unwrap().local.position = [100.0, -50.0];
+    world.parts_mut(player).unwrap().1.position = [100.0, -50.0];
     world.follow_cameras(1.0 / 60.0, SMALL_VIEW, 16.0);
     assert_eq!(camera_at(&world, camera), [35.0, 3.0]);
 }

@@ -255,8 +255,8 @@ pub(super) fn reparent(world: &mut World, id: EntityId, parent: Option<EntityId>
     if world.set_parent(id, parent).is_err() {
         return false;
     }
-    if let Some(entity) = world.get_mut(id) {
-        entity.local = local;
+    if let Some(place) = world.place_mut(id) {
+        *place = local;
     }
     true
 }

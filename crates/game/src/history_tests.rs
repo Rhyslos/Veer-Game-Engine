@@ -61,10 +61,34 @@ fn moving_is_undone() {
     let mut world = World::default();
     let tree = world.spawn("Tree", Transform::at([0.0, 0.0]));
     let mut history = History::new(&world);
-    world.get_mut(tree).unwrap().local.position = [3.0, 4.0];
+    world.parts_mut(tree).unwrap().1.position = [3.0, 4.0];
     history.commit(&world, "Move");
     history.undo(&mut world);
-    assert_eq!(world.get(tree).unwrap().local.position, [0.0, 0.0]);
+    assert_eq!(world.local(tree).unwrap().position, [0.0, 0.0]);
+}
+
+#[test]
+fn a_change_to_the_place_alone_is_a_step_undone_and_redone_exactly() {
+    let mut world = World::default();
+    let tree = world.spawn("Tree", Transform::at([1.0, 2.0]));
+    let mut history = History::new(&world);
+    let moved = Transform {
+        rotation: 0.25,
+        scale: 3.0,
+        flip_x: true,
+        ..Transform::at([7.5, -2.0])
+    };
+    *world.place_mut(tree).unwrap() = moved;
+    history.commit_slots(&world, "Move", &[tree.slot()]);
+    assert_eq!(history.next_undo(), Some("Move"), "a move alone is seen");
+    history.undo(&mut world);
+    assert_eq!(world.local(tree), Some(Transform::at([1.0, 2.0])));
+    history.redo(&mut world);
+    assert_eq!(world.local(tree), Some(moved));
+    world.place_mut(tree).unwrap().position = [0.0, 0.0];
+    history.commit(&world, "Move again");
+    history.undo(&mut world);
+    assert_eq!(world.local(tree), Some(moved), "commit sees it too");
 }
 
 #[test]
@@ -85,14 +109,14 @@ fn a_walk_of_many_ticks_is_one_step() {
     let mut history = History::new(&world);
     let slot = walker.slot();
     for tick in 1..=60 {
-        world.get_mut(walker).unwrap().local.position = [tick as f32, 0.0];
+        world.parts_mut(walker).unwrap().1.position = [tick as f32, 0.0];
         history.commit_slots(&world, "Walk", &[slot]);
     }
     history.undo(&mut world);
-    assert_eq!(world.get(walker).unwrap().local.position, [0.0, 0.0]);
+    assert_eq!(world.local(walker).unwrap().position, [0.0, 0.0]);
     assert_eq!(history.next_undo(), None);
     history.redo(&mut world);
-    assert_eq!(world.get(walker).unwrap().local.position, [60.0, 0.0]);
+    assert_eq!(world.local(walker).unwrap().position, [60.0, 0.0]);
 }
 
 #[test]
@@ -167,16 +191,18 @@ mod random {
                     (2, Some(id)) => {
                         world.spawn_child(id, &format!("C{n}"), Transform::default());
                     }
-                    (_, Some(id)) => world.get_mut(id).unwrap().local.position = [n as f32, 1.0],
+                    (_, Some(id)) => world.place_mut(id).unwrap().position = [n as f32, 1.0],
                 }
                 history.commit(&world, "Step");
             }
             let end = world.clone();
             while history.undo(&mut world).is_some() {}
             prop_assert_eq!(&world.slots, &start.slots);
+            prop_assert_eq!(&world.places, &start.places);
             prop_assert_eq!(&world.free, &start.free);
             while history.redo(&mut world).is_some() {}
             prop_assert_eq!(&world.slots, &end.slots);
+            prop_assert_eq!(&world.places, &end.places);
             prop_assert_eq!(&world.free, &end.free);
         }
     }
@@ -215,10 +241,10 @@ fn nothing_changed_is_no_step_and_a_folded_step_counts_as_a_change() {
     let mut history = History::new(&world);
     history.commit(&world, "Nothing");
     assert!(history.is_saved());
-    world.get_mut(id).unwrap().local.position = [1.0, 0.0];
+    world.parts_mut(id).unwrap().1.position = [1.0, 0.0];
     history.commit_slots(&world, "Walk", &[id.slot()]);
     history.mark_saved();
-    world.get_mut(id).unwrap().local.position = [2.0, 0.0];
+    world.parts_mut(id).unwrap().1.position = [2.0, 0.0];
     history.commit_slots(&world, "Walk", &[id.slot()]);
     assert!(
         !history.is_saved(),

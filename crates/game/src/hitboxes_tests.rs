@@ -78,7 +78,7 @@ fn a_mirrored_hitbox_strikes_behind() {
     let on = world.hitboxes_on(&clips, 0.15);
     assert!(world.strikes(&on, 16.0).is_empty());
     let hero = world.iter().find(|(_, e)| e.name == "Hero").unwrap().0;
-    world.get_mut(hero).unwrap().local.flip_x = true;
+    world.parts_mut(hero).unwrap().1.flip_x = true;
     let on = world.hitboxes_on(&clips, 0.15);
     assert_eq!(world.strikes(&on, 16.0).len(), 1);
 }

@@ -60,9 +60,9 @@ fn moving_removing_and_adding_keep_it_current() {
     let b = world.spawn("B", Transform::at([50.0, 0.0]));
     let here = [[-2.0, -2.0], [2.0, 2.0]];
     assert_eq!(world.seen_in(here, 0, unit), vec![a]);
-    world.get_mut(b).unwrap().local.position = [1.0, 0.0];
+    world.parts_mut(b).unwrap().1.position = [1.0, 0.0];
     assert_eq!(world.seen_in(here, 0, unit), vec![a, b], "moved in");
-    world.get_mut(a).unwrap().local.position = [-40.0, 0.0];
+    world.parts_mut(a).unwrap().1.position = [-40.0, 0.0];
     assert_eq!(world.seen_in(here, 0, unit), vec![b], "moved out");
     world.despawn(b);
     assert!(world.seen_in(here, 0, unit).is_empty(), "removed");
@@ -83,7 +83,7 @@ fn children_move_with_their_parent() {
     let grandchild = world.spawn_child(child, "Grandchild", Transform::at([0.0, 2.0]));
     let far = [[98.0, -10.0], [102.0, 10.0]];
     assert!(world.seen_in(far, 0, unit).is_empty());
-    world.get_mut(parent).unwrap().local.position = [100.0, 0.0];
+    world.parts_mut(parent).unwrap().1.position = [100.0, 0.0];
     assert_eq!(world.seen_in(far, 0, unit), vec![parent, child, grandchild]);
 }
 
@@ -94,7 +94,7 @@ fn undo_and_redo_keep_it_current() {
     let mut history = History::new(&world);
     let here = [[-2.0, -2.0], [2.0, 2.0]];
     assert_eq!(world.seen_in(here, 0, unit), vec![a]);
-    world.get_mut(a).unwrap().local.position = [30.0, 0.0];
+    world.parts_mut(a).unwrap().1.position = [30.0, 0.0];
     let b = world.spawn("B", Transform::at([1.0, 0.0]));
     history.commit(&world, "Move and add");
     assert_eq!(world.seen_in(here, 0, unit), vec![b]);
@@ -131,7 +131,7 @@ fn a_copy_makes_its_own_grid() {
     let here = [[-2.0, -2.0], [2.0, 2.0]];
     assert_eq!(world.seen_in(here, 0, unit), vec![a]);
     let mut copy = world.clone();
-    copy.get_mut(a).unwrap().local.position = [50.0, 0.0];
+    copy.parts_mut(a).unwrap().1.position = [50.0, 0.0];
     assert!(copy.seen_in(here, 0, unit).is_empty());
     assert_eq!(
         world.seen_in(here, 0, unit),
@@ -213,8 +213,8 @@ mod random {
                         history.commit(&world, "Step");
                         history.undo(&mut world);
                     }
-                    (4, Some(id)) => world.get_mut(id).unwrap().local.rotation = *x,
-                    (_, Some(id)) => world.get_mut(id).unwrap().local.position = [*x, *y],
+                    (4, Some(id)) => world.parts_mut(id).unwrap().1.rotation = *x,
+                    (_, Some(id)) => world.parts_mut(id).unwrap().1.position = [*x, *y],
                 }
                 // Asked now and then, so changes pile up between asks.
                 if n % 3 == 0 {
@@ -367,7 +367,7 @@ fn branches_kept_find_exactly_what_looking_at_every_one_finds() {
                         let mut up = Some(*missing);
                         while let Some(at) = up {
                             let e = world.get(at).unwrap();
-                            chain.push(format!("{} {:?} {}", at.slot(), e.local, e.name));
+                            chain.push(format!("{} {:?} {}", at.slot(), world.local(at), e.name));
                             up = e.parent();
                         }
                         eprintln!("missing {}: {:#?}", missing.slot(), chain);
@@ -477,7 +477,7 @@ fn colliders_kept_as_branches_block_exactly_what_every_one_blocks() {
                         eprintln!(
                             "CHAIN {} {:?} {:?} world {:?}",
                             at.slot(),
-                            e.local,
+                            world.local(at),
                             e.collider.as_ref().map(|c| c.shape.clone()),
                             world.world_transform(at).map(|t| t.position)
                         );

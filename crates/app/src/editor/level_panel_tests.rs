@@ -47,8 +47,8 @@ fn an_empty_level_has_no_rows() {
 #[test]
 fn reparenting_keeps_an_entity_where_it_is_in_the_world() {
     let (mut world, a, b, child, grandchild) = family();
-    if let Some(e) = world.get_mut(b) {
-        e.local = Transform {
+    if let Some((_, place)) = world.parts_mut(b) {
+        *place = Transform {
             rotation: 0.5,
             scale: 2.0,
             flip_x: true,
@@ -68,7 +68,7 @@ fn reparenting_keeps_an_entity_where_it_is_in_the_world() {
     // Out of every parent: its world transform becomes its own.
     assert!(reparent(&mut world, grandchild, None));
     assert_eq!(world.get(grandchild).unwrap().parent(), None);
-    let alone = world.get(grandchild).unwrap().local;
+    let alone = world.local(grandchild).unwrap();
     assert!((alone.position[0] - before.position[0]).abs() < 1e-4);
     let _ = a;
 }

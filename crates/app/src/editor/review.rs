@@ -11,7 +11,7 @@ use game::clips::{Facing, Playing};
 use game::colliders::Collider;
 use game::parallax::Parallax;
 use game::tiles::TileMap;
-use game::world::{Entity, EntityId, Look, Transform, World};
+use game::world::{EntityId, Look, Transform, World};
 use std::collections::HashMap;
 
 /// One field of an entity, as an edit left it.
@@ -85,13 +85,14 @@ pub(super) struct Change {
 /// (parents before children), removed, and the fields changed.
 pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
     let mut edits = Vec::new();
-    for (id, now) in after.iter() {
-        let Some(was) = before.get(id) else {
+    for (id, now_local, now) in after.iter_placed() {
+        let now_local = *now_local;
+        let (Some(was), Some(was_local)) = (before.get(id), before.local(id)) else {
             edits.push((
                 id,
                 Edit::Added {
                     name: now.name.clone(),
-                    local: now.local,
+                    local: now_local,
                     look: now.look.clone().map(Box::new),
                     tiles: now.tiles.clone().map(Box::new),
                     collider: now.collider.clone().map(Box::new),
@@ -107,20 +108,20 @@ pub(super) fn diff(before: &World, after: &World) -> Vec<(EntityId, Edit)> {
         if was.name != now.name {
             fields.push(Field::Name(now.name.clone()));
         }
-        if was.local.position[0] != now.local.position[0] {
-            fields.push(Field::Across(now.local.position[0]));
+        if was_local.position[0] != now_local.position[0] {
+            fields.push(Field::Across(now_local.position[0]));
         }
-        if was.local.position[1] != now.local.position[1] {
-            fields.push(Field::Up(now.local.position[1]));
+        if was_local.position[1] != now_local.position[1] {
+            fields.push(Field::Up(now_local.position[1]));
         }
-        if was.local.rotation != now.local.rotation {
-            fields.push(Field::Rotation(now.local.rotation));
+        if was_local.rotation != now_local.rotation {
+            fields.push(Field::Rotation(now_local.rotation));
         }
-        if was.local.scale != now.local.scale {
-            fields.push(Field::Scale(now.local.scale));
+        if was_local.scale != now_local.scale {
+            fields.push(Field::Scale(now_local.scale));
         }
-        if was.local.flip_x != now.local.flip_x {
-            fields.push(Field::Mirrored(now.local.flip_x));
+        if was_local.flip_x != now_local.flip_x {
+            fields.push(Field::Mirrored(now_local.flip_x));
         }
         match (&was.look, &now.look) {
             (Some(was), Some(now)) => look_parts(was, now, &mut fields),
@@ -230,11 +231,14 @@ impl Review {
         self.seen = None;
     }
 
-    /// Game code changed `id`'s transform, look or tiles to `now`'s: not
-    /// an edit.
-    pub(super) fn game_changed(&mut self, id: EntityId, now: &Entity) {
-        if let Some(entity) = self.seen.as_mut().and_then(|w| w.get_mut(id)) {
-            entity.local = now.local;
+    /// Game code changed `id`'s transform, look or tiles to what they are
+    /// in `world`: not an edit.
+    pub(super) fn game_changed(&mut self, id: EntityId, world: &World) {
+        let (Some(now), Some(local)) = (world.get(id), world.local(id)) else {
+            return;
+        };
+        if let Some((entity, place)) = self.seen.as_mut().and_then(|w| w.parts_mut(id)) {
+            *place = local;
             entity.look.clone_from(&now.look);
             entity.tiles.clone_from(&now.tiles);
             entity.collider = now.collider.clone();
@@ -354,16 +358,16 @@ impl Review {
                             }
                             continue;
                         }
-                        let Some(entity) = level.get_mut(target) else {
+                        let Some((entity, place)) = level.parts_mut(target) else {
                             break;
                         };
                         match field {
                             Field::Name(name) => entity.name = name.clone(),
-                            Field::Across(x) => entity.local.position[0] = *x,
-                            Field::Up(y) => entity.local.position[1] = *y,
-                            Field::Rotation(turn) => entity.local.rotation = *turn,
-                            Field::Scale(scale) => entity.local.scale = *scale,
-                            Field::Mirrored(flip) => entity.local.flip_x = *flip,
+                            Field::Across(x) => place.position[0] = *x,
+                            Field::Up(y) => place.position[1] = *y,
+                            Field::Rotation(turn) => place.rotation = *turn,
+                            Field::Scale(scale) => place.scale = *scale,
+                            Field::Mirrored(flip) => place.flip_x = *flip,
                             Field::Look(look) => entity.look = look.clone(),
                             Field::Picture(picture) => {
                                 if let Some(look) = &mut entity.look {

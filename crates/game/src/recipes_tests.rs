@@ -113,7 +113,7 @@ fn the_recipes_load_together_and_play() {
     assert!(world.get(door).is_none(), "the door opens with it. {said}");
     // Killed by the hazard, and back at the checkpoint it walked through.
     assert_eq!(
-        world.get(player).unwrap().local.position,
+        world.local(player).unwrap().position,
         [3.0, 1.0],
         "the player comes back at the checkpoint. {said}"
     );

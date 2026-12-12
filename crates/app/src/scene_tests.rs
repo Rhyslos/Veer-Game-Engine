@@ -27,26 +27,35 @@ fn player(world: &World) -> &game::world::Entity {
     world.iter().find(|(_, e)| e.name == PLAYER).unwrap().1
 }
 
+/// The player's place.
+fn player_place(world: &World) -> Transform {
+    let (_, place, _) = world
+        .iter_placed()
+        .find(|(_, _, e)| e.name == PLAYER)
+        .unwrap();
+    *place
+}
+
 /// Whether the player stands at height `y`.
 fn stands_at(world: &World, y: f32) -> bool {
-    (player(world).local.position[1] - y).abs() < 1e-3
+    (player_place(world).position[1] - y).abs() < 1e-3
 }
 
 #[test]
 fn the_player_walks_a_unit_a_quarter_second_on_the_ground() {
     let world = played(16, &["D"], 15);
-    let x = player(&world).local.position[0];
+    let x = player_place(&world).position[0];
     assert!((x - 1.0).abs() < 1e-4, "{x}");
     assert!(stands_at(&world, START[1]));
-    assert!(!player(&world).local.flip_x);
+    assert!(!player_place(&world).flip_x);
     let world = played(16, &["A"], 15);
-    assert!(player(&world).local.flip_x, "faces the way it walks");
+    assert!(player_place(&world).flip_x, "faces the way it walks");
 }
 
 #[test]
 fn the_player_jumps_and_lands_and_cant_jump_in_the_air() {
     let up = played(10, &["Space"], 10);
-    assert!(player(&up).local.position[1] > START[1] + 1.0, "in the air");
+    assert!(player_place(&up).position[1] > START[1] + 1.0, "in the air");
     let down = played(120, &["Space"], 1);
     assert!(stands_at(&down, START[1]), "landed");
     // Held all along: one jump, landing, then (pressed only once) no more.
@@ -58,7 +67,7 @@ fn the_player_jumps_and_lands_and_cant_jump_in_the_air() {
 fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step_and_the_ledge() {
     // Walking right, the step (from 4 across) stops it.
     let world = played(120, &["D"], 119);
-    let x = player(&world).local.position[0];
+    let x = player_place(&world).position[0];
     assert!((x - 3.5).abs() < 1e-3, "against the step: {x}");
     // Walking right and jumping, it lands on the step, jumps onto the
     // ledge over the steep slope (too steep to walk up), and walks on to
@@ -72,7 +81,7 @@ fn the_player_is_stopped_by_the_wall_and_jumps_onto_the_step_and_the_ledge() {
         let frame = devices.sample(&Actions::default());
         bridge.tick(&mut world, &frame, tick).unwrap();
     }
-    let [x, y] = player(&world).local.position;
+    let [x, y] = player_place(&world).position;
     assert!((x - 8.5).abs() < 1e-3, "against the right wall: {x} {y}");
     assert!(stands_at(&world, -2.6), "on the ledge: {y}");
 }
@@ -82,7 +91,7 @@ fn the_player_walks_over_the_hill_to_the_left_wall() {
     // Up the hill, along its top and partway down its far side, where the
     // wall at the left stops it: half a unit down that side.
     let world = played(200, &["A"], 200);
-    let [x, y] = player(&world).local.position;
+    let [x, y] = player_place(&world).position;
     assert!((x + 8.5).abs() < 1e-3, "against the left wall: {x}");
     assert!(stands_at(&world, -3.5), "on the hill's side: {y}");
 }
@@ -92,7 +101,7 @@ fn the_player_jumps_up_through_a_platform_and_lands_on_it() {
     // Under the lowest platform (its top at -2, from -7 to -3 across).
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
-    world.get_mut(id).unwrap().local.position = [-5.0, START[1]];
+    world.parts_mut(id).unwrap().1.position = [-5.0, START[1]];
     let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=120 {
@@ -108,7 +117,7 @@ fn down_and_jump_drop_the_player_through_a_platform() {
     // On the lowest platform (its top at -2, from -7 to -3 across).
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
-    world.get_mut(id).unwrap().local.position = [-5.0, -2.0];
+    world.parts_mut(id).unwrap().1.position = [-5.0, -2.0];
     let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let mut devices = Devices::default();
     for tick in 1..=120 {
@@ -127,16 +136,16 @@ fn down_and_jump_drop_the_player_through_a_platform() {
 fn the_lift_goes_back_and_forth_carrying_the_player() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
-    world.get_mut(id).unwrap().local.position = [0.0, 4.0];
+    world.parts_mut(id).unwrap().1.position = [0.0, 4.0];
     let lift = world.iter().find(|(_, e)| e.name == LIFT).unwrap().0;
     let mut bridge = game_code(&world, &action_names(), Default::default(), &[], &[]).unwrap();
     let frame = Devices::default().sample(&Actions::default());
     let mut furthest = 0.0f32;
     for tick in 1..=300 {
         bridge.tick(&mut world, &frame, tick).unwrap();
-        let moved = world.get(lift).unwrap().local.position[0] - LIFT_START[0];
+        let moved = world.local(lift).unwrap().position[0] - LIFT_START[0];
         furthest = furthest.max(moved.abs());
-        let carried = player(&world).local.position[0];
+        let carried = player_place(&world).position[0];
         assert!(
             (carried - moved).abs() < 0.1,
             "tick {tick}: {carried} with {moved}"
@@ -149,9 +158,9 @@ fn the_lift_goes_back_and_forth_carrying_the_player() {
 #[test]
 fn the_player_leans_into_its_walk_and_straightens_up() {
     let leaning = played(30, &["D"], 30);
-    assert!((player(&leaning).local.rotation + 0.2).abs() < 0.01);
+    assert!((player_place(&leaning).rotation + 0.2).abs() < 0.01);
     let straight = played(90, &["D"], 30);
-    assert!(player(&straight).local.rotation.abs() < 0.001);
+    assert!(player_place(&straight).rotation.abs() < 0.001);
 }
 
 #[test]
@@ -271,7 +280,7 @@ fn every_entity_with_a_look_gets_a_sprite_children_in_front() {
 fn a_child_is_drawn_with_its_parent() {
     let mut world = test_level();
     let id = world.iter().find(|(_, e)| e.name == PLAYER).unwrap().0;
-    world.get_mut(id).unwrap().local.position = [0.0, 0.5];
+    world.parts_mut(id).unwrap().1.position = [0.0, 0.5];
     let sprites: Vec<Sprite> = sprites(
         &world,
         false,
@@ -387,9 +396,9 @@ fn only_a_tile_map_s_chunks_in_view_are_drawn() {
     }
     // Moved far off, then turned a quarter round so the strip stands up
     // through the view: what's drawn follows the map however it stands.
-    world.get_mut(id).unwrap().local.position = [5_000.0, 0.0];
+    world.parts_mut(id).unwrap().1.position = [5_000.0, 0.0];
     assert!(drawn(&mut world, Some(view)).is_empty());
-    world.get_mut(id).unwrap().local = Transform {
+    *world.parts_mut(id).unwrap().1 = Transform {
         rotation: std::f32::consts::FRAC_PI_2,
         ..Transform::at([0.0, 0.0])
     };
@@ -566,14 +575,14 @@ fn only_the_entities_in_view_are_drawn() {
         "half a unit over the edge, or just below with room for a hop"
     );
     // Moved into view, it's found; its child comes with it.
-    world.get_mut(far).unwrap().local.position = [3.0, 0.0];
+    world.parts_mut(far).unwrap().1.position = [3.0, 0.0];
     let rider = world.spawn_child(far, "Rider", Transform::at([0.0, 1.0]));
     world.get_mut(rider).unwrap().look = Some(Look::new("slime"));
     assert_eq!(
         in_view(&mut world, view),
         vec![near, edge, far, below, rider]
     );
-    world.get_mut(far).unwrap().local.position = [60.0, 0.0];
+    world.parts_mut(far).unwrap().1.position = [60.0, 0.0];
     assert_eq!(in_view(&mut world, view), vec![near, edge, below]);
     let found = in_view(&mut world, view);
     let drawn: Vec<EntityId> = sprites(
@@ -740,11 +749,10 @@ fn the_patroller_turns_at_the_platform_s_edges_found_by_tracing_lines() {
     for tick in 1..=360 {
         bridge.tick(&mut world, &frame, tick).unwrap();
         let [x, y] = world
-            .iter()
-            .find(|(_, e)| e.name == PATROLLER)
+            .iter_placed()
+            .find(|(_, _, e)| e.name == PATROLLER)
             .unwrap()
             .1
-            .local
             .position;
         assert!(
             (y - 2.0).abs() < 1e-3,

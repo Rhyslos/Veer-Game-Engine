@@ -160,6 +160,20 @@ pub(super) fn on_entity<T>(
     })
 }
 
+/// What `with` gives for the place of the entity game code knows as
+/// `number`, relative to its parent if it has one; nothing if it isn't
+/// there.
+pub(super) fn on_place<T>(
+    lua: &Lua,
+    number: f64,
+    with: impl FnOnce(crate::world::Transform) -> T,
+) -> mlua::Result<Option<T>> {
+    context(lua, |c| {
+        let id = from_number(&c.world, number)?;
+        c.world.local(id).map(with)
+    })
+}
+
 /// Changes the place of the entity game code knows as `number` with
 /// `with`: marked as moved only ([`crate::world::World::place_mut`]), and
 /// as changed for game code.

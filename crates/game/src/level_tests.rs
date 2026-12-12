@@ -26,13 +26,13 @@ fn sample() -> World {
 /// Every entity's name, place, look and parent's name, in order.
 fn summary(world: &World) -> Vec<(String, Transform, Option<Look>, Option<String>)> {
     world
-        .iter()
-        .map(|(_, e)| {
+        .iter_placed()
+        .map(|(_, local, e)| {
             let parent = e
                 .parent()
                 .and_then(|p| world.get(p))
                 .map(|p| p.name.clone());
-            (e.name.clone(), e.local, e.look.clone(), parent)
+            (e.name.clone(), *local, e.look.clone(), parent)
         })
         .collect()
 }

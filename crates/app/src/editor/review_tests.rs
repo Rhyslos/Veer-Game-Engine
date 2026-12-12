@@ -20,8 +20,8 @@ fn only_the_edit_is_recorded_never_what_the_game_moved() {
     let mut review = Review::default();
     review.start(&world);
     // The game moves the first slime, tick by tick.
-    world.get_mut(ids[0]).unwrap().local.position = [5.0, 5.0];
-    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    world.parts_mut(ids[0]).unwrap().1.position = [5.0, 5.0];
+    review.game_changed(ids[0], &world);
     // The edit renames the second.
     world.get_mut(ids[1]).unwrap().name = "Bob".into();
     review.record(&world, "Rename Slime 1");
@@ -49,7 +49,7 @@ fn tiles_the_game_paints_are_never_an_edit() {
         map.set(at, Some(tile));
     };
     paint(&mut world, (0, 0), "Soil");
-    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    review.game_changed(ids[0], &world);
     review.record(&world, "Nothing");
     assert!(
         review.changes.is_empty(),
@@ -74,7 +74,7 @@ fn a_cell_painted_by_hand_keeps_only_that_cell_never_the_game_s() {
     };
     // The game digs one cell, then a cell is painted by hand.
     paint(&mut world, (0, 0), "Soil");
-    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    review.game_changed(ids[0], &world);
     paint(&mut world, (5, 0), "Grass");
     review.record(&world, "Paint 1 tile");
     review.stop();
@@ -102,7 +102,7 @@ fn a_tint_changed_by_hand_keeps_only_the_tint_never_the_game_s_clip() {
         playing.clip = "Walk".into();
         playing.facing = game::clips::Facing::Left;
     }
-    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    review.game_changed(ids[0], &world);
     world.get_mut(ids[0]).unwrap().look.as_mut().unwrap().tint = [1.0, 0.5, 0.5, 1.0];
     review.record(&world, "Tint Slime 0");
     assert_eq!(
@@ -128,17 +128,17 @@ fn a_move_kept_after_stopping_moves_only_what_was_moved() {
     let mut world = level.clone();
     let mut review = Review::default();
     review.start(&world);
-    world.get_mut(ids[2]).unwrap().local.position = [9.0, 1.0];
+    world.parts_mut(ids[2]).unwrap().1.position = [9.0, 1.0];
     review.record(&world, "Move Slime 2");
-    world.get_mut(ids[0]).unwrap().local.position = [-4.0, 0.0];
-    review.game_changed(ids[0], world.get(ids[0]).unwrap());
+    world.parts_mut(ids[0]).unwrap().1.position = [-4.0, 0.0];
+    review.game_changed(ids[0], &world);
     review.stop();
     let mut level = level;
     let change = review.take(0).unwrap();
     review.apply(&change, &mut level);
-    assert_eq!(level.get(ids[2]).unwrap().local.position, [9.0, 1.0]);
+    assert_eq!(level.local(ids[2]).unwrap().position, [9.0, 1.0]);
     assert_eq!(
-        level.get(ids[0]).unwrap().local.position,
+        level.local(ids[0]).unwrap().position,
         [0.0, 0.0],
         "the game's move isn't kept"
     );
@@ -185,7 +185,7 @@ fn a_change_thrown_away_comes_back_in_its_place_until_a_step_is_made() {
     let mut review = Review::default();
     review.start(&world);
     for (n, id) in ids.iter().enumerate() {
-        world.get_mut(*id).unwrap().local.scale = 2.0 + n as f32;
+        world.parts_mut(*id).unwrap().1.scale = 2.0 + n as f32;
         review.record(&world, &format!("Scale {n}"));
     }
     review.stop();
@@ -205,7 +205,7 @@ fn picking_a_change_finds_what_it_touched_in_the_game_and_after_stopping() {
     let mut world = level.clone();
     let mut review = Review::default();
     review.start(&world);
-    world.get_mut(ids[0]).unwrap().local.rotation = 1.0;
+    world.parts_mut(ids[0]).unwrap().1.rotation = 1.0;
     let added = world.spawn("New", Transform::default());
     review.record(&world, "Two things");
     assert_eq!(review.entities_of(0, &world), vec![ids[0], added]);
@@ -225,7 +225,7 @@ fn keeping_a_change_to_an_entity_already_gone_does_nothing() {
     let mut world = level.clone();
     let mut review = Review::default();
     review.start(&world);
-    world.get_mut(ids[0]).unwrap().local.flip_x = true;
+    world.parts_mut(ids[0]).unwrap().1.flip_x = true;
     review.record(&world, "Mirror");
     let mut level = level;
     level.despawn(ids[0]);
@@ -251,10 +251,10 @@ proptest! {
         for (n, ((pick, what, v), moved)) in edits.iter().zip(game.iter().chain(std::iter::repeat(&(99, 0)))).enumerate() {
             let moving = playing.iter().map(|(id, _)| id).nth(moved.0);
             if let Some(id) = moving {
-                let mut local = playing.get(id).unwrap().local;
+                let mut local = playing.local(id).unwrap();
                 local.position[1] = moved.1 as f32;
-                playing.get_mut(id).unwrap().local = local;
-                review.game_changed(id, playing.get(id).unwrap());
+                *playing.parts_mut(id).unwrap().1 = local;
+                review.game_changed(id, &playing);
             }
             for w in [&mut playing, &mut edited] {
                 let ids: Vec<EntityId> = w.iter().map(|(id, _)| id).collect();
@@ -263,9 +263,9 @@ proptest! {
                     continue;
                 };
                 match what {
-                    0 => w.get_mut(id).unwrap().local.position[0] = *v as f32,
+                    0 => w.parts_mut(id).unwrap().1.position[0] = *v as f32,
                     1 => w.get_mut(id).unwrap().name = format!("Name {v}"),
-                    2 => w.get_mut(id).unwrap().local.scale = 1.0 + (*v as f32).abs(),
+                    2 => w.parts_mut(id).unwrap().1.scale = 1.0 + (*v as f32).abs(),
                     3 => w.get_mut(id).unwrap().look = None,
                     4 => { w.spawn(&format!("Added {n}"), Transform::at([*v as f32, 0.0])); }
                     _ => w.despawn(id),
@@ -280,15 +280,15 @@ proptest! {
         }
         let summary = |w: &World| {
             let mut s: Vec<(String, [i32; 1], i32, bool)> = w
-                .iter()
-                .map(|(_, e)| (e.name.clone(), [e.local.position[0] as i32], e.local.scale as i32, e.look.is_some()))
+                .iter_placed()
+                .map(|(_, p, e)| (e.name.clone(), [p.position[0] as i32], p.scale as i32, e.look.is_some()))
                 .collect();
             s.sort_by(|a, b| format!("{a:?}").cmp(&format!("{b:?}")));
             s
         };
         prop_assert_eq!(summary(&kept), summary(&edited));
-        for (_, e) in kept.iter() {
-            prop_assert_eq!(e.local.position[1], 0.0, "no game move is kept");
+        for (_, p, _) in kept.iter_placed() {
+            prop_assert_eq!(p.position[1], 0.0, "no game move is kept");
         }
     }
 }

@@ -202,8 +202,8 @@ fn a_platform_that_carries_takes_what_stands_on_it_along() {
         ([-0.5, -0.75], [0.0, -0.01]),
     ] {
         let was = place(&world, hero);
-        let at = world.get(lift).unwrap().local.position;
-        world.get_mut(lift).unwrap().local.position = [at[0] + shift[0], at[1] + shift[1]];
+        let at = world.local(lift).unwrap().position;
+        world.parts_mut(lift).unwrap().1.position = [at[0] + shift[0], at[1] + shift[1]];
         assert!(
             world.move_by(hero, own, PER_UNIT).unwrap().ground,
             "{shift:?}"
@@ -223,7 +223,7 @@ fn a_platform_that_doesnt_carry_leaves_what_stands_on_it_behind() {
     let lift = lift(&mut world, false);
     let hero = character(&mut world, [0.5, 1.0]);
     world.move_by(hero, [0.0, -0.01], PER_UNIT);
-    world.get_mut(lift).unwrap().local.position = [1.0, 1.0];
+    world.parts_mut(lift).unwrap().1.position = [1.0, 1.0];
     world.move_by(hero, [0.0, -0.01], PER_UNIT);
     assert!(near(place(&world, hero), [0.5, 1.0]));
 }
@@ -247,7 +247,7 @@ fn a_platform_moved_by_its_parent_carries_too_and_walls_still_stop() {
     }));
     let hero = character(&mut world, [0.5, 1.0]);
     world.move_by(hero, [0.0, -0.01], PER_UNIT);
-    world.get_mut(mover).unwrap().local.position = [3.0, 0.0];
+    world.parts_mut(mover).unwrap().1.position = [3.0, 0.0];
     let touched = world.move_by(hero, [0.0, -0.01], PER_UNIT).unwrap();
     // The wall's left side is at 2; the hero is half a unit wide.
     assert!(
@@ -341,7 +341,7 @@ fn parents_and_grandparents_never_block_it_but_brothers_and_sisters_do() {
     assert!(!touched.ground);
     assert!(near(place(&world, child), [0.0, -2.0]));
     // Nor does it stop them: its grandparent moves down through it.
-    world.get_mut(child).unwrap().local.position = [0.0, -2.0];
+    world.parts_mut(child).unwrap().1.position = [0.0, -2.0];
     let touched = world.move_by(grandparent, [0.0, -5.0], PER_UNIT).unwrap();
     assert!(!touched.ground);
 
@@ -385,7 +385,7 @@ fn a_point_without_a_box_moves_and_lands_too() {
 fn a_turned_character_doesn_t_sink_into_the_ground() {
     let mut world = ground();
     let hero = character(&mut world, [0.0, 0.0]);
-    world.get_mut(hero).unwrap().local.rotation = 0.3;
+    world.parts_mut(hero).unwrap().1.rotation = 0.3;
     for _ in 0..10 {
         let touched = world.move_by(hero, [0.1, -0.01], PER_UNIT).unwrap();
         assert!(touched.ground);

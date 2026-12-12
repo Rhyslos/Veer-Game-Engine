@@ -182,8 +182,8 @@ impl Editor {
             .and_then(|e| e.parent())
             .and_then(|p| self.world.world_transform(p))
             .unwrap_or_default();
-        if let Some(entity) = self.world.get_mut(id) {
-            entity.local.position = parent.into_local(points[0]);
+        if let Some(place) = self.world.place_mut(id) {
+            place.position = parent.into_local(points[0]);
         }
         let Some(placed) = self.world.world_transform(id) else {
             return;

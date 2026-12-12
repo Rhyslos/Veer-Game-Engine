@@ -505,9 +505,7 @@ impl Editor {
                     // level of the editor's to keep it in.
                     if self.play.elsewhere.is_none() {
                         for id in changed {
-                            if let Some(entity) = self.world.get(id) {
-                                self.review.game_changed(id, entity);
-                            }
+                            self.review.game_changed(id, &self.world);
                         }
                     }
                     if let Some(level) = self.game.as_mut().and_then(|b| b.take_level_wanted()) {

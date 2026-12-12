@@ -2276,9 +2276,9 @@ pub(super) fn under_the_top(world: &mut game::World, id: game::world::EntityId) 
     let at = world.world_transform(id).map(|t| t.position);
     if world.set_parent(id, Some(root)).is_ok()
         && let (Some(at), Some(parent)) = (at, world.world_transform(root))
-        && let Some(entity) = world.get_mut(id)
+        && let Some(place) = world.place_mut(id)
     {
-        entity.local.position = parent.into_local(at);
+        place.position = parent.into_local(at);
     }
 }
 

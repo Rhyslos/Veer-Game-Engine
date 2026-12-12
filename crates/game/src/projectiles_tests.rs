@@ -30,22 +30,22 @@ const TICK: f32 = 1.0 / 60.0;
 #[test]
 fn a_projectile_flies_the_way_it_faces_at_its_speed() {
     let (mut world, projectile, _, _) = range();
-    world.get_mut(projectile).unwrap().local.position = [0.0, 5.0];
+    world.parts_mut(projectile).unwrap().1.position = [0.0, 5.0];
     fly(&mut world, TICK, 16.0);
-    let at = world.get(projectile).unwrap().local.position;
+    let at = world.local(projectile).unwrap().position;
     assert!(
         (at[0] - 1.0).abs() < 1e-4 && (at[1] - 5.0).abs() < 1e-4,
         "{at:?}"
     );
     // Mirrored, it flies left; turned a quarter, up.
-    world.get_mut(projectile).unwrap().local.flip_x = true;
+    world.parts_mut(projectile).unwrap().1.flip_x = true;
     fly(&mut world, TICK, 16.0);
-    assert!((world.get(projectile).unwrap().local.position[0] - 0.0).abs() < 1e-4);
-    let entity = world.get_mut(projectile).unwrap();
-    entity.local.flip_x = false;
-    entity.local.rotation = std::f32::consts::FRAC_PI_2;
+    assert!((world.local(projectile).unwrap().position[0] - 0.0).abs() < 1e-4);
+    let (_, place) = world.parts_mut(projectile).unwrap();
+    place.flip_x = false;
+    place.rotation = std::f32::consts::FRAC_PI_2;
     fly(&mut world, TICK, 16.0);
-    assert!((world.get(projectile).unwrap().local.position[1] - 6.0).abs() < 1e-4);
+    assert!((world.local(projectile).unwrap().position[1] - 6.0).abs() < 1e-4);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn a_projectile_stops_on_the_first_thing_it_hits_and_says_so() {
             assert_eq!(id, projectile);
             hits.extend(flight.hits.clone());
             if flight.done {
-                let at = world.get(projectile).unwrap().local.position;
+                let at = world.local(projectile).unwrap().position;
                 assert!(
                     (at[0] - 2.5).abs() < 0.05,
                     "stopped at the crate's side: {at:?}"
@@ -93,7 +93,7 @@ fn a_projectile_passes_through_things_told_once_and_a_wall_stops_it() {
     }
     assert!(done);
     assert_eq!(hits, [thing, wall]);
-    assert!((world.get(projectile).unwrap().local.position[0] - 6.0).abs() < 0.05);
+    assert!((world.local(projectile).unwrap().position[0] - 6.0).abs() < 0.05);
 }
 
 #[test]
@@ -119,14 +119,14 @@ fn a_projectile_through_walls_goes_its_range_and_is_done() {
         }
     }
     assert_eq!(ticks, 8, "a unit a tick, 8 units");
-    assert!((world.get(projectile).unwrap().local.position[0] - 8.0).abs() < 1e-3);
+    assert!((world.local(projectile).unwrap().position[0] - 8.0).abs() < 1e-3);
 }
 
 #[test]
 fn a_projectile_ignores_what_it_starts_inside() {
     let (mut world, projectile, thing, _) = range();
     // Made inside the crate, as a gun inside its own collider would.
-    world.get_mut(projectile).unwrap().local.position = [3.0, 0.0];
+    world.parts_mut(projectile).unwrap().1.position = [3.0, 0.0];
     let hits: Vec<EntityId> = (0..3)
         .flat_map(|_| fly(&mut world, TICK, 16.0))
         .flat_map(|(_, f)| f.hits)
@@ -138,11 +138,11 @@ fn a_projectile_ignores_what_it_starts_inside() {
 fn nonsense_speeds_move_nothing() {
     let (mut world, projectile, _, _) = range();
     for speed in [f32::NAN, f32::INFINITY, -5.0] {
-        let entity = world.get_mut(projectile).unwrap();
-        entity.local.position = [0.0, 10.0];
+        let (entity, place) = world.parts_mut(projectile).unwrap();
+        place.position = [0.0, 10.0];
         entity.projectile.as_mut().unwrap().speed = speed;
         fly(&mut world, TICK, 16.0);
-        let at = world.get(projectile).unwrap().local.position;
+        let at = world.local(projectile).unwrap().position;
         assert!(at[0].is_finite() && at[0] <= 0.0 + 1e-6, "{speed}: {at:?}");
     }
 }
@@ -185,7 +185,7 @@ fn a_projectile_passes_what_isnt_on_the_layers_it_hits() {
 fn a_projectile_can_pass_up_through_one_way_platforms() {
     let mut world = World::default();
     let shot = world.spawn("Shot", Transform::at([0.0, 0.0]));
-    world.get_mut(shot).unwrap().local.rotation = std::f32::consts::FRAC_PI_2;
+    world.parts_mut(shot).unwrap().1.rotation = std::f32::consts::FRAC_PI_2;
     world.get_mut(shot).unwrap().projectile = Some(Projectile {
         speed: 60.0,
         range: 0.0,
@@ -206,10 +206,10 @@ fn a_projectile_can_pass_up_through_one_way_platforms() {
             "{flights:?}"
         );
     }
-    assert!(world.get(shot).unwrap().local.position[1] > 5.0);
+    assert!(world.local(shot).unwrap().position[1] > 5.0);
     // Met as solid, as made, the same girder stops it.
-    let entity = world.get_mut(shot).unwrap();
-    entity.local.position = [0.0, 0.0];
+    let (entity, place) = world.parts_mut(shot).unwrap();
+    place.position = [0.0, 0.0];
     entity.projectile = Some(Projectile {
         speed: 60.0,
         range: 0.0,

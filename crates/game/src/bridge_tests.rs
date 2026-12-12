@@ -48,8 +48,8 @@ fn start_runs_once_and_tick_every_tick() {
     ";
     let mut world = world_with(&["A"]);
     let changed = run(source, &mut world, 3).unwrap();
-    let (id, a) = world.iter().next().unwrap();
-    assert_eq!(a.local.position, [1.0, 3.0]);
+    let (id, a, _) = world.iter_placed().next().unwrap();
+    assert_eq!(a.position, [1.0, 3.0]);
     assert_eq!(changed, vec![id]);
 }
 
@@ -79,9 +79,9 @@ fn transforms_and_looks_are_read_and_set() {
     ";
     let mut world = world_with(&["A"]);
     run(source, &mut world, 1).unwrap();
-    let (_, a) = world.iter().next().unwrap();
-    assert_eq!(a.local.rotation, 0.5);
-    assert!(a.local.flip_x);
+    let (_, place, a) = world.iter_placed().next().unwrap();
+    assert_eq!(place.rotation, 0.5);
+    assert!(place.flip_x);
     assert_eq!(a.look.as_ref().unwrap().tint, [0.5, 1.0, 0.0, 1.0]);
 }
 
@@ -133,7 +133,7 @@ fn a_removed_entity_is_gone_even_when_its_slot_is_reused() {
         .unwrap();
     let changed = bridge.tick(&mut world, &Frame::default(), 2).unwrap();
     assert!(changed.is_empty());
-    assert_eq!(world.iter().next().unwrap().1.local.position, [0.0, 0.0]);
+    assert_eq!(world.iter_placed().next().unwrap().1.position, [0.0, 0.0]);
 }
 
 #[test]
@@ -230,8 +230,8 @@ fn the_same_seed_runs_the_same() {
             bridge.tick(&mut world, &Frame::default(), tick).unwrap();
         }
         world
-            .iter()
-            .map(|(_, e)| e.local.position)
+            .iter_placed()
+            .map(|(_, p, _)| p.position)
             .collect::<Vec<_>>()
     };
     assert_eq!(once(42), once(42));
@@ -304,8 +304,8 @@ fn a_tick_after_a_stopped_one_runs_in_full() {
     for tick in 2..=4 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
     }
-    let a = world.iter().next().unwrap().1;
-    assert_eq!(a.local.position[0], 4.0, "the three later ticks all ran");
+    let a = world.iter_placed().next().unwrap().1;
+    assert_eq!(a.position[0], 4.0, "the three later ticks all ran");
 }
 
 #[test]
@@ -323,8 +323,8 @@ fn numbers_that_aren_t_real_are_refused_by_the_call_s_name() {
             format!("function tick() local a = engine.find('A') engine.{call}({args}) end");
         let error = run(&source, &mut world, 1).unwrap_err();
         assert!(error.0.contains(call), "{call}({args}): {error}");
-        let a = world.iter().next().unwrap().1;
-        assert_eq!(a.local, Transform::at([0.0, 0.0]), "{call}({args})");
+        let (_, place, a) = world.iter_placed().next().unwrap();
+        assert_eq!(*place, Transform::at([0.0, 0.0]), "{call}({args})");
         assert_eq!(a.look.as_ref().unwrap().tint, Look::new("slime").tint);
         assert!(crate::level::read(&crate::level::write(&world)).is_ok());
     }
@@ -448,7 +448,7 @@ end
         let changed = bridge.tick(&mut world, &frame, tick).unwrap();
         assert_eq!(changed, vec![hero], "only its own entity changes");
     }
-    let local = world.get(hero).unwrap().local;
+    let local = world.local(hero).unwrap();
     assert!((local.position[0] - 6.0).abs() < 1e-4, "{local:?}");
     assert!((local.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
     assert_eq!(local.scale, 2.0);
@@ -1053,7 +1053,7 @@ fn a_veer_module_turns_round_at_the_edge_of_the_ground() {
     let mut most = f32::MIN;
     for tick in 1..=600 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
-        let x = world.get(walker).unwrap().local.position[0];
+        let x = world.local(walker).unwrap().position[0];
         least = least.min(x);
         most = most.max(x);
     }
@@ -1112,11 +1112,11 @@ fn a_veer_module_falls_lands_jumps_and_walks_off_the_ledge() {
             tick += 1;
             let frame = devices.sample(&actions);
             bridge.tick(world, &frame, tick).unwrap();
-            highest = highest.max(world.get(runner).unwrap().local.position[1]);
+            highest = highest.max(world.local(runner).unwrap().position[1]);
         }
         highest
     };
-    let y = |world: &World| world.get(runner).unwrap().local.position[1];
+    let y = |world: &World| world.local(runner).unwrap().position[1];
     // It falls and lands on the ground, whose top is at 0.
     run(&mut world, &mut devices, 60);
     assert!(y(&world).abs() < 1.0e-3, "landed: {}", y(&world));
@@ -1889,15 +1889,15 @@ end
     bridge.tick(&mut world, &Frame::default(), 1).unwrap();
     // The sitter is there from the start; then the walker is moved in, and
     // out again with the sitter gone too.
-    world.get_mut(walker).unwrap().local.position = [5.0, 1.0];
+    world.parts_mut(walker).unwrap().1.position = [5.0, 1.0];
     bridge.tick(&mut world, &Frame::default(), 2).unwrap();
-    world.get_mut(walker).unwrap().local.position = [20.0, 1.0];
+    world.parts_mut(walker).unwrap().1.position = [20.0, 1.0];
     let sitter = world
         .iter()
         .find(|(_, e)| e.name == "Sitter")
         .map(|(id, _)| id)
         .unwrap();
-    world.get_mut(sitter).unwrap().local.position = [-20.0, 1.0];
+    world.parts_mut(sitter).unwrap().1.position = [-20.0, 1.0];
     bridge.tick(&mut world, &Frame::default(), 3).unwrap();
     let printed = bridge.take_printed();
     assert_eq!(
@@ -2498,7 +2498,7 @@ end
     );
     // The bullet is where it was made, with its tag and its child.
     let made = world.iter().find(|(_, e)| e.name == "Bullet").unwrap().0;
-    assert_eq!(world.get(made).unwrap().local.position, [2.0, 3.0]);
+    assert_eq!(world.local(made).unwrap().position, [2.0, 3.0]);
     assert_eq!(world.get(made).unwrap().tags, ["Projectile"]);
     let spark = world.get(made).unwrap().children()[0];
     assert!(!world.get(spark).unwrap().in_copy);
@@ -2817,7 +2817,7 @@ end
             )
         })
         .collect();
-    world.get_mut(goblin).unwrap().local.position = [9.0, 9.0];
+    world.parts_mut(goblin).unwrap().1.position = [9.0, 9.0];
     // Load it back: the level as saved, the goblin with its saved values.
     let (mut loaded, ids) = crate::level::read_numbered(&text).unwrap();
     let back: Vec<(EntityId, Vec<crate::saves::Snapshot>)> = saved
@@ -2833,7 +2833,7 @@ end
     bridge.tick(&mut loaded, &Frame::default(), 2).unwrap();
     let printed = bridge.take_printed();
     assert_eq!(printed, ["hp 4, Calm"]);
-    assert_eq!(loaded.get(ids[0]).unwrap().local.position, [3.0, 1.0]);
+    assert_eq!(loaded.local(ids[0]).unwrap().position, [3.0, 1.0]);
     assert_eq!(bridge.take_load_wanted().as_deref(), Some("Slot 1"));
     let _ = std::fs::remove_dir_all(folder);
 }
@@ -3697,7 +3697,7 @@ fn the_editor_reads_what_is_inside_a_zone_and_the_last_tick() {
             .collect()
     };
     assert_eq!(names(&bridge, &world), ["Sitter"]);
-    world.get_mut(walker).unwrap().local.position = [5.0, 1.0];
+    world.parts_mut(walker).unwrap().1.position = [5.0, 1.0];
     bridge.tick(&mut world, &Frame::default(), 2).unwrap();
     bridge.tick(&mut world, &Frame::default(), 3).unwrap();
     assert_eq!(names(&bridge, &world), ["Sitter", "Walker"]);
@@ -3795,12 +3795,12 @@ end
     for tick in 1..=30 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
     }
-    let x = world.get(door).unwrap().local.position[0];
+    let x = world.local(door).unwrap().position[0];
     assert!(x > 0.5 && x < 4.0, "half way along: {x}");
     for tick in 31..=90 {
         bridge.tick(&mut world, &Frame::default(), tick).unwrap();
     }
-    assert_eq!(world.get(door).unwrap().local.position[0], 4.0);
+    assert_eq!(world.local(door).unwrap().position[0], 4.0);
 }
 
 #[test]
