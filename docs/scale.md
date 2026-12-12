@@ -128,12 +128,20 @@ The project lead chose to put the transform study's method 5 into the engine aft
 | --- | --- | --- | --- | --- |
 | 1. A move within its cells leaves the grid's lists alone; children placed from their parent's place, carried down; cells hashed quickly (pull request 236) | 0.25 ms (2.7×) | 0.39 ms (2.9×) | 0.06 ms (2.7×) | 0.68 ms (4×) |
 | 2. The grid holds branches with their reach; moves marked apart from other changes (`place_mut`); a part that only turns touches nothing; things with no parts boxed exactly; boxes kept while things stand still (pull request 237) | 0.029 ms (24×) | 0.0061 ms (190×) | 0.0084 ms (19×) | 0.066 ms (42×) |
+| 3. The review's fixes (no stack used as deep as a chain, crowded branches split, places carried down from the entry above), and a thing with nothing under it answered from its box in the grid, with no look at its record (pull request 238) | 0.022 ms (32×) | 0.0033 ms (350×) | 0.0049 ms (33×) | 0.040 ms (69×) |
 
 The study's own method 5, run beside it, is 2 to 4 times quicker still (0.0074, 0.0030, 0.0037, 0.0196 ms): it keeps places in packed lists, where the engine keeps each entity in a record of 1,120 bytes, and asks a cell's hash for each cell where the study counts along a list. Moving to packed lists is the step that would close that gap.
 
 **Exactly the same answers:** a random check plays 80 worlds of nested parents (a parent big enough to be split, things with nothing seen, sizes changing) for 60 ticks, moving, turning, growing, mirroring, renaming, reparenting, adding and removing, and compares what the kept grid finds with checking every entity, for four views; another does the same for colliders (boxes and lines) in 100 worlds. They found three mistakes on the way, each fixed before this went in: a branch whose part changed in the same tick its root moved kept its old reach; a turned part could carry a branch split off below it; and a collider's box stays upright while its middle turns, so a box's furthest corner standing still isn't how far it can reach (the reach is now the distance to its middle and half its diagonal, which holds for both).
 
 **The rest of the engine, the same tick:** the scale check's budgets all hold, and nothing is slower: 1,000 characters 0.58 ms (0.70 before), a view of 100,000 with 1,000 moving 0.41 ms (0.71), making the grid of 100,000 21.8 ms (25.9), colliders under 1,000 moving units 0.75 ms (0.65 to 0.90 before, the same within the machine's noise). The engine's moving code (moving, paths, cameras, projectiles, characters, and game code's position, turn and size) now marks a move as a move (`place_mut`), and keeps running state with `state_mut`, which marks nothing.
+
+**Step 3, the review.** A separate review of steps 1 and 2 found no wrong answers, but three ways the branches could go badly, each now fixed and kept by a test or a scale case:
+
+- **A chain thousands deep ran out of room.** Measuring a split branch called itself once a link, so a chain of 4,000 could stop the game. Measuring is now three walks along one list (down, up, down), never deeper than the program's room, and no part is walked twice: a chain of 5,000 is checked on a thread with a quarter of a megabyte.
+- **Deep chains cost the square of their length.** Each entry in a chain worked out its place from the top. Each now starts from the entry above it, already placed: a chain of 4,000 with its top moving costs 0.09 ms a tick (33 ms before the fix).
+- **A crowded branch made every nearby question check all its parts.** A branch is now split when it holds more than 128 parts, as well as when it reaches too far: 1,000 questions among 2,000 colliders under one parent cost 3.1 ms, the same as with no parent (about 110 times slower before the fix).
+- **Two small ones:** places worked out from the top down differed from `World::world_transform`'s in the last bit, so a box just touching could be found by one and not the other; `world_transform` now works from the top down too, and a test checks both give the same bits. A thing whose parent is gone counts as having none.
 
 ### The transform study (2026-12-11)
 

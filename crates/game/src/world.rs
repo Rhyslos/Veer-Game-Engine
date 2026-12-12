@@ -649,12 +649,32 @@ impl World {
     /// Where `id` is as the world sees it: its local transform, carried
     /// through each of its parents in turn.
     pub fn world_transform(&self, id: EntityId) -> Option<Transform> {
+        // From the top down, the way the grids place parts, so both give
+        // the same place to the last bit.
         let entity = self.get(id)?;
-        let mut transform = entity.local;
-        let mut up = entity.parent;
-        while let Some(parent) = up.and_then(|p| self.get(p)) {
-            transform = parent.local.then(&transform);
-            up = parent.parent;
+        let mut few = [Transform::default(); 16];
+        let mut more = Vec::new();
+        let mut depth = 0;
+        let mut at = Some(entity);
+        while let Some(entity) = at {
+            if depth < few.len() {
+                few[depth] = entity.local;
+            } else {
+                more.push(entity.local);
+            }
+            depth += 1;
+            at = entity.parent.and_then(|p| self.get(p));
+        }
+        let local = |at: usize| {
+            if at < few.len() {
+                few[at]
+            } else {
+                more[at - few.len()]
+            }
+        };
+        let mut transform = local(depth - 1);
+        for at in (0..depth - 1).rev() {
+            transform = transform.then(&local(at));
         }
         Some(transform)
     }

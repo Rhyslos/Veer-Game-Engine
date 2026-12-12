@@ -499,3 +499,95 @@ fn colliders_kept_as_branches_block_exactly_what_every_one_blocks() {
         }
     }
 }
+
+#[test]
+fn a_chain_thousands_deep_is_kept_without_running_out_of_room() {
+    // On a thread with little room, as a game's own may have: measuring
+    // a chain never goes as deep as the chain.
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let mut world = World::default();
+            let top = world.spawn("Thing 1", Transform::default());
+            let mut last = top;
+            for _ in 0..5_000 {
+                last = world.spawn_child(last, "Thing 1", Transform::at([1.0, 0.0]));
+            }
+            let all = [[-1.0, -1.0], [30_000.0, 2.0]];
+            assert_eq!(world.seen_in(all, 0, sized).len(), 5_001);
+            let near_end = [[4_990.0, 0.0], [4_995.0, 1.0]];
+            assert_eq!(
+                world.seen_in(near_end, 0, sized),
+                every_one_in(&world, near_end)
+            );
+            if let Some(local) = world.place_mut(top) {
+                local.position = [-5_000.0, 0.0];
+            }
+            let moved = [[-10.0, 0.0], [-5.0, 1.0]];
+            assert_eq!(world.seen_in(moved, 0, sized), every_one_in(&world, moved));
+            assert!(world.seen_in(near_end, 0, sized).is_empty());
+        })
+        .expect("a thread")
+        .join()
+        .expect("no overflow");
+}
+
+#[test]
+fn a_crowded_branch_finds_exactly_what_every_one_finds() {
+    let mut world = World::default();
+    let parent = world.spawn("Holder 0.2", Transform::at([3.0, 3.0]));
+    for at in 0..2_000u64 {
+        let place = [
+            (mixed(at) % 500) as f32 / 100.0,
+            (mixed(at + 9_999) % 500) as f32 / 100.0,
+        ];
+        world.spawn_child(parent, "Bit 0.3", Transform::at(place));
+    }
+    for at in 0..200u64 {
+        let x = (mixed(at * 3) % 900) as f32 / 100.0;
+        let y = (mixed(at * 3 + 1) % 900) as f32 / 100.0;
+        let area = [[x, y], [x + 0.4, y + 0.4]];
+        assert_eq!(
+            world.seen_in(area, 0, sized),
+            every_one_in(&world, area),
+            "area {area:?}"
+        );
+        if at % 20 == 0
+            && let Some(local) = world.place_mut(parent)
+        {
+            local.rotation += 0.3;
+        }
+    }
+}
+
+#[test]
+fn parts_are_placed_exactly_where_the_world_says_they_stand() {
+    for seed in 0..40u64 {
+        let mut world = World::default();
+        let mut n = seed * 104_729;
+        let mut next = |below: u64| {
+            n += 1;
+            mixed(n) % below.max(1)
+        };
+        let mut ids = vec![world.spawn("Root 1", Transform::default())];
+        for _ in 0..60 {
+            let mut local = Transform::at([next(9) as f32 * 0.37 - 1.5, next(7) as f32 * 0.71]);
+            local.rotation = next(100) as f32 * 0.0731 - 3.0;
+            local.scale = [0.6, 1.3, 1.9, -0.7][next(4) as usize];
+            local.flip_x = next(3) == 0;
+            let up = ids[next(ids.len() as u64) as usize];
+            ids.push(world.spawn_child(up, "Part 0.5", local));
+        }
+        let mut seen_at = std::collections::HashMap::new();
+        world.seen_in([[-1e6, -1e6], [1e6, 1e6]], 7, |id, e, placed| {
+            seen_at.insert(id, *placed);
+            sized(id, e, placed)
+        });
+        for id in &ids {
+            let there = world.world_transform(*id).expect("there");
+            if let Some(placed) = seen_at.get(id) {
+                assert_eq!(*placed, there, "seed {seed}: {id:?} placed to the last bit");
+            }
+        }
+    }
+}
