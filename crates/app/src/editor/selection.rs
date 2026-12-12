@@ -195,7 +195,7 @@ pub(crate) fn into_parent(world: &World, id: EntityId, by: [f32; 2]) -> [f32; 2]
 pub(crate) fn starts(world: &World, ids: &[EntityId]) -> Vec<(EntityId, [f32; 2])> {
     tops(world, ids)
         .into_iter()
-        .filter_map(|id| Some((id, world.get(id)?.local.position)))
+        .filter_map(|id| Some((id, world.local(id)?.position)))
         .collect()
 }
 
@@ -215,9 +215,9 @@ pub(crate) fn move_from(
             place = place.map(|v| (v / pixel).round() * pixel);
         }
         if place.iter().all(|v| v.is_finite())
-            && let Some(entity) = world.get_mut(*id)
+            && let Some(at) = world.place_mut(*id)
         {
-            entity.local.position = place;
+            at.position = place;
         }
     }
 }
@@ -253,14 +253,15 @@ fn copy_family(
     rename: bool,
 ) -> Option<EntityId> {
     let entity = world.get(id)?.clone();
+    let local = world.local(id)?;
     let name = if rename {
         next_free_name(world, &entity.name)
     } else {
         entity.name.clone()
     };
     let copy = match parent {
-        Some(parent) => world.spawn_child(parent, &name, entity.local),
-        None => world.spawn(&name, entity.local),
+        Some(parent) => world.spawn_child(parent, &name, local),
+        None => world.spawn(&name, local),
     };
     if let Some(made) = world.get_mut(copy) {
         made.look = entity.look.clone();

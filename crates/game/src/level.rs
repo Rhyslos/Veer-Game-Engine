@@ -564,8 +564,8 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
         order.iter().enumerate().map(|(n, id)| (*id, n)).collect();
     let entities = order
         .iter()
-        .filter_map(|id| world.get(*id).map(as_saved))
-        .map(|entity| Saved {
+        .filter_map(|id| Some((world.get(*id).map(as_saved)?, world.local(*id)?)))
+        .map(|(entity, local)| Saved {
             link: entity.link.as_ref().map(|link| SavedLink {
                 file: link.file.clone(),
                 own: link.own.iter().map(|p| p.word().to_string()).collect(),
@@ -577,10 +577,10 @@ pub fn write_numbered(world: &World) -> (String, Vec<EntityId>) {
                 .filter(|c| entity.parent().is_none() && world.categories.contains(c)),
             tags: entity.tags.clone(),
             parent: entity.parent().and_then(|p| number.get(&p).copied()),
-            position: entity.local.position.map(written),
-            rotation: written(entity.local.rotation),
-            scale: written(entity.local.scale),
-            flip_x: entity.local.flip_x,
+            position: local.position.map(written),
+            rotation: written(local.rotation),
+            scale: written(local.scale),
+            flip_x: local.flip_x,
             hidden: entity.hidden,
             look: entity.look.as_ref().map(|look| SavedLook {
                 picture: look.picture.clone(),

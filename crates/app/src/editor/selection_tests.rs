@@ -126,8 +126,8 @@ fn moving_a_parent_and_its_child_moves_the_child_once() {
     assert_eq!(tops(&world, &[child, parent]), vec![parent]);
     let starts = starts(&world, &[parent, child]);
     move_from(&mut world, &starts, [2.0, 0.0], None);
-    assert_eq!(world.get(parent).unwrap().local.position, [3.0, 1.0]);
-    assert_eq!(world.get(child).unwrap().local.position, [0.0, 1.0]);
+    assert_eq!(world.local(parent).unwrap().position, [3.0, 1.0]);
+    assert_eq!(world.local(child).unwrap().position, [0.0, 1.0]);
     assert!(close(
         world.world_transform(child).unwrap().position,
         [3.0, 2.0]
@@ -163,7 +163,7 @@ fn a_pixel_perfect_move_lands_on_a_whole_pixel() {
     let id = world.spawn("A", Transform::at([0.0, 0.0]));
     let starts = starts(&world, &[id]);
     move_from(&mut world, &starts, [0.33, 0.04], Some(1.0 / 16.0));
-    let [x, y] = world.get(id).unwrap().local.position;
+    let [x, y] = world.local(id).unwrap().position;
     assert_eq!(
         (x * 16.0, y * 16.0),
         ((x * 16.0).round(), (y * 16.0).round())
@@ -172,9 +172,8 @@ fn a_pixel_perfect_move_lands_on_a_whole_pixel() {
     move_from(&mut world, &starts, [f32::NAN, 1.0], None);
     assert!(
         world
-            .get(id)
+            .local(id)
             .unwrap()
-            .local
             .position
             .iter()
             .all(|v| v.is_finite())
@@ -205,7 +204,7 @@ fn duplicating_copies_the_family_under_the_same_parent_with_a_new_name() {
     let copy = world.get(copies[0]).unwrap();
     assert_eq!(copy.name, "Slime 6", "the next free number");
     assert_eq!(copy.parent(), Some(root));
-    assert_eq!(copy.local.position, [1.0, 0.0]);
+    assert_eq!(world.local(copies[0]).unwrap().position, [1.0, 0.0]);
     assert_eq!(copy.children().len(), 1);
     assert_eq!(world.get(copy.children()[0]).unwrap().name, "Hat");
     assert_eq!(world.len(), 6);

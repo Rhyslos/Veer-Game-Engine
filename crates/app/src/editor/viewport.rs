@@ -469,9 +469,7 @@ impl Editor {
                 Some(Drag::Moving { starts, .. }) => {
                     let moved: Vec<EntityId> = starts.iter().map(|(id, _)| *id).collect();
                     let changed = starts.iter().any(|(id, start)| {
-                        self.world
-                            .get(*id)
-                            .is_some_and(|e| e.local.position != *start)
+                        self.world.local(*id).is_some_and(|l| l.position != *start)
                     });
                     if changed {
                         let name = selection::step_name(&self.world, "Move", &moved);
@@ -482,8 +480,8 @@ impl Editor {
                     let ids: Vec<EntityId> = starts.iter().map(|s| s.id).collect();
                     let changed = starts.iter().any(|s| {
                         self.world
-                            .get(s.id)
-                            .is_some_and(|e| e.local.rotation != s.rotation)
+                            .local(s.id)
+                            .is_some_and(|l| l.rotation != s.rotation)
                     });
                     if changed {
                         let name = selection::step_name(&self.world, "Turn", &ids);
@@ -492,11 +490,9 @@ impl Editor {
                 }
                 Some(Drag::Sizing { starts, .. }) => {
                     let ids: Vec<EntityId> = starts.iter().map(|s| s.id).collect();
-                    let changed = starts.iter().any(|s| {
-                        self.world
-                            .get(s.id)
-                            .is_some_and(|e| e.local.scale != s.scale)
-                    });
+                    let changed = starts
+                        .iter()
+                        .any(|s| self.world.local(s.id).is_some_and(|l| l.scale != s.scale));
                     if changed {
                         let name = selection::step_name(&self.world, "Resize", &ids);
                         self.commit(&name);

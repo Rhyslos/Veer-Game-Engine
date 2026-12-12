@@ -257,7 +257,7 @@ pub(super) fn make(
     if thing.world.len() > MOST_MADE {
         return None;
     }
-    let mut local = first.local;
+    let mut local = thing.world.local(top)?;
     local.position = at;
     let made = world.spawn(&first.name, local);
     if let Some(copy) = world.get_mut(made) {

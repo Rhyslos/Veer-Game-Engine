@@ -169,11 +169,11 @@ fn lists(world: &World) -> Lists {
         children: vec![Vec::new(); count],
         local: vec![Transform::default(); count],
     };
-    for (id, e) in world.iter() {
+    for (id, local, e) in world.iter_placed() {
         let at = id.slot();
         out.ids[at] = id;
         out.there[at] = true;
-        out.local[at] = e.local;
+        out.local[at] = *local;
         out.parent[at] = e.parent().map(|p| p.slot() as u32);
         out.children[at] = e.children().iter().map(|c| c.slot() as u32).collect();
     }

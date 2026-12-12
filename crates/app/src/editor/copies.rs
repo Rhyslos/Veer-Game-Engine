@@ -477,11 +477,13 @@ impl Editor {
         } else {
             dragged.name.clone()
         };
-        let copy = self.world.spawn(&name, Transform::at(place));
-        if let (Some(entity), Some(theirs)) = (self.world.get_mut(copy), file_world.get(top)) {
-            entity.local.rotation = theirs.local.rotation;
-            entity.local.scale = theirs.local.scale;
-            entity.local.flip_x = theirs.local.flip_x;
+        let theirs = file_world.local(top);
+        let at = theirs.map_or(Transform::at(place), |theirs| Transform {
+            position: place,
+            ..theirs
+        });
+        let copy = self.world.spawn(&name, at);
+        if let (Some(entity), Some(_)) = (self.world.get_mut(copy), theirs) {
             entity.link = Some(Link {
                 file,
                 own: Vec::new(),
@@ -519,14 +521,17 @@ impl Editor {
         // The entity and its children, as a world of their own: at its
         // middle, turned, sized and facing as it is.
         let mut alone = World::default();
-        let top = alone.spawn(&name, Transform::default());
+        let at = self
+            .world
+            .local(id)
+            .map_or(Transform::default(), |local| Transform {
+                position: [0.0, 0.0],
+                ..local
+            });
+        let top = alone.spawn(&name, at);
         if let Some(made) = alone.get_mut(top)
             && let Some(entity) = self.world.get(id)
         {
-            made.local = Transform {
-                position: [0.0, 0.0],
-                ..entity.local
-            };
             made.look.clone_from(&entity.look);
             made.tiles.clone_from(&entity.tiles);
             made.collider.clone_from(&entity.collider);
@@ -549,7 +554,10 @@ impl Editor {
             if entity.in_copy {
                 continue;
             }
-            let made = alone.spawn_child(parent, &entity.name, entity.local);
+            let Some(local) = self.world.local(child) else {
+                continue;
+            };
+            let made = alone.spawn_child(parent, &entity.name, local);
             if let Some(copy) = alone.get_mut(made) {
                 copy.look.clone_from(&entity.look);
                 copy.tiles.clone_from(&entity.tiles);

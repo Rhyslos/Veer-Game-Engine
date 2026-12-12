@@ -135,7 +135,7 @@ fn a_zone_with_no_shape_notices_nothing() {
     assert!(!world.get(zone).unwrap().zone.as_ref().unwrap().has_shape());
     assert!(world.inside(16.0).is_empty());
     world.get_mut(zone).unwrap().zone = Some(u_shape());
-    world.get_mut(thing).unwrap().local.position = [0.5, 0.0];
+    world.parts_mut(thing).unwrap().1.position = [0.5, 0.0];
     assert_eq!(world.inside(16.0).len(), 1);
 }
 

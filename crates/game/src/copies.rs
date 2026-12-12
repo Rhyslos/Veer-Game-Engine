@@ -180,7 +180,10 @@ impl World {
             let Some(entity) = from.get(child) else {
                 continue;
             };
-            let id = self.spawn_child(parent, &entity.name, entity.local);
+            let Some(local) = from.local(child) else {
+                continue;
+            };
+            let id = self.spawn_child(parent, &entity.name, local);
             if let Some(copy) = self.get_mut(id) {
                 copy.look.clone_from(&entity.look);
                 copy.tiles.clone_from(&entity.tiles);

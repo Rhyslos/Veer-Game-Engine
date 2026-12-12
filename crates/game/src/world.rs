@@ -151,10 +151,9 @@ impl Look {
 /// One entity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entity {
-    /// Its name, as people see it.
+    /// Its name, as people see it. Its place is kept by the world, apart
+    /// from this record ([`World::local`]).
     pub name: String,
-    /// Where it is, relative to its parent if it has one.
-    pub local: Transform,
     /// What it looks like, if it's seen.
     pub look: Option<Look>,
     /// Its tile map, if it has one: a grid of tiles from its place.
@@ -242,6 +241,11 @@ pub enum ParentError {
 #[derive(Debug, Clone, Default)]
 pub struct World {
     pub(crate) slots: Vec<Slot>,
+    /// Each slot's entity's place, relative to its parent if it has one:
+    /// kept in one packed list beside the slots, the same length, so
+    /// moving many things touches only their places, never their whole
+    /// records. An emptied slot's place is left as it was, unused.
+    pub(crate) places: Vec<Transform>,
     /// Slots emptied, to reuse.
     pub(crate) free: Vec<u32>,
     /// Where each entity is seen, kept current as entities change: what
@@ -305,7 +309,6 @@ impl World {
     pub fn spawn(&mut self, name: &str, local: Transform) -> EntityId {
         let entity = Entity {
             name: name.to_string(),
-            local,
             look: None,
             tiles: None,
             collider: None,
@@ -332,6 +335,7 @@ impl World {
         };
         if let Some(index) = self.free.pop() {
             self.mark(index as usize);
+            self.places[index as usize] = local;
             let slot = &mut self.slots[index as usize];
             slot.entity = Some(entity);
             return EntityId {
@@ -345,6 +349,7 @@ impl World {
             generation: 0,
             entity: Some(entity),
         });
+        self.places.push(local);
         EntityId {
             index,
             generation: 0,
@@ -382,8 +387,8 @@ impl World {
     /// without measuring it (cheaper than [`World::get_mut`], which marks
     /// it changed in any way). For moving things: a step, a slide, a turn.
     pub fn place_mut(&mut self, id: EntityId) -> Option<&mut Transform> {
-        let slot = self.slots.get_mut(id.index as usize)?;
-        if slot.generation != id.generation {
+        let slot = self.slots.get(id.index as usize)?;
+        if slot.generation != id.generation || slot.entity.is_none() {
             return None;
         }
         if let Some(kept) = self.sights.as_mut() {
@@ -392,11 +397,28 @@ impl World {
         if let Some(kept) = self.colliders.as_mut() {
             kept.mark_moved(id.index as usize);
         }
-        self.slots
-            .get_mut(id.index as usize)?
-            .entity
-            .as_mut()
-            .map(|e| &mut e.local)
+        self.places.get_mut(id.index as usize)
+    }
+
+    /// Where the entity `id` is, relative to its parent if it has one; to
+    /// the world otherwise.
+    pub fn local(&self, id: EntityId) -> Option<Transform> {
+        self.get(id)?;
+        self.places.get(id.index as usize).copied()
+    }
+
+    /// The entity `id` and its place, both to change, if it's in the
+    /// world: marked as changed in every way, as [`World::get_mut`] does.
+    /// For changing its place and something else together.
+    pub fn parts_mut(&mut self, id: EntityId) -> Option<(&mut Entity, &mut Transform)> {
+        let slot = self.slots.get(id.index as usize)?;
+        if slot.generation != id.generation || slot.entity.is_none() {
+            return None;
+        }
+        self.mark(id.index as usize);
+        let entity = self.slots[id.index as usize].entity.as_mut()?;
+        let place = self.places.get_mut(id.index as usize)?;
+        Some((entity, place))
     }
 
     /// The entity `id` to change only its running state, which no grid or
@@ -522,6 +544,26 @@ impl World {
                 entity,
             ))
         })
+    }
+
+    /// Every entity with its number and its place, relative to its parent
+    /// if it has one: for code that needs both.
+    pub fn iter_placed(&self) -> impl Iterator<Item = (EntityId, &Transform, &Entity)> {
+        self.slots
+            .iter()
+            .zip(&self.places)
+            .enumerate()
+            .filter_map(|(index, (slot, place))| {
+                let entity = slot.entity.as_ref()?;
+                Some((
+                    EntityId {
+                        index: index as u32,
+                        generation: slot.generation,
+                    },
+                    place,
+                    entity,
+                ))
+            })
     }
 
     /// What blocks within `area` of the world: each collider's box, and
@@ -652,18 +694,26 @@ impl World {
         // From the top down, the way the grids place parts, so both give
         // the same place to the last bit.
         let entity = self.get(id)?;
+        if entity.parent.is_none() {
+            // Most things have no parent: their place is the world's.
+            return Some(self.places[id.index as usize]);
+        }
         let mut few = [Transform::default(); 16];
         let mut more = Vec::new();
         let mut depth = 0;
-        let mut at = Some(entity);
-        while let Some(entity) = at {
+        let mut at = Some(id);
+        while let Some(here) = at {
+            let Some(entity) = self.get(here) else {
+                break;
+            };
+            let place = self.places[here.index as usize];
             if depth < few.len() {
-                few[depth] = entity.local;
+                few[depth] = place;
             } else {
-                more.push(entity.local);
+                more.push(place);
             }
             depth += 1;
-            at = entity.parent.and_then(|p| self.get(p));
+            at = entity.parent;
         }
         let local = |at: usize| {
             if at < few.len() {

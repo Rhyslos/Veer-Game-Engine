@@ -53,7 +53,7 @@ fn a_drawn_path_ends_open_or_round_with_its_place_on_its_first_point() {
     let (mut editor, id) = drawing(&[[1.0, 1.0], [4.0, 1.0], [4.0, 3.0]]);
     editor.end_path(false);
     let entity = editor.world.get(id).unwrap();
-    assert_eq!(entity.local.position, [1.0, 1.0]);
+    assert_eq!(editor.world.local(id).unwrap().position, [1.0, 1.0]);
     let path = entity.path.as_ref().unwrap();
     assert_eq!(path.points, vec![[0.0, 0.0], [3.0, 0.0], [3.0, 2.0]]);
     assert!(!path.closed);

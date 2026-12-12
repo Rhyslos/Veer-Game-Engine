@@ -5,9 +5,7 @@
 //! `mirrored`, and the entity's family: `entity.parent`, read and set,
 //! and `entity.children()`.
 
-use super::context::{
-    change_entity, context, from_number, move_entity, on_entity, real, to_number,
-};
+use super::context::{context, from_number, move_entity, on_entity, on_place, real, to_number};
 use veer::mlua::{self, Lua};
 
 /// Its fields in game code's `Entity` (see `library.rs`).
@@ -161,7 +159,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
 
     // Transforms.
     call!(lua, engine, "position", |lua, id: f64| {
-        Ok(match on_entity(lua, id, |e| e.local.position)? {
+        Ok(match on_place(lua, id, |p| p.position)? {
             Some([x, y]) => (Some(f64::from(x)), Some(f64::from(y))),
             None => (None, None),
         })
@@ -176,7 +174,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         move_entity(lua, id, |place| place.position = [x as f32, y as f32])
     });
     call!(lua, engine, "rotation", |lua, id: f64| {
-        on_entity(lua, id, |e| f64::from(e.local.rotation))
+        on_place(lua, id, |p| f64::from(p.rotation))
     });
     call!(
         lua,
@@ -188,7 +186,7 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
         }
     );
     call!(lua, engine, "scale", |lua, id: f64| {
-        on_entity(lua, id, |e| f64::from(e.local.scale))
+        on_place(lua, id, |p| f64::from(p.scale))
     });
     call!(lua, engine, "set_scale", |lua, (id, scale): (f64, f64)| {
         let [scale] = real("set_scale", [scale])?;
@@ -196,16 +194,27 @@ pub(super) fn calls(lua: &Lua, engine: &mlua::Table) -> mlua::Result<()> {
             place.scale = (scale as f32).clamp(0.01, 100.0)
         })
     });
-    call!(lua, engine, "flipped", |lua, id: f64| on_entity(
+    call!(lua, engine, "flipped", |lua, id: f64| on_place(
         lua,
         id,
-        |e| e.local.flip_x
+        |p| p.flip_x
     ));
     call!(
         lua,
         engine,
         "set_flipped",
-        |lua, (id, flipped): (f64, bool)| { change_entity(lua, id, |e| e.local.flip_x = flipped) }
+        |lua, (id, flipped): (f64, bool)| {
+            // Changed in every way, not only moved: mirroring flips its
+            // colliders and looks too.
+            context(lua, |c| {
+                if let Some(id) = from_number(&c.world, id)
+                    && let Some((_, place)) = c.world.parts_mut(id)
+                {
+                    place.flip_x = flipped;
+                    c.changed.insert(id);
+                }
+            })
+        }
     );
     Ok(())
 }

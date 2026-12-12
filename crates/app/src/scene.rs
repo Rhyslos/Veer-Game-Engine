@@ -432,7 +432,7 @@ fn ground_of(world: &World, id: EntityId) -> f32 {
             None => break,
         }
     }
-    world.get(top).map_or(0.0, |e| e.local.position[1])
+    world.local(top).map_or(0.0, |l| l.position[1])
 }
 
 /// How many parents `id` has above it.
@@ -658,6 +658,9 @@ pub(crate) fn sprites<'a>(
         let Some(mut seen) = world.world_transform(id) else {
             continue;
         };
+        // Where it stands, up, before it hops: its family's ground when
+        // it's at the top, read without asking the world again.
+        let own_ground = seen.position[1];
         let (mut root_id, mut root) = (id, entity);
         let mut depth = 0;
         while let Some(parent_id) = root.parent() {
@@ -673,7 +676,11 @@ pub(crate) fn sprites<'a>(
         if root.name != PLAYER {
             seen.position[1] += hop(time, root_id.slot() as u32);
         }
-        let ground = root.local.position[1];
+        let ground = if root_id == id {
+            own_ground
+        } else {
+            world.local(root_id).map_or(0.0, |l| l.position[1])
+        };
         sprites.push((
             id,
             Sprite {

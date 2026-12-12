@@ -73,13 +73,13 @@ fn a_drag_across_a_number_is_one_undo_step_kept_when_let_go() {
     window.frame(release(across + vec2(40.0, 0.0)), &mut draw);
     window.frame(vec![], &mut draw);
     assert_eq!(kept, vec!["Change Slime's position".to_string()]);
-    let x = world.get(id).unwrap().local.position[0];
+    let x = world.local(id).unwrap().position[0];
     assert!(x > 1.0, "moved right: {x}");
     assert_eq!(
         history.undo(&mut world).as_deref(),
         Some("Change Slime's position")
     );
-    assert_eq!(world.get(id).unwrap().local.position, [1.0, 2.0]);
+    assert_eq!(world.local(id).unwrap().position, [1.0, 2.0]);
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn a_typed_rotation_is_in_degrees_and_a_checkbox_is_a_step_at_once() {
             "Change Slime's mirroring".to_string()
         ]
     );
-    let local = world.get(id).unwrap().local;
+    let local = world.local(id).unwrap();
     assert!((local.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
     assert!(local.flip_x);
 }
@@ -299,14 +299,14 @@ fn with_several_picked_a_typed_number_and_a_tick_go_to_them_all_as_one_step() {
         ]
     );
     for id in &ids {
-        let local = world.get(*id).unwrap().local;
+        let local = world.local(*id).unwrap();
         assert_eq!(local.position, [7.0, 5.0]);
         assert!(local.flip_x);
     }
     history.undo(&mut world);
     history.undo(&mut world);
     for (n, id) in ids.iter().enumerate() {
-        assert_eq!(world.get(*id).unwrap().local.position, [n as f32, 5.0]);
+        assert_eq!(world.local(*id).unwrap().position, [n as f32, 5.0]);
     }
 }
 
@@ -347,13 +347,13 @@ fn with_several_picked_a_drag_moves_each_by_the_same_amount() {
     window.frame(vec![], &mut draw);
     let ups: Vec<f32> = ids
         .iter()
-        .map(|id| world.get(*id).unwrap().local.position[1])
+        .map(|id| world.local(*id).unwrap().position[1])
         .collect();
     assert!(ups[0] > 5.0, "moved up: {ups:?}");
     assert!(ups.iter().all(|u| *u == ups[0]), "all by the same: {ups:?}");
     for (n, id) in ids.iter().enumerate() {
         assert_eq!(
-            world.get(*id).unwrap().local.position[0],
+            world.local(*id).unwrap().position[0],
             n as f32,
             "across untouched"
         );

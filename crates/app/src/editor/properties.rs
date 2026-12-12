@@ -14,7 +14,7 @@ use crate::ui::icons::Icon;
 use crate::ui::theme::{colour, size, text};
 use crate::ui::widgets;
 use eframe::egui::{self, Rect, Response, vec2};
-use game::world::{EntityId, Look, World};
+use game::world::{EntityId, Look, Transform, World};
 
 /// A change made in Properties and not yet an undo step: its name, kept
 /// until the field that made it lets go. While any field holds on this
@@ -477,30 +477,31 @@ pub(super) fn entity_cards(
         .copied()
         .filter(|id| world.get(*id).is_some())
         .collect();
-    let first = world.get(*ids.first()?)?;
+    let first_id = *ids.first()?;
+    let first = world.get(first_id)?;
     let name = first.name.clone();
     let parent = first
         .parent()
         .and_then(|p| world.get(p))
         .map(|p| p.name.clone());
-    let before = first.local;
+    let before = world.local(first_id)?;
     let mut local = before;
     let before_look = first.look.clone();
     let mut look = before_look.clone();
     let many = ids.len() > 1;
     let entities = || ids.iter().filter_map(|id| world.get(*id));
-    let differ = |value: &dyn Fn(&game::world::Entity) -> f32| {
-        let mut all = entities().map(value);
+    let differ = |value: &dyn Fn(&Transform) -> f32| {
+        let mut all = ids
+            .iter()
+            .filter_map(|id| world.local(*id))
+            .map(|t| value(&t));
         let one = all.next();
         all.any(|v| Some(v) != one)
     };
-    let mixed_position = [
-        differ(&|e| e.local.position[0]),
-        differ(&|e| e.local.position[1]),
-    ];
-    let mixed_rotation = differ(&|e| e.local.rotation);
-    let mixed_scale = differ(&|e| e.local.scale);
-    let mixed_flip = differ(&|e| f32::from(u8::from(e.local.flip_x)));
+    let mixed_position = [differ(&|t| t.position[0]), differ(&|t| t.position[1])];
+    let mixed_rotation = differ(&|t| t.rotation);
+    let mixed_scale = differ(&|t| t.scale);
+    let mixed_flip = differ(&|t| f32::from(u8::from(t.flip_x)));
     let looks: Vec<Option<Look>> = entities().map(|e| e.look.clone()).collect();
     let mixed_picture = looks
         .iter()
@@ -519,7 +520,7 @@ pub(super) fn entity_cards(
         .iter()
         .flatten()
         .any(|l| before_look.as_ref().is_some_and(|f| f.tint != l.tint));
-    let mixed_visible = differ(&|e| f32::from(u8::from(e.hidden)));
+    let mixed_visible = entities().any(|e| e.hidden != first.hidden);
     let mut visible = !first.hidden;
     let mut holding = false;
     let mut dragged = false;
@@ -902,10 +903,10 @@ pub(super) fn entity_cards(
         }
     }
     for id in &ids {
-        let Some(entity) = world.get_mut(*id) else {
+        let Some((entity, place)) = world.parts_mut(*id) else {
             continue;
         };
-        entity.local = carried(&entity.local, &before, &local, dragged);
+        *place = carried(place, &before, &local, dragged);
         match &look_change {
             LookChange::None => {}
             LookChange::Picture(key) => {

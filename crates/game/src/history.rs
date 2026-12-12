@@ -1,9 +1,9 @@
 //! Undo and redo. The history keeps a copy of the world as it was at the
-//! last step, and each step is what changed since: the entities' slots
-//! before and after. Any change to the world can be undone, however it
+//! last step, and each step is what changed since: the entities' slots,
+//! with their places, before and after. Any change to the world can be undone, however it
 //! was made, and a step costs only what it changed.
 
-use crate::world::{LevelMusic, Slot, World};
+use crate::world::{LevelMusic, Slot, Transform, World};
 
 /// The most steps kept: older ones are forgotten.
 pub const MOST_STEPS: usize = 500;
@@ -22,6 +22,17 @@ pub struct History {
     saved: u64,
 }
 
+/// A slot as it was or is: its entity, if any, and its place.
+type Kept = Option<(Slot, Transform)>;
+
+/// One slot changed: its number, and what was in it before and after.
+type Changed = (usize, Kept, Kept);
+
+/// What's in `world`'s slot `index`, with its place.
+fn kept(world: &World, index: usize) -> Kept {
+    Some((world.slots.get(index)?.clone(), *world.places.get(index)?))
+}
+
 /// One undoable change.
 #[derive(Debug, Clone)]
 struct Step {
@@ -30,8 +41,8 @@ struct Step {
     /// What it was, as people say it: "Add a slime".
     name: String,
     /// Each slot changed: its number, and what was in it before and
-    /// after. `None` is a slot that didn't exist yet.
-    slots: Vec<(usize, Option<Slot>, Option<Slot>)>,
+    /// after, with its place. `None` is a slot that didn't exist yet.
+    slots: Vec<Changed>,
     /// The emptied slots' list before and after.
     free: (Vec<u32>, Vec<u32>),
     /// The level's categories before and after.
@@ -96,8 +107,9 @@ impl History {
         for &index in slots {
             let before = self.baseline.slots.get(index);
             let after = world.slots.get(index);
-            if before != after {
-                changed.push((index, before.cloned(), after.cloned()));
+            let moved = || self.baseline.places.get(index) != world.places.get(index);
+            if before != after || moved() {
+                changed.push((index, kept(&self.baseline, index), kept(world, index)));
             }
         }
         let free_changed = self.baseline.free != world.free;
@@ -206,7 +218,7 @@ enum Way {
 
 /// Puts each slot as it was before (`Back`) or after (`Forward`), and the
 /// emptied slots' list as `free`.
-fn apply(world: &mut World, slots: &[(usize, Option<Slot>, Option<Slot>)], free: &[u32], way: Way) {
+fn apply(world: &mut World, slots: &[Changed], free: &[u32], way: Way) {
     let mut ordered: Vec<_> = slots.iter().collect();
     // Slots grow from the end: fill them in order, trim from the end.
     ordered.sort_by_key(|(index, _, _)| *index);
@@ -216,11 +228,13 @@ fn apply(world: &mut World, slots: &[(usize, Option<Slot>, Option<Slot>)], free:
             Way::Back => before,
         };
         world.mark(*index);
-        if let Some(slot) = wanted {
+        if let Some((slot, place)) = wanted {
             if *index < world.slots.len() {
                 world.slots[*index] = slot.clone();
+                world.places[*index] = *place;
             } else if *index == world.slots.len() {
                 world.slots.push(slot.clone());
+                world.places.push(*place);
             }
         }
     }
@@ -231,6 +245,7 @@ fn apply(world: &mut World, slots: &[(usize, Option<Slot>, Option<Slot>)], free:
         };
         if wanted.is_none() && *index + 1 == world.slots.len() {
             world.slots.pop();
+            world.places.pop();
         }
     }
     world.free = free.to_vec();

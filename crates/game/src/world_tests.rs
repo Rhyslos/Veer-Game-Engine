@@ -13,7 +13,7 @@ fn a_child_moves_with_its_parent() {
         world.world_transform(hat).unwrap().position,
         [2.0, 2.0]
     ));
-    world.get_mut(body).unwrap().local.position = [5.0, 0.0];
+    world.parts_mut(body).unwrap().1.position = [5.0, 0.0];
     assert!(close(
         world.world_transform(hat).unwrap().position,
         [5.0, 1.0]
@@ -25,7 +25,7 @@ fn a_child_turns_with_its_parent() {
     let mut world = World::default();
     let arm = world.spawn("Arm", Transform::at([0.0, 0.0]));
     let hand = world.spawn_child(arm, "Hand", Transform::at([1.0, 0.0]));
-    world.get_mut(arm).unwrap().local.rotation = std::f32::consts::FRAC_PI_2;
+    world.parts_mut(arm).unwrap().1.rotation = std::f32::consts::FRAC_PI_2;
     let seen = world.world_transform(hand).unwrap();
     assert!(close(seen.position, [0.0, 1.0]));
     assert!((seen.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
@@ -43,7 +43,7 @@ fn a_child_flips_with_its_parent() {
             ..Transform::at([1.0, 0.5])
         },
     );
-    world.get_mut(knight).unwrap().local.flip_x = true;
+    world.parts_mut(knight).unwrap().1.flip_x = true;
     let seen = world.world_transform(sword).unwrap();
     assert!(
         close(seen.position, [-1.0, 0.5]),
@@ -145,4 +145,73 @@ fn a_missing_entity_is_refused_not_a_crash() {
     );
     assert_eq!(world.world_transform(gone), None);
     assert!(world.get(here).unwrap().parent().is_none());
+}
+
+#[test]
+fn a_slot_reused_after_a_removal_starts_at_its_new_place() {
+    let mut world = World::default();
+    let old = world.spawn("Old", Transform::at([4.0, 4.0]));
+    *world.place_mut(old).unwrap() = Transform {
+        rotation: 1.0,
+        scale: 2.0,
+        flip_x: true,
+        ..Transform::at([9.0, 9.0])
+    };
+    world.despawn(old);
+    assert_eq!(world.local(old), None, "a removed entity has no place");
+    assert!(world.place_mut(old).is_none());
+    assert!(world.parts_mut(old).is_none());
+    let new = world.spawn("New", Transform::at([1.0, -1.0]));
+    assert_eq!(new.slot(), old.slot(), "the slot is reused");
+    assert_eq!(world.local(new), Some(Transform::at([1.0, -1.0])));
+    assert_eq!(world.world_transform(new), Some(Transform::at([1.0, -1.0])));
+}
+
+#[test]
+fn every_entity_s_place_walked_is_the_place_asked_for() {
+    let mut world = World::default();
+    let a = world.spawn("A", Transform::at([1.0, 0.0]));
+    let b = world.spawn_child(a, "B", Transform::at([0.0, 2.0]));
+    let c = world.spawn("C", Transform::at([3.0, 3.0]));
+    world.despawn(c);
+    world.spawn_child(b, "D", Transform::at([5.0, 0.0]));
+    world.parts_mut(a).unwrap().1.rotation = 0.5;
+    let walked: Vec<_> = world.iter_placed().collect();
+    assert_eq!(walked.len(), world.len());
+    let ids: Vec<EntityId> = world.iter().map(|(id, _)| id).collect();
+    for ((id, place, entity), listed) in walked.into_iter().zip(ids) {
+        assert_eq!(id, listed, "the same order as every entity");
+        assert_eq!(Some(*place), world.local(id));
+        assert_eq!(entity.name, world.get(id).unwrap().name);
+    }
+}
+
+#[test]
+fn a_copy_of_a_world_keeps_every_place() {
+    let mut world = World::default();
+    let a = world.spawn("A", Transform::at([1.0, 2.0]));
+    let b = world.spawn_child(a, "B", Transform::at([0.0, 1.0]));
+    world.place_mut(b).unwrap().rotation = 0.75;
+    let copy = world.clone();
+    for id in [a, b] {
+        assert_eq!(copy.local(id), world.local(id));
+        assert_eq!(copy.world_transform(id), world.world_transform(id));
+    }
+    world.place_mut(a).unwrap().position = [50.0, 0.0];
+    assert_eq!(
+        copy.local(a).unwrap().position,
+        [1.0, 2.0],
+        "the copy is its own"
+    );
+}
+
+#[test]
+fn changing_parts_and_place_together_changes_both() {
+    let mut world = World::default();
+    let a = world.spawn("A", Transform::default());
+    let (entity, place) = world.parts_mut(a).unwrap();
+    entity.name = "Renamed".to_string();
+    place.position = [2.0, 3.0];
+    assert_eq!(world.get(a).unwrap().name, "Renamed");
+    assert_eq!(world.local(a).unwrap().position, [2.0, 3.0]);
 }

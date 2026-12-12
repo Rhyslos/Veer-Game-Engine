@@ -117,8 +117,9 @@ fn a_copy_s_changed_parts_are_found_and_its_place_never_counts() {
     let file = slime();
     let top = file.iter().next().unwrap().0;
     let theirs = file.get(top).unwrap();
+    // Its place isn't in its record at all (the world keeps it apart),
+    // so it can never count.
     let mut mine = theirs.clone();
-    mine.local = Transform::at([9.0, 9.0]);
     mine.name = "Slime 2".to_string();
     assert!(differing(&mine, theirs).is_empty());
     mine.look.as_mut().unwrap().tint = [1.0, 0.0, 0.0, 1.0];
