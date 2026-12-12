@@ -160,8 +160,6 @@ pub(super) fn on_entity<T>(
     })
 }
 
-/// Changes entity `number` with `with`, noting it changed; nothing if it
-/// isn't there.
 /// Changes the place of the entity game code knows as `number` with
 /// `with`: marked as moved only ([`crate::world::World::place_mut`]), and
 /// as changed for game code.
@@ -180,6 +178,8 @@ pub(super) fn move_entity(
     })
 }
 
+/// Changes entity `number` with `with`, noting it changed; nothing if it
+/// isn't there.
 pub(super) fn change_entity(
     lua: &Lua,
     number: f64,

@@ -306,6 +306,11 @@ const NONE: u32 = u32::MAX;
 /// grid work out everything under it.
 const SPLIT: f32 = 2.0 * CELL;
 
+/// A branch of more parts than this is split too, however close together
+/// they are: a question that meets a branch checks each of its parts, so
+/// none checks more than this many for one entry.
+const MOST: u32 = 128;
+
 /// How a slot was marked: moved only (its place, as set), or changed in
 /// any way.
 const MOVED: u8 = 1;
@@ -360,10 +365,39 @@ pub(crate) struct Kept {
     /// again while it hasn't changed and stands there still (a tile map's
     /// box walks its chunks, too dear to work out for every question).
     boxes: Vec<Option<(Transform, Option<Area>)>>,
+    /// Each root with nothing under it, as last boxed: its box in the grid
+    /// is exactly its own, so a question it meets finds it with no look at
+    /// the world.
+    leaf: Vec<bool>,
     /// Lists kept between calls, so a branch moved doesn't make new ones.
     slots_going: Vec<usize>,
     roots_found: Vec<EntityId>,
-    parts_going: Vec<(EntityId, f32, f32)>,
+    parts: Vec<Part>,
+    chain: Vec<Transform>,
+    /// Each root's place in the world as last boxed: where a question
+    /// starts placing its parts, and where an entry inside it starts
+    /// working out its own place, with no walk up through the world.
+    placed: Vec<Option<Transform>>,
+}
+
+/// A part of a branch being measured, in the order parents come before
+/// their children.
+#[derive(Debug, Clone, Copy)]
+struct Part {
+    id: EntityId,
+    /// Where its parent is in the list (none for the branch's root).
+    up: u32,
+    /// An entry of its own already: noted, not measured.
+    entry: bool,
+    /// How far it and everything under it in the branch could reach, in
+    /// its own units; below 0 for nothing seen.
+    reach: f32,
+    /// How many parts it and those under it are.
+    many: u32,
+    /// Its own reach, its offset's length and its size.
+    own: f32,
+    length: f32,
+    size: f32,
 }
 
 impl Clone for Kept {
@@ -418,6 +452,8 @@ impl Kept {
             self.subs.resize(n, Vec::new());
             self.measured_at.resize(n, 0);
             self.boxed_at.resize(n, 0);
+            self.leaf.resize(n, false);
+            self.placed.resize(n, None);
             self.shape.resize(n, [f32::NAN; 2]);
             self.boxes.resize(n, None);
         }
@@ -443,7 +479,7 @@ impl Kept {
                 ..Self::default()
             };
             for (id, entity) in world.iter() {
-                if entity.parent().is_none() {
+                if entity.parent().is_none_or(|up| world.get(up).is_none()) {
                     let slot = id.slot();
                     self.room(slot);
                     self.entry_of[slot] = slot as u32;
@@ -468,6 +504,10 @@ impl Kept {
                 self.own[slot] = f32::NAN;
                 self.subs[slot].clear();
                 self.boxes[slot] = None;
+                self.leaf[slot] = false;
+                self.placed[slot] = None;
+                self.reach[slot] = -1.0;
+                self.shape[slot] = [0.0, 0.0];
                 continue;
             };
             if how == CHANGED {
@@ -531,8 +571,8 @@ impl Kept {
                 return slot;
             }
             match world.get(at).and_then(Entity::parent) {
-                Some(up) => at = up,
-                None => {
+                Some(up) if world.get(up).is_some() => at = up,
+                _ => {
                     self.entry_of[slot] = slot as u32;
                     return slot;
                 }
@@ -559,12 +599,13 @@ impl Kept {
     }
 
     /// Measures the branch rooted at `root` again: how far any of its parts
-    /// could reach from its place, however they turn (the length of the
-    /// offsets down to each, then its own reach, at the sizes on the way;
-    /// never less than 1, so a box that keeps its size counts too). Parts
-    /// that are entries of their own are noted, not measured. A branch
-    /// reaching too far is split: each of its root's children becomes an
-    /// entry, measured in turn.
+    /// could reach from its place, however they turn (each part's offset
+    /// length, then its own reach, at its size, never less than 1, so a box
+    /// that keeps its size counts too), worked out from the bottom up in
+    /// one walk. Parts that are entries of their own are noted, not
+    /// measured. A branch reaching too far, or of too many parts, is split:
+    /// its root kept alone, each of its children an entry, split in turn
+    /// the same way. No part is walked more than once, however deep.
     fn measure(
         &mut self,
         world: &World,
@@ -581,60 +622,153 @@ impl Kept {
         // Measured again, it's boxed again, even if a quick move boxed it
         // already this time with the reach it had.
         self.boxed_at[root] = 0;
+        self.subs[root].clear();
         if root_entity.children().is_empty() {
             // Nothing under it: it's boxed exactly, so no reach is needed.
-            self.subs[root].clear();
             return;
         }
-        let mut reach = self.own_of(root_id, root_entity, area_of);
-        let mut subs = std::mem::take(&mut self.subs[root]);
-        subs.clear();
-        let mut going = std::mem::take(&mut self.parts_going);
-        going.clear();
-        going.extend(root_entity.children().iter().map(|c| (*c, 0.0, 1.0)));
-        while let Some((id, length, size)) = going.pop() {
-            let slot = id.slot();
-            self.room(slot);
-            let Some(entity) = world.get(id) else {
-                continue;
-            };
-            if self.entry_of[slot] == slot as u32 {
-                subs.push(slot as u32);
-                continue;
-            }
-            self.entry_of[slot] = root as u32;
-            let local = entity.local;
-            self.shape[slot] = [local.position[0].hypot(local.position[1]), local.scale];
-            let length = length + local.position[0].hypot(local.position[1]) * size;
-            let size = size * local.scale.abs();
-            // A part with nothing of its own seen adds nothing; what's under
-            // it still counts, through its offset.
-            let own = self.own_of(id, entity, area_of);
-            if own >= 0.0 {
-                reach = reach.max(length + own * size.max(1.0));
-            }
-            going.extend(entity.children().iter().map(|c| (*c, length, size)));
-        }
-        self.parts_going = going;
-        self.reach[root] = reach;
-        if reach > SPLIT && !root_entity.children().is_empty() {
-            let parts: Vec<EntityId> = root_entity
-                .children()
-                .iter()
-                .copied()
-                .filter(|c| self.entry_of.get(c.slot()) != Some(&(c.slot() as u32)))
-                .collect();
-            if !parts.is_empty() {
-                for part in &parts {
-                    let slot = part.slot();
-                    self.entry_of[slot] = slot as u32;
-                    self.measure(world, slot, area_of);
-                    subs.push(slot as u32);
+        let mut parts = std::mem::take(&mut self.parts);
+        parts.clear();
+        let own = self.own_of(root_id, root_entity, area_of);
+        parts.push(Part {
+            id: root_id,
+            up: NONE,
+            entry: false,
+            reach: own,
+            many: 1,
+            own,
+            length: 0.0,
+            size: 1.0,
+        });
+        // Parents before children.
+        let mut at = 0;
+        while at < parts.len() {
+            let part = parts[at];
+            if !part.entry
+                && let Some(entity) = world.get(part.id)
+            {
+                for child in entity.children() {
+                    let Some(below) = world.get(*child) else {
+                        continue;
+                    };
+                    let slot = child.slot();
+                    self.room(slot);
+                    if self.entry_of[slot] == slot as u32 {
+                        parts.push(Part {
+                            id: *child,
+                            up: at as u32,
+                            entry: true,
+                            reach: -1.0,
+                            many: 0,
+                            own: -1.0,
+                            length: 0.0,
+                            size: 1.0,
+                        });
+                        continue;
+                    }
+                    let local = below.local;
+                    let length = local.position[0].hypot(local.position[1]);
+                    self.shape[slot] = [length, local.scale];
+                    let own = self.own_of(*child, below, area_of);
+                    parts.push(Part {
+                        id: *child,
+                        up: at as u32,
+                        entry: false,
+                        reach: own,
+                        many: 1,
+                        own,
+                        length,
+                        size: local.scale.abs().max(1.0),
+                    });
                 }
-                self.reach[root] = self.own[root];
+            }
+            at += 1;
+        }
+        // Children before parents: each part's reach and count carried up.
+        for at in (1..parts.len()).rev() {
+            let part = parts[at];
+            let up = &mut parts[part.up as usize];
+            up.many += part.many;
+            if part.reach >= 0.0 {
+                up.reach = up.reach.max(part.length + part.size * part.reach);
             }
         }
-        self.subs[root] = subs;
+        // Parents before children again: each part given its entry, and
+        // each entry that reaches too far or holds too many split.
+        let splits = |part: &Part| part.reach > SPLIT || part.many > MOST;
+        let mut entry_at = vec![root as u32; parts.len()];
+        let mut split = vec![false; parts.len()];
+        split[0] = splits(&parts[0]);
+        self.reach[root] = if split[0] {
+            parts[0].own
+        } else {
+            parts[0].reach
+        };
+        for at in 1..parts.len() {
+            let part = parts[at];
+            let slot = part.id.slot();
+            let up = part.up as usize;
+            let entry = entry_at[up] as usize;
+            if part.entry {
+                self.subs[entry].push(slot as u32);
+                continue;
+            }
+            if split[up] {
+                self.entry_of[slot] = slot as u32;
+                self.measured_at[slot] = self.done;
+                self.boxed_at[slot] = 0;
+                self.subs[slot].clear();
+                self.subs[entry].push(slot as u32);
+                split[at] = splits(&part) && part.many > 1;
+                self.reach[slot] = if split[at] { part.own } else { part.reach };
+                entry_at[at] = slot as u32;
+            } else {
+                self.entry_of[slot] = entry as u32;
+                entry_at[at] = entry as u32;
+            }
+        }
+        self.parts = parts;
+    }
+
+    /// Where the entity `id` stands in the world, as
+    /// [`World::world_transform`] gives it, bit for bit: worked out from
+    /// the root at the top down, starting from the nearest entry above it
+    /// already boxed this time, so a deep chain is never walked again for
+    /// each of its entries.
+    fn placed_of(&mut self, world: &World, id: EntityId) -> Option<Transform> {
+        let mut chain = std::mem::take(&mut self.chain);
+        chain.clear();
+        let mut top = None;
+        let mut at = id;
+        loop {
+            let Some(entity) = world.get(at) else {
+                self.chain = chain;
+                return None;
+            };
+            let slot = at.slot();
+            if at != id
+                && self.entry_of.get(slot) == Some(&(slot as u32))
+                && self.boxed_at.get(slot) == Some(&self.done)
+                && let Some(placed) = self.placed[slot]
+            {
+                top = Some(placed);
+                break;
+            }
+            chain.push(entity.local);
+            match entity.parent() {
+                Some(up) if world.get(up).is_some() => at = up,
+                _ => break,
+            }
+        }
+        let mut placed = match top {
+            Some(placed) => placed,
+            None => chain.pop()?,
+        };
+        for local in chain.iter().rev() {
+            placed = placed.then(local);
+        }
+        self.chain = chain;
+        Some(placed)
     }
 
     /// Boxes the branch rooted at `root` again where it stands, and the
@@ -676,23 +810,27 @@ impl Kept {
         slot: usize,
         area_of: &mut impl FnMut(EntityId, &Entity, &Transform) -> Option<Area>,
     ) {
-        self.boxed_at[slot] = self.done;
+        self.leaf[slot] = false;
+        self.placed[slot] = None;
         let Some(entity) = world.get(id) else {
+            self.boxed_at[slot] = self.done;
             self.grid.remove(id);
             return;
         };
-        let placed = if entity.parent().is_none() {
-            Some(entity.local)
-        } else {
-            world.world_transform(id)
+        let placed = match entity.parent() {
+            None => Some(entity.local),
+            Some(_) => self.placed_of(world, id),
         };
+        self.boxed_at[slot] = self.done;
         let Some(placed) = placed else {
             self.grid.remove(id);
             return;
         };
+        self.placed[slot] = Some(placed);
         if entity.children().is_empty() {
             let seen = area_of(id, entity, &placed);
             self.boxes[slot] = Some((placed, seen));
+            self.leaf[slot] = true;
             match seen {
                 Some(area) => self.grid.set(id, area),
                 None => self.grid.remove(id),
@@ -726,7 +864,13 @@ impl Kept {
                 continue;
             }
             self.boxed_at[slot] = self.done;
-            let Some(placed) = world.world_transform(root) else {
+            if self.leaf[slot]
+                && let Some((placed, _)) = self.boxes[slot]
+            {
+                found.push((root, placed));
+                continue;
+            }
+            let Some(placed) = self.placed[slot].or_else(|| world.world_transform(root)) else {
                 continue;
             };
             let start = found.len();
@@ -777,7 +921,12 @@ impl Kept {
                 continue;
             }
             self.boxed_at[slot] = self.done;
-            let Some(placed) = world.world_transform(root) else {
+            if self.leaf[slot] {
+                // Its box in the grid is its own, and met the question.
+                found.push(root);
+                continue;
+            }
+            let Some(placed) = self.placed[slot].or_else(|| world.world_transform(root)) else {
                 continue;
             };
             going.push((root, placed));

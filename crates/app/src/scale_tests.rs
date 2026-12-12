@@ -955,3 +955,59 @@ fn scale_500_swordsmen_swinging_at_1000_targets() {
         2.0,
     );
 }
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_a_chain_4000_deep_moving() {
+    // A chain of 4,000 seen things, each a step from the one above it (a
+    // long rope or a tail), its top moved every tick and the view asked.
+    let mut world = World::default();
+    let top = world.spawn("Link", Transform::default());
+    world.get_mut(top).unwrap().look = Some(Look::new("slime"));
+    let mut last = top;
+    for _ in 0..4_000 {
+        last = world.spawn_child(last, "Link", Transform::at([1.0, 0.0]));
+        world.get_mut(last).unwrap().look = Some(Look::new("slime"));
+    }
+    let mut first = in_view(&mut world, view([0.0, 0.0])).len();
+    let mut tick = 0;
+    within(
+        "a chain 4,000 deep, its top moved and the view drawn, a tick",
+        time(30, || {
+            tick += 1;
+            world.place_mut(top).unwrap().position[1] = if tick % 2 == 0 { 0.5 } else { 0.0 };
+            first += in_view(&mut world, view([0.0, 0.0])).len();
+            first
+        }),
+        2.0,
+    );
+}
+
+#[test]
+#[ignore = "the scale check, run at a stage's end"]
+fn scale_colliders_crowded_under_one_parent() {
+    use game::colliders::{Collider, NEW_BOX};
+    // 2,000 box colliders crowded into 5 by 5 units under one parent (a
+    // pile of crates made as one thing), and 1,000 small questions of what
+    // blocks among them, a tick.
+    let mut world = World::default();
+    let parent = world.spawn("Pile", Transform::default());
+    for n in 0..2_000 {
+        let at = [(n % 50) as f32 * 0.1, (n / 50) as f32 * 0.125];
+        let id = world.spawn_child(parent, "Crate", Transform::at(at));
+        world.get_mut(id).unwrap().collider = Some(Collider::solid(NEW_BOX));
+    }
+    within(
+        "1,000 questions of what blocks among 2,000 colliders under one parent, a tick",
+        time(30, || {
+            let mut found = 0;
+            for n in 0..1_000 {
+                let x = (n % 40) as f32 * 0.125;
+                let y = (n / 40) as f32 * 0.2;
+                found += world.blocks_in([[x, y], [x + 0.1, y + 0.1]], 16.0).len();
+            }
+            found
+        }),
+        5.0,
+    );
+}
